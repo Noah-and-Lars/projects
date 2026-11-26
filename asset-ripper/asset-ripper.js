@@ -1392,7 +1392,55 @@
   const NS_RX = /^https?:\/\/(www\.)?(w3\.org|purl\.org|xmlns\.com|schema\.org|ns\.adobe\.com|schemas\.(xmlsoap|microsoft|openxmlformats)\.)/i;
   const STRIP_TEXT = /^(html?|css|m?js|cjs|json|xml|svg|txt|md|csv|tsv|ini|cfg|ya?ml|plist|atlas|gltf)$/;
 
-  function makeStripper({ replacement, keep, scope, protect }) {
+  // Plain domains: only real TLDs. Generic ones are matched anywhere in strings/text; country codes only in prose
+  // (strings containing spaces, page text), because keys like "intro.de" are common in translation files.
+  // TLDs that collide with everyday code names (app, game, page, name, id, info, play, top, win, online…) are left out on purpose.
+  const STRONG_TLD = new Set("com net org edu gov io co gg me ai tv fm ly xyz biz site fun club pro tech cloud games studio blog shop icu vip lol dev cc".split(" "));
+  const CC_TLD = new Set("uk de fr ru ca au jp cn br eu ch se be es nl pl kr tw hk sg nz za mx ar ua cz ro gr pt dk fi tr vn th ph pk ir".split(" "));
+  const DOMAIN_RX = /(?<![\w@.\-/:\\])((?:www\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,24}))(?::\d{2,5})?((?:\\?\/[^\s"'`<>()\\]*)*)(?![\w-]|\.[a-z0-9])/gi;
+  const BUILTIN_KEEP = /^(socket\.io)$/i;
+
+  // Calls fn on the inside of every string literal in JS/JSON/CSS source; code, comments and regex literals are left alone.
+  function mapJsStrings(src, fn) {
+    let out = "", i = 0, last = 0, prev = "";
+    const n = src.length;
+    while (i < n) {
+      const c = src[i];
+      if (c === "/" && src[i + 1] === "/") { const e = src.indexOf("\n", i); i = e < 0 ? n : e; continue; }
+      if (c === "/" && src[i + 1] === "*") { const e = src.indexOf("*/", i + 2); i = e < 0 ? n : e + 2; continue; }
+      if (c === '"' || c === "'" || c === "`") {
+        let j = i + 1;
+        while (j < n && src[j] !== c) {
+          if (src[j] === "\\") j++;
+          else if (c !== "`" && src[j] === "\n") break;
+          j++;
+        }
+        out += src.slice(last, i + 1) + fn(src.slice(i + 1, j));
+        last = j;
+        i = j + 1;
+        prev = c;
+        continue;
+      }
+      if (c === "/" && (!prev || /[(,=:[!&|?{};+\-*%~^<>]/.test(prev) || /\b(return|typeof|case|in|of|void|delete|throw|yield|await)$/.test(src.slice(Math.max(0, i - 10), i).trimEnd()))) {
+        let j = i + 1, cls = false; // regex literal: skip it
+        while (j < n) {
+          const d = src[j];
+          if (d === "\\") { j += 2; continue; }
+          if (d === "\n") break;
+          if (cls) { if (d === "]") cls = false; } else if (d === "[") cls = true; else if (d === "/") break;
+          j++;
+        }
+        i = j + 1;
+        prev = "/";
+        continue;
+      }
+      if (c !== " " && c !== "\t" && c !== "\n" && c !== "\r") prev = c;
+      i++;
+    }
+    return out + src.slice(last);
+  }
+
+  function makeStripper({ replacement, keep, scope, protect, domains = true }) {
     const keepList = String(keep || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
     const hosts = new Map();
     let count = 0;
@@ -1416,7 +1464,31 @@
     const navRx = /((?:\bwindow\.)?\bopen\s*\(\s*|\blocation(?:\.href)?\s*=\s*|\blocation\.(?:assign|replace)\s*\(\s*)(["'`])((?:https?:)?\/\/[^"'`]+)\2/g;
     const urlRx = /https?:(?:\\?\/){2}(?:[^\s"'`()<>\\]|\\\/)+/g;
 
-    function strip(text, { html = false, base = null } = {}) {
+    const domainPass = (text, prose) => text.replace(DOMAIN_RX, (m, host, tld, path) => {
+      const t = tld.toLowerCase(), h = host.toLowerCase(), bare = h.replace(/^www\./, "");
+      const labels = bare.split(".");
+      const strong = h.startsWith("www.") || STRONG_TLD.has(t) || (CC_TLD.has(t) && labels.length >= 3 && /^(co|com|org|net|gov|ac|edu)$/.test(labels[labels.length - 2]));
+      if (!strong && !(prose && CC_TLD.has(t))) return m;
+      if (BUILTIN_KEEP.test(bare) || (replacement && replacement.toLowerCase().includes(bare))) return m;
+      if (protect && protect.host && protect.host(bare)) return m;
+      if (keepList.some((k) => (h + path).toLowerCase().includes(k))) return m;
+      const trail = m.match(/[.,;:!?]+$/);
+      note(bare);
+      return replacement + (trail ? trail[0] : "");
+    });
+    const stripDomains = (text, kind) => {
+      if (kind === "code") return mapJsStrings(text, (str) => domainPass(str, /\s/.test(str)));
+      if (kind === "html") {
+        return text.replace(/(<(script|style)\b([^>]*)>)([\s\S]*?)(<\/\2\s*>)|([^<]+|<(?!script\b|style\b)[^<]*)/gi, (m, open, tag, attrs, body, close, rest) => {
+          if (rest !== undefined) return domainPass(rest, true);
+          const isCode = tag.toLowerCase() === "style" || !/type\s*=\s*["']?(?!(text|application)\/(javascript|ecmascript|json|ld\+json)|module)[\w/+-]+/i.test(attrs);
+          return open + (isCode ? stripDomains(body, "code") : domainPass(body, true)) + close;
+        });
+      }
+      return domainPass(text, true);
+    };
+
+    function strip(text, { html = false, base = null, ext = null } = {}) {
       if (html) {
         text = text.replace(anchorRx, (m, pre, q, v) => {
           const t = v.trim();
@@ -1436,7 +1508,7 @@
         return pre + q + replacement + q;
       });
       if (scope === "links") return text;
-      return text.replace(urlRx, (m) => {
+      text = text.replace(urlRx, (m) => {
         const trail = m.match(/[.,;:!?]+$/);
         const core = trail ? m.slice(0, -trail[0].length) : m;
         const norm = core.replace(/\\\//g, "/");
@@ -1444,6 +1516,9 @@
         note(norm);
         return (core.includes("\\/") ? replacement.replace(/\//g, "\\/") : replacement) + (trail ? trail[0] : "");
       });
+      if (!domains) return text;
+      const e = String(ext || "").toLowerCase();
+      return stripDomains(text, html || /^html?$/.test(e) ? "html" : /^(m?js|cjs|json|css|gltf|atlas)$/.test(e) ? "code" : "text");
     }
     const summary = () => {
       const top = [...hosts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([h, n]) => h + " ×" + n).join(", ");
@@ -1453,13 +1528,16 @@
   }
 
   // Files that make up a rip: exact URLs plus the folders they live in (used as base URLs by game code).
-  function ripProtector(urls) {
-    const files = new Set(), dirs = new Set();
+  function ripProtector(urls, pageUrl) {
+    const files = new Set(), dirs = new Set(), hosts = new Set();
+    let pageHost = "";
+    try { pageHost = new URL(pageUrl).hostname.replace(/^www\./, ""); } catch {}
     for (const u of urls) {
       if (!isHttp(u)) continue;
       const nq = u.split("#")[0];
       files.add(nq);
       files.add(nq.split("?")[0]);
+      try { const h = new URL(nq).hostname.replace(/^www\./, "").toLowerCase(); if (h !== pageHost) hosts.add(h); } catch {}
       let d = nq.split("?")[0].replace(/[^/]*$/, "");
       while (/^https?:\/\/[^/]+\/./.test(d)) { dirs.add(d); d = d.replace(/[^/]*\/$/, ""); }
       dirs.add(d);
@@ -1467,6 +1545,7 @@
     return {
       file: (u) => { const x = u.split("#")[0]; return files.has(x) || files.has(x.split("?")[0]); },
       dir: (u) => { const x = u.split(/[?#]/)[0]; return dirs.has(x) || dirs.has(x + "/"); },
+      host: (h) => hosts.has(String(h).toLowerCase()),
     };
   }
 
@@ -1648,7 +1727,7 @@ if __name__ == "__main__":
     const pagePath = pagePathOf(win);
     const origin = win.location.origin;
     const rewrite = opts.offline ? makeRewriter([...items, { url: pageUrl, path: pagePath }], origin) : null;
-    const stripper = opts.strip ? makeStripper({ replacement: opts.stripWith, keep: opts.stripKeep, scope: opts.stripScope, protect: ripProtector([...items.map((x) => x.url), pageUrl]) }) : null;
+    const stripper = opts.strip ? makeStripper({ replacement: opts.stripWith, keep: opts.stripKeep, scope: opts.stripScope, protect: ripProtector([...items.map((x) => x.url), pageUrl], pageUrl), domains: opts.stripDomains }) : null;
 
     let html = await getPageHtml(win, opts.originalHtml);
     if (stripper) html = stripper.strip(html, { html: true, base: pageUrl });
@@ -1717,7 +1796,7 @@ if __name__ == "__main__":
         if (txt != null) {
           if (/^(m?js|cjs)$/.test(it.inner) && txt.includes("loadPackage({")) emPkgs.push(...findEmscriptenPackages(txt));
           let t = txt;
-          if (stripper) t = stripper.strip(t, { html: /^html?$/.test(it.inner), base: it.url });
+          if (stripper) t = stripper.strip(t, { html: /^html?$/.test(it.inner), base: it.url, ext: it.inner });
           if (rewrite) {
             t = rewrite(t);
             if (/^html?$/.test(it.inner)) t = t.replace(/\s(integrity|nonce)=("[^"]*"|'[^']*')/gi, "");
@@ -1952,7 +2031,7 @@ if __name__ == "__main__":
     log("Packing " + list.length + " files into a single self-contained HTML (virtual filesystem)...");
     const files = new Array(list.length), blocks = new Array(list.length);
     const pageUrl = win.location.href.split("#")[0];
-    const stripper = opts.strip ? makeStripper({ replacement: opts.stripWith, keep: opts.stripKeep, scope: opts.stripScope, protect: ripProtector([...list.map((x) => x.url), pageUrl]) }) : null;
+    const stripper = opts.strip ? makeStripper({ replacement: opts.stripWith, keep: opts.stripKeep, scope: opts.stripScope, protect: ripProtector([...list.map((x) => x.url), pageUrl], pageUrl), domains: opts.stripDomains }) : null;
     let bytes = 0, done = 0, failed = 0;
     await pool(list, opts.stealth ? 1 : Math.min(4, opts.concurrency), async (it, i) => {
       let data;
@@ -1962,7 +2041,7 @@ if __name__ == "__main__":
       if (COMPRESSED_SUFFIX.test(it.ext)) data = await maybeDecompress(data, it.path, log);
       if (stripper && STRIP_TEXT.test(it.inner)) {
         const txt = decodeUtf8(data);
-        if (txt != null) { const t = stripper.strip(txt, { html: /^html?$/.test(it.inner), base: it.url }); if (t !== txt) data = enc.encode(t); }
+        if (txt != null) { const t = stripper.strip(txt, { html: /^html?$/.test(it.inner), base: it.url, ext: it.inner }); if (t !== txt) data = enc.encode(t); }
       }
       bytes += data.length;
       const k = it.inner === "css" ? "css" : /^(m?js|cjs)$/.test(it.inner) ? "js" : "";
@@ -2113,7 +2192,7 @@ if __name__ == "__main__":
     let out = doc.documentElement.outerHTML;
     if (opts.strip) {
       const pageUrl = win.location.href.split("#")[0];
-      const st = makeStripper({ replacement: opts.stripWith, keep: opts.stripKeep, scope: opts.stripScope, protect: ripProtector([...state.items.map((x) => x.url), pageUrl]) });
+      const st = makeStripper({ replacement: opts.stripWith, keep: opts.stripKeep, scope: opts.stripScope, protect: ripProtector([...state.items.map((x) => x.url), pageUrl], pageUrl), domains: opts.stripDomains });
       out = st.strip(out, { html: true, base: pageUrl });
       log("Link stripper: " + st.summary(), st.count ? "ok" : "");
     }
@@ -2413,7 +2492,7 @@ if __name__ == "__main__":
   ui.close.classList.add("close");
   ui.hdr = el("div", { className: "hdr" }, [
     el("div", { className: "logo" }),
-    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v2.3" })]), ui.sub]),
+    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v2.4" })]), ui.sub]),
     ui.engines, ui.max, ui.min, ui.close,
   ]);
 
@@ -2516,6 +2595,7 @@ if __name__ == "__main__":
         ]),
         group("Link stripper", [
           opt("strip", "Strip links", "replace outside links in exported files", false),
+          opt("stripDomains", "Plain domains", "also replace bare domains like coolgames.com", true),
           optRow("Replace with", "placeholder", ui.stripWith),
           optRow("Keep", "never replace", ui.stripKeep),
           optRow("Scope", "what counts as a link", ui.stripScope),
@@ -3068,7 +3148,7 @@ if __name__ == "__main__":
     strip: ui.strip.checked, ...stripSettings(),
   });
   // Quotes, angle brackets and backslashes would break the HTML/JS the replacement is written into.
-  const stripSettings = () => ({ stripWith: ui.stripWith.value.replace(/["'`<>\\]/g, "").trim(), stripKeep: ui.stripKeep.value, stripScope: ui.stripScope.value });
+  const stripSettings = () => ({ stripWith: ui.stripWith.value.replace(/["'`<>\\]/g, "").trim(), stripKeep: ui.stripKeep.value, stripScope: ui.stripScope.value, stripDomains: ui.stripDomains.checked });
   const selected = () => state.items.filter((x) => x.checked);
 
   const setBusy = (b) => {
@@ -3158,7 +3238,7 @@ if __name__ == "__main__":
   };
   async function stripLocalFiles(files, { log, progress }) {
     const o = stripSettings();
-    const st = makeStripper({ replacement: o.stripWith, keep: o.stripKeep, scope: o.stripScope, protect: null });
+    const st = makeStripper({ replacement: o.stripWith, keep: o.stripKeep, scope: o.stripScope, protect: null, domains: o.stripDomains });
     const out = [];
     let changed = 0, zipped = false;
     const process = (path, data) => {
@@ -3166,7 +3246,7 @@ if __name__ == "__main__":
       if (data && STRIP_TEXT.test(ext)) {
         const txt = decodeUtf8(data);
         if (txt != null) {
-          const t = st.strip(txt, { html: /^html?$/.test(ext) });
+          const t = st.strip(txt, { html: /^html?$/.test(ext), ext });
           if (t !== txt) { changed++; data = enc.encode(t); }
         }
       }
@@ -3253,7 +3333,7 @@ if __name__ == "__main__":
     if (window.__assetRipper && window.__assetRipper.destroy === destroy) delete window.__assetRipper;
   }
   ui.close.onclick = destroy;
-  window.__assetRipper = { destroy, state, mon, version: "2.3" };
+  window.__assetRipper = { destroy, state, mon, version: "2.4" };
 
   refreshContexts();
   log("Asset Ripper 2 ready. Tip: keep 'Live capture' on and play the game to catch lazily loaded assets.");
