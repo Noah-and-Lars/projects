@@ -1386,6 +1386,133 @@
   }
 
   // Rewrites absolute URLs in text so the zip works from a local server rooted at the zip.
+  // ───────────────────────────── link stripper ─────────────────────────────
+  // Replaces outside links in text files with a placeholder, without breaking the game:
+  // files that are part of the rip, the folders they load from, and XML/SVG namespaces are never touched.
+  const NS_RX = /^https?:\/\/(www\.)?(w3\.org|purl\.org|xmlns\.com|schema\.org|ns\.adobe\.com|schemas\.(xmlsoap|microsoft|openxmlformats)\.)/i;
+  const STRIP_TEXT = /^(html?|css|m?js|cjs|json|xml|svg|txt|md|csv|tsv|ini|cfg|ya?ml|plist|atlas|gltf)$/;
+
+  function makeStripper({ replacement, keep, scope, protect }) {
+    const keepList = String(keep || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+    const hosts = new Map();
+    let count = 0;
+    const isReplacement = (u) => replacement && (u === replacement || u.startsWith(replacement));
+    const isLocal = (u) => /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\])(?=[:/]|$)/i.test(u);
+    // strict: clickable links — only exact ripped files survive. lenient: also keep folders the rip loads from.
+    const shouldStrip = (u, strict) => {
+      if (!u || isReplacement(u) || NS_RX.test(u) || isLocal(u)) return false;
+      const l = u.toLowerCase();
+      if (keepList.some((k) => l.includes(k))) return false;
+      if (protect && (protect.file(u) || (!strict && protect.dir(u)))) return false;
+      return true;
+    };
+    const note = (u) => {
+      count++;
+      let h = u;
+      try { h = new URL(u).host || u.split(":")[0]; } catch {}
+      hosts.set(h, (hosts.get(h) || 0) + 1);
+    };
+    const anchorRx = /(<(?:a|area)\b[^>]*?\bhref\s*=\s*)(["'])([^"']*)\2/gi;
+    const navRx = /((?:\bwindow\.)?\bopen\s*\(\s*|\blocation(?:\.href)?\s*=\s*|\blocation\.(?:assign|replace)\s*\(\s*)(["'`])((?:https?:)?\/\/[^"'`]+)\2/g;
+    const urlRx = /https?:(?:\\?\/){2}(?:[^\s"'`()<>\\]|\\\/)+/g;
+
+    function strip(text, { html = false, base = null } = {}) {
+      if (html) {
+        text = text.replace(anchorRx, (m, pre, q, v) => {
+          const t = v.trim();
+          if (!t || t[0] === "#" || /^(javascript|data|blob):/i.test(t)) return m;
+          let abs = t;
+          if (/^(mailto|tel|sms):/i.test(t)) { if (!shouldStrip(t, true)) return m; note(t); return pre + q + replacement + q; }
+          try { abs = new URL(t, base || undefined).href; } catch { if (!/^(https?:)?\/\//i.test(t)) return m; }
+          if (!shouldStrip(abs, true)) return m;
+          note(abs);
+          return pre + q + replacement + q;
+        });
+      }
+      text = text.replace(navRx, (m, pre, q, u) => {
+        const abs = u.startsWith("//") ? "https:" + u : u;
+        if (!shouldStrip(abs, true)) return m;
+        note(abs);
+        return pre + q + replacement + q;
+      });
+      if (scope === "links") return text;
+      return text.replace(urlRx, (m) => {
+        const trail = m.match(/[.,;:!?]+$/);
+        const core = trail ? m.slice(0, -trail[0].length) : m;
+        const norm = core.replace(/\\\//g, "/");
+        if (!shouldStrip(norm, false)) return m;
+        note(norm);
+        return (core.includes("\\/") ? replacement.replace(/\//g, "\\/") : replacement) + (trail ? trail[0] : "");
+      });
+    }
+    const summary = () => {
+      const top = [...hosts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([h, n]) => h + " ×" + n).join(", ");
+      return count ? "Replaced " + count + " link(s)" + (top ? " — " + top + (hosts.size > 6 ? ", …" : "") : "") : "No outside links found";
+    };
+    return { strip, summary, get count() { return count; } };
+  }
+
+  // Files that make up a rip: exact URLs plus the folders they live in (used as base URLs by game code).
+  function ripProtector(urls) {
+    const files = new Set(), dirs = new Set();
+    for (const u of urls) {
+      if (!isHttp(u)) continue;
+      const nq = u.split("#")[0];
+      files.add(nq);
+      files.add(nq.split("?")[0]);
+      let d = nq.split("?")[0].replace(/[^/]*$/, "");
+      while (/^https?:\/\/[^/]+\/./.test(d)) { dirs.add(d); d = d.replace(/[^/]*\/$/, ""); }
+      dirs.add(d);
+    }
+    return {
+      file: (u) => { const x = u.split("#")[0]; return files.has(x) || files.has(x.split("?")[0]); },
+      dir: (u) => { const x = u.split(/[?#]/)[0]; return dirs.has(x) || dirs.has(x + "/"); },
+    };
+  }
+
+  // Minimal zip reader (stored + deflate, ZIP64) for the strip-files tool.
+  async function readZip(b) {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    let eocd = -1;
+    for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) throw new Error("not a zip file");
+    let count = dv.getUint16(eocd + 10, true), cdOff = dv.getUint32(eocd + 16, true);
+    if (cdOff === 0xffffffff || count === 0xffff) {
+      const loc = eocd - 20;
+      if (loc >= 0 && dv.getUint32(loc, true) === 0x07064b50) {
+        const rec = Number(dv.getBigUint64(loc + 8, true));
+        count = Number(dv.getBigUint64(rec + 32, true));
+        cdOff = Number(dv.getBigUint64(rec + 48, true));
+      }
+    }
+    const out = [];
+    let p = cdOff;
+    for (let n = 0; n < count && dv.getUint32(p, true) === 0x02014b50; n++) {
+      const method = dv.getUint16(p + 10, true), flags = dv.getUint16(p + 8, true);
+      let csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true), off = dv.getUint32(p + 42, true);
+      const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+      const name = new TextDecoder(flags & 0x800 ? "utf-8" : "latin1").decode(b.subarray(p + 46, p + 46 + nl));
+      for (let x = p + 46 + nl; x < p + 46 + nl + xl;) { // ZIP64 extra field
+        const id = dv.getUint16(x, true), sz = dv.getUint16(x + 2, true);
+        if (id === 1) {
+          let q = x + 4;
+          if (usize === 0xffffffff) { usize = Number(dv.getBigUint64(q, true)); q += 8; }
+          if (csize === 0xffffffff) { csize = Number(dv.getBigUint64(q, true)); q += 8; }
+          if (off === 0xffffffff) { off = Number(dv.getBigUint64(q, true)); }
+        }
+        x += 4 + sz;
+      }
+      p += 46 + nl + xl + cl;
+      if (name.endsWith("/")) continue;
+      const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+      const raw = b.subarray(start, start + csize);
+      if (method === 0) out.push({ name, data: raw });
+      else if (method === 8) out.push({ name, data: await streamThrough(raw, new DecompressionStream("deflate-raw")) });
+      else out.push({ name, data: null, method });
+    }
+    return out;
+  }
+
   function makeRewriter(entries, origin) {
     const map = new Map();
     for (const { url, path } of entries) {
@@ -1419,7 +1546,7 @@
     b.type = "button";
     b.title = "Fullscreen";
     b.setAttribute("aria-label", "Fullscreen");
-    b.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:2147483647;width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(12,15,26,.72);color:#fff;cursor:pointer;opacity:0;transition:opacity .3s;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 8px 24px rgba(0,0,0,.45)";
+    b.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:2147483647;width:36px;height:36px;display:grid;place-items:center;padding:0;border-radius:2px;border:1px solid rgba(255,255,255,.28);background:rgba(0,0,0,.62);color:#e6e6e6;cursor:pointer;opacity:0;transition:opacity .25s";
     var isFs = function () { return d.fullscreenElement || d.webkitFullscreenElement; };
     var show = function () { b.style.opacity = "1"; clearTimeout(t); t = setTimeout(function () { if (!b.matches(":hover")) b.style.opacity = "0"; }, 2500); };
     b.onclick = function (e) {
@@ -1521,8 +1648,10 @@ if __name__ == "__main__":
     const pagePath = pagePathOf(win);
     const origin = win.location.origin;
     const rewrite = opts.offline ? makeRewriter([...items, { url: pageUrl, path: pagePath }], origin) : null;
+    const stripper = opts.strip ? makeStripper({ replacement: opts.stripWith, keep: opts.stripKeep, scope: opts.stripScope, protect: ripProtector([...items.map((x) => x.url), pageUrl]) }) : null;
 
     let html = await getPageHtml(win, opts.originalHtml);
+    if (stripper) html = stripper.strip(html, { html: true, base: pageUrl });
     if (rewrite) html = rewrite(html).replace(/\s(integrity|nonce)=("[^"]*"|'[^']*')/gi, "");
     if (opts.fsButton) html = injectBeforeBodyEnd(html, "<" + "script>" + escScript(FS_SNIPPET) + "</" + "script>");
     await zip.add(pagePath, enc.encode(html));
@@ -1587,11 +1716,13 @@ if __name__ == "__main__":
         const txt = decodeUtf8(data);
         if (txt != null) {
           if (/^(m?js|cjs)$/.test(it.inner) && txt.includes("loadPackage({")) emPkgs.push(...findEmscriptenPackages(txt));
+          let t = txt;
+          if (stripper) t = stripper.strip(t, { html: /^html?$/.test(it.inner), base: it.url });
           if (rewrite) {
-            let t = rewrite(txt);
+            t = rewrite(t);
             if (/^html?$/.test(it.inner)) t = t.replace(/\s(integrity|nonce)=("[^"]*"|'[^']*')/gi, "");
-            if (t !== txt) out = enc.encode(t);
           }
+          if (t !== txt) out = enc.encode(t);
         }
       }
       const finalPath = await zip.add(it.path, out);
@@ -1637,6 +1768,7 @@ if __name__ == "__main__":
     if (streaming) log("Zip written to disk (" + fmtBytes(zip.offset) + ")", "ok");
     else triggerDownload(blob, zipName, "application/zip");
     if (failed) log(failed + " file(s) failed (usually cross-origin files without CORS)", "warn");
+    if (stripper) log("Link stripper: " + stripper.summary(), stripper.count ? "ok" : "");
   }
 
   // ───────────────────────────── standalone HTML ─────────────────────────────
@@ -1819,6 +1951,8 @@ if __name__ == "__main__":
     const list = items.filter((it) => isHttp(it.url));
     log("Packing " + list.length + " files into a single self-contained HTML (virtual filesystem)...");
     const files = new Array(list.length), blocks = new Array(list.length);
+    const pageUrl = win.location.href.split("#")[0];
+    const stripper = opts.strip ? makeStripper({ replacement: opts.stripWith, keep: opts.stripKeep, scope: opts.stripScope, protect: ripProtector([...list.map((x) => x.url), pageUrl]) }) : null;
     let bytes = 0, done = 0, failed = 0;
     await pool(list, opts.stealth ? 1 : Math.min(4, opts.concurrency), async (it, i) => {
       let data;
@@ -1826,6 +1960,10 @@ if __name__ == "__main__":
       catch (e) { if (signal.aborted) throw e; failed++; log("Failed: " + it.path + " (" + e.message + ")", "err"); return; }
       finally { progress(++done, list.length, bytes, it.path); }
       if (COMPRESSED_SUFFIX.test(it.ext)) data = await maybeDecompress(data, it.path, log);
+      if (stripper && STRIP_TEXT.test(it.inner)) {
+        const txt = decodeUtf8(data);
+        if (txt != null) { const t = stripper.strip(txt, { html: /^html?$/.test(it.inner), base: it.url }); if (t !== txt) data = enc.encode(t); }
+      }
       bytes += data.length;
       const k = it.inner === "css" ? "css" : /^(m?js|cjs)$/.test(it.inner) ? "js" : "";
       files[i] = { u: it.url, t: MIME[it.inner] || "application/octet-stream", k, i: String(i) };
@@ -1835,7 +1973,7 @@ if __name__ == "__main__":
     const M = {
       page: win.location.href.split("#")[0],
       base: win.document.baseURI,
-      html: await getPageHtml(win, opts.originalHtml),
+      html: stripper ? stripper.strip(await getPageHtml(win, opts.originalHtml), { html: true, base: pageUrl }) : await getPageHtml(win, opts.originalHtml),
       files: files.filter(Boolean),
       fs: opts.fsButton ? FS_SNIPPET : null,
     };
@@ -1847,6 +1985,7 @@ if __name__ == "__main__":
       "<" + "script>" + escScript(boot) + "</" + "script></body></html>",
     ], name + "-standalone.html", "text/html");
     if (failed) log(failed + " file(s) missing; the page will try the network for them", "warn");
+    if (stripper) log("Link stripper: " + stripper.summary(), stripper.count ? "ok" : "");
   }
 
   async function packUnity(items, opts, { log, progress, signal }) {
@@ -1971,7 +2110,14 @@ if __name__ == "__main__":
       } catch (e) { log("Kept external script " + sc.getAttribute("src"), "warn"); }
     }
     if (opts.fsButton) { const fsScript = doc.createElement("script"); fsScript.textContent = FS_SNIPPET; doc.body.appendChild(fsScript); }
-    triggerDownload(["<!DOCTYPE html>\n", doc.documentElement.outerHTML], siteNameOf(win) + "-inline.html", "text/html");
+    let out = doc.documentElement.outerHTML;
+    if (opts.strip) {
+      const pageUrl = win.location.href.split("#")[0];
+      const st = makeStripper({ replacement: opts.stripWith, keep: opts.stripKeep, scope: opts.stripScope, protect: ripProtector([...state.items.map((x) => x.url), pageUrl]) });
+      out = st.strip(out, { html: true, base: pageUrl });
+      log("Link stripper: " + st.summary(), st.count ? "ok" : "");
+    }
+    triggerDownload(["<!DOCTYPE html>\n", out], siteNameOf(win) + "-inline.html", "text/html");
   }
 
   async function exportStandalone(items, opts, ctx) {
@@ -1999,44 +2145,14 @@ if __name__ == "__main__":
     for (const c of [].concat(kids)) if (c != null && c !== false) n.append(c);
     return n;
   };
-  const ICONS = {
-    logo: "M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5",
-    x: "M18 6 6 18M6 6l12 12",
-    minus: "M5 12h14",
-    plus: "M12 5v14M5 12h14",
-    refresh: "M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6",
-    search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35",
-    download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
-    code: "M16 18l6-6-6-6M8 6l-6 6 6 6",
-    copy: "M9 9h11v11H9zM5 15H4V4h11v1",
-    terminal: "M4 17l6-6-6-6M12 19h8",
-    camera: "M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
-    external: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3",
-    stop: "M6 6h12v12H6z",
-    box: "M21 16V8l-9-5-9 5v8l9 5 9-5zM3.3 7 12 12l8.7-5M12 22V12",
-    check: "M20 6 9 17l-5-5",
-    pause: "M6 4h4v16H6zM14 4h4v16h-4z",
-    play: "M6 3l14 9-14 9V3z",
-    trash: "M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6",
-    radio: "M4.9 19.1a10 10 0 0 1 0-14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M19.1 4.9a10 10 0 0 1 0 14.2M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2z",
-    users: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
-    maximize: "M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3",
-    restore: "M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3",
-    inbox: "M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
-  };
-  const SVGNS = "http://www.w3.org/2000/svg";
-  const icon = (name, size = 16) => {
-    const s = document.createElementNS(SVGNS, "svg");
-    for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) s.setAttribute(k, v);
-    const p = document.createElementNS(SVGNS, "path");
-    p.setAttribute("d", ICONS[name]);
-    s.appendChild(p);
-    return s;
-  };
+  // Text glyphs instead of an icon set: keeps the UI terminal-like.
+  const GLYPH = { refresh: "↻", download: "↓", stop: "■", pause: "‖", play: "▶", x: "×", minus: "_", plus: "+", maximize: "□", restore: "▣", search: ">", external: "↗", tool: "$" };
+  const icon = (name) => el("span", { className: "gl", textContent: GLYPH[name] || "", "aria-hidden": "true" });
   const TYPE_COLORS = {
-    "3D Model": "#a78bfa", Texture: "#34d399", Audio: "#fbbf24", Video: "#f472b6", Font: "#22d3ee",
-    "Bundle / Binary": "#fb923c", Script: "#60a5fa", "Page / Style": "#fb7185", Data: "#2dd4bf", Other: "#94a3b8",
+    "3D Model": "#bf8ad4", Texture: "#8fcf6a", Audio: "#d8b66a", Video: "#e0686a", Font: "#6bc2c0",
+    "Bundle / Binary": "#d6935a", Script: "#72a7d6", "Page / Style": "#c9cdd1", Data: "#6bc2c0", Other: "#7d848a",
   };
+  const TYPE_CODE = { "3D Model": "mdl", Texture: "tex", Audio: "aud", Video: "vid", Font: "fnt", "Bundle / Binary": "bin", Script: "js", "Page / Style": "web", Data: "dat", Other: "---" };
   const tint = (hex, a) => { const n = parseInt(hex.slice(1), 16); return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")"; };
   const colorize = (node, type) => {
     const c = TYPE_COLORS[type] || TYPE_COLORS.Other;
@@ -2044,7 +2160,7 @@ if __name__ == "__main__":
     node.style.setProperty("--cbg", tint(c, 0.13));
     return node;
   };
-  const btn = (label, iconName, cls = "", title = "") => el("button", { className: "btn " + cls, title }, [iconName ? icon(iconName, 15) : null, label ? el("span", { textContent: label }) : null]);
+  const btn = (label, iconName, cls = "", title = "") => el("button", { className: "btn " + cls, title }, [iconName && GLYPH[iconName] ? icon(iconName) : null, label ? el("span", { textContent: label }) : null]);
   const iconBtn = (iconName, title) => el("button", { className: "ib", title, "aria-label": title }, icon(iconName, 16));
 
   const host = el("div", { id: "__gr_overlay" });
@@ -2052,226 +2168,240 @@ if __name__ == "__main__":
   const root = host.attachShadow({ mode: "open" });
   root.append(el("style", {
     textContent: `
-      *{box-sizing:border-box;margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
-      .panel{--bg:#0a0d14;--bg2:#0f1320;--bg3:#161b2b;--line:#1d2335;--line2:#29314b;--text:#e7eaf3;--muted:#8d96ae;--dim:#5d6682;
-        --ok:#34d399;--warn:#fbbf24;--err:#f87171;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-        position:relative;width:min(720px,calc(100vw - 24px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;
-        color:var(--text);font-size:13px;line-height:1.4;color-scheme:dark;
-        background:radial-gradient(120% 60% at 0% 0%,rgba(99,102,241,.13),transparent 60%),linear-gradient(180deg,#11152299,#0a0d14f7),#0a0d14;
-        border:1px solid var(--line2);border-radius:16px;overflow:hidden;
-        box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 30px 80px -20px rgba(0,0,0,.85),0 0 70px -35px rgba(124,58,237,.7);
-        animation:pop .24s cubic-bezier(.2,.9,.3,1.15)}
-      @keyframes pop{from{opacity:0;transform:translateY(-10px) scale(.98)}}
-      @keyframes fade{from{opacity:0;transform:translateY(4px)}}
-      @keyframes spin{to{transform:rotate(360deg)}}
-      @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.55)}70%,100%{box-shadow:0 0 0 7px rgba(52,211,153,0)}}
-      @keyframes shimmer{to{background-position:-200% 0}}
-      *{scrollbar-width:thin;scrollbar-color:#2a3350 transparent}
-      ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#2a3350;border-radius:10px;border:3px solid transparent;background-clip:padding-box}
+      *{box-sizing:border-box;margin:0}
+      .panel{--bg:#0b0c0d;--bg1:#111315;--bg2:#181b1e;--line:#22262a;--line2:#30353a;--fg:#c9cdd1;--dim:#7d848a;--mute:#4e5459;
+        --acc:#8fcf6a;--ink:#0b0c0d;--red:#e0686a;--yel:#d8b66a;--blu:#72a7d6;--cya:#6bc2c0;--mag:#bf8ad4;--org:#d6935a;
+        --mono:"JetBrains Mono","Fira Code","SF Mono","Cascadia Mono",ui-monospace,Menlo,Consolas,"Liberation Mono",monospace;
+        position:relative;width:min(780px,calc(100vw - 24px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;
+        font:12px/1.5 var(--mono);color:var(--fg);background:var(--bg);color-scheme:dark;font-variant-ligatures:none;
+        border:1px solid var(--line2);border-radius:2px;box-shadow:0 14px 40px rgba(0,0,0,.55);overflow:hidden}
+      .panel *{font-family:var(--mono)}
+      ::selection{background:var(--acc);color:var(--ink)}
+      *{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+      ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:var(--line2)}::-webkit-scrollbar-track{background:transparent}
+      :focus-visible{outline:1px solid var(--acc);outline-offset:-1px}
+      @keyframes blink{50%{opacity:0}}
+      [hidden]{display:none!important}
 
-      .hdr{display:flex;align-items:center;gap:11px;padding:12px 12px 12px 14px;cursor:grab;user-select:none}
+      /* title bar */
+      .hdr{display:flex;align-items:center;gap:10px;height:30px;padding:0 2px 0 10px;background:var(--bg1);border-bottom:1px solid var(--line);cursor:grab;user-select:none}
       .hdr:active{cursor:grabbing}
-      .logo{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:#fff;flex-shrink:0;
-        background:linear-gradient(135deg,#6366f1,#a855f7);box-shadow:0 6px 16px -6px rgba(139,92,246,.9),inset 0 1px 0 rgba(255,255,255,.25)}
-      .busy .logo svg{animation:spin 1.4s linear infinite}
-      .ttl{display:flex;flex-direction:column;min-width:0;gap:1px}
-      .ttl b{font-size:14px;font-weight:650;letter-spacing:.15px}
-      .ttl b em{font-style:normal;font-size:10px;font-weight:700;color:#c4b5fd;background:rgba(139,92,246,.18);padding:1px 6px;border-radius:999px;margin-left:6px;vertical-align:2px}
-      .ttl span{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
-      .engines{flex:1;display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;min-width:0}
-      .eng{font-size:10.5px;font-weight:650;padding:3px 9px;border-radius:999px;color:#c7d2fe;background:rgba(99,102,241,.14);border:1px solid rgba(99,102,241,.35);white-space:nowrap}
-      .ib{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer;padding:0;flex-shrink:0;transition:all .15s}
-      .ib:hover{background:var(--bg3);color:var(--text);border-color:var(--line2)}
-      .ib.close:hover{background:rgba(248,113,113,.12);color:#fca5a5;border-color:rgba(248,113,113,.35)}
+      .logo{width:7px;height:13px;background:var(--acc);flex-shrink:0}
+      .logo .gl{display:none}
+      .busy .logo{animation:blink 1s steps(1) infinite}
+      .ttl{display:flex;align-items:baseline;gap:10px;min-width:0}
+      .ttl b{font-weight:700;letter-spacing:.2px;white-space:nowrap}
+      .ttl b em{font-style:normal;font-weight:400;color:var(--mute);margin-left:6px}
+      .ttl span{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .engines{flex:1;display:flex;gap:8px;justify-content:flex-end;min-width:0;overflow:hidden}
+      .eng{color:var(--cya);white-space:nowrap}
+      .eng::before{content:"[";color:var(--mute)}.eng::after{content:"]";color:var(--mute)}
+      .ib{width:26px;height:24px;display:grid;place-items:center;padding:0;border:none;background:none;color:var(--dim);cursor:pointer;font-size:13px}
+      .ib:hover{color:var(--fg);background:var(--bg2)}
+      .ib.close:hover{color:var(--ink);background:var(--red)}
 
-      .tabs{display:flex;gap:2px;padding:0 10px;border-bottom:1px solid var(--line)}
-      .tab{position:relative;background:none;border:none;color:var(--muted);font-size:12.5px;font-weight:600;padding:9px 12px 11px;cursor:pointer;display:flex;gap:7px;align-items:center;transition:color .15s}
-      .tab:hover{color:var(--text)}
-      .tab.on{color:var(--text)}
-      .tab.on::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,#6366f1,#a855f7)}
-      .badge{font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--bg3);color:var(--muted);border:1px solid var(--line2);font-variant-numeric:tabular-nums}
-      .badge.alert{background:rgba(251,191,36,.14);color:var(--warn);border-color:rgba(251,191,36,.4)}
-      .content{flex:1;min-height:0;overflow:auto;padding:12px 14px 14px}
-      .pane{display:flex;flex-direction:column;gap:10px;animation:fade .18s}
+      /* tmux-style tabs */
+      .tabs{display:flex;gap:1px;padding:0 6px;background:var(--bg1);border-bottom:1px solid var(--line)}
+      .tab{border:none;background:none;color:var(--dim);padding:3px 10px;cursor:pointer;font-size:12px;display:flex;gap:6px;align-items:baseline}
+      .tab:hover{color:var(--fg)}
+      .tab.on{background:var(--acc);color:var(--ink);font-weight:700}
+      .badge{color:var(--mute);font-weight:400}
+      .badge::before{content:"("}.badge::after{content:")"}
+      .badge.alert{color:var(--yel)}
+      .tab.on .badge{color:var(--ink);opacity:.65}
+      .content{flex:1;min-height:0;overflow:auto;padding:8px 10px 10px}
+      .pane{display:flex;flex-direction:column;gap:8px}
 
-      .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-      .stat{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:9px 12px;min-width:0}
-      .stat .k{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);font-weight:700;display:flex;align-items:center;gap:6px}
-      .stat .v{font-size:19px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.2px}
-      .stat .v small{font-size:12px;color:var(--dim);font-weight:600;margin-left:2px}
-      .dot{width:7px;height:7px;border-radius:50%;background:var(--dim);display:inline-block}
-      .dot.on{background:var(--ok);animation:pulse 1.8s infinite}
+      /* status lines */
+      .stats{display:flex;flex-wrap:wrap;gap:2px 22px;padding:4px 8px;border:1px solid var(--line);background:var(--bg1)}
+      .stat{display:flex;align-items:baseline;gap:6px;min-width:0}
+      .stat .k{color:var(--dim);display:inline-flex;align-items:center;text-transform:lowercase}
+      .stat .k .dot{margin-right:6px}
+      .stat .k::after{content:":"}
+      .stat .v{color:var(--fg);font-weight:700;white-space:nowrap}
+      .stat .v small{color:var(--dim);font-weight:400;margin-left:2px;font-size:12px}
+      .dot{width:6px;height:6px;background:var(--mute);display:inline-block;flex-shrink:0}
+      .dot.on{background:var(--acc)}
 
-      .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-      .field{display:flex;align-items:center;gap:8px;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:0 10px;height:34px;color:var(--dim);flex:1;min-width:170px;transition:border-color .15s,box-shadow .15s}
-      .field:focus-within{border-color:#5b5ff0;box-shadow:0 0 0 3px rgba(99,102,241,.22);color:var(--muted)}
-      .field input{flex:1;background:none;border:none;outline:none;color:var(--text);font-size:12.5px;min-width:0;height:100%}
-      .field input::placeholder{color:var(--dim)}
-      select,.num{height:34px;background:var(--bg2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:12.5px;outline:none;cursor:pointer;transition:border-color .15s}
-      select:hover,.num:hover{border-color:var(--line2)}
-      select:focus,.num:focus{border-color:#5b5ff0;box-shadow:0 0 0 3px rgba(99,102,241,.22)}
+      /* controls */
+      .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+      .field{display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;flex:1;min-width:160px;background:var(--bg);border:1px solid var(--line2);color:var(--acc);cursor:text}
+      .field:focus-within{border-color:var(--acc)}
+      .field input{flex:1;min-width:0;height:100%;border:none;outline:none;background:none;color:var(--fg);font-size:12px}
+      .field input::placeholder{color:var(--mute)}
+      select,.num{height:26px;padding:0 6px;background:var(--bg);color:var(--fg);border:1px solid var(--line2);border-radius:0;font-size:12px;outline:none;cursor:pointer}
+      select:hover,.num:hover{border-color:var(--dim)}
+      select:focus,.num:focus{border-color:var(--acc)}
       select.grow{flex:1;min-width:0}
-      .num{width:70px;cursor:text}
-      .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg2);height:34px}
-      .seg button{background:none;border:none;border-right:1px solid var(--line);color:var(--muted);padding:0 12px;font-size:12px;font-weight:600;cursor:pointer;transition:all .12s}
+      .num{width:56px;cursor:text}
+      .seg{display:flex;height:26px;border:1px solid var(--line2)}
+      .seg button{border:none;border-right:1px solid var(--line2);background:none;color:var(--dim);padding:0 9px;cursor:pointer;font-size:12px;text-transform:lowercase}
       .seg button:last-child{border-right:none}
-      .seg button:hover{background:var(--bg3);color:var(--text)}
-      .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 14px;border-radius:10px;border:1px solid var(--line2);background:var(--bg3);color:var(--text);
-        font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap;transition:transform .08s,background .15s,border-color .15s,filter .15s,box-shadow .15s}
-      .btn:hover:not(:disabled){background:#1d2337;border-color:#3b4669}
-      .btn:active:not(:disabled){transform:translateY(1px)}
-      .btn:focus-visible,.tab:focus-visible,.ib:focus-visible,.seg button:focus-visible{outline:2px solid #818cf8;outline-offset:2px}
-      .btn:disabled{opacity:.45;cursor:not-allowed}
-      .btn.primary{border-color:transparent;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;box-shadow:0 8px 20px -10px rgba(124,58,237,.95),inset 0 1px 0 rgba(255,255,255,.18)}
-      .btn.primary:hover:not(:disabled){filter:brightness(1.12);background:linear-gradient(135deg,#6366f1,#8b5cf6)}
-      .btn.danger{background:rgba(248,113,113,.1);border-color:rgba(248,113,113,.4);color:#fecaca}
-      .btn.danger:hover:not(:disabled){background:rgba(248,113,113,.18);border-color:rgba(248,113,113,.6)}
-      .btn.spin svg{animation:spin 1s linear infinite}
+      .seg button:hover{color:var(--fg);background:var(--bg2)}
+      .seg button.on{color:var(--acc);background:var(--bg2)}
+      .btn{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:1px solid var(--line2);border-radius:0;background:var(--bg1);color:var(--fg);
+        font-size:12px;cursor:pointer;white-space:nowrap;text-transform:lowercase}
+      .btn:hover:not(:disabled){border-color:var(--dim);background:var(--bg2)}
+      .btn:disabled{opacity:.4;cursor:not-allowed}
+      .btn .gl{color:var(--dim)}
+      .btn.primary{background:var(--acc);border-color:var(--acc);color:var(--ink);font-weight:700}
+      .btn.primary .gl{color:var(--ink)}
+      .btn.primary:hover:not(:disabled){background:#a2dc80;border-color:#a2dc80}
+      .btn.danger{color:var(--red);border-color:#5a2c2d}
+      .btn.danger:hover:not(:disabled){background:var(--red);color:var(--ink);border-color:var(--red)}
+      .btn.spin .gl{display:inline-block;animation:blink .6s steps(1) infinite}
 
-      .chips{display:flex;gap:6px;flex-wrap:wrap}
-      .chip{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:550;padding:4px 10px;border-radius:999px;background:var(--bg2);border:1px solid var(--line);cursor:pointer;color:var(--muted);transition:all .15s;user-select:none}
-      .chip:hover{color:var(--text);border-color:var(--line2)}
-      .chip i{width:7px;height:7px;border-radius:50%;background:var(--c,#818cf8)}
-      .chip .n{color:var(--dim);font-variant-numeric:tabular-nums;font-weight:650}
-      .chip.on{color:var(--text);border-color:var(--c,#6366f1);background:var(--cbg,rgba(99,102,241,.15))}
-      .chip.on .n{color:var(--c,#a5b4fc)}
+      /* filters */
+      .chips{display:flex;gap:2px 4px;flex-wrap:wrap}
+      .chip{display:inline-flex;align-items:center;gap:5px;padding:0 6px;color:var(--dim);cursor:pointer;user-select:none;text-transform:lowercase;line-height:20px}
+      .chip:hover{color:var(--fg);background:var(--bg2)}
+      .chip i{width:6px;height:6px;background:var(--c,var(--acc))}
+      .chip .n{color:var(--mute)}
+      .chip.on{background:var(--c,var(--acc));color:var(--ink)}
+      .chip.on i{background:var(--ink)}
+      .chip.on .n{color:var(--ink);opacity:.6}
 
-      .listwrap{border:1px solid var(--line);border-radius:12px;background:var(--bg2);overflow:hidden}
+      /* file list */
+      .listwrap{border:1px solid var(--line)}
       .list{overflow:auto;max-height:34vh;min-height:140px}
-      .item{display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid rgba(29,35,53,.75);cursor:pointer;font-size:12px;transition:background .1s}
-      .item:last-child{border-bottom:none}
-      .item:hover{background:rgba(255,255,255,.028)}
-      .item.sel{background:rgba(99,102,241,.13);box-shadow:inset 3px 0 0 #6366f1}
-      .item.off .path,.item.off .type,.item.off .size{opacity:.42}
-      .cb{appearance:none;-webkit-appearance:none;width:16px;height:16px;border-radius:5px;border:1.5px solid #3b4669;background:transparent;cursor:pointer;flex-shrink:0;position:relative;margin:0;transition:all .12s}
-      .cb:hover{border-color:#6366f1}
-      .cb:checked{background:#6366f1;border-color:#6366f1}
-      .cb:checked::after{content:"";position:absolute;left:4.5px;top:1.5px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
-      .type{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:6px;min-width:104px;flex-shrink:0;color:var(--c);background:var(--cbg)}
-      .type i{width:6px;height:6px;border-radius:50%;background:var(--c);flex-shrink:0}
-      .path{display:flex;min-width:0;flex:1;font-family:var(--mono);font-size:11.5px}
-      .dir{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;min-width:0;flex:0 1 auto}
-      .name{color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto;max-width:78%}
-      .src{font-size:9.5px;font-weight:800;letter-spacing:.6px;padding:2px 6px;border-radius:5px;text-transform:uppercase;flex-shrink:0;background:rgba(148,163,184,.12);color:#cbd5e1}
-      .src.live{background:rgba(52,211,153,.13);color:#6ee7b7}
-      .src.blob{background:rgba(167,139,250,.15);color:#c4b5fd}
-      .src.deep{background:rgba(251,191,36,.13);color:#fcd34d}
-      .src.cache{background:rgba(34,211,238,.13);color:#67e8f9}
-      .size{font-size:11px;color:var(--dim);flex-shrink:0;font-variant-numeric:tabular-nums;min-width:58px;text-align:right}
-      .empty{padding:34px 12px;text-align:center;color:var(--dim);display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12.5px}
-      .empty svg{opacity:.6}
-      .more{font-size:11.5px;color:var(--dim);text-align:center;padding:8px}
+      .item{display:flex;align-items:center;gap:10px;padding:0 8px;line-height:21px;cursor:pointer}
+      .item:hover{background:var(--bg2)}
+      .item.sel{background:#1a2316;box-shadow:inset 2px 0 0 var(--acc)}
+      .item.off .path,.item.off .type,.item.off .size,.item.off .src{opacity:.38}
+      .cb{appearance:none;-webkit-appearance:none;width:11px;height:11px;margin:0;border:1px solid var(--dim);background:none;cursor:pointer;flex-shrink:0}
+      .cb:hover{border-color:var(--fg)}
+      .cb:checked{background:var(--acc);border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--bg)}
+      .type{width:3ch;flex-shrink:0;color:var(--c);font-weight:700}
+      .path{display:flex;min-width:0;flex:1}
+      .dir{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;min-width:0;flex:0 1 auto}
+      .name{color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto;max-width:78%}
+      .src{flex-shrink:0;color:var(--dim)}
+      .src.live{color:var(--acc)}.src.blob{color:var(--mag)}.src.deep{color:var(--yel)}.src.cache{color:var(--cya)}
+      .size{width:9ch;flex-shrink:0;text-align:right;color:var(--dim)}
+      .empty{padding:22px 12px;text-align:center;color:var(--mute);text-transform:lowercase}
+      .empty .gl{display:none}
+      .empty::before{content:"-- "}.empty::after{content:" --"}
+      .empty .btn{margin-top:10px}
+      .more{color:var(--mute);text-align:center;padding:4px}
 
-      .preview{border:1px solid var(--line);border-radius:12px;background:var(--bg2);overflow:hidden;animation:fade .18s}
-      .ph{display:flex;align-items:center;gap:6px;padding:8px 8px 8px 12px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.015)}
-      .pt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-      .pt b{font-size:12.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--mono)}
-      .pt span{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .ph .btn{height:30px;padding:0 10px;font-size:12px}
-      .pbody{max-height:30vh;overflow:auto;padding:12px}
-      .pbody img,.pbody video{max-width:100%;max-height:26vh;display:block;margin:auto;border-radius:6px;
-        background:repeating-conic-gradient(#1a2030 0 25%,#111522 0 50%) 0 0/16px 16px}
+      /* preview / detail */
+      .preview{border:1px solid var(--line)}
+      .ph{display:flex;align-items:center;gap:6px;padding:2px 2px 2px 8px;background:var(--bg1);border-bottom:1px solid var(--line)}
+      .pt{flex:1;min-width:0;display:flex;gap:10px;align-items:baseline}
+      .pt b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:1;min-width:0}
+      .pt span{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+      .ph .btn{height:22px;padding:0 8px}
+      .pbody{max-height:30vh;overflow:auto;padding:8px 10px}
+      .pbody img,.pbody video{max-width:100%;max-height:26vh;display:block;margin:auto;background:repeating-conic-gradient(#15181a 0 25%,#0e1011 0 50%) 0 0/12px 12px}
       .pbody audio{width:100%}
-      .pbody pre{font-family:var(--mono);font-size:11px;line-height:1.55;white-space:pre-wrap;word-break:break-all;color:#b8c0d6}
-      .meta{font-size:11.5px;color:var(--muted);text-align:center;margin-top:8px}
-      .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-      .thumbs img{width:76px;height:76px;object-fit:contain;border:1px solid var(--line2);border-radius:8px;margin:0}
-      .fontprev{font-size:24px;line-height:1.35;text-align:center;padding:8px}
+      .pbody pre{font-size:11.5px;line-height:1.55;white-space:pre-wrap;word-break:break-all;color:#aab0b5}
+      .meta{color:var(--dim);text-align:center;margin-top:6px}
+      .thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+      .thumbs img{width:64px;height:64px;object-fit:contain;border:1px solid var(--line2);margin:0}
+      .fontprev{font-size:22px;line-height:1.35;text-align:center;padding:6px}
+      .fontprev,.fontprev *{font-family:inherit}
 
-      .group{background:var(--bg2);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-      .seg button.on{background:rgba(99,102,241,.22);color:#fff}
-      .feed{border:1px solid var(--line);border-radius:12px;background:#070a10;overflow:auto;max-height:42vh;min-height:240px;font-size:12px}
-      .frow{display:flex;align-items:center;gap:8px;padding:5px 10px;border-bottom:1px solid rgba(29,35,53,.6);cursor:pointer;white-space:nowrap}
-      .frow:hover{background:rgba(255,255,255,.03)}
-      .frow.sel{background:rgba(99,102,241,.15)!important;box-shadow:inset 3px 0 0 #6366f1!important}
-      .frow.pl{box-shadow:inset 3px 0 0 rgba(52,211,153,.6)}
-      .frow.pev{background:rgba(52,211,153,.07)}
-      .frow.pev .fsum{color:#d1fae5;font-family:inherit;font-size:12px;font-weight:550}
-      .frow.lerr .fsum{color:#fca5a5}.frow.lwarn .fsum{color:#fde68a}
-      .fts{font-family:var(--mono);font-size:10.5px;color:#4a5371;flex-shrink:0}
-      .fdir{width:12px;text-align:center;font-weight:800;flex-shrink:0}.fdir.in{color:#34d399}.fdir.out{color:#60a5fa}.fdir.none{color:#3d4560}
-      .fk{font-size:9.5px;font-weight:800;letter-spacing:.5px;padding:2px 6px;border-radius:5px;color:var(--c);background:var(--cbg);flex-shrink:0;min-width:48px;text-align:center}
-      .fconn{font-size:11px;color:var(--dim);max-width:160px;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
-      .fev{font-weight:650;color:var(--text);max-width:230px;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
-      .fsum{font-family:var(--mono);font-size:11px;color:#9aa3bb;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
-      .frep{font-size:10px;font-weight:800;color:#c4b5fd;background:rgba(139,92,246,.16);padding:1px 7px;border-radius:999px;flex-shrink:0}
-      .sect{background:var(--bg2);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+      /* export: config sections */
+      .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:start}
+      .grid2>.pane,.group{min-width:0}
+      .group,.sect{border:1px solid var(--line)}
+      .group h5,.sect h5{font-size:12px;font-weight:400;color:var(--dim);padding:2px 8px;background:var(--bg1);border-bottom:1px solid var(--line);text-transform:lowercase}
+      .group h5::before,.sect h5::before{content:"# ";color:var(--mute)}
+      .opt{display:flex;align-items:center;gap:8px;padding:2px 8px;line-height:20px;cursor:pointer;min-width:0}
+      .opt:hover{background:var(--bg2)}
+      .opt b{font-weight:400;color:var(--fg);white-space:nowrap}
+      .opt span{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+      .opt select,.opt .num{height:22px;margin-left:auto}
+      .opt .txt{height:22px;width:24ch;min-width:0;flex-shrink:1;padding:0 6px;background:var(--bg);color:var(--fg);border:1px solid var(--line2);font-size:12px;outline:none}
+      .opt .txt:focus{border-color:var(--acc)}
+      .opt .txt::placeholder{color:var(--mute)}
+      .opt.kv b{flex:1}
+      .opt.kv span{display:none}
+      .sw{appearance:none;-webkit-appearance:none;width:11px;height:11px;margin:0;border:1px solid var(--dim);background:none;cursor:pointer;flex-shrink:0}
+      .sw:checked{background:var(--acc);border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--bg)}
+      .sw:disabled{opacity:.3;cursor:not-allowed}
+      .opt:has(.sw:not(:checked)) b{color:var(--dim)}
+      .tools{border:1px solid var(--line);display:flex;flex-direction:column}
+      .tool{display:flex;align-items:baseline;gap:10px;padding:2px 8px;line-height:20px;border:none;background:none;color:var(--fg);cursor:pointer;text-align:left;font-size:12px}
+      .tool:hover{background:var(--bg2)}
+      .tool .gl{color:var(--mute)}
+      .tool b{color:var(--acc);font-weight:400;width:15ch;flex-shrink:0}
+      .tool span{color:var(--dim)}
+
+      /* live feed */
+      .feed{border:1px solid var(--line);overflow:auto;max-height:42vh;min-height:240px;font-size:11.5px}
+      .frow{display:flex;align-items:center;gap:9px;padding:0 8px;line-height:20px;white-space:nowrap;cursor:pointer}
+      .frow:hover{background:var(--bg2)}
+      .frow.pl{box-shadow:inset 2px 0 0 var(--acc)}
+      .frow.pev{background:#121a10}
+      .frow.pev .fsum{color:var(--acc)}
+      .frow.sel{background:#1a2316!important;box-shadow:inset 2px 0 0 var(--fg)!important}
+      .frow.lerr .fsum{color:var(--red)}.frow.lwarn .fsum{color:var(--yel)}
+      .fts{color:var(--mute);flex-shrink:0}
+      .fdir{width:1ch;flex-shrink:0;text-align:center}.fdir.in{color:var(--acc)}.fdir.out{color:var(--blu)}.fdir.none{color:var(--mute)}
+      .fk{width:6ch;flex-shrink:0;color:var(--c);font-weight:700;text-transform:lowercase}
+      .fconn{color:var(--dim);max-width:22ch;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
+      .fev{color:var(--fg);font-weight:700;max-width:26ch;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
+      .fsum{color:#949a9f;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+      .frep{color:var(--yel);flex-shrink:0}
+
+      /* players (htop-ish) */
       .ptable{max-height:32vh;overflow:auto}
-      .prow{display:flex;align-items:center;gap:12px;padding:8px 12px;border-top:1px solid rgba(29,35,53,.75);cursor:pointer;transition:background .1s}
-      .prow:hover{background:rgba(255,255,255,.03)}
-      .avw{position:relative;flex-shrink:0;display:block}
-      .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:800;color:#fff;letter-spacing:.3px}
-      .avw .dot{position:absolute;right:-2px;bottom:-2px;border:2px solid var(--bg2);width:11px;height:11px}
-      .pn{display:flex;flex-direction:column;min-width:0;width:170px;flex-shrink:0}
-      .pn b{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .pn span{font-size:10.5px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .pw{flex:1;min-width:0;font-size:12px;color:#c7d2fe;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .pp{font-family:var(--mono);font-size:11px;color:var(--dim);flex-shrink:0}
-      .pl2{font-size:11px;color:var(--muted);width:62px;text-align:right;flex-shrink:0}
-      .pc{font-size:11px;color:var(--dim);width:64px;text-align:right;flex-shrink:0;font-variant-numeric:tabular-nums}
-      .pact{max-height:26vh;overflow:auto;padding:2px 0 6px}
-      .arow{display:flex;gap:10px;align-items:baseline;padding:5px 12px;font-size:12px}
-      .arow b{color:#6ee7b7;flex-shrink:0;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .arow span:last-child{color:var(--text);font-family:var(--mono);font-size:11.5px}
-      .panel.max{width:calc(100vw - 24px);height:calc(100vh - 24px);max-height:none}
-      .panel.max .list{max-height:calc(100vh - 480px);min-height:200px}
-      .panel.max .feed{max-height:none;height:calc(100vh - 300px)}
-      .panel.max .ptable{max-height:calc(100vh - 560px);min-height:160px}
-      .panel.max .log{max-height:none;height:calc(100vh - 250px)}
-      .group h5,.sect h5{font-size:10px;text-transform:uppercase;letter-spacing:.9px;color:var(--dim);padding:11px 12px 5px;font-weight:800}
-      .opt{display:flex;align-items:center;gap:12px;padding:9px 12px;cursor:pointer;transition:background .12s}
-      .opt:hover{background:rgba(255,255,255,.02)}
-      .opt+.opt{border-top:1px solid rgba(29,35,53,.75)}
-      .opt .t{flex:1;min-width:0}
-      .opt .t b{display:block;font-size:12.5px;font-weight:600}
-      .opt .t span{display:block;font-size:11px;color:var(--dim);margin-top:2px;line-height:1.35}
-      .sw{appearance:none;-webkit-appearance:none;width:36px;height:21px;border-radius:999px;background:#262e46;position:relative;cursor:pointer;flex-shrink:0;transition:background .2s;margin:0;border:1px solid #313a58}
-      .sw::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#aab3c8;transition:transform .2s cubic-bezier(.3,1.4,.5,1),background .2s;box-shadow:0 1px 3px rgba(0,0,0,.45)}
-      .sw:checked{background:linear-gradient(135deg,#6366f1,#8b5cf6);border-color:transparent}
-      .sw:checked::after{transform:translateX(15px);background:#fff}
-      .sw:disabled{opacity:.35;cursor:not-allowed}
-      .tools{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-      .tool{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg2);color:var(--text);cursor:pointer;text-align:left;transition:all .15s}
-      .tool:hover{border-color:#3b4669;background:#121727;transform:translateY(-1px)}
-      .tool svg{color:#a5b4fc}
-      .tool b{font-size:12.5px;font-weight:650}
-      .tool span{font-size:11px;color:var(--dim);line-height:1.35}
-      .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+      .prow{display:flex;align-items:center;gap:12px;padding:0 8px;line-height:21px;cursor:pointer;white-space:nowrap}
+      .prow:hover{background:var(--bg2)}
+      .prow.phead{cursor:default;color:var(--ink);background:var(--acc);font-weight:700;text-transform:lowercase;position:sticky;top:0}
+      .prow.phead:hover{background:var(--acc)}
+      .prow.phead span{color:inherit!important}
+      .avw{width:2ch;flex-shrink:0;display:flex;align-items:center}
+      .av{display:none}
+      .pn{display:flex;gap:8px;align-items:baseline;width:28ch;flex-shrink:0;min-width:0}
+      .pn b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .pn span{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .pw{flex:1;min-width:0;color:var(--cya);overflow:hidden;text-overflow:ellipsis}
+      .pp{color:var(--dim);flex-shrink:0;width:14ch;text-align:right}
+      .pl2{color:var(--dim);flex-shrink:0;width:8ch;text-align:right}
+      .pc{color:var(--mute);flex-shrink:0;width:9ch;text-align:right}
+      .pact{max-height:26vh;overflow:auto;padding:2px 0}
+      .arow{display:flex;gap:10px;align-items:baseline;padding:0 8px;line-height:20px;white-space:nowrap}
+      .arow b{color:var(--acc);font-weight:400;flex-shrink:0;max-width:22ch;overflow:hidden;text-overflow:ellipsis}
+      .arow span:last-child{color:var(--fg);overflow:hidden;text-overflow:ellipsis}
 
-      .log{background:#06080d;border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:240px;max-height:48vh;overflow:auto;
-        font-family:var(--mono);font-size:11.5px;line-height:1.7;color:#aab3c8}
+      /* activity log */
+      .log{border:1px solid var(--line);padding:4px 8px;min-height:240px;max-height:48vh;overflow:auto;font-size:11.5px;line-height:1.65;color:#aab0b5}
       .ln{display:flex;gap:10px}
-      .ln .ts{color:#3d4560;flex-shrink:0}
-      .ln.ok{color:var(--ok)}.ln.warn{color:var(--warn)}.ln.err{color:var(--err)}
+      .ln .ts{color:var(--mute);flex-shrink:0}
+      .ln.ok{color:var(--acc)}.ln.warn{color:var(--yel)}.ln.err{color:var(--red)}
 
-      .foot{border-top:1px solid var(--line);padding:10px 14px 12px;display:flex;flex-direction:column;gap:9px;background:rgba(5,7,11,.55)}
-      .prog{height:4px;border-radius:4px;background:var(--bg3);overflow:hidden}
-      .panel:not(.busy) .prog{opacity:.35}
-      .fill{height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,#6366f1,#a855f7,#34d399,#6366f1);background-size:200% 100%;transition:width .25s ease;animation:shimmer 2.5s linear infinite}
-      .fbar{display:flex;align-items:center;gap:8px}
-      .status{flex:1;min-width:0;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-
-      .toast{position:absolute;left:50%;bottom:78px;transform:translate(-50%,10px);opacity:0;pointer-events:none;display:flex;gap:8px;align-items:center;white-space:nowrap;
-        background:#0d1a17;border:1px solid rgba(52,211,153,.45);color:#d1fae5;padding:9px 14px;border-radius:11px;font-size:12px;font-weight:550;
-        box-shadow:0 14px 34px -12px rgba(0,0,0,.9);transition:opacity .25s,transform .25s;max-width:90%;overflow:hidden;text-overflow:ellipsis}
-      .toast svg{color:var(--ok);flex-shrink:0}
-      .toast.show{opacity:1;transform:translate(-50%,0)}
+      /* footer */
+      .foot{border-top:1px solid var(--line);background:var(--bg1);padding:5px 6px 5px 10px}
+      .prog,.toast{display:none}
+      .fbar{display:flex;align-items:center;gap:6px}
+      .status{flex:1;min-width:0;color:var(--dim);white-space:pre;overflow:hidden;text-overflow:ellipsis}
+      .status.flash{color:var(--acc)}
+      .busy .status{color:var(--fg)}
 
       .panel.min .tabs,.panel.min .content,.panel.min .foot{display:none}
-      .panel.min{width:auto;min-width:300px}
-      [hidden]{display:none!important}
-      @media (max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}.tools,.grid2{grid-template-columns:1fr}.engines{display:none}.type{min-width:0}.status{display:none}.pn{width:110px}.pp,.pc,.fconn{display:none}}
+      .panel.min{width:auto;min-width:320px}
+      .panel.max{width:calc(100vw - 24px);height:calc(100vh - 24px);max-height:none}
+      .panel.max .list{max-height:calc(100vh - 400px);min-height:200px}
+      .panel.max .feed{max-height:none;height:calc(100vh - 250px)}
+      .panel.max .ptable{max-height:calc(100vh - 480px);min-height:160px}
+      .panel.max .log{max-height:none;height:calc(100vh - 200px)}
+      @media (prefers-reduced-motion:reduce){.busy .logo,.btn.spin .gl{animation:none}}
+      @media (max-width:560px){.grid2{grid-template-columns:1fr}.engines,.status,.pp,.pc,.fconn,.size{display:none}.pn{width:16ch}.ttl span{display:none}}
+
     `,
   }));
 
   // ── option switches ──
   const ui = {};
+  const keyName = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
   const opt = (key, title, desc, checked) => {
-    const input = el("input", { type: "checkbox", className: "sw", checked });
+    const input = el("input", { type: "checkbox", className: "sw", checked, "aria-label": title });
     ui[key] = input;
-    return el("label", { className: "opt" }, [el("div", { className: "t" }, [el("b", { textContent: title }), el("span", { textContent: desc })]), input]);
+    return el("label", { className: "opt", title: title + " — " + desc }, [input, el("b", { textContent: keyName(title) }), el("span", { textContent: "# " + desc })]);
   };
-  const optRow = (title, desc, control) => el("div", { className: "opt" }, [el("div", { className: "t" }, [el("b", { textContent: title }), el("span", { textContent: desc })]), control]);
+  const optRow = (title, desc, control) => el("div", { className: "opt", title: title + " — " + desc }, [el("b", { textContent: keyName(title) }), el("span", { textContent: "# " + desc }), control]);
   const group = (title, kids) => el("div", { className: "group" }, [el("h5", { textContent: title }), ...kids]);
 
   // ── header ──
@@ -2282,8 +2412,8 @@ if __name__ == "__main__":
   ui.close = iconBtn("x", "Close and remove hooks");
   ui.close.classList.add("close");
   ui.hdr = el("div", { className: "hdr" }, [
-    el("div", { className: "logo" }, icon("logo", 17)),
-    el("div", { className: "ttl" }, [el("b", {}, ["Asset Ripper", el("em", { textContent: "2.1" })]), ui.sub]),
+    el("div", { className: "logo" }),
+    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v2.3" })]), ui.sub]),
     ui.engines, ui.max, ui.min, ui.close,
   ]);
 
@@ -2291,7 +2421,7 @@ if __name__ == "__main__":
   ui.badgeAssets = el("span", { className: "badge", textContent: "0" });
   ui.badgeLog = el("span", { className: "badge", textContent: "0", hidden: true });
   ui.badgeLive = el("span", { className: "badge", textContent: "0", hidden: true });
-  const tabDefs = [["assets", "Assets", ui.badgeAssets], ["live", "Live feed", ui.badgeLive], ["export", "Export & tools", null], ["activity", "Activity", ui.badgeLog]];
+  const tabDefs = [["assets", "1:assets", ui.badgeAssets], ["live", "2:live", ui.badgeLive], ["export", "3:export", null], ["activity", "4:log", ui.badgeLog]];
   ui.tabs = {};
   ui.panes = {};
   const tabBar = el("div", { className: "tabs", role: "tablist" }, tabDefs.map(([k, label, badge]) =>
@@ -2313,11 +2443,11 @@ if __name__ == "__main__":
     return { v, node: el("div", { className: "stat" }, [el("div", { className: "k" }, [extra, label]), v]) };
   };
   ui.liveDot = el("span", { className: "dot" });
-  const sTotal = stat("Found"), sSel = stat("Selected"), sSize = stat("Size"), sLive = stat("Live", ui.liveDot);
+  const sTotal = stat("found"), sSel = stat("selected"), sSize = stat("size"), sLive = stat("live", ui.liveDot);
   Object.assign(ui, { stTotal: sTotal.v, stSel: sSel.v, stSize: sSize.v, stLive: sLive.v });
-  ui.filter = el("input", { type: "text", placeholder: "Search files…  (text or /regex/)", spellcheck: false });
+  ui.filter = el("input", { type: "text", placeholder: "filter  (text or /regex/)", spellcheck: false });
   ui.sort = el("select", { title: "Sort" }, [["path", "Path"], ["size", "Largest"], ["type", "Type"], ["new", "Newest"], ["source", "Source"]]
-    .map(([v, t]) => el("option", { value: v, textContent: "Sort: " + t })));
+    .map(([v, t]) => el("option", { value: v, textContent: "sort:" + t.toLowerCase() })));
   ui.all = el("button", { textContent: "All", title: "Select all visible" });
   ui.none = el("button", { textContent: "None", title: "Deselect all visible" });
   ui.invert = el("button", { textContent: "Invert", title: "Invert visible selection" });
@@ -2325,9 +2455,9 @@ if __name__ == "__main__":
   ui.list = el("div", { className: "list", role: "list" });
   ui.pTitle = el("b");
   ui.pSub = el("span");
-  ui.pCopy = btn("", "copy", "", "Copy URL");
-  ui.pOpen = btn("", "external", "", "Open in new tab");
-  ui.pSave = btn("Save", "download");
+  ui.pCopy = btn("copy url", null, "", "Copy URL");
+  ui.pOpen = btn("open", "external", "", "Open in new tab");
+  ui.pSave = btn("save", "download");
   ui.pClose = iconBtn("x", "Close preview");
   ui.pBody = el("div", { className: "pbody" });
   ui.preview = el("div", { className: "preview", hidden: true }, [
@@ -2337,7 +2467,7 @@ if __name__ == "__main__":
   ui.panes.assets = el("div", { className: "pane" }, [
     el("div", { className: "row" }, [ui.frame, ui.rescan]),
     el("div", { className: "stats" }, [sTotal.node, sSel.node, sSize.node, sLive.node]),
-    el("div", { className: "row" }, [el("label", { className: "field" }, [icon("search", 15), ui.filter]), ui.sort, el("div", { className: "seg" }, [ui.all, ui.none, ui.invert])]),
+    el("div", { className: "row" }, [el("label", { className: "field" }, [icon("search"), ui.filter]), ui.sort, el("div", { className: "seg" }, [ui.all, ui.none, ui.invert])]),
     ui.chips,
     el("div", { className: "listwrap" }, ui.list),
     ui.preview,
@@ -2348,14 +2478,19 @@ if __name__ == "__main__":
   ui.mode = el("select", { title: "How to build the standalone HTML" }, [
     ["auto", "Auto"], ["universal", "Universal (virtual FS)"], ["unity", "Unity WebGL"], ["inline", "Inline CSS/JS only"],
   ].map(([v, t]) => el("option", { value: v, textContent: t })));
-  const tool = (iconName, title, desc) => el("button", { className: "tool" }, [icon(iconName, 18), el("b", { textContent: title }), el("span", { textContent: desc })]);
+  const tool = (iconName, title, desc) => el("button", { className: "tool" }, [icon("tool"), el("b", { textContent: title.toLowerCase().replace(/\s+/g, "-") }), el("span", { textContent: "# " + desc })]);
   ui.copyUrls = tool("copy", "Copy URLs", "Selected file URLs to clipboard");
   ui.curl = tool("terminal", "curl script", "Shell script that re-downloads everything");
   ui.shot = tool("camera", "Canvas PNG", "Screenshot of the game canvas");
+  ui.stripFiles = tool("tool", "Strip files", "Pick local files or a .zip; replace their links; download the result");
+  ui.stripPicker = el("input", { type: "file", multiple: true, hidden: true });
+  ui.stripWith = el("input", { type: "text", className: "txt", value: "https://example.com/your-link", spellcheck: false, title: "What every stripped link becomes" });
+  ui.stripKeep = el("input", { type: "text", className: "txt", value: "", placeholder: "e.g. cdn.mysite.com", spellcheck: false, title: "Links containing any of these (comma separated) are kept" });
+  ui.stripScope = el("select", { title: "Which links to replace" }, [["all", "every url"], ["links", "clickable links only"]].map(([v, t]) => el("option", { value: v, textContent: t })));
   ui.panes.export = el("div", { className: "pane" }, [
-    el("div", { className: "tools" }, [ui.copyUrls, ui.curl, ui.shot]),
+    el("div", { className: "tools" }, [ui.copyUrls, ui.curl, ui.shot, ui.stripFiles, ui.stripPicker]),
     el("div", { className: "grid2" }, [
-      el("div", { className: "pane", style: "gap:10px;animation:none" }, [
+      el("div", { className: "pane" }, [
         group("Capture", [
           opt("live", "Live capture", "Catch new requests and blob: URLs while you play", true),
           opt("capture", "Capture response bodies", "Keep fetch/XHR responses in memory (≤ 768 MB)", false),
@@ -2371,7 +2506,7 @@ if __name__ == "__main__":
           opt("hideNoise", "Hide noise", "Skip pings, heartbeats and tracker requests", true),
         ]),
       ]),
-      el("div", { className: "pane", style: "gap:10px;animation:none" }, [
+      el("div", { className: "pane" }, [
         group("ZIP archive", [
           opt("offline", "Offline-ready", "Rewrite URLs to local paths, add a local server", true),
           opt("original", "Original HTML source", "Use the page as served, not the live DOM", true),
@@ -2379,8 +2514,14 @@ if __name__ == "__main__":
           opt("manifest", "Manifest + SHA-256", "Adds _ripper/manifest.json", true),
           opt("stream", "Stream to disk", "Write directly to a file — for huge games", false),
         ]),
+        group("Link stripper", [
+          opt("strip", "Strip links", "replace outside links in exported files", false),
+          optRow("Replace with", "placeholder", ui.stripWith),
+          optRow("Keep", "never replace", ui.stripKeep),
+          optRow("Scope", "what counts as a link", ui.stripScope),
+        ]),
         group("Exported game", [
-          opt("fsBtn", "Fullscreen button", "Adds a ⛶ button to exported games (ZIP & HTML)", true),
+          opt("fsBtn", "Fullscreen button", "adds a fullscreen button to exported games", true),
           optRow("Standalone packer", "Auto picks Unity or the universal VFS", ui.mode),
         ]),
       ]),
@@ -2389,18 +2530,18 @@ if __name__ == "__main__":
   if (typeof window.showSaveFilePicker !== "function") { ui.stream.disabled = true; ui.stream.closest(".opt").title = "Not supported in this browser"; }
 
   // ── live feed pane ──
-  const KIND = { ws: ["WS", "#60a5fa"], sse: ["SSE", "#22d3ee"], http: ["HTTP", "#a78bfa"], msg: ["MSG", "#f472b6"], console: ["LOG", "#94a3b8"], nav: ["NAV", "#fbbf24"], player: ["PLAYER", "#34d399"] };
+  const KIND = { ws: ["ws", "#72a7d6"], sse: ["sse", "#6bc2c0"], http: ["http", "#bf8ad4"], msg: ["msg", "#d6935a"], console: ["log", "#7d848a"], nav: ["nav", "#d8b66a"], player: ["player", "#8fcf6a"] };
   ui.fvFeed = el("button", { textContent: "Feed", className: "on" });
   ui.fvPlayers = el("button", { textContent: "Players" });
-  ui.fSearch = el("input", { type: "text", placeholder: "Search events, players, URLs…", spellcheck: false });
+  ui.fSearch = el("input", { type: "text", placeholder: "grep events, players, urls", spellcheck: false });
   ui.fPause = btn("Pause", "pause", "", "Stop recording new events");
-  ui.fClear = btn("", "trash", "", "Clear feed and players");
-  ui.fExport = btn("", "download", "", "Export (feed → NDJSON, players → JSON)");
+  ui.fClear = btn("clear", null, "", "Clear feed and players");
+  ui.fExport = btn("export", null, "", "Export (feed → NDJSON, players → JSON)");
   ui.fChips = el("div", { className: "chips" });
   ui.feed = el("div", { className: "feed", role: "log" });
   ui.fdTitle = el("b");
   ui.fdSub = el("span");
-  ui.fdCopy = btn("", "copy", "", "Copy");
+  ui.fdCopy = btn("copy", null, "", "Copy");
   ui.fdClose = iconBtn("x", "Close");
   ui.fdPre = el("pre");
   ui.fDetail = el("div", { className: "preview", hidden: true }, [
@@ -2409,19 +2550,19 @@ if __name__ == "__main__":
   ]);
   const pStat = (label, extra) => { const v = el("div", { className: "v", textContent: "0" }); return { v, node: el("div", { className: "stat" }, [el("div", { className: "k" }, [extra, label]), v]) }; };
   ui.monDot = el("span", { className: "dot" });
-  const psSeen = pStat("Players seen"), psOnline = pStat("Active now", ui.monDot), psConns = pStat("Connections"), psRate = pStat("Msgs / sec");
+  const psSeen = pStat("players"), psOnline = pStat("active", ui.monDot), psConns = pStat("sockets"), psRate = pStat("msg/s");
   ui.pTableBody = el("div", { className: "ptable" });
   ui.pActivity = el("div", { className: "pact" });
-  ui.feedView = el("div", { className: "pane", style: "animation:none" }, [ui.fChips, ui.feed, ui.fDetail]);
-  ui.playersView = el("div", { className: "pane", style: "animation:none", hidden: true }, [
+  ui.feedView = el("div", { className: "pane", style: "" }, [ui.fChips, ui.feed, ui.fDetail]);
+  ui.playersView = el("div", { className: "pane", hidden: true }, [
     el("div", { className: "stats" }, [psSeen.node, psOnline.node, psConns.node, psRate.node]),
-    el("div", { className: "sect" }, [el("h5", { textContent: "Players & entities" }), ui.pTableBody]),
-    el("div", { className: "sect" }, [el("h5", { textContent: "Player activity" }), ui.pActivity]),
+    el("div", { className: "sect" }, [el("h5", { textContent: "players & entities  (click a row to filter the feed)" }), ui.pTableBody]),
+    el("div", { className: "sect" }, [el("h5", { textContent: "player activity" }), ui.pActivity]),
   ]);
   ui.panes.live = el("div", { className: "pane" }, [
     el("div", { className: "row" }, [
       el("div", { className: "seg" }, [ui.fvFeed, ui.fvPlayers]),
-      el("label", { className: "field" }, [icon("search", 15), ui.fSearch]),
+      el("label", { className: "field" }, [icon("search"), ui.fSearch]),
       ui.fPause, ui.fClear, ui.fExport,
     ]),
     ui.feedView,
@@ -2430,18 +2571,18 @@ if __name__ == "__main__":
 
   // ── activity pane ──
   ui.log = el("div", { className: "log", role: "log" });
-  ui.clearLog = btn("Clear", "x");
-  ui.copyLog = btn("Copy log", "copy");
+  ui.clearLog = btn("clear", null);
+  ui.copyLog = btn("copy log", null);
   ui.panes.activity = el("div", { className: "pane" }, [ui.log, el("div", { className: "row", style: "justify-content:flex-end" }, [ui.copyLog, ui.clearLog])]);
 
   // ── footer ──
   ui.fill = el("div", { className: "fill" });
-  ui.status = el("div", { className: "status", textContent: "Ready" });
+  ui.status = el("div", { className: "status", textContent: "ready · 1-4 switch tabs · / search · alt+shift+a hide" });
   ui.cancel = btn("Cancel", "stop", "danger");
   ui.cancel.hidden = true;
-  ui.html = btn("Standalone HTML", "code", "", "One self-contained .html file that runs offline");
+  ui.html = btn("Standalone HTML", null, "", "One self-contained .html file that runs offline");
   ui.zip = btn("Download ZIP", "download", "primary", "Selected files in their folder layout, ready to run offline");
-  ui.toast = el("div", { className: "toast" }, [icon("check", 15), el("span")]);
+  ui.toast = el("div", { className: "toast" });
 
   ui.content = el("div", { className: "content" }, [ui.panes.assets, ui.panes.live, ui.panes.export, ui.panes.activity]);
   ui.body = el("div", { style: "display:contents" }, [
@@ -2470,10 +2611,10 @@ if __name__ == "__main__":
 
   let toastTimer = 0;
   function toast(msg) {
-    ui.toast.lastChild.textContent = msg;
-    ui.toast.classList.add("show");
+    ui.status.textContent = "✓ " + msg;
+    ui.status.classList.add("flash");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => ui.toast.classList.remove("show"), 2800);
+    toastTimer = setTimeout(() => ui.status.classList.remove("flash"), 3000);
   }
 
   function log(msg, kind) {
@@ -2493,8 +2634,10 @@ if __name__ == "__main__":
     (kind === "err" ? console.warn : console.log)("[AssetRipper] " + msg);
   }
   const progress = (i, total, bytes, label) => {
-    ui.fill.style.width = (total ? Math.round((i / total) * 100) : 0) + "%";
-    ui.status.textContent = i + " / " + total + (bytes ? " · " + fmtBytes(bytes) : "") + (label ? " · " + label : "");
+    const pct = total ? Math.min(1, i / total) : 0, w = 24, f = Math.round(pct * w);
+    ui.fill.style.width = Math.round(pct * 100) + "%";
+    ui.status.textContent = "[" + "#".repeat(f) + ".".repeat(w - f) + "] " + String(Math.round(pct * 100)).padStart(3) + "%  " +
+      i + "/" + total + (bytes ? "  " + fmtBytes(bytes) : "") + (label ? "  " + label : "");
   };
 
   // ───────────────────────────── rendering ─────────────────────────────
@@ -2556,13 +2699,13 @@ if __name__ == "__main__":
         onclick: () => showPreview(it),
       }, [
         cb,
-        colorize(el("span", { className: "type" }, [el("i"), it.type]), it.type),
+        colorize(el("span", { className: "type", title: it.type, textContent: TYPE_CODE[it.type] || "---" }), it.type),
         el("span", { className: "path" }, [
           slash >= 0 ? el("span", { className: "dir", textContent: "‎" + it.path.slice(0, slash + 1) + "‎" }) : null,
           el("span", { className: "name", textContent: it.path.slice(slash + 1) }),
         ]),
         it.source !== "page" ? el("span", { className: "src " + it.source, textContent: it.source + (it.cached && it.source !== "cache" ? "+c" : "") }) : null,
-        el("span", { className: "size", textContent: it.size != null ? fmtBytes(it.size) : "—" }),
+        el("span", { className: "size", textContent: it.size != null ? fmtBytes(it.size) : "-" }),
       ]);
       cb.onclick = (e) => {
         e.stopPropagation();
@@ -2656,7 +2799,7 @@ if __name__ == "__main__":
   }
   function renderFeedChips() {
     const defs = [["all", "All"], ["players", "Players"], ["ws", "WebSocket"], ["http", "HTTP"], ["msg", "Messages"], ["console", "Console"], ["nav", "Navigation"]];
-    const colors = { players: "#34d399", ws: "#60a5fa", http: "#a78bfa", msg: "#f472b6", console: "#94a3b8", nav: "#fbbf24" };
+    const colors = { players: "#8fcf6a", ws: "#72a7d6", http: "#bf8ad4", msg: "#d6935a", console: "#7d848a", nav: "#d8b66a" };
     ui.fChips.replaceChildren(...defs.map(([k, label]) => {
       const c = el("span", { className: "chip" + (feedState.chip === k ? " on" : ""), role: "button", onclick: () => { feedState.chip = k; feedState.full = true; renderFeedChips(); flushFeed(); } },
         [k !== "all" ? el("i") : null, label, el("span", { className: "n", textContent: String(mon.counts[k] || 0) })]);
@@ -2737,7 +2880,9 @@ if __name__ == "__main__":
       ui.pTableBody.replaceChildren(el("div", { className: "empty" }, [icon("users", 28), ps.length ? "No players match the search"
         : "No players detected yet. They show up when the site sends player data (names, ids, rooms, positions) over WebSocket, HTTP or messages."]));
     } else {
-      ui.pTableBody.replaceChildren(...shown.map((p) => {
+      const head = el("div", { className: "prow phead" }, ["st", "player", "where", "pos", "seen", "msgs"].map((t, i) =>
+        el("span", { className: ["avw", "pn", "pw", "pp", "pl2", "pc"][i], textContent: t })));
+      ui.pTableBody.replaceChildren(head, ...shown.map((p) => {
         const label = p.name || "Player " + p.id;
         const on = !p.left && now - p.last < 15000;
         const av = el("span", { className: "av", textContent: label.replace(/^player\s*/i, "").slice(0, 2).toUpperCase() || "?" });
@@ -2750,7 +2895,7 @@ if __name__ == "__main__":
           flushFeed();
         } }, [
           el("span", { className: "avw" }, [av, el("i", { className: "dot" + (on ? " on" : "") })]),
-          el("span", { className: "pn" }, [el("b", { textContent: label }), el("span", { textContent: [p.id != null && p.name ? "id " + p.id : "", p.left ? "left" : ""].filter(Boolean).join(" · ") })]),
+          el("span", { className: "pn" }, [el("b", { textContent: label, style: "color:hsl(" + hue(p.key) + " 42% 72%)" }), el("span", { textContent: [p.id != null && p.name ? "id " + p.id : "", p.left ? "left" : ""].filter(Boolean).join(" · ") })]),
           el("span", { className: "pw", textContent: fmtPlace(p.place) || "—" }),
           el("span", { className: "pp", textContent: p.pos ? "(" + fmtPos(p.pos) + ")" : "" }),
           el("span", { className: "pl2", textContent: ago(p.last) }),
@@ -2771,7 +2916,7 @@ if __name__ == "__main__":
     ui.fvPlayers.classList.toggle("on", v === "players");
     ui.feedView.hidden = v !== "feed";
     ui.playersView.hidden = v !== "players";
-    ui.fSearch.placeholder = v === "feed" ? "Search events, players, URLs…" : "Search players…";
+    ui.fSearch.placeholder = v === "feed" ? "grep events, players, urls" : "grep players";
     feedState.full = true;
     if (v === "feed") { feedState.unseen = 0; ui.badgeLive.hidden = true; }
     flushFeed();
@@ -2920,7 +3065,10 @@ if __name__ == "__main__":
     stealth: ui.stealth.checked, deep: ui.deep.checked, offline: ui.offline.checked, originalHtml: ui.original.checked,
     unpack: ui.unpack.checked, manifest: ui.manifest.checked, stream: ui.stream.checked && !ui.stream.disabled,
     concurrency: Math.max(1, Math.min(16, +ui.conc.value || 6)), standaloneMode: ui.mode.value, fsButton: ui.fsBtn.checked,
+    strip: ui.strip.checked, ...stripSettings(),
   });
+  // Quotes, angle brackets and backslashes would break the HTML/JS the replacement is written into.
+  const stripSettings = () => ({ stripWith: ui.stripWith.value.replace(/["'`<>\\]/g, "").trim(), stripKeep: ui.stripKeep.value, stripScope: ui.stripScope.value });
   const selected = () => state.items.filter((x) => x.checked);
 
   const setBusy = (b) => {
@@ -3002,6 +3150,53 @@ if __name__ == "__main__":
     ];
     triggerDownload(lines.join("\n"), siteNameOf(state.win) + "-download.sh", "text/x-shellscript");
   };
+  ui.stripFiles.onclick = () => ui.stripPicker.click();
+  ui.stripPicker.onchange = () => {
+    const files = [...ui.stripPicker.files];
+    ui.stripPicker.value = "";
+    if (files.length) run((ctx) => stripLocalFiles(files, ctx));
+  };
+  async function stripLocalFiles(files, { log, progress }) {
+    const o = stripSettings();
+    const st = makeStripper({ replacement: o.stripWith, keep: o.stripKeep, scope: o.stripScope, protect: null });
+    const out = [];
+    let changed = 0, zipped = false;
+    const process = (path, data) => {
+      const ext = (path.match(/\.([a-z0-9]+)$/i) || [, ""])[1].toLowerCase();
+      if (data && STRIP_TEXT.test(ext)) {
+        const txt = decodeUtf8(data);
+        if (txt != null) {
+          const t = st.strip(txt, { html: /^html?$/.test(ext) });
+          if (t !== txt) { changed++; data = enc.encode(t); }
+        }
+      }
+      out.push({ path, data });
+    };
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      progress(i + 1, files.length, 0, f.name);
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      if (/\.zip$/i.test(f.name)) {
+        zipped = true;
+        const entries = await readZip(bytes);
+        log("Reading " + f.name + " (" + entries.length + " files)");
+        for (const e of entries) {
+          if (!e.data) { log("Skipped " + e.name + " (unsupported compression " + e.method + ")", "warn"); continue; }
+          process(files.length > 1 ? f.name.replace(/\.zip$/i, "") + "/" + e.name : e.name, e.data);
+        }
+      } else process(f.webkitRelativePath || f.name, bytes);
+    }
+    log("Link stripper: " + st.summary() + " in " + changed + " file(s)", st.count ? "ok" : "warn");
+    if (out.length === 1 && !zipped) {
+      const name = out[0].path.split("/").pop().replace(/(\.[^.]+)?$/, "-stripped$1");
+      triggerDownload(out[0].data, name);
+      return;
+    }
+    const zip = new ZipWriter(memorySink());
+    for (const f of out) await zip.add(f.path, f.data, { mode: /\.(sh|py)$/.test(f.path) ? 0o755 : 0o644 });
+    const base = files.length === 1 ? files[0].name.replace(/\.zip$/i, "") : "files";
+    triggerDownload(await zip.finish(), base + "-stripped.zip", "application/zip");
+  }
   ui.shot.onclick = async () => {
     const canvases = [...state.win.document.querySelectorAll("canvas")];
     if (!canvases.length) return log("No canvas on this page", "warn");
@@ -3032,7 +3227,19 @@ if __name__ == "__main__":
   ui.clearLog.onclick = () => ui.log.replaceChildren();
   ui.copyLog.onclick = () => copyText([...ui.log.childNodes].map((n) => n.textContent).join("\n"));
   ui.min.onclick = toggleMin;
-  const onKey = (e) => { if (e.altKey && e.shiftKey && e.code === "KeyA") { e.preventDefault(); toggleMin(); } };
+  const onKey = (e) => {
+    if (e.altKey && e.shiftKey && e.code === "KeyA") { e.preventDefault(); toggleMin(); return; }
+    const path = e.composedPath ? e.composedPath() : [];
+    if (!path.includes(host) || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = path[0];
+    if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) && t.type !== "checkbox") { if (e.key === "Escape") t.blur(); return; }
+    const tabKeys = { 1: "assets", 2: "live", 3: "export", 4: "activity" };
+    if (tabKeys[e.key]) showTab(tabKeys[e.key]);
+    else if (e.key === "/") (activeTab === "live" ? ui.fSearch : ui.filter).focus();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
   addEventListener("keydown", onKey, true);
 
   function destroy() {
@@ -3046,7 +3253,7 @@ if __name__ == "__main__":
     if (window.__assetRipper && window.__assetRipper.destroy === destroy) delete window.__assetRipper;
   }
   ui.close.onclick = destroy;
-  window.__assetRipper = { destroy, state, mon, version: "2.1" };
+  window.__assetRipper = { destroy, state, mon, version: "2.3" };
 
   refreshContexts();
   log("Asset Ripper 2 ready. Tip: keep 'Live capture' on and play the game to catch lazily loaded assets.");
