@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Asset Ripper
 // @namespace    asset-ripper.local
-// @version      3.1
+// @version      3.2
 // @description  Rip game assets, watch live network and player activity, export offline copies. Reopens after refreshes on tabs where it was open; Alt+Shift+R opens it anywhere.
 // @match        *://*/*
 // @run-at       document-start
@@ -76,7 +76,7 @@ const assetRipperMain = async (launch = {}) => {
   const baseName = (u) => { const p = String(u).split(/[?#]/)[0]; return p.slice(p.lastIndexOf("/") + 1); };
 
   const extOf = (url) => {
-    const m = baseName(url).match(/\.([a-z0-9]{1,10})$/i);
+    const m = baseName(url).match(/\.([a-z0-9_]{1,10})$/i);
     return m ? m[1].toLowerCase() : "";
   };
   // "game.wasm.br" → "wasm"
@@ -88,8 +88,8 @@ const assetRipperMain = async (launch = {}) => {
   };
   const classify = (ext) =>
     /^(glb|gltf|fbx|obj|mtl|dae|stl)$/.test(ext) ? "3D Model"
-    : /^(png|jpe?g|webp|gif|svg|ktx2?|basis|dds|hdr|exr|avif)$/.test(ext) ? "Texture"
-    : /^(mp3|ogg|oga|opus|wav|m4a|aac|flac)$/.test(ext) ? "Audio"
+    : /^(png|jpe?g|webp|gif|svg|ktx2?|basis|dds|hdr|exr|avif|rpgmvp|png_)$/.test(ext) ? "Texture"
+    : /^(mp3|ogg|oga|opus|wav|m4a|aac|flac|rpgmvo|rpgmvm|ogg_|m4a_)$/.test(ext) ? "Audio"
     : /^(mp4|webm)$/.test(ext) ? "Video"
     : /^(woff2?|ttf|otf|fnt)$/.test(ext) ? "Font"
     : /^(data|unityweb|unity3d|bundle|assetbundle|wasm|pck|swf|bin|br|gz)$/.test(ext) ? "Bundle / Binary"
@@ -264,9 +264,63 @@ const assetRipperMain = async (launch = {}) => {
 
   // Our own requests show up in resource timing too; remember them so live capture ignores them.
   const ownUrls = new Set();
-  const realFetch = (win, url, init) => {
+  // Every request the ripper makes goes through one throttle. When a server answers "too many requests"
+  // (429/503) everything pauses (honouring Retry-After), the request is retried, and the ripper continues at
+  // half the parallelism, creeping back up while the server stays happy. Static hosts start gently.
+  const throttle = { pauseUntil: 0, limit: Infinity, max: Infinity, inflight: 0, ok: 0, strikes: 0, hits: 0, lastHit: 0, gap: 0, nextAt: 0 };
+  const missed = new Set(); // URLs that turned out not to exist: never asked for again (also across rescans)
+  function throttleStart(origin, max) {
+    let cap = Infinity;
+    try { if (/\.(github\.io|gitlab\.io|pages\.dev|netlify\.app|vercel\.app|neocities\.org)$/i.test(new URL(origin).hostname)) cap = 8; } catch {}
+    throttle.max = max || Infinity;
+    const recent = Date.now() - throttle.lastHit < 10 * 60000;
+    throttle.limit = recent ? Math.min(throttle.limit, cap, throttle.max) : Math.min(cap, throttle.max);
+    if (!recent) throttle.gap = 0;
+  }
+  function throttleHit(r) {
+    const ra = r.headers.get("retry-after");
+    const secs = ra == null ? NaN : /^\s*\d+\s*$/.test(ra) ? +ra : (Date.parse(ra) - Date.now()) / 1000;
+    throttle.ok = 0;
+    throttle.lastHit = Date.now();
+    const delay = Math.min(180000, isFinite(secs) && secs > 0 ? secs * 1000 + 250 : 4000 * 2 ** Math.min(5, throttle.strikes));
+    if (Date.now() + delay > throttle.pauseUntil + 1000) { // a new slowdown, not the same burst of 429s
+      throttle.strikes++;
+      throttle.hits++;
+      throttle.pauseUntil = Date.now() + delay;
+      throttle.limit = Math.max(2, Math.floor((isFinite(throttle.limit) ? throttle.limit : 16) / 2));
+      throttle.gap = Math.min(2000, throttle.gap ? throttle.gap * 2 : 30);
+      try { log("Server said slow down (HTTP " + r.status + ") — pausing " + Math.round(delay / 1000) + "s, then at most " + throttle.limit + " at a time, ~" + Math.max(1, Math.round(1000 / throttle.gap)) + " requests/s", "warn"); } catch {}
+    }
+  }
+  function throttleOk() {
+    if (++throttle.ok < 30) return;
+    throttle.ok = 0;
+    if (throttle.limit < throttle.max) throttle.limit++;
+    throttle.gap = throttle.gap > 5 ? throttle.gap * 0.85 : 0;
+    if (Date.now() - throttle.lastHit > 60000) throttle.strikes = 0;
+  }
+  const realFetch = async (win, url, init) => {
     try { ownUrls.add(new URL(String(url), win.location.href).href.split("#")[0]); } catch {}
-    return (nativeFetchOf.get(win) || win.fetch).call(win, url, init);
+    const signal = init && init.signal;
+    for (let attempt = 0; ; attempt++) {
+      while (Date.now() < throttle.pauseUntil || throttle.inflight >= throttle.limit || (throttle.gap && Date.now() < throttle.nextAt)) {
+        if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
+        const now = Date.now();
+        await sleep(now < throttle.pauseUntil ? Math.min(500, throttle.pauseUntil - now) : throttle.gap && now < throttle.nextAt ? throttle.nextAt - now : 25);
+      }
+      if (throttle.gap) throttle.nextAt = Date.now() + throttle.gap;
+      throttle.inflight++;
+      let r;
+      try { r = await (nativeFetchOf.get(win) || win.fetch).call(win, url, init); } finally { throttle.inflight--; }
+      if ((r.status === 429 || r.status === 503) && attempt < 10) {
+        throttleHit(r);
+        // Retry fresh: with cache:"force-cache" the browser would keep handing back the stored 429 forever.
+        init = Object.assign({}, init, { cache: "reload" });
+        continue;
+      }
+      throttleOk();
+      return r;
+    }
   };
 
   const addItem = ({ url, source, size = null, blob = null, ext = null, path = null, win = state.win }) => {
@@ -363,6 +417,30 @@ const assetRipperMain = async (launch = {}) => {
   };
 
   // ───────────────────────────── scanner ─────────────────────────────
+  // Everything a document points at: normal tags, lazy-loading attributes, SVG images, social preview images,
+  // and markup that isn't live yet (<noscript> fallbacks, <template> contents).
+  function domRefs(doc) {
+    const out = [], base = doc.baseURI;
+    const push = (v) => { if (v && typeof v === "string" && !/^(data|blob|javascript|about|mailto):/i.test(v.trim())) { try { out.push(new URL(v.trim(), base).href); } catch {} } };
+    const srcset = (v) => { if (v) v.split(",").forEach((x) => push(x.trim().split(/\s+/)[0])); };
+    doc.querySelectorAll("script[src],link[href],img,source,audio,video,embed[src],object[data],track[src],input[src]").forEach((n) => {
+      if (n.tagName === "LINK") { if (/stylesheet|preload|modulepreload|icon|manifest|prefetch/i.test(n.rel)) push(n.getAttribute("href")); return; }
+      push(n.getAttribute("src")); push(n.getAttribute("data")); push(n.getAttribute("poster")); srcset(n.getAttribute("srcset"));
+    });
+    const LAZY = ["data-src", "data-original", "data-lazy", "data-lazy-src", "data-bg", "data-background", "data-image", "data-poster", "data-audio", "data-sound"];
+    doc.querySelectorAll(LAZY.map((a) => "[" + a + "]").join(",") + ",[data-srcset]").forEach((n) => {
+      for (const a of LAZY) { const v = n.getAttribute(a); if (v && (/\.[a-z0-9]{2,5}(\?|#|$)/i.test(v) || v.startsWith("/"))) push(v.replace(/^url\(\s*["']?|["']?\s*\)$/g, "")); }
+      srcset(n.getAttribute("data-srcset"));
+    });
+    doc.querySelectorAll("image, use").forEach((n) => { const v = n.getAttribute("href") || n.getAttribute("xlink:href"); if (v && !v.startsWith("#")) push(v.split("#")[0]); });
+    doc.querySelectorAll('meta[property="og:image"],meta[name="twitter:image"],meta[itemprop="image"],meta[property="og:audio"],meta[property="og:video"]').forEach((m) => push(m.getAttribute("content")));
+    doc.querySelectorAll("noscript, template").forEach((n) => {
+      const html = n.tagName === "TEMPLATE" ? n.innerHTML : n.textContent;
+      for (const m of html.matchAll(/(?:src|href|poster|data-src)\s*=\s*["']([^"']+)["']/gi)) push(m[1]);
+    });
+    return out;
+  }
+
   async function scanContext(win, { stealth, deep, log, signal, agents = 16, turbo = false }) {
     const origin = win.location.origin;
     const doc = win.document;
@@ -379,13 +457,7 @@ const assetRipperMain = async (launch = {}) => {
         if (e.decodedBodySize) sizes.set(e.name.split("#")[0], e.decodedBodySize);
       }
     }
-    doc.querySelectorAll("script[src],link[href],img[src],source[src],audio[src],video[src],video[poster],embed[src],object[data],track[src],input[src]")
-      .forEach((n) => {
-        if (n.tagName === "LINK" && !/stylesheet|preload|modulepreload|icon|manifest|prefetch/i.test(n.rel)) return;
-        const v = n.tagName === "VIDEO" && !n.src ? n.poster : n.src || n.href || n.data;
-        if (v) found.push([v, "dom"]);
-        if (n.srcset) n.srcset.split(",").forEach((s) => { const u = s.trim().split(/\s+/)[0]; if (u) found.push([new URL(u, doc.baseURI).href, "dom"]); });
-      });
+    for (const u of domRefs(doc)) found.push([u, "dom"]);
     // url(...) in readable stylesheets and inline styles
     for (const ss of doc.styleSheets) {
       let rules;
@@ -425,6 +497,7 @@ const assetRipperMain = async (launch = {}) => {
     const LIM = turbo ? { ms: 300000, reads: 20000, probes: 60000, guesses: 6000 } : { ms: 120000, reads: 6000, probes: 20000, guesses: 2000 };
     const origin = win.location.origin, doc = win.document;
     const t0 = performance.now(), MAX_MS = LIM.ms;
+    throttleStart(origin, agents);
     const readQ = [], probeQ = [], guessQ = [];
     const family = new Map(); // "levels/level#.json" → how many were found from real references
     const seenRead = new Set(), seenProbe = new Set(), seenDirs = new Set();
@@ -443,7 +516,7 @@ const assetRipperMain = async (launch = {}) => {
       if (bases.size < 400) { bases.add(d); bases.add(d.replace(/\/(assets|models|js|chunks|static|build|data|media|dist|lib)\/$/i, "/")); }
       if (seenDirs.size < 120 && !seenDirs.has(d)) { seenDirs.add(d); enqueueRead(d); } // try the folder: some servers list their files
     };
-    const relRx = new RegExp("[\"'`(]([a-zA-Z0-9_\\-.\\/@%~+]+\\.(?:" + ASSET_EXT + "))(?:\\?[^\"'`)\\s]*)?[\"'`)]", "gi");
+    const relRx = new RegExp("[\"'`(]([a-zA-Z0-9_\\-.\\/@%~+]+\\.(?:" + ASSET_EXT + "))(?:\\?[^\"'`)\\s\\\\]*)?[\"'`)\\\\]", "gi");
     const absRx = new RegExp("https?:\\/\\/[^\\s\"'`()<>\\\\]+?\\.(?:" + ASSET_EXT + ")(?:\\?[^\\s\"'`()<>\\\\]*)?(?=[\"'`)\\s\\\\]|$)", "gi");
     const binRx = new RegExp("([a-zA-Z0-9_\\-./]{2,200}\\.(?:" + ASSET_EXT + "))(?=[\\x00\"'\\s,;)]|$)", "g");
     const mapRx = /[/*]#\s*sourceMappingURL=([^\s*'"]+)/g;
@@ -458,6 +531,7 @@ const assetRipperMain = async (launch = {}) => {
     function enqueueProbe(u, src = "deep", alts = null) {
       try { u = new URL(u).href.split("#")[0]; } catch { return; }
       if (!isHttp(u) || state.byUrl.has(u) || SKIP.test(u) || seenProbe.size > LIM.probes) return;
+      if (missed.has(u)) { if (alts && alts.length) enqueueProbe(alts[0], src, alts.slice(1)); return; }
       if (seenProbe.has(u)) { if (alts && alts.length) enqueueProbe(alts[0], src, alts.slice(1)); return; }
       seenProbe.add(u);
       probeQ.push({ u, src, alts });
@@ -470,15 +544,15 @@ const assetRipperMain = async (launch = {}) => {
       if (topAt !== stats.found) { topAt = stats.found; topCache = [...dirHits.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([d]) => d); }
       return topCache;
     };
-    const probeRelative = (rel, fileDir) => {
+    const probeRelative = (rel, fileDir, src = "deep") => {
       const cands = [];
       for (const b of [fileDir, origin + "/", ...topBases(), ...bases]) {
         if (cands.length >= 8) break;
         try { const c = new URL(rel, b); if (c.origin === origin && !cands.includes(c.href)) cands.push(c.href); } catch {}
       }
       if (!cands.length) return;
-      if (turbo) for (const c of cands) enqueueProbe(c, "deep"); // all at once
-      else enqueueProbe(cands[0], "deep", cands.slice(1)); // one after another, stop at the first hit
+      if (turbo) for (const c of cands) enqueueProbe(c, src); // all at once
+      else enqueueProbe(cands[0], src, cands.slice(1)); // one after another, stop at the first hit
     };
     // level3.json → also try level2.json / level4.json; each hit keeps the chain going until a miss.
     const famKey = (m) => m[1] + "#" + m[3];
@@ -502,10 +576,10 @@ const assetRipperMain = async (launch = {}) => {
         if (!g.chain && (family.get(g.fam) || 0) >= 3) continue;
         let u;
         try { u = new URL(g.u).href; } catch { continue; }
-        if (seenProbe.has(u) || state.byUrl.has(u)) continue;
+        if (seenProbe.has(u) || state.byUrl.has(u) || missed.has(u)) continue;
         seenProbe.add(u);
         stats.guesses++;
-        return { u, src: "guess", alts: null };
+        return { u, src: g.src || "guess", alts: null, learn: g.learn };
       }
       return null;
     };
@@ -516,9 +590,168 @@ const assetRipperMain = async (launch = {}) => {
       if (u.startsWith(origin + "/")) { const d = u.split(/[?#]/)[0].replace(/[^/]*$/, ""); dirHits.set(d, (dirHits.get(d) || 0) + 1); }
       if (textLike(u) || binLike(u)) enqueueRead(u);
       guessNeighbors(u, src);
+      considerVariants(u);
+      checkEngine(u);
     }
+    function checkEngine(u) {
+      const rm = u.match(/^(.*\/)js\/(rpg_core|rpg_managers|rmmz_core|rmmz_managers)\.js(\?|$)/);
+      if (rm && !rpg.started) { // RPG Maker loads data/*.json by name at runtime: ask for the standard set
+        rpg.started = true;
+        rpg.root = rpg.root || rm[1];
+        log("RPG Maker game — reading its data files to find every image and sound");
+        for (const f of ["System", "Actors", "Classes", "Skills", "Items", "Weapons", "Armors", "Enemies", "Troops", "States", "Animations", "Tilesets", "CommonEvents", "MapInfos"]) enqueueProbe(rm[1] + "data/" + f + ".json", "rpgmaker");
+      }
+    }
+    // ── alternate formats, learned: test a few files for siblings in other formats; if the game ships them,
+    // check every file for that format (games often ship .m4a/.mp3 copies the browser never asks for) ──
+    const AUDIO_EXTS = ["ogg", "mp3", "m4a", "wav", "webm", "aac", "opus"];
+    const IMG_EXTS = ["webp", "png", "jpg", "avif", "ktx2", "basis"];
+    const variants = { audio: { tested: 0, learned: new Set(), files: [] }, img: { tested: 0, learned: new Set(), files: [] } };
+    function considerVariants(u) {
+      if (!u.startsWith(origin + "/")) return;
+      const m = u.match(/^(.*\.)([a-z0-9]{2,5})(\?.*)?$/i);
+      if (!m) return;
+      const ext = m[2].toLowerCase();
+      const kind = AUDIO_EXTS.includes(ext) ? "audio" : turbo && IMG_EXTS.includes(ext) ? "img" : null;
+      if (!kind) return;
+      const V = variants[kind], list = kind === "audio" ? AUDIO_EXTS : IMG_EXTS;
+      if (V.files.length < 5000) V.files.push(m);
+      if (V.tested < 3) {
+        V.tested++;
+        for (const e of list) if (e !== ext) guessQ.push({ u: m[1] + e + (m[3] || ""), fam: "variant", chain: true, src: "variant", learn: [kind, e] });
+      }
+      for (const e of V.learned) if (e !== ext) guessQ.push({ u: m[1] + e + (m[3] || ""), fam: "variant", chain: true, src: "variant" });
+    }
+    function learnVariant([kind, e]) {
+      const V = variants[kind];
+      if (V.learned.has(e)) return;
+      V.learned.add(e);
+      log("Game also ships ." + e + " " + (kind === "audio" ? "audio" : "textures") + " — checking every file for that format");
+      for (const m of V.files) if (m[2].toLowerCase() !== e) guessQ.push({ u: m[1] + e + (m[3] || ""), fam: "variant", chain: true, src: "variant" });
+    }
+
+    // ── webpack chunk maps: "static/js/" + id + "." + {12:"a1b2c3"}[id] + ".chunk.js" → every lazy chunk's URL ──
+    const chunkRx1 = /(["'])([\w\-./]*)\1\s*\+\s*(\w+)\s*\+\s*(["'])([\w\-.]*)\4\s*\+\s*\{([^{}]{4,80000})\}\[\3\]\s*\+\s*(["'])([\w\-.?=]*)\7/g;
+    const chunkRx2 = /(["'])([\w\-./]*)\1\s*\+\s*\(\s*\{([^{}]{0,80000})\}\[(\w+)\]\s*\|\|\s*\4\s*\)\s*\+\s*(["'])([\w\-.]*)\5\s*\+\s*\{([^{}]{4,80000})\}\[\4\]\s*\+\s*(["'])([\w\-.?=]*)\8/g;
+    const mapEntries = (body) => {
+      const out = new Map();
+      for (const e of body.matchAll(/(?:"([^"]+)"|'([^']+)'|([\w$]+))\s*:\s*["']([^"']+)["']/g)) out.set(e[1] ?? e[2] ?? e[3], e[4]);
+      return out;
+    };
+    function collectChunks(txt, fileUrl) {
+      if (!/\}\[\w+\]\s*\+\s*["']/.test(txt)) return;
+      const fileDir = fileUrl.split(/[?#]/)[0].replace(/[^/]*$/, "");
+      const pub = (txt.match(/\.p\s*=\s*["']([^"']*)["']/) || [])[1];
+      const emit = (rel) => {
+        if (pub && pub !== "auto") { try { enqueueProbe(new URL(rel, new URL(pub, doc.baseURI)).href, "chunk", [new URL(rel, origin + "/").href, new URL(rel, fileDir).href]); return; } catch {} }
+        probeRelative(rel, fileDir, "chunk");
+      };
+      for (const m of txt.matchAll(chunkRx1)) for (const [id, hash] of mapEntries(m[6])) emit(m[2] + id + m[5] + hash + m[8]);
+      for (const m of txt.matchAll(chunkRx2)) { const names = mapEntries(m[3]); for (const [id, hash] of mapEntries(m[7])) emit(m[2] + (names.get(id) || id) + m[6] + hash + m[9]); }
+    }
+
+    // ── RPG Maker MV/MZ: data/*.json name the images and sounds the game uses ──
+    const rpg = { root: null, names: [], seen: new Set(), enc: { img: false, audio: false } };
+    const RPG_IMG = { characterName: "characters", faceName: "faces", parallaxName: "parallaxes", battleback1Name: "battlebacks1", battleback2Name: "battlebacks2",
+      title1Name: "titles1", title2Name: "titles2", animation1Name: "animations", animation2Name: "animations" };
+    function rpgProbe(folder, name, kind) {
+      if (kind === "effect") { enqueueProbe(rpg.root + "effects/" + name + ".efkefc", "rpgmaker"); return; }
+      const base = rpg.root + (kind === "img" ? "img/" : "audio/") + folder + "/" + name;
+      if (kind === "img") {
+        if (rpg.enc.img) { enqueueProbe(base + ".rpgmvp", "rpgmaker"); enqueueProbe(base + ".png_", "rpgmaker"); } else enqueueProbe(base + ".png", "rpgmaker");
+      } else if (rpg.enc.audio) { enqueueProbe(base + ".rpgmvo", "rpgmaker"); enqueueProbe(base + ".ogg_", "rpgmaker"); enqueueProbe(base + ".rpgmvm", "rpgmaker"); }
+      else enqueueProbe(base + ".ogg", "rpgmaker"); // .m4a copies are picked up by format learning
+    }
+    function rpgEmit(folder, name, kind) {
+      if (!name || typeof name !== "string" || name.length > 120) return;
+      const key = kind + ":" + folder + "/" + name;
+      if (rpg.seen.has(key)) return;
+      rpg.seen.add(key);
+      rpg.names.push([folder, name, kind]);
+      rpgProbe(folder, name, kind);
+    }
+    function collectRpg(j, fileUrl) {
+      rpg.root = rpg.root || fileUrl.split(/[?#]/)[0].replace(/data\/[^/]*$/, "");
+      const file = (fileUrl.match(/\/data\/(\w+)\.json/) || [])[1] || "";
+      if (file === "MapInfos" && Array.isArray(j)) for (const m of j) if (m && m.id) enqueueProbe(rpg.root + "data/Map" + String(m.id).padStart(3, "0") + ".json", "rpgmaker");
+      if (file === "System") {
+        const ei = !!j.hasEncryptedImages, ea = !!j.hasEncryptedAudio;
+        if ((ei && !rpg.enc.img) || (ea && !rpg.enc.audio)) {
+          rpg.enc.img = rpg.enc.img || ei; rpg.enc.audio = rpg.enc.audio || ea;
+          log("RPG Maker game uses encrypted " + [ei ? "images" : "", ea ? "audio" : ""].filter(Boolean).join(" and ") + " — looking for the encrypted files");
+          for (const [f, n, k] of rpg.names) rpgProbe(f, n, k);
+        }
+      }
+      let budget = 300000;
+      const walk = (v, key) => {
+        if (--budget < 0 || v == null || typeof v !== "object") return;
+        if (Array.isArray(v)) {
+          if (key === "tilesetNames") { for (const n of v) rpgEmit("tilesets", n, "img"); return; }
+          if (key === "sounds") { for (const x of v) if (x && x.name) rpgEmit("se", x.name, "audio"); return; }
+          for (const x of v) walk(x, key);
+          return;
+        }
+        if (typeof v.code === "number" && Array.isArray(v.parameters)) { // event commands
+          const q = v.parameters, a = q[0] && q[0].name;
+          if (v.code === 241 || v.code === 132 || v.code === 140) rpgEmit("bgm", a, "audio");
+          else if (v.code === 245) rpgEmit("bgs", a, "audio");
+          else if (v.code === 249 || v.code === 133 || v.code === 139) rpgEmit("me", a, "audio");
+          else if (v.code === 250) rpgEmit("se", a, "audio");
+          else if (v.code === 231) rpgEmit("pictures", q[1], "img");
+          else if (v.code === 101) rpgEmit("faces", q[0], "img");
+          else if (v.code === 322) { rpgEmit("characters", q[1], "img"); rpgEmit("faces", q[3], "img"); rpgEmit("sv_actors", q[5], "img"); }
+          else if (v.code === 283) { rpgEmit("battlebacks1", q[0], "img"); rpgEmit("battlebacks2", q[1], "img"); }
+          else if (v.code === 284) rpgEmit("parallaxes", q[0], "img");
+        }
+        if (typeof v.name === "string" && "volume" in v && "pitch" in v) { // an audio cue: the key says which folder
+          const k = String(key || "").toLowerCase();
+          rpgEmit(/bgs/.test(k) ? "bgs" : /bgm|music/.test(k) ? "bgm" : /^me$|me$|victory|defeat|gameover/.test(k) ? "me" : "se", v.name, "audio");
+        }
+        for (const [k2, x] of Object.entries(v)) {
+          if (typeof x === "string") {
+            if (RPG_IMG[k2]) rpgEmit(RPG_IMG[k2], x, "img");
+            else if (k2 === "battlerName") {
+              if (file === "Actors") rpgEmit("sv_actors", x, "img");
+              else if (file === "Enemies") { rpgEmit("enemies", x, "img"); rpgEmit("sv_enemies", x, "img"); }
+            } else if (k2 === "effectName" && x) rpgEmit("effects", x, "effect");
+          } else if (x && typeof x === "object") walk(x, k2);
+        }
+      };
+      walk(j, "");
+    }
+
+    // ── structured JSON: Spine skeletons name their textures; RPG Maker data files name everything ──
+    function collectJson(txt, fileUrl) {
+      if (txt.length > 8e6) return;
+      const t = txt.trimStart();
+      if (t[0] !== "{" && t[0] !== "[") return;
+      let j;
+      try { j = JSON.parse(txt); } catch { return; }
+      const fileDir = fileUrl.split(/[?#]/)[0].replace(/[^/]*$/, "");
+      if (j && j.skeleton && j.skins) {
+        const base = String(j.skeleton.images || "./images/").replace(/^\.\//, "");
+        const names = new Set();
+        const skins = Array.isArray(j.skins) ? j.skins : Object.entries(j.skins).map(([name, attachments]) => ({ name, attachments }));
+        for (const sk of skins) for (const slot of Object.values((sk && sk.attachments) || {})) for (const [att, def] of Object.entries(slot || {})) {
+          if (names.size > 800) break;
+          if (def && def.type && /^(boundingbox|path|point|clipping)$/.test(def.type)) continue;
+          names.add((def && def.path) || att);
+        }
+        for (const nm of names) probeRelative(base + nm + ".png", fileDir, "spine");
+      }
+      if (/\/data\/(Actors|Animations|Armors|Classes|CommonEvents|Enemies|Items|Map\d{3}|MapInfos|Skills|States|System|Tilesets|Troops|Weapons)\.json(\?|$)/.test(fileUrl)) collectRpg(j, fileUrl);
+    }
+
     function collect(txt, fileUrl) {
       const fileDir = fileUrl.split(/[?#]/)[0].replace(/[^/]*$/, "");
+      if (txt.includes("\\/")) txt = txt.replace(/\\\//g, "/"); // "assets\/x.png" inside JSON / bundles
+      // Unity Addressables catalogs refer to the build's StreamingAssets folder by placeholder
+      if (txt.includes("{UnityEngine.AddressableAssets.Addressables.RuntimePath}")) txt = txt.replace(/\{UnityEngine\.AddressableAssets\.Addressables\.RuntimePath\}/g, "StreamingAssets/aa");
+      if (/\.(m?js|cjs)(\?|$)/i.test(fileUrl)) collectChunks(txt, fileUrl);
+      if (/\.json(\?|$)/i.test(fileUrl)) collectJson(txt, fileUrl);
+      if (/\.atlas(\?|$)/i.test(fileUrl)) { // Spine/libGDX atlases list their page images unquoted, one per line
+        for (const m of txt.matchAll(/^[ \t]*([^\s:]+\.(?:png|jpe?g|webp|ktx2?|basis))[ \t]*$/gim)) probeRelative(m[1], fileDir, "atlas");
+      }
       for (const m of txt.matchAll(absRx)) enqueueProbe(m[0]);
       for (const m of txt.matchAll(mapRx)) { try { enqueueProbe(new URL(m[1], fileUrl).href); } catch {} }
       for (const m of txt.matchAll(relRx)) {
@@ -543,6 +776,7 @@ const assetRipperMain = async (launch = {}) => {
           r = await realFetch(win, u, { headers: { Range: "bytes=0-0" }, signal });
           try { r.body && r.body.cancel(); } catch {}
         }
+        if (r.status === 429 || r.status === 503) return { throttled: true };
         if (!r.ok) return null;
         const ct = r.headers.get("content-type") || "";
         if (/text\/html/i.test(ct) && !/\.html?(\?|$)/i.test(u)) return null; // SPA fallback page, not a real file
@@ -557,6 +791,7 @@ const assetRipperMain = async (launch = {}) => {
     const probeAndRead = async (u) => {
       try {
         const r = await realFetch(win, u, { signal, cache: "force-cache" });
+        if (r.status === 429 || r.status === 503) return { throttled: true };
         if (!r.ok) return null;
         const ct = r.headers.get("content-type") || "";
         if (/text\/html/i.test(ct) && !/\.html?(\?|$)/i.test(u)) return null;
@@ -570,8 +805,10 @@ const assetRipperMain = async (launch = {}) => {
         return null;
       }
     };
+    const readTries = new Map();
     const readOne = async (u) => {
       const r = await realFetch(win, u, { signal, cache: "force-cache" });
+      if (r.status === 429 || r.status === 503) { const n = (readTries.get(u) || 0) + 1; readTries.set(u, n); if (n <= 5) readQ.push(u); return; }
       if (!r.ok) return;
       if (u.endsWith("/")) { // folder: only useful if the server lists it
         const ct = r.headers.get("content-type") || "";
@@ -623,8 +860,12 @@ const assetRipperMain = async (launch = {}) => {
             stats.probed++;
             const isText = textLike(job.u) && !seenRead.has(job.u);
             const v = isText ? await probeAndRead(job.u) : await verify(job.u);
-            if (v) found(job.u, v.size, job.src);
-            else if (job.alts && job.alts.length) enqueueProbe(job.alts[0], job.src, job.alts.slice(1));
+            if (v && v.throttled) { if ((job.tries = (job.tries || 0) + 1) <= 5) { seenRead.delete(job.u); probeQ.push(job); } }
+            else if (v) { found(job.u, v.size, job.src); if (job.learn) learnVariant(job.learn); }
+            else {
+              if (missed.size < 50000) missed.add(job.u);
+              if (job.alts && job.alts.length) enqueueProbe(job.alts[0], job.src, job.alts.slice(1));
+            }
           }
         } catch (e) { if (signal && signal.aborted) throw e; } finally { active--; lanes[id] = ""; }
       }
@@ -632,7 +873,12 @@ const assetRipperMain = async (launch = {}) => {
 
     // Seeds: the page, every text/wasm file already known, plus places the page itself doesn't reference.
     collect(doc.documentElement.outerHTML, doc.baseURI);
-    for (const it of state.items) { addBase(it.url); if (textLike(it.url) || binLike(it.url)) enqueueRead(it.url); }
+    for (const it of state.items) { addBase(it.url); if (textLike(it.url) || binLike(it.url)) enqueueRead(it.url); considerVariants(it.url); checkEngine(it.url); }
+    // File lists many engines and build tools ship: one request can reveal hundreds of files.
+    const WELL_KNOWN = ["asset-manifest.json", "offline.json", "manifest.json", "manifest.webmanifest", "ngsw.json", "precache-manifest.json", ".vite/manifest.json",
+      "assets.json", "asset-pack.json", "pack.json", "preload.json", "files.json", "filelist.json", "data.json", "service-worker.js", "sw.js",
+      "StreamingAssets/aa/catalog.json", "StreamingAssets/aa/settings.json"];
+    for (const d of new Set([doc.baseURI.split(/[?#]/)[0].replace(/[^/]*$/, ""), origin + "/"])) for (const f of WELL_KNOWN) enqueueProbe(d + f, "manifest");
     const extras = [];
     extras.push((async () => { // service worker scripts often precache every asset
       try {
@@ -667,6 +913,7 @@ const assetRipperMain = async (launch = {}) => {
     }
     const by = Object.entries(stats.sources).map(([k, v]) => k + " " + v).join(", ");
     log("Crawl" + (turbo ? " [turbo]" : "") + ": " + (nReaders + nProbers) + " agents · read " + stats.read + " files · probed " + stats.probed + " URLs" +
+      (throttle.hits ? " · slowed down " + throttle.hits + "× for the server" : "") +
       (stats.listings ? " · " + stats.listings + " folder listing(s)" : "") + " · found " + stats.found + " new" + (by ? " (" + by + ")" : "") +
       " · " + ((performance.now() - t0) / 1000).toFixed(1) + "s", stats.found ? "ok" : "");
   }
@@ -745,6 +992,7 @@ const assetRipperMain = async (launch = {}) => {
 
   async function explore(rootWin, { log, signal, maxPages = 25, parallel = 2, stayInFolder = true, play = true, perPageMs = 12000, quietMs = 1500 }) {
     const origin = rootWin.location.origin;
+    throttleStart(origin, parallel * 4);
     const startUrl = rootWin.location.href.split("#")[0];
     const folder = startUrl.replace(/[?#].*$/, "").replace(/[^/]*$/, "");
     const short = (u) => (u.startsWith(origin) ? u.slice(origin.length) : u) || "/";
@@ -792,7 +1040,9 @@ const assetRipperMain = async (launch = {}) => {
     box.setAttribute("aria-hidden", "true");
     (document.body || document.documentElement).appendChild(box);
 
+    const retried = new Set();
     const visit = async (url, lane) => {
+      while (Date.now() < throttle.pauseUntil) { lanes[lane] = "pause (server asked to slow down)"; await waitFor(500, signal); }
       lanes[lane] = "load  " + short(url);
       const f = document.createElement("iframe");
       f.setAttribute("sandbox", "allow-scripts allow-same-origin"); // no forms, popups, dialogs, downloads or top navigation
@@ -806,6 +1056,13 @@ const assetRipperMain = async (launch = {}) => {
         let w = null;
         try { w = f.contentDocument ? f.contentWindow : null; } catch {}
         if (!w) { stats.failed++; return; } // refused to load in a frame, or redirected off-site
+        let pageText = "";
+        try { pageText = (w.document.title + " " + (w.document.body ? w.document.body.innerText : "")).slice(0, 3000); } catch {}
+        if (pageText.length < 2500 && /rate limit exceeded|too many requests|error 1015|you are being rate limited|slow down/i.test(pageText)) {
+          throttleHit({ status: 429, headers: { get: () => null } });
+          if (!retried.has(url)) { retried.add(url); queue.unshift(url); started--; }
+          return;
+        }
         if (play) {
           await waitFor(400, signal);
           lanes[lane] = "play  " + short(url);
@@ -818,11 +1075,7 @@ const assetRipperMain = async (launch = {}) => {
           let entries = [];
           try { entries = fw.performance.getEntriesByType("resource"); } catch {}
           for (const e of entries) if (addFound(e.name, { size: e.decodedBodySize || null })) n++;
-          try {
-            fw.document.querySelectorAll("img[src],source[src],audio[src],video[src],video[poster],link[rel~=preload][href],link[rel~=stylesheet][href],script[src]").forEach((el) => {
-              if (addFound(el.src || el.href || el.poster || "")) n++;
-            });
-          } catch {}
+          try { for (const u of domRefs(fw.document)) if (addFound(u)) n++; } catch {}
           linksFrom(fw.document);
         }
         try { const finalUrl = w.location.href.split("#")[0]; if (addFound(finalUrl, { path: pagePathFor(finalUrl) })) n++; } catch {}
@@ -1837,6 +2090,49 @@ const assetRipperMain = async (launch = {}) => {
     const parts = [];
     return { write(u8) { parts.push(u8); }, close() { return new Blob(parts, { type: "application/zip" }); } };
   };
+  // Splits one export into several ordinary zip files (name.part01.zip, part02, …), each staying under `limit`
+  // bytes. Files themselves are never cut or changed; a file bigger than the limit gets a part of its own.
+  // Each part downloads as soon as it is full, so memory use stays around one part.
+  function makeSplitZip(limit, baseName, log) {
+    let part = 0, cur = null, curBytes = 0, chain = Promise.resolve(), entries = 0, offset = 0;
+    const names = new Set(), files = [];
+    const closeCurrent = async () => {
+      if (!cur) return;
+      const w = cur;
+      cur = null;
+      const blob = await w.finish();
+      offset += blob.size;
+      const name = baseName + ".part" + String(part).padStart(2, "0") + ".zip";
+      files.push(name);
+      triggerDownload(blob, name, "application/zip");
+    };
+    const api = {
+      add(path, data, opts) {
+        const p = chain.then(async () => {
+          const est = data.length + 160 + path.length * 2; // stored size upper bound + headers
+          if (est > limit) log(path + " (" + fmtBytes(data.length) + ") is bigger than the part size, so it gets a part of its own", "warn");
+          if (!cur || (curBytes > 0 && curBytes + est > limit)) {
+            await closeCurrent();
+            part++;
+            cur = new ZipWriter(memorySink());
+            curBytes = 0;
+          }
+          curBytes += est;
+          entries++;
+          names.add(path);
+          return cur.add(path, data, opts);
+        });
+        chain = p.catch(() => {});
+        return p;
+      },
+      has: (path) => names.has(path),
+      get entries() { return { length: entries }; },
+      get offset() { return offset; },
+      get parts() { return files; },
+      async finish() { await chain; await closeCurrent(); return null; },
+    };
+    return api;
+  }
   const fileSink = (writable) => ({
     async write(u8) { await writable.write(u8); },
     async close() { await writable.close(); return null; },
@@ -2321,9 +2617,12 @@ if __name__ == "__main__":
 
   async function exportZip(items, opts, { log, progress, signal }) {
     const win = state.win;
+    throttleStart(win.location.origin, opts.stealth ? 1 : opts.concurrency);
     let sink = memorySink(), streaming = false;
     const zipName = siteNameOf(win) + "-assets.zip";
-    if (opts.stream && typeof window.showSaveFilePicker === "function") {
+    const split = opts.splitBytes > 0;
+    if (split && opts.stream) log("Split parts download one at a time, so stream-to-disk isn't needed — ignoring it", "");
+    if (!split && opts.stream && typeof window.showSaveFilePicker === "function") {
       try {
         const handle = await window.showSaveFilePicker({ suggestedName: zipName, types: [{ description: "Zip archive", accept: { "application/zip": [".zip"] } }] });
         sink = fileSink(await handle.createWritable());
@@ -2334,7 +2633,8 @@ if __name__ == "__main__":
         log("Stream-to-disk unavailable (" + e.message + "), using memory", "warn");
       }
     }
-    const zip = new ZipWriter(sink);
+    const zip = split ? makeSplitZip(opts.splitBytes, siteNameOf(win) + "-assets", log) : new ZipWriter(sink);
+    if (split) log("Splitting into parts of up to " + fmtBytes(opts.splitBytes) + " each (files are not changed)");
     const pageUrl = win.location.href.split("#")[0];
     const pagePath = pagePathOf(win);
     const origin = win.location.origin;
@@ -2346,6 +2646,32 @@ if __name__ == "__main__":
     if (rewrite) html = rewrite(html).replace(/\s(integrity|nonce)=("[^"]*"|'[^']*')/gi, "");
     if (opts.fsButton) html = injectBeforeBodyEnd(html, "<" + "script>" + escScript(FS_SNIPPET) + "</" + "script>");
     await zip.add(pagePath, enc.encode(html));
+    await zip.add("serve.py", enc.encode(SERVE_PY), { mode: 0o755 });
+    await zip.add("start-server.bat", enc.encode('@echo off\r\ncd /d "%~dp0"\r\npython serve.py %* || py serve.py %*\r\npause\r\n'));
+    await zip.add("start-server.sh", enc.encode('#!/usr/bin/env sh\ncd "$(dirname "$0")" && exec python3 serve.py "$@"\n'), { mode: 0o755 });
+    await zip.add("README.txt", enc.encode([
+      "Ripped from: " + pageUrl,
+      "Date: " + new Date().toString(),
+      state.engines.length ? "Detected engine(s): " + state.engines.join(", ") : "",
+      "",
+      "HOW TO RUN",
+      "  Browsers block most games from running off file://, so start the bundled server:",
+      "    Windows:      double-click start-server.bat",
+      "    macOS/Linux:  ./start-server.sh   (or: python3 serve.py)",
+      "  Then open http://127.0.0.1:8080/" + (pagePath === "index.html" ? "" : pagePath),
+      "",
+      opts.offline ? "URLs inside HTML/CSS/JS/JSON were rewritten to local root-relative paths (/...)." : "URLs were NOT rewritten; the page may still load files from the original site.",
+      "Files from other domains are under _external/<host>/.",
+      "*_unpacked/ and *_textures/ folders contain files extracted from bundles; the game itself doesn't need them.",
+      "Files containing copyright notices, licenses or the official game name are listed under \"flags\" in _ripper/manifest.json.",
+      "",
+      split ? "This rip was split into several .partNN.zip files: extract them all into the same folder before running it.\n" : "",
+      "Only keep or share assets you have the right to use.",
+    ].join("\n")));
+    if (pagePath !== "index.html" && !items.some((it) => it.path === "index.html")) {
+      await zip.add("index.html", enc.encode('<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/' + pagePath + '"><a href="/' + pagePath + '">Open ' + pagePath + "</a>"));
+    }
+
 
     const isText = (it) => TEXT_EXT.test(it.inner) && !COMPRESSED_SUFFIX.test(it.ext);
     const texts = items.filter(isText), others = items.filter((it) => !isText(it));
@@ -2432,34 +2758,10 @@ if __name__ == "__main__":
         totalBytes: bytes, files: manifest.sort((a, b) => a.path.localeCompare(b.path)),
       }, null, 2)));
     }
-    await zip.add("serve.py", enc.encode(SERVE_PY), { mode: 0o755 });
-    await zip.add("start-server.bat", enc.encode('@echo off\r\ncd /d "%~dp0"\r\npython serve.py %* || py serve.py %*\r\npause\r\n'));
-    await zip.add("start-server.sh", enc.encode('#!/usr/bin/env sh\ncd "$(dirname "$0")" && exec python3 serve.py "$@"\n'), { mode: 0o755 });
-    await zip.add("README.txt", enc.encode([
-      "Ripped from: " + pageUrl,
-      "Date: " + new Date().toString(),
-      state.engines.length ? "Detected engine(s): " + state.engines.join(", ") : "",
-      "",
-      "HOW TO RUN",
-      "  Browsers block most games from running off file://, so start the bundled server:",
-      "    Windows:      double-click start-server.bat",
-      "    macOS/Linux:  ./start-server.sh   (or: python3 serve.py)",
-      "  Then open http://127.0.0.1:8080/" + (pagePath === "index.html" ? "" : pagePath),
-      "",
-      opts.offline ? "URLs inside HTML/CSS/JS/JSON were rewritten to local root-relative paths (/...)." : "URLs were NOT rewritten; the page may still load files from the original site.",
-      "Files from other domains are under _external/<host>/.",
-      "*_unpacked/ and *_textures/ folders contain files extracted from bundles; the game itself doesn't need them.",
-      "Files containing copyright notices, licenses or the official game name are listed under \"flags\" in _ripper/manifest.json.",
-      "",
-      "Only keep or share assets you have the right to use.",
-    ].join("\n")));
-    if (pagePath !== "index.html" && !zip.has("index.html")) {
-      await zip.add("index.html", enc.encode('<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/' + pagePath + '"><a href="/' + pagePath + '">Open ' + pagePath + "</a>"));
-    }
-
     log("Finalizing zip (" + (zip.entries.length + 0) + " entries, " + fmtBytes(bytes) + " downloaded" + (unpacked ? ", " + unpacked + " extracted" : "") + ")...");
     const blob = await zip.finish();
-    if (streaming) log("Zip written to disk (" + fmtBytes(zip.offset) + ")", "ok");
+    if (split) log("Saved " + zip.parts.length + " part(s), " + fmtBytes(zip.offset) + " in total — extract them all into one folder", "ok");
+    else if (streaming) log("Zip written to disk (" + fmtBytes(zip.offset) + ")", "ok");
     else triggerDownload(blob, zipName, "application/zip");
     if (failed) log(failed + " file(s) failed (usually cross-origin files without CORS)", "warn");
     if (stripper) log("Stripper: " + stripper.summary(), stripper.count ? "ok" : "");
@@ -2642,6 +2944,7 @@ if __name__ == "__main__":
 
   async function packUniversal(items, opts, { log, progress, signal }) {
     const win = state.win;
+    throttleStart(win.location.origin, opts.stealth ? 1 : Math.min(4, opts.concurrency));
     const list = items.filter((it) => isHttp(it.url));
     log("Packing " + list.length + " files into a single self-contained HTML (virtual filesystem)...");
     const files = new Array(list.length), blocks = new Array(list.length);
@@ -2971,7 +3274,7 @@ if __name__ == "__main__":
       .name{color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto;max-width:78%}
       .src{flex-shrink:0;color:var(--dim)}
       .src.live{color:var(--acc)}.src.blob{color:var(--mag)}.src.deep{color:var(--yel)}.src.cache{color:var(--cya)}
-      .src.explore{color:var(--blu)}.src.guess{color:var(--org)}.src.sw{color:var(--cya)}.src.idb{color:var(--mag)}.src.listing{color:var(--blu)}
+      .src.explore{color:var(--blu)}.src.manifest{color:var(--acc)}.src.chunk{color:var(--blu)}.src.rpgmaker{color:var(--mag)}.src.spine{color:var(--mag)}.src.atlas{color:var(--mag)}.src.variant{color:var(--org)}.src.guess{color:var(--org)}.src.sw{color:var(--cya)}.src.idb{color:var(--mag)}.src.listing{color:var(--blu)}
       .agents{border:1px solid var(--line);background:var(--bg1);font-size:11px}
       .turbo-badge{color:var(--ink);background:var(--red);font-weight:700;padding:0 6px;text-transform:uppercase;letter-spacing:.5px;flex-shrink:0}
       .warnrow{margin:2px 8px 6px;padding:4px 8px;border:1px solid #6b2f30;background:#1b1011;color:#e7b3b4;line-height:1.45;white-space:normal}
@@ -3136,7 +3439,7 @@ if __name__ == "__main__":
   ui.close.classList.add("close");
   ui.hdr = el("div", { className: "hdr" }, [
     el("div", { className: "logo" }),
-    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v3.1" })]), ui.sub]),
+    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v3.2" })]), ui.sub]),
     ui.turboBadge, ui.engines, ui.max, ui.min, ui.close,
   ]);
 
@@ -3211,6 +3514,7 @@ if __name__ == "__main__":
 
   // ── export pane ──
   ui.conc = el("input", { type: "number", className: "num", value: "6", min: "1", max: "16", title: "Parallel downloads" });
+  ui.splitMB = el("input", { type: "number", className: "num", value: "30", min: "1", max: "4000", title: "Largest size of each zip part, in MB" });
   ui.agentsN = el("input", { type: "number", className: "num", value: "24", min: "2", max: "48", title: "Parallel search agents for the deep scan" });
   ui.mode = el("select", { title: "How to build the standalone HTML" }, [
     ["auto", "Auto"], ["universal", "Universal (virtual FS)"], ["unity", "Unity WebGL"], ["inline", "Inline CSS/JS only"],
@@ -3267,6 +3571,8 @@ if __name__ == "__main__":
           opt("unpack", "Unpack bundles", "Unity .data, Emscripten packages, GLB textures", true),
           opt("manifest", "Manifest + SHA-256", "Adds _ripper/manifest.json", true),
           opt("stream", "Stream to disk", "Write directly to a file — for huge games", false),
+          opt("splitZip", "Split into parts", "several smaller zips instead of one big one; files are not changed", false),
+          optRow("Part size", "MB per zip", ui.splitMB),
         ]),
         group("Strip", [
           opt("strip", "Strip links", "replace outside links in exported files", false),
@@ -3901,6 +4207,7 @@ if __name__ == "__main__":
     unpack: ui.unpack.checked, manifest: ui.manifest.checked, stream: ui.stream.checked && !ui.stream.disabled,
     concurrency: ui.turbo.checked ? 24 : Math.max(1, Math.min(16, +ui.conc.value || 6)), standaloneMode: ui.mode.value, fsButton: ui.fsBtn.checked,
     strip: ui.strip.checked, ...stripSettings(),
+    splitBytes: ui.splitZip.checked ? Math.max(1, Math.min(4000, +ui.splitMB.value || 30)) * 1048576 : 0,
   });
   // Quotes, angle brackets and backslashes would break the HTML/JS the replacement is written into.
   const stripSettings = () => ({ stripWith: ui.stripWith.value.replace(/["'`<>\\]/g, "").trim(), stripKeep: ui.stripKeep.value, stripScope: ui.stripScope.value, stripDomains: ui.stripDomains.checked,
@@ -4167,7 +4474,7 @@ if __name__ == "__main__":
     if (window.__assetRipper && window.__assetRipper.destroy === destroy) delete window.__assetRipper;
   }
   ui.close.onclick = destroy;
-  window.__assetRipper = { destroy, state, mon, version: "3.1" };
+  window.__assetRipper = { destroy, state, mon, throttle, version: "3.2" };
 
   // ───────────────────────────── persistence: survive refreshes ─────────────────────────────
   // Session data (assets, flags, feed, players, log, panel state) lives in this tab's sessionStorage,
@@ -4179,8 +4486,8 @@ if __name__ == "__main__":
     del(k) { try { window[area].removeItem(PKEY + "." + k); } catch {} },
   });
   const sess = store("sessionStorage"), local = store("localStorage");
-  const OPT_KEYS = ["live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains", "keepAlive", "turbo", "pressPlay", "stayFolder"];
-  const FIELD_KEYS = ["conc", "agentsN", "exMax", "exPar", "exTime", "mode", "sort", "stripWith", "stripKeep", "stripScope", "stripWords", "stripWordsWith"];
+  const OPT_KEYS = ["live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains", "keepAlive", "turbo", "pressPlay", "stayFolder", "splitZip"];
+  const FIELD_KEYS = ["conc", "agentsN", "exMax", "exPar", "exTime", "splitMB", "mode", "sort", "stripWith", "stripKeep", "stripScope", "stripWords", "stripWordsWith"];
 
   const saveSettings = () => local.set("settings", {
     opts: Object.fromEntries(OPT_KEYS.filter((k) => ui[k]).map((k) => [k, ui[k].checked])),
@@ -4228,6 +4535,7 @@ if __name__ == "__main__":
       connSeq: mon.connSeq,
       players: [...mon.players.values()].map((q) => ({ key: q.key, id: q.id, name: q.name, place: q.place, pos: q.pos, first: q.first, last: q.last, count: q.count, left: q.left })),
       playerEvents: mon.playerEvents.slice(-300),
+      missed: [...missed].slice(-4000),
       log: logHistory.slice(-200),
     };
     // sessionStorage holds ~5 MB per site: drop payloads, then history, if it doesn't fit.
@@ -4260,6 +4568,7 @@ if __name__ == "__main__":
     for (const c of d.conns || []) mon.conns.set(c.id, { ...c, open: false });
     for (const q of d.players || []) mon.players.set(q.key, { ...q, lastEv: {} });
     mon.playerEvents = d.playerEvents || [];
+    for (const u of d.missed || []) missed.add(u);
 
     // What happened between the save and now: a refresh, or a page load somewhere else on the site.
     const here = location.href.split("#")[0], before = String(d.page || "").split("#")[0];
@@ -4287,6 +4596,7 @@ if __name__ == "__main__":
   document.addEventListener("visibilitychange", onVis);
   ui.forget.onclick = () => {
     sess.del("session"); local.del("settings"); local.del("autoOpen");
+    missed.clear();
     ui.autoOpen.checked = false;
     log("Forgot the saved session and settings for this site", "ok");
   };
