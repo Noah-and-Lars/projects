@@ -514,6 +514,398 @@
     }
   };
 
+  // ───────────────────────────── live feed: network & event monitor ─────────────────────────────
+  // Everything here is passive: it only records what the page itself sends and receives.
+  const mon = {
+    entries: [], max: 5000, seq: 0, paused: false,
+    players: new Map(), playerEvents: [], playersDirty: false,
+    conns: new Map(), connSeq: 0, lastByKey: new Map(), dirty: new Set(), recent: [],
+    counts: { all: 0, ws: 0, http: 0, msg: 0, console: 0, nav: 0, players: 0 },
+  };
+  const wsSeen = new WeakMap(), esConn = new WeakMap();
+  const monitorOn = () => !!(ui.monitor && ui.monitor.checked);
+  let inMonitor = false;
+
+  const compact = (v, n = 200) => {
+    let s;
+    try { s = typeof v === "string" ? v : JSON.stringify(v); } catch { s = String(v); }
+    s = s == null ? "" : String(s);
+    return s.length > n ? s.slice(0, n) + "…" : s;
+  };
+  const safeClone = (v, depth = 0, seen = new WeakSet()) => {
+    if (v === null || (typeof v !== "object" && typeof v !== "function")) {
+      return typeof v === "bigint" ? v.toString() : typeof v === "symbol" ? v.toString() : v;
+    }
+    if (typeof v === "function") return "[function " + (v.name || "anonymous") + "]";
+    if (seen.has(v)) return "[circular]";
+    seen.add(v);
+    try {
+      if (typeof v.message === "string" && typeof v.stack === "string") return { error: (v.name || "Error") + ": " + v.message };
+      if (typeof v.nodeType === "number" && typeof v.nodeName === "string") return "<" + v.nodeName.toLowerCase() + (v.id ? "#" + v.id : "") + ">";
+      if (ArrayBuffer.isView(v) || Object.prototype.toString.call(v) === "[object ArrayBuffer]") return "[binary " + v.byteLength + " bytes]";
+      if (depth >= 6) return Array.isArray(v) ? "[array(" + v.length + ")]" : "[object]";
+      if (Array.isArray(v)) return v.slice(0, 200).map((x) => safeClone(x, depth + 1, seen));
+      if (typeof v.entries === "function" && typeof v.get === "function" && typeof v.size === "number") {
+        const o = {};
+        let n = 0;
+        for (const [k, x] of v.entries()) { if (n++ >= 100) break; o[String(k)] = safeClone(x, depth + 1, seen); }
+        return o;
+      }
+      const out = {};
+      let n = 0;
+      for (const k in v) {
+        if (n++ >= 80) { out["…"] = "more keys"; break; }
+        let x;
+        try { x = v[k]; } catch { x = "[unreadable]"; }
+        if (typeof x === "function") continue;
+        out[k] = safeClone(x, depth + 1, seen);
+      }
+      return out;
+    } catch { return "[unserializable]"; }
+  };
+
+  // Minimal MessagePack decoder (many multiplayer frameworks use it for binary frames).
+  const msgpackDecode = (b, start) => {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), td = new TextDecoder();
+    let o = start, nodes = 0;
+    const need = (n) => { if (n < 0 || o + n > b.length) throw new RangeError("eof"); };
+    const str = (n) => { need(n); const s = td.decode(b.subarray(o, o + n)); o += n; return s; };
+    const skip = (n, tag) => { need(n); o += n; return { [tag]: n }; };
+    const arr = (n) => { need(n); const a = []; for (let i = 0; i < n; i++) a.push(read()); return a; };
+    const map = (n) => {
+      need(n);
+      const m = {};
+      for (let i = 0; i < n; i++) { const k = read(); m[typeof k === "object" ? JSON.stringify(k) : String(k)] = read(); }
+      return m;
+    };
+    const read = () => {
+      if (++nodes > 200000) throw new RangeError("too big");
+      need(1);
+      const t = b[o++];
+      if (t < 0x80) return t;
+      if (t >= 0xe0) return t - 256;
+      if ((t & 0xf0) === 0x80) return map(t & 0x0f);
+      if ((t & 0xf0) === 0x90) return arr(t & 0x0f);
+      if ((t & 0xe0) === 0xa0) return str(t & 0x1f);
+      switch (t) {
+        case 0xc0: return null;
+        case 0xc2: return false;
+        case 0xc3: return true;
+        case 0xc4: need(1); return skip(b[o++], "bin");
+        case 0xc5: need(2); o += 2; return skip(dv.getUint16(o - 2), "bin");
+        case 0xc6: need(4); o += 4; return skip(dv.getUint32(o - 4), "bin");
+        case 0xc7: need(2); o += 2; return skip(b[o - 2], "ext");
+        case 0xc8: need(3); o += 3; return skip(dv.getUint16(o - 3), "ext");
+        case 0xc9: need(5); o += 5; return skip(dv.getUint32(o - 5), "ext");
+        case 0xca: need(4); o += 4; return dv.getFloat32(o - 4);
+        case 0xcb: need(8); o += 8; return dv.getFloat64(o - 8);
+        case 0xcc: need(1); return b[o++];
+        case 0xcd: need(2); o += 2; return dv.getUint16(o - 2);
+        case 0xce: need(4); o += 4; return dv.getUint32(o - 4);
+        case 0xcf: need(8); o += 8; return Number(dv.getBigUint64(o - 8));
+        case 0xd0: need(1); o += 1; return dv.getInt8(o - 1);
+        case 0xd1: need(2); o += 2; return dv.getInt16(o - 2);
+        case 0xd2: need(4); o += 4; return dv.getInt32(o - 4);
+        case 0xd3: need(8); o += 8; return Number(dv.getBigInt64(o - 8));
+        case 0xd4: return skip(2, "ext");
+        case 0xd5: return skip(3, "ext");
+        case 0xd6: return skip(5, "ext");
+        case 0xd7: return skip(9, "ext");
+        case 0xd8: return skip(17, "ext");
+        case 0xd9: need(1); return str(b[o++]);
+        case 0xda: need(2); o += 2; return str(dv.getUint16(o - 2));
+        case 0xdb: need(4); o += 4; return str(dv.getUint32(o - 4));
+        case 0xdc: need(2); o += 2; return arr(dv.getUint16(o - 2));
+        case 0xdd: need(4); o += 4; return arr(dv.getUint32(o - 4));
+        case 0xde: need(2); o += 2; return map(dv.getUint16(o - 2));
+        case 0xdf: need(4); o += 4; return map(dv.getUint32(o - 4));
+      }
+      throw new RangeError("bad type");
+    };
+    return { value: read(), end: o };
+  };
+  const tryMsgpack = (b) => {
+    for (const s of [0, 1]) { // offset 1: frameworks that prefix a protocol byte (e.g. Colyseus)
+      try {
+        const r = msgpackDecode(b, s);
+        if (r.end === b.length && r.value && typeof r.value === "object") return { value: r.value, offset: s };
+      } catch {}
+    }
+    return null;
+  };
+
+  const EVENT_KEYS = ["event", "type", "action", "op", "cmd", "command", "method", "t", "e", "kind", "msgType", "messageType", "topic", "channel"];
+  const eventNameOf = (v) => {
+    if (Array.isArray(v)) return typeof v[0] === "string" && v[0].length < 60 ? v[0] : null;
+    if (v && typeof v === "object") {
+      for (const k of EVENT_KEYS) {
+        const x = v[k];
+        if ((typeof x === "string" && x && x.length < 60) || typeof x === "number") return String(x);
+      }
+    }
+    return null;
+  };
+  const NOISE_EVENT = /^(ping|pong|heartbeat|hb|keepalive|keep-alive|keep_alive|phx_heartbeat|tick|ack)$/i;
+
+  function decodeText(s) {
+    const r = { text: s };
+    if (/^[23](probe)?$/.test(s)) { r.proto = "engine.io"; r.event = s[0] === "2" ? "ping" : "pong"; r.noise = true; return r; }
+    const sio = s.match(/^4([0-6])(?:(\/[^,]*),)?(\d+)?([[{][\s\S]*)?$/);
+    if (sio) {
+      r.proto = "socket.io" + (sio[2] ? " " + sio[2] : "");
+      const typ = sio[1];
+      if (sio[4]) {
+        try {
+          const v = JSON.parse(sio[4]);
+          if (Array.isArray(v) && (typ === "2" || typ === "5")) { r.event = String(v[0]); r.json = v.length === 2 ? v[1] : v.slice(1); }
+          else { r.event = { 0: "connect", 3: "ack", 4: "connect_error", 6: "binary ack" }[typ] || "data"; r.json = v; }
+        } catch {}
+      } else r.event = typ === "0" ? "connect" : typ === "1" ? "disconnect" : "socket.io";
+      delete r.text;
+      if (NOISE_EVENT.test(r.event || "")) r.noise = true;
+      return r;
+    }
+    if (s.includes("\x1e")) { // SignalR
+      const objs = [];
+      for (const p of s.split("\x1e")) if (p) { try { objs.push(JSON.parse(p)); } catch {} }
+      if (objs.length) {
+        const o = objs.find((x) => x.type !== 6) || objs[0];
+        r.proto = "signalr";
+        delete r.text;
+        if (o.type === 6) { r.event = "ping"; r.noise = true; }
+        else { r.event = o.target || (o.type === 3 ? "completion" : "type " + o.type); r.json = o.arguments !== undefined ? (o.arguments.length === 1 ? o.arguments[0] : o.arguments) : o; }
+        return r;
+      }
+    }
+    const t = s.trimStart();
+    if (t[0] === "{" || t[0] === "[") {
+      try {
+        const v = JSON.parse(s);
+        delete r.text;
+        r.json = v;
+        r.event = eventNameOf(v);
+        if (Array.isArray(v) && v.length === 5 && typeof v[2] === "string" && typeof v[3] === "string") { // Phoenix channels
+          r.proto = "phoenix";
+          r.event = v[3] + " · " + v[2];
+          r.json = v[4];
+          if (v[2] === "phoenix" && v[3] === "heartbeat") r.noise = true;
+        }
+      } catch {}
+    }
+    if (r.event && NOISE_EVENT.test(r.event)) r.noise = true;
+    return r;
+  }
+  function decodeBinary(b) {
+    const txt = b.length < 2e6 ? decodeUtf8(b) : null;
+    if (txt != null && !/[\x00-\x08\x0e-\x1f]/.test(txt.slice(0, 400))) return decodeText(txt);
+    const mp = b.length < 4e6 ? tryMsgpack(b) : null;
+    if (mp) return { json: mp.value, event: eventNameOf(mp.value), proto: "msgpack" + (mp.offset ? " +1" : ""), bin: b.slice(0, 65536) };
+    return { bin: b.slice(0, 65536), proto: "binary" };
+  }
+  const summarize = (d) =>
+    d.json !== undefined ? compact(d.json)
+    : d.text != null ? compact(d.text)
+    : d.bin ? "binary " + fmtBytes(d.bin.length) + " · " + [...d.bin.subarray(0, 12)].map((x) => x.toString(16).padStart(2, "0")).join(" ")
+    : "";
+
+  // ── player tracker: finds player-like objects in decoded messages and turns changes into readable events ──
+  const ID_KEYS = ["playerId", "player_id", "userId", "user_id", "uid", "id", "_id", "sid", "socketId", "clientId", "sessionId", "peerId", "pid"];
+  const NAME_KEYS = ["username", "userName", "playerName", "player_name", "displayName", "display_name", "nickname", "nick", "name", "handle"];
+  const PLACE_KEYS = ["scene", "room", "roomId", "room_id", "page", "screen", "location", "map", "level", "zone", "area", "world", "lobby", "lobbyId",
+    "stage", "mode", "state", "status", "path", "route", "view", "team", "game", "gameId", "match", "matchId", "server", "channel"];
+  const PLAYERISH = /player|user|member|peer|client|opponent|enemy|avatar|character|profile|actor|participant|people|online/i;
+  const PLAYER_RX = /player|user|lobby|\broom|join|leave|\bleft\b|spawn|\bmov(e|ed|ing)\b|scene|teleport|disconnect|opponent|avatar|respawn|kicked|banned/i;
+  const pickScalar = (o, keys) => { for (const k of keys) { const x = o[k]; if ((typeof x === "string" && x && x.length <= 64) || (typeof x === "number" && isFinite(x))) return x; } return null; };
+  const pickName = (o) => { for (const k of NAME_KEYS) { const x = o[k]; if (typeof x === "string" && x.trim() && x.length <= 48) return x.trim(); } return null; };
+  const posOf = (o) => {
+    const num = (x) => typeof x === "number" && isFinite(x);
+    const f = (p) => p && num(p.x) && num(p.y) ? { x: p.x, y: p.y, z: num(p.z) ? p.z : undefined } : null;
+    return f(o) || f(o.position) || f(o.pos) || f(o.coords) || f(o.location) || (o.transform && f(o.transform.position)) ||
+      (Array.isArray(o.position) && o.position.length >= 2 && o.position.every(num) ? { x: o.position[0], y: o.position[1], z: o.position[2] } : null);
+  };
+  const fmtPos = (p) => p ? [p.x, p.y, p.z].filter((v) => v !== undefined).map((v) => Math.round(v * 10) / 10).join(", ") : "";
+  const fmtPlace = (pl) => Object.entries(pl).slice(0, 3).map(([k, v]) => k + " " + v).join(" · ");
+
+  function playerEvent(p, text) {
+    const label = p.name || "Player " + p.id;
+    const ev = { t: Date.now(), key: p.key, label, text };
+    mon.playerEvents.push(ev);
+    if (mon.playerEvents.length > 500) mon.playerEvents.shift();
+    // Shown right after the message that caused it (see ingest).
+    (mon.pending || (mon.pending = [])).push(() => feedAdd({ kind: "player", dir: "", conn: "", event: label, summary: text, json: { player: label, id: p.id, ...p.place, position: p.pos || undefined }, player: true }));
+    if (!mon.collecting) flushPending();
+  }
+  const flushPending = () => { const q = mon.pending || []; mon.pending = []; for (const fn of q) fn(); };
+
+  function updatePlayer(id, name, place, pos, event) {
+    if (id == null && !name) return;
+    let key = id != null ? "id:" + id : "name:" + name;
+    let p = mon.players.get(key);
+    if (!p && name && id != null && mon.players.has("name:" + name)) { // first seen by name, now we know the id
+      p = mon.players.get("name:" + name);
+      mon.players.delete("name:" + name);
+      p.key = key;
+      mon.players.set(key, p);
+    }
+    if (!p && id == null) { // seen by id before?
+      for (const q of mon.players.values()) if (q.name === name) { p = q; key = q.key; break; }
+    }
+    const now = Date.now();
+    if (!p) {
+      if (mon.players.size >= 3000) return;
+      p = { key, id, name, place: {}, pos: null, first: now, last: now, count: 0, left: false, lastEv: {} };
+      mon.players.set(key, p);
+      playerEvent(p, "appeared" + (Object.keys(place).length ? " in " + fmtPlace(place) : "") + (event ? "  (" + event + ")" : ""));
+    }
+    if (name && !p.name) p.name = name;
+    if (id != null && p.id == null) p.id = id;
+    for (const [k, v] of Object.entries(place)) {
+      const old = p.place[k];
+      if (old !== undefined && old !== v && now - (p.lastEv[k] || 0) > 400) {
+        p.lastEv[k] = now;
+        playerEvent(p, k + ":  " + old + "  →  " + v);
+      }
+      p.place[k] = v;
+    }
+    if (pos) p.pos = pos;
+    p.last = now;
+    p.count++;
+    if (event && /leave|left|quit|disconnect|despawn|remove|exit|kicked/i.test(event)) {
+      if (!p.left) playerEvent(p, "left  (" + event + ")");
+      p.left = true;
+    } else if (p.left) {
+      p.left = false;
+      playerEvent(p, "is back" + (event ? "  (" + event + ")" : ""));
+    }
+    mon.playersDirty = true;
+  }
+
+  function scanPlayers(v, event) {
+    let found = 0, budget = 4000;
+    const evHint = PLAYERISH.test(event || "");
+    const walk = (o, hint, depth, keyId) => {
+      if (!o || typeof o !== "object" || depth > 7 || --budget < 0) return;
+      if (Array.isArray(o)) { for (const x of o.slice(0, 600)) walk(x, hint, depth + 1, null); return; }
+      let id = pickScalar(o, ID_KEYS);
+      if (id == null && keyId != null) id = keyId;
+      const name = pickName(o);
+      const place = {};
+      let nPlace = 0;
+      for (const k of PLACE_KEYS) {
+        const x = o[k];
+        if ((typeof x === "string" && x && x.length <= 80) || (typeof x === "number" && /room|level|map|zone|stage|team|world|match|game|server|lobby|channel/i.test(k))) { place[k] = x; nPlace++; }
+      }
+      const pos = posOf(o);
+      const hinted = evHint || PLAYERISH.test(hint || "") || Object.keys(o).some((k) => /^(player|user)/i.test(k));
+      if ((id != null || name) && (nPlace || (pos && (name || hinted)) || (hinted && (name || nPlace)))) {
+        found++;
+        updatePlayer(id, name, place, pos, event);
+      } else if ((id != null || name) && hinted && pos) {
+        found++;
+        updatePlayer(id, name, place, pos, event);
+      }
+      const isIdMap = PLAYERISH.test(hint || "");
+      for (const k in o) {
+        const x = o[k];
+        if (x && typeof x === "object") walk(x, k, depth + 1, isIdMap && /^[\w-]{1,64}$/.test(k) && !/^(x|y|z|position|pos|data|state)$/i.test(k) ? k : null);
+      }
+    };
+    walk(v, "", 0, null);
+    return found;
+  }
+
+  // ── feed storage ──
+  const normSummary = (s) => String(s || "").replace(/-?\d+(\.\d+)?(e-?\d+)?/gi, "#");
+  function feedAdd(e) {
+    if (mon.paused && e.kind !== "player") return null;
+    if (e.noise && ui.hideNoise.checked) return null;
+    const now = Date.now();
+    e.t = now;
+    if (e.kind === "ws" || e.kind === "sse") { mon.recent.push(now); if (mon.recent.length > 20000) mon.recent.splice(0, 10000); }
+    // Collapse bursts of the same message that differ only in numbers (e.g. 60 Hz position updates).
+    const key = e.kind + "|" + (e.conn || "") + "|" + (e.dir || "") + "|" + (e.event || "") + "|" + normSummary(e.summary).slice(0, 120);
+    if (e.kind !== "player" && e.kind !== "nav") {
+      const prev = mon.lastByKey.get(key);
+      if (prev && now - prev.t < 2000 && mon.seq - prev.seq < 300) {
+        prev.repeat++;
+        prev.t = now;
+        prev.summary = e.summary; prev.json = e.json; prev.text = e.text; prev.bin = e.bin; prev.size = e.size;
+        mon.dirty.add(prev);
+        scheduleFeed();
+        return prev;
+      }
+    }
+    e.seq = ++mon.seq;
+    e.repeat = 1;
+    mon.entries.push(e);
+    if (mon.entries.length > mon.max) mon.entries.splice(0, mon.entries.length - mon.max);
+    if (mon.lastByKey.size > 5000) mon.lastByKey.clear();
+    mon.lastByKey.set(key, e);
+    mon.counts.all++;
+    const bucket = e.kind === "sse" ? "ws" : e.kind === "player" ? "players" : e.kind;
+    if (bucket in mon.counts) mon.counts[bucket]++;
+    if (e.player && e.kind !== "player") mon.counts.players++;
+    scheduleFeed(true);
+    return e;
+  }
+  function ingest(base, dec) {
+    const e = Object.assign(base, {
+      event: base.event || dec.event || null, proto: dec.proto,
+      json: dec.json, text: dec.json === undefined ? dec.text : undefined, bin: dec.bin, noise: base.noise || dec.noise,
+    });
+    e.summary = base.summary || summarize(dec);
+    let found = 0;
+    mon.collecting = true;
+    try { if (dec.json && typeof dec.json === "object" && !e.noise) found = scanPlayers(dec.json, e.event); } catch {} finally { mon.collecting = false; }
+    e.player = found > 0 || PLAYER_RX.test(e.event || "") || (e.kind === "console" && PLAYER_RX.test(e.summary || ""));
+    const added = feedAdd(e);
+    flushPending();
+    return added;
+  }
+
+  function onWsData(conn, dir, data) {
+    const base = { kind: conn.kind, dir, conn: conn.id };
+    if (typeof data === "string") { base.size = data.length; ingest(base, decodeText(data)); return; }
+    if (data && typeof data.arrayBuffer === "function" && typeof data.size === "number") {
+      base.size = data.size;
+      data.arrayBuffer().then((b) => ingest(base, decodeBinary(new Uint8Array(b))), () => {});
+      return;
+    }
+    if (data && typeof data.byteLength === "number") {
+      const u8 = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
+      base.size = u8.length;
+      ingest(base, decodeBinary(u8.slice(0, 4 << 20)));
+    }
+  }
+
+  function onHttp(win, { method, url, status, ms, reqBody, error, body }) {
+    if (!monitorOn()) return;
+    let short = url;
+    try { const u = new URL(url); short = (u.origin === win.location.origin ? "" : u.host) + u.pathname + u.search; } catch {}
+    if (short.length > 90) short = short.slice(0, 90) + "…";
+    const head = (status || "ERR") + " · " + Math.round(ms) + " ms";
+    const reqDec = typeof reqBody === "string" && reqBody ? decodeText(reqBody.slice(0, 262144)) : null;
+    Promise.resolve(body).then((bodyDec) => {
+      const json = {};
+      if (reqDec) json.request = reqDec.json !== undefined ? reqDec.json : reqDec.text;
+      if (bodyDec) json.response = bodyDec.json !== undefined ? bodyDec.json : bodyDec.text !== undefined ? bodyDec.text : summarize(bodyDec);
+      ingest({ kind: "http", dir: "", conn: method, event: method + " " + short, url, noise: SKIP.test(url),
+        summary: head + (bodyDec ? " · " + summarize(bodyDec) : error ? " · " + error : "") },
+      { json: Object.keys(json).length ? json : undefined });
+    }, () => {});
+  }
+  const readBody = (r) => {
+    try {
+      const ct = r.headers.get("content-type") || "";
+      const len = +r.headers.get("content-length") || 0;
+      if (len > 524288 || r.type === "opaque") return null;
+      if (/msgpack/i.test(ct)) return r.clone().arrayBuffer().then((b) => decodeBinary(new Uint8Array(b)), () => null);
+      if (/json|text\/plain|x-www-form-urlencoded|graphql/i.test(ct)) return r.clone().text().then((t) => decodeText(t.slice(0, 524288)), () => null);
+    } catch {}
+    return null;
+  };
+
+  // ───────────────────────────── page hooks (asset capture + live feed) ─────────────────────────────
   function installHooks(win) {
     if (hookCleanups.has(win)) return;
     const c = [];
@@ -533,27 +925,45 @@
       };
       c.push(() => { U.createObjectURL = orig; });
     } catch {}
+
+    // fetch: body capture + HTTP feed
     try {
       const of = win.fetch;
       nativeFetchOf.set(win, of);
-      win.fetch = function () {
+      win.fetch = function (input, init) {
+        const t0 = performance.now();
         const p = of.apply(this, arguments);
-        if (ui.capture.checked) {
+        const cap = ui.capture.checked, mo = monitorOn();
+        if (cap || mo) {
+          let method = "GET", url = "", reqBody = null;
+          try {
+            const isReq = input && typeof input === "object" && typeof input.url === "string";
+            url = new URL(isReq ? input.url : String(input), win.location.href).href;
+            method = String((init && init.method) || (isReq && input.method) || "GET").toUpperCase();
+            if (init && typeof init.body === "string") reqBody = init.body;
+          } catch {}
           p.then((r) => {
             try {
-              if (!r.ok || r.type === "opaque" || !r.url || SKIP.test(r.url)) return;
-              if ((+r.headers.get("content-length") || 0) > CAPTURE_PER_FILE) return;
-              r.clone().blob().then((b) => storeCaptured(win, r.url, b), () => {});
+              if (cap && r.ok && r.type !== "opaque" && r.url && !SKIP.test(r.url) && (+r.headers.get("content-length") || 0) <= CAPTURE_PER_FILE) {
+                r.clone().blob().then((b) => storeCaptured(win, r.url, b), () => {});
+              }
+              if (mo) onHttp(win, { method, url: r.url || url, status: r.status, ms: performance.now() - t0, reqBody, body: readBody(r) });
             } catch {}
-          }, () => {});
+          }, (err) => { if (mo) onHttp(win, { method, url, status: 0, ms: performance.now() - t0, reqBody, error: String(err && err.message || err) }); });
         }
         return p;
       };
       c.push(() => { win.fetch = of; });
     } catch {}
+
+    // XHR: body capture + HTTP feed
     try {
-      const X = win.XMLHttpRequest.prototype, oSend = X.send;
-      X.send = function () {
+      const X = win.XMLHttpRequest.prototype, oSend = X.send, oOpen = X.open;
+      X.open = function (m, u) {
+        try { this.__ar = { method: String(m || "GET").toUpperCase(), url: new URL(String(u), win.location.href).href }; } catch {}
+        return oOpen.apply(this, arguments);
+      };
+      X.send = function (body) {
         if (ui.capture.checked) {
           this.addEventListener("load", () => {
             try {
@@ -568,9 +978,171 @@
             } catch {}
           });
         }
+        if (monitorOn() && this.__ar) {
+          const t0 = performance.now(), info = this.__ar, req = typeof body === "string" ? body : null;
+          this.addEventListener("loadend", () => {
+            try {
+              let dec = null;
+              const rt = this.responseType, ct = this.getResponseHeader("content-type") || "";
+              if ((rt === "" || rt === "text") && /json|text\/plain|graphql/i.test(ct) && this.responseText.length < 524288) dec = decodeText(this.responseText);
+              else if (rt === "json" && this.response != null) dec = { json: safeClone(this.response) };
+              else if (rt === "arraybuffer" && this.response && /msgpack/i.test(ct)) dec = decodeBinary(new Uint8Array(this.response));
+              onHttp(win, { method: info.method, url: this.responseURL || info.url, status: this.status, ms: performance.now() - t0, reqBody: req, body: dec, error: this.status ? null : "network error" });
+            } catch {}
+          });
+        }
         return oSend.apply(this, arguments);
       };
-      c.push(() => { X.send = oSend; });
+      c.push(() => { X.send = oSend; X.open = oOpen; });
+    } catch {}
+
+    // WebSocket: new sockets via the constructor, existing ones the first time they send
+    try {
+      const WS = win.WebSocket;
+      if (WS) {
+        const attach = (ws, how) => {
+          if (wsSeen.has(ws)) return mon.conns.get(wsSeen.get(ws));
+          const id = "ws" + ++mon.connSeq;
+          wsSeen.set(ws, id);
+          let label = id;
+          try { const u = new URL(ws.url); label = u.host + (u.pathname.length > 1 ? u.pathname : ""); } catch {}
+          const conn = { id, label, url: ws.url, kind: "ws", open: ws.readyState === 1, sent: 0, recv: 0, since: Date.now() };
+          mon.conns.set(id, conn);
+          ws.addEventListener("message", (ev) => { conn.recv++; if (monitorOn()) onWsData(conn, "in", ev.data); });
+          ws.addEventListener("open", () => { conn.open = true; if (monitorOn()) feedAdd({ kind: "ws", conn: id, event: "open", summary: "Connected · " + ws.url }); });
+          ws.addEventListener("close", (ev) => { conn.open = false; if (monitorOn()) feedAdd({ kind: "ws", conn: id, event: "close", summary: "Closed · code " + ev.code + (ev.reason ? " · " + ev.reason : "") }); });
+          if (monitorOn()) feedAdd({ kind: "ws", conn: id, event: how === "new" ? "connecting" : "tapped", summary: (how === "new" ? "Opening " : "Tapped existing socket ") + ws.url });
+          return conn;
+        };
+        const Patched = function WebSocket(url, protocols) {
+          const ws = protocols === undefined ? new WS(url) : new WS(url, protocols);
+          try { attach(ws, "new"); } catch {}
+          return ws;
+        };
+        Patched.prototype = WS.prototype;
+        try { Object.setPrototypeOf(Patched, WS); } catch {}
+        win.WebSocket = Patched;
+        const oSend = WS.prototype.send;
+        WS.prototype.send = function (data) {
+          try { const conn = attach(this, "tap"); conn.sent++; if (monitorOn()) onWsData(conn, "out", data); } catch {}
+          return oSend.apply(this, arguments);
+        };
+        c.push(() => { win.WebSocket = WS; WS.prototype.send = oSend; });
+      }
+    } catch {}
+
+    // EventSource (server-sent events), including named events the page subscribes to
+    try {
+      const ES = win.EventSource;
+      if (ES) {
+        const oAdd = ES.prototype.addEventListener;
+        const tap = (es, conn, type) => {
+          (conn.tapped || (conn.tapped = new Set())).add(type);
+          oAdd.call(es, type, (ev) => {
+            conn.recv++;
+            if (monitorOn()) ingest({ kind: "sse", dir: "in", conn: conn.id, event: type === "message" ? null : type, size: String(ev.data).length }, decodeText(String(ev.data)));
+          });
+        };
+        const PatchedES = function EventSource(url, cfg) {
+          const es = new ES(url, cfg);
+          try {
+            const id = "sse" + ++mon.connSeq;
+            let label = id;
+            try { const u = new URL(es.url); label = u.host + u.pathname; } catch {}
+            const conn = { id, label, url: es.url, kind: "sse", open: false, sent: 0, recv: 0, since: Date.now() };
+            mon.conns.set(id, conn);
+            esConn.set(es, conn);
+            oAdd.call(es, "open", () => { conn.open = true; });
+            oAdd.call(es, "error", () => { conn.open = es.readyState === 1; });
+            tap(es, conn, "message");
+            if (monitorOn()) feedAdd({ kind: "sse", conn: id, event: "connecting", summary: "EventSource · " + es.url });
+          } catch {}
+          return es;
+        };
+        PatchedES.prototype = ES.prototype;
+        try { Object.setPrototypeOf(PatchedES, ES); } catch {}
+        win.EventSource = PatchedES;
+        ES.prototype.addEventListener = function (type) {
+          try { const conn = esConn.get(this); if (conn && !/^(open|error)$/.test(type) && !(conn.tapped && conn.tapped.has(type))) tap(this, conn, type); } catch {}
+          return oAdd.apply(this, arguments);
+        };
+        c.push(() => { win.EventSource = ES; ES.prototype.addEventListener = oAdd; });
+      }
+    } catch {}
+
+    // postMessage from iframes / parent windows
+    try {
+      const onMsg = (ev) => {
+        if (!monitorOn()) return;
+        const d = ev.data;
+        let dec;
+        if (typeof d === "string") dec = decodeText(d);
+        else if (d && typeof d.byteLength === "number") dec = decodeBinary(new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d));
+        else { const j = safeClone(d); dec = { json: j, event: eventNameOf(j) }; }
+        const origin = (ev.origin || "?").replace(/^https?:\/\//, "");
+        const noise = SKIP.test(ev.origin || "") || /devtools|react-devtools|webpack|vite|hmr/i.test(compact(dec.json || dec.text, 300));
+        ingest({ kind: "msg", dir: "in", conn: origin, noise, size: 0 }, dec);
+      };
+      win.addEventListener("message", onMsg);
+      c.push(() => win.removeEventListener("message", onMsg));
+    } catch {}
+
+    // Your own navigation inside the page (single-page apps) and title changes
+    try {
+      const Hh = win.history, oPush = Hh.pushState, oRep = Hh.replaceState;
+      const here = () => win.location.pathname + win.location.search + win.location.hash;
+      let last = here(), lastTitle = win.document.title;
+      const nav = (how) => {
+        const now = here();
+        if (now === last) return;
+        const from = last;
+        last = now;
+        if (monitorOn()) ingest({ kind: "nav", conn: "you", event: how, summary: "You moved  " + from + "  →  " + now }, { json: { from, to: now, how, title: win.document.title, url: win.location.href } });
+      };
+      Hh.pushState = function () { const r = oPush.apply(this, arguments); try { nav("navigate"); } catch {} return r; };
+      Hh.replaceState = function () { const r = oRep.apply(this, arguments); try { nav("redirect"); } catch {} return r; };
+      const onPop = () => nav("back/forward"), onHash = () => nav("hash");
+      win.addEventListener("popstate", onPop);
+      win.addEventListener("hashchange", onHash);
+      const titleObs = new win.MutationObserver(() => {
+        const t = win.document.title;
+        if (t === lastTitle) return;
+        const from = lastTitle;
+        lastTitle = t;
+        if (monitorOn()) ingest({ kind: "nav", conn: "you", event: "title", summary: "Page title  “" + from + "”  →  “" + t + "”" }, { json: { from, to: t } });
+      });
+      titleObs.observe(win.document.head || win.document.documentElement, { subtree: true, childList: true, characterData: true });
+      c.push(() => { Hh.pushState = oPush; Hh.replaceState = oRep; win.removeEventListener("popstate", onPop); win.removeEventListener("hashchange", onHash); titleObs.disconnect(); });
+    } catch {}
+
+    // console.* output from the page
+    try {
+      const con = win.console, levels = ["log", "info", "warn", "error", "debug"], orig = {};
+      for (const lv of levels) {
+        const o = (orig[lv] = con[lv]);
+        con[lv] = function () {
+          if (!inMonitor && monitorOn() && ui.consoleLog.checked) {
+            inMonitor = true;
+            try {
+              const args = [...arguments];
+              if (!(typeof args[0] === "string" && args[0].startsWith("[AssetRipper]"))) {
+                let skipCss = typeof args[0] === "string" ? (args[0].match(/%c/g) || []).length : 0;
+                const parts = [];
+                args.forEach((a, i) => {
+                  if (i > 0 && skipCss > 0 && typeof a === "string") { skipCss--; return; }
+                  parts.push(typeof a === "string" ? a.replace(/%[cs]/g, "") : compact(safeClone(a), 300));
+                });
+                const text = parts.join(" ");
+                const objs = args.filter((a) => a && typeof a === "object");
+                const dec = objs.length ? { json: objs.length === 1 ? safeClone(objs[0]) : objs.map((x) => safeClone(x)) } : { text };
+                ingest({ kind: "console", conn: lv, level: lv, summary: text.slice(0, 400) }, dec);
+              }
+            } catch {} finally { inMonitor = false; }
+          }
+          return o.apply(this, arguments);
+        };
+      }
+      c.push(() => { for (const lv of levels) con[lv] = orig[lv]; });
     } catch {}
   }
   function uninstallHooks(win) {
@@ -834,6 +1406,48 @@
     });
   }
 
+  // Injected into exported games: a fullscreen button that appears when the mouse moves.
+  function fsButton() {
+    if (window.__arFs) return;
+    window.__arFs = 1;
+    var d = document, b = d.createElement("button"), t;
+    var ns = "http://www.w3.org/2000/svg", s = d.createElementNS(ns, "svg"), p = d.createElementNS(ns, "path");
+    [["viewBox", "0 0 24 24"], ["width", "20"], ["height", "20"], ["fill", "none"], ["stroke", "currentColor"], ["stroke-width", "2"], ["stroke-linecap", "round"]].forEach(function (a) { s.setAttribute(a[0], a[1]); });
+    p.setAttribute("d", "M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3");
+    s.appendChild(p);
+    b.appendChild(s);
+    b.type = "button";
+    b.title = "Fullscreen";
+    b.setAttribute("aria-label", "Fullscreen");
+    b.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:2147483647;width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(12,15,26,.72);color:#fff;cursor:pointer;opacity:0;transition:opacity .3s;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 8px 24px rgba(0,0,0,.45)";
+    var isFs = function () { return d.fullscreenElement || d.webkitFullscreenElement; };
+    var show = function () { b.style.opacity = "1"; clearTimeout(t); t = setTimeout(function () { if (!b.matches(":hover")) b.style.opacity = "0"; }, 2500); };
+    b.onclick = function (e) {
+      e.stopPropagation();
+      if (isFs()) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
+      var u = window.unityInstance || window.gameInstance;
+      if (u && typeof u.SetFullscreen === "function") { try { u.SetFullscreen(1); return; } catch (err) {} }
+      var cs = [].slice.call(d.querySelectorAll("canvas")).sort(function (a, c) { return c.clientWidth * c.clientHeight - a.clientWidth * a.clientHeight; });
+      var target = d.documentElement;
+      // A small embedded game canvas gets stretched to the screen; a full-page game takes the whole page fullscreen.
+      if (cs[0] && cs[0].clientWidth * cs[0].clientHeight < innerWidth * innerHeight * 0.5) target = cs[0];
+      var req = target.requestFullscreen || target.webkitRequestFullscreen;
+      if (req) { var r = req.call(target); if (r && r.catch) r.catch(function () {}); }
+    };
+    d.addEventListener("fullscreenchange", function () { b.title = isFs() ? "Exit fullscreen" : "Fullscreen"; });
+    addEventListener("mousemove", show, true);
+    addEventListener("touchstart", show, true);
+    var add = function () { if (d.body && !b.isConnected) d.body.appendChild(b); };
+    if (d.readyState === "loading") d.addEventListener("DOMContentLoaded", add); else add();
+    setInterval(add, 2000);
+    show();
+  }
+  const FS_SNIPPET = "(" + fsButton.toString() + ")();";
+  const injectBeforeBodyEnd = (html, tag) => {
+    const i = html.toLowerCase().lastIndexOf("</body>");
+    return i >= 0 ? html.slice(0, i) + tag + html.slice(i) : html + tag;
+  };
+
   const SERVE_PY = String.raw`#!/usr/bin/env python3
 """Local server for this rip. Usage: python3 serve.py [port]"""
 import http.server, os, sys, webbrowser, functools
@@ -910,6 +1524,7 @@ if __name__ == "__main__":
 
     let html = await getPageHtml(win, opts.originalHtml);
     if (rewrite) html = rewrite(html).replace(/\s(integrity|nonce)=("[^"]*"|'[^']*')/gi, "");
+    if (opts.fsButton) html = injectBeforeBodyEnd(html, "<" + "script>" + escScript(FS_SNIPPET) + "</" + "script>");
     await zip.add(pagePath, enc.encode(html));
 
     const isText = (it) => TEXT_EXT.test(it.inner) && !COMPRESSED_SUFFIX.test(it.ext);
@@ -1189,6 +1804,7 @@ if __name__ == "__main__":
       doc.querySelectorAll("style").forEach((n) => { n.textContent = rewriteCss(n.textContent, M.base); });
       doc.querySelectorAll("script:not([src])").forEach((n) => { if (n.type === "module") n.textContent = rewriteJs(n.textContent, M.page); });
       doc.querySelectorAll("[integrity],[nonce]").forEach((n) => { n.removeAttribute("integrity"); n.removeAttribute("nonce"); });
+      if (M.fs) { const fsScript = doc.createElement("script"); fsScript.textContent = M.fs; (doc.body || doc.documentElement).appendChild(fsScript); }
       const html = "<!DOCTYPE html>\n" + doc.documentElement.outerHTML;
       document.open();
       document.write(html);
@@ -1221,6 +1837,7 @@ if __name__ == "__main__":
       base: win.document.baseURI,
       html: await getPageHtml(win, opts.originalHtml),
       files: files.filter(Boolean),
+      fs: opts.fsButton ? FS_SNIPPET : null,
     };
     const boot = "(" + vfsBoot.toString() + ")(" + escJson(JSON.stringify(M)) + ");";
     const name = siteNameOf(win);
@@ -1265,12 +1882,14 @@ if __name__ == "__main__":
         "(()=>{const CONFIG=" + escJson(JSON.stringify(config)) + ",MAP=" + JSON.stringify(map) + ",BASE=" + JSON.stringify(baseDir) + ";" +
         "for(const k in MAP)CONFIG[k]=__blobUrl(MAP[k],'application/octet-stream');" +
         "const json=URL.createObjectURL(new Blob([JSON.stringify(CONFIG)],{type:'application/json'}));" +
-        "UnityLoader.instantiate('unityContainer',json,{Module:{resolveBuildUrl:u=>/^(blob:|data:|https?:)/.test(u)?u:BASE+u}});})();";
+        "window.gameInstance=UnityLoader.instantiate('unityContainer',json,{Module:{resolveBuildUrl:u=>/^(blob:|data:|https?:)/.test(u)?u:BASE+u}});})();";
       triggerDownload([
         '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + name + "</title><style>" + pageCss + "#unityContainer{width:100%;height:100%}</style></head><body><div id=\"unityContainer\"></div>",
         ...blocks,
         "<" + "script>" + escScript(loaderCode) + "</" + "script>",
-        "<" + "script>" + escScript(boot) + "</" + "script></body></html>",
+        "<" + "script>" + escScript(boot) + "</" + "script>",
+        opts.fsButton ? "<" + "script>" + escScript(FS_SNIPPET) + "</" + "script>" : "",
+        "</body></html>",
       ], name + "-standalone.html", "text/html");
       return true;
     }
@@ -1294,7 +1913,7 @@ if __name__ == "__main__":
       const streaming = new URL("StreamingAssets", win.location.href).href;
       const boot = blobRuntime +
         "(async()=>{const c=document.querySelector('#unity-canvas');" +
-        "await createUnityInstance(c,{frameworkUrl:__blobUrl('u0','application/javascript'),dataUrl:__blobUrl('u1','application/octet-stream')," +
+        "window.unityInstance=await createUnityInstance(c,{frameworkUrl:__blobUrl('u0','application/javascript'),dataUrl:__blobUrl('u1','application/octet-stream')," +
         "codeUrl:__blobUrl('u2','application/wasm'),streamingAssetsUrl:" + JSON.stringify(streaming) + "," +
         "companyName:'Offline',productName:" + JSON.stringify(name) + ",productVersion:'1.0'});})()" +
         ".catch(e=>{document.body.style.color='#fff';document.body.textContent='Failed to start: '+e});";
@@ -1302,7 +1921,9 @@ if __name__ == "__main__":
         '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + name + "</title><style>" + pageCss + "#unity-canvas{width:100%;height:100%;display:block}</style></head><body><canvas id=\"unity-canvas\" tabindex=\"-1\"></canvas>",
         ...blocks,
         "<" + "script>" + escScript(loaderCode) + "</" + "script>",
-        "<" + "script>" + escScript(boot) + "</" + "script></body></html>",
+        "<" + "script>" + escScript(boot) + "</" + "script>",
+        opts.fsButton ? "<" + "script>" + escScript(FS_SNIPPET) + "</" + "script>" : "",
+        "</body></html>",
       ], name + "-standalone.html", "text/html");
       return true;
     }
@@ -1349,6 +1970,7 @@ if __name__ == "__main__":
         sc.replaceWith(s);
       } catch (e) { log("Kept external script " + sc.getAttribute("src"), "warn"); }
     }
+    if (opts.fsButton) { const fsScript = doc.createElement("script"); fsScript.textContent = FS_SNIPPET; doc.body.appendChild(fsScript); }
     triggerDownload(["<!DOCTYPE html>\n", doc.documentElement.outerHTML], siteNameOf(win) + "-inline.html", "text/html");
   }
 
@@ -1393,6 +2015,13 @@ if __name__ == "__main__":
     stop: "M6 6h12v12H6z",
     box: "M21 16V8l-9-5-9 5v8l9 5 9-5zM3.3 7 12 12l8.7-5M12 22V12",
     check: "M20 6 9 17l-5-5",
+    pause: "M6 4h4v16H6zM14 4h4v16h-4z",
+    play: "M6 3l14 9-14 9V3z",
+    trash: "M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6",
+    radio: "M4.9 19.1a10 10 0 0 1 0-14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M19.1 4.9a10 10 0 0 1 0 14.2M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2z",
+    users: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
+    maximize: "M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3",
+    restore: "M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3",
     inbox: "M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
   };
   const SVGNS = "http://www.w3.org/2000/svg";
@@ -1550,7 +2179,46 @@ if __name__ == "__main__":
       .fontprev{font-size:24px;line-height:1.35;text-align:center;padding:8px}
 
       .group{background:var(--bg2);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-      .group h5{font-size:10px;text-transform:uppercase;letter-spacing:.9px;color:var(--dim);padding:11px 12px 5px;font-weight:800}
+      .seg button.on{background:rgba(99,102,241,.22);color:#fff}
+      .feed{border:1px solid var(--line);border-radius:12px;background:#070a10;overflow:auto;max-height:42vh;min-height:240px;font-size:12px}
+      .frow{display:flex;align-items:center;gap:8px;padding:5px 10px;border-bottom:1px solid rgba(29,35,53,.6);cursor:pointer;white-space:nowrap}
+      .frow:hover{background:rgba(255,255,255,.03)}
+      .frow.sel{background:rgba(99,102,241,.15)!important;box-shadow:inset 3px 0 0 #6366f1!important}
+      .frow.pl{box-shadow:inset 3px 0 0 rgba(52,211,153,.6)}
+      .frow.pev{background:rgba(52,211,153,.07)}
+      .frow.pev .fsum{color:#d1fae5;font-family:inherit;font-size:12px;font-weight:550}
+      .frow.lerr .fsum{color:#fca5a5}.frow.lwarn .fsum{color:#fde68a}
+      .fts{font-family:var(--mono);font-size:10.5px;color:#4a5371;flex-shrink:0}
+      .fdir{width:12px;text-align:center;font-weight:800;flex-shrink:0}.fdir.in{color:#34d399}.fdir.out{color:#60a5fa}.fdir.none{color:#3d4560}
+      .fk{font-size:9.5px;font-weight:800;letter-spacing:.5px;padding:2px 6px;border-radius:5px;color:var(--c);background:var(--cbg);flex-shrink:0;min-width:48px;text-align:center}
+      .fconn{font-size:11px;color:var(--dim);max-width:160px;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
+      .fev{font-weight:650;color:var(--text);max-width:230px;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
+      .fsum{font-family:var(--mono);font-size:11px;color:#9aa3bb;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+      .frep{font-size:10px;font-weight:800;color:#c4b5fd;background:rgba(139,92,246,.16);padding:1px 7px;border-radius:999px;flex-shrink:0}
+      .sect{background:var(--bg2);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+      .ptable{max-height:32vh;overflow:auto}
+      .prow{display:flex;align-items:center;gap:12px;padding:8px 12px;border-top:1px solid rgba(29,35,53,.75);cursor:pointer;transition:background .1s}
+      .prow:hover{background:rgba(255,255,255,.03)}
+      .avw{position:relative;flex-shrink:0;display:block}
+      .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:800;color:#fff;letter-spacing:.3px}
+      .avw .dot{position:absolute;right:-2px;bottom:-2px;border:2px solid var(--bg2);width:11px;height:11px}
+      .pn{display:flex;flex-direction:column;min-width:0;width:170px;flex-shrink:0}
+      .pn b{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .pn span{font-size:10.5px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .pw{flex:1;min-width:0;font-size:12px;color:#c7d2fe;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .pp{font-family:var(--mono);font-size:11px;color:var(--dim);flex-shrink:0}
+      .pl2{font-size:11px;color:var(--muted);width:62px;text-align:right;flex-shrink:0}
+      .pc{font-size:11px;color:var(--dim);width:64px;text-align:right;flex-shrink:0;font-variant-numeric:tabular-nums}
+      .pact{max-height:26vh;overflow:auto;padding:2px 0 6px}
+      .arow{display:flex;gap:10px;align-items:baseline;padding:5px 12px;font-size:12px}
+      .arow b{color:#6ee7b7;flex-shrink:0;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .arow span:last-child{color:var(--text);font-family:var(--mono);font-size:11.5px}
+      .panel.max{width:calc(100vw - 24px);height:calc(100vh - 24px);max-height:none}
+      .panel.max .list{max-height:calc(100vh - 480px);min-height:200px}
+      .panel.max .feed{max-height:none;height:calc(100vh - 300px)}
+      .panel.max .ptable{max-height:calc(100vh - 560px);min-height:160px}
+      .panel.max .log{max-height:none;height:calc(100vh - 250px)}
+      .group h5,.sect h5{font-size:10px;text-transform:uppercase;letter-spacing:.9px;color:var(--dim);padding:11px 12px 5px;font-weight:800}
       .opt{display:flex;align-items:center;gap:12px;padding:9px 12px;cursor:pointer;transition:background .12s}
       .opt:hover{background:rgba(255,255,255,.02)}
       .opt+.opt{border-top:1px solid rgba(29,35,53,.75)}
@@ -1592,7 +2260,7 @@ if __name__ == "__main__":
       .panel.min .tabs,.panel.min .content,.panel.min .foot{display:none}
       .panel.min{width:auto;min-width:300px}
       [hidden]{display:none!important}
-      @media (max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}.tools,.grid2{grid-template-columns:1fr}.engines{display:none}.type{min-width:0}.status{display:none}}
+      @media (max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}.tools,.grid2{grid-template-columns:1fr}.engines{display:none}.type{min-width:0}.status{display:none}.pn{width:110px}.pp,.pc,.fconn{display:none}}
     `,
   }));
 
@@ -1609,19 +2277,21 @@ if __name__ == "__main__":
   // ── header ──
   ui.sub = el("span", { textContent: location.hostname || "local page" });
   ui.engines = el("div", { className: "engines" });
+  ui.max = iconBtn("maximize", "Maximize (double-click header)");
   ui.min = iconBtn("minus", "Minimize (Alt+Shift+A)");
   ui.close = iconBtn("x", "Close and remove hooks");
   ui.close.classList.add("close");
   ui.hdr = el("div", { className: "hdr" }, [
     el("div", { className: "logo" }, icon("logo", 17)),
-    el("div", { className: "ttl" }, [el("b", {}, ["Asset Ripper", el("em", { textContent: "2.0" })]), ui.sub]),
-    ui.engines, ui.min, ui.close,
+    el("div", { className: "ttl" }, [el("b", {}, ["Asset Ripper", el("em", { textContent: "2.1" })]), ui.sub]),
+    ui.engines, ui.max, ui.min, ui.close,
   ]);
 
   // ── tabs ──
   ui.badgeAssets = el("span", { className: "badge", textContent: "0" });
   ui.badgeLog = el("span", { className: "badge", textContent: "0", hidden: true });
-  const tabDefs = [["assets", "Assets", ui.badgeAssets], ["export", "Export & tools", null], ["activity", "Activity", ui.badgeLog]];
+  ui.badgeLive = el("span", { className: "badge", textContent: "0", hidden: true });
+  const tabDefs = [["assets", "Assets", ui.badgeAssets], ["live", "Live feed", ui.badgeLive], ["export", "Export & tools", null], ["activity", "Activity", ui.badgeLog]];
   ui.tabs = {};
   ui.panes = {};
   const tabBar = el("div", { className: "tabs", role: "tablist" }, tabDefs.map(([k, label, badge]) =>
@@ -1631,6 +2301,7 @@ if __name__ == "__main__":
     activeTab = k;
     for (const [key, t] of Object.entries(ui.tabs)) { t.classList.toggle("on", key === k); t.setAttribute("aria-selected", String(key === k)); }
     for (const [key, p] of Object.entries(ui.panes)) p.hidden = key !== k;
+    if (k === "live" && typeof feedState !== "undefined") { feedState.full = true; if (feedState.view === "feed") { feedState.unseen = 0; ui.badgeLive.hidden = true; } flushFeed(); }
     if (k === "activity") { unseenLog = 0; ui.badgeLog.hidden = true; ui.badgeLog.classList.remove("alert"); ui.log.scrollTop = ui.log.scrollHeight; }
   }
 
@@ -1694,6 +2365,11 @@ if __name__ == "__main__":
           opt("stealth", "Stealth mode", "No probing, one download at a time, random delays", false),
           optRow("Parallel downloads", "1–16 at once", ui.conc),
         ]),
+        group("Live feed", [
+          opt("monitor", "Monitor network & events", "WebSocket, HTTP, iframe messages, navigation, players", true),
+          opt("consoleLog", "Include console logs", "Show the page's console output in the feed", true),
+          opt("hideNoise", "Hide noise", "Skip pings, heartbeats and tracker requests", true),
+        ]),
       ]),
       el("div", { className: "pane", style: "gap:10px;animation:none" }, [
         group("ZIP archive", [
@@ -1703,11 +2379,54 @@ if __name__ == "__main__":
           opt("manifest", "Manifest + SHA-256", "Adds _ripper/manifest.json", true),
           opt("stream", "Stream to disk", "Write directly to a file — for huge games", false),
         ]),
-        group("Standalone HTML", [optRow("Packer", "Auto picks Unity or the universal VFS", ui.mode)]),
+        group("Exported game", [
+          opt("fsBtn", "Fullscreen button", "Adds a ⛶ button to exported games (ZIP & HTML)", true),
+          optRow("Standalone packer", "Auto picks Unity or the universal VFS", ui.mode),
+        ]),
       ]),
     ]),
   ]);
   if (typeof window.showSaveFilePicker !== "function") { ui.stream.disabled = true; ui.stream.closest(".opt").title = "Not supported in this browser"; }
+
+  // ── live feed pane ──
+  const KIND = { ws: ["WS", "#60a5fa"], sse: ["SSE", "#22d3ee"], http: ["HTTP", "#a78bfa"], msg: ["MSG", "#f472b6"], console: ["LOG", "#94a3b8"], nav: ["NAV", "#fbbf24"], player: ["PLAYER", "#34d399"] };
+  ui.fvFeed = el("button", { textContent: "Feed", className: "on" });
+  ui.fvPlayers = el("button", { textContent: "Players" });
+  ui.fSearch = el("input", { type: "text", placeholder: "Search events, players, URLs…", spellcheck: false });
+  ui.fPause = btn("Pause", "pause", "", "Stop recording new events");
+  ui.fClear = btn("", "trash", "", "Clear feed and players");
+  ui.fExport = btn("", "download", "", "Export (feed → NDJSON, players → JSON)");
+  ui.fChips = el("div", { className: "chips" });
+  ui.feed = el("div", { className: "feed", role: "log" });
+  ui.fdTitle = el("b");
+  ui.fdSub = el("span");
+  ui.fdCopy = btn("", "copy", "", "Copy");
+  ui.fdClose = iconBtn("x", "Close");
+  ui.fdPre = el("pre");
+  ui.fDetail = el("div", { className: "preview", hidden: true }, [
+    el("div", { className: "ph" }, [el("div", { className: "pt" }, [ui.fdTitle, ui.fdSub]), ui.fdCopy, ui.fdClose]),
+    el("div", { className: "pbody" }, ui.fdPre),
+  ]);
+  const pStat = (label, extra) => { const v = el("div", { className: "v", textContent: "0" }); return { v, node: el("div", { className: "stat" }, [el("div", { className: "k" }, [extra, label]), v]) }; };
+  ui.monDot = el("span", { className: "dot" });
+  const psSeen = pStat("Players seen"), psOnline = pStat("Active now", ui.monDot), psConns = pStat("Connections"), psRate = pStat("Msgs / sec");
+  ui.pTableBody = el("div", { className: "ptable" });
+  ui.pActivity = el("div", { className: "pact" });
+  ui.feedView = el("div", { className: "pane", style: "animation:none" }, [ui.fChips, ui.feed, ui.fDetail]);
+  ui.playersView = el("div", { className: "pane", style: "animation:none", hidden: true }, [
+    el("div", { className: "stats" }, [psSeen.node, psOnline.node, psConns.node, psRate.node]),
+    el("div", { className: "sect" }, [el("h5", { textContent: "Players & entities" }), ui.pTableBody]),
+    el("div", { className: "sect" }, [el("h5", { textContent: "Player activity" }), ui.pActivity]),
+  ]);
+  ui.panes.live = el("div", { className: "pane" }, [
+    el("div", { className: "row" }, [
+      el("div", { className: "seg" }, [ui.fvFeed, ui.fvPlayers]),
+      el("label", { className: "field" }, [icon("search", 15), ui.fSearch]),
+      ui.fPause, ui.fClear, ui.fExport,
+    ]),
+    ui.feedView,
+    ui.playersView,
+  ]);
 
   // ── activity pane ──
   ui.log = el("div", { className: "log", role: "log" });
@@ -1724,7 +2443,7 @@ if __name__ == "__main__":
   ui.zip = btn("Download ZIP", "download", "primary", "Selected files in their folder layout, ready to run offline");
   ui.toast = el("div", { className: "toast" }, [icon("check", 15), el("span")]);
 
-  ui.content = el("div", { className: "content" }, [ui.panes.assets, ui.panes.export, ui.panes.activity]);
+  ui.content = el("div", { className: "content" }, [ui.panes.assets, ui.panes.live, ui.panes.export, ui.panes.activity]);
   ui.body = el("div", { style: "display:contents" }, [
     tabBar, ui.content,
     el("div", { className: "foot" }, [el("div", { className: "prog" }, ui.fill), el("div", { className: "fbar" }, [ui.status, ui.cancel, ui.html, ui.zip])]),
@@ -1736,7 +2455,7 @@ if __name__ == "__main__":
 
   // Drag by the header.
   ui.hdr.addEventListener("pointerdown", (e) => {
-    if (e.target.closest("button")) return;
+    if (e.target.closest("button") || ui.panel.classList.contains("max")) return;
     const r = host.getBoundingClientRect();
     const dx = e.clientX - r.left, dy = e.clientY - r.top;
     const move = (ev) => {
@@ -1879,6 +2598,216 @@ if __name__ == "__main__":
     if (renderTimer) return;
     renderTimer = setTimeout(() => { renderTimer = 0; renderAll(); }, 300);
   }
+
+  // ───────────────────────────── live feed rendering ─────────────────────────────
+  const feedState = { chip: "all", view: "feed", renderedSeq: 0, full: true, timer: 0, sel: null, unseen: 0 };
+  const hms = (t, ms) => {
+    const d = new Date(t);
+    return [d.getHours(), d.getMinutes(), d.getSeconds()].map((x) => String(x).padStart(2, "0")).join(":") + (ms ? "." + String(d.getMilliseconds()).padStart(3, "0") : "");
+  };
+  const ago = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 5 ? "now" : s < 60 ? s + "s ago" : s < 3600 ? Math.floor(s / 60) + "m ago" : Math.floor(s / 3600) + "h ago"; };
+  const hue = (s) => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) % 360; };
+  const connName = (e) => {
+    if (e.kind === "ws" || e.kind === "sse") { const c = mon.conns.get(e.conn); return c ? c.label : e.conn; }
+    if (e.kind === "http" || e.kind === "player" || e.kind === "nav") return "";
+    return e.conn || "";
+  };
+
+  function scheduleFeed(isNew) {
+    if (isNew && !(activeTab === "live" && feedState.view === "feed")) feedState.unseen++;
+    if (feedState.timer) return;
+    feedState.timer = setTimeout(() => { feedState.timer = 0; flushFeed(); }, 200);
+  }
+  function feedMatch(e) {
+    const c = feedState.chip;
+    if (c !== "all") {
+      if (c === "players" ? !(e.player || e.kind === "player") : c === "ws" ? !(e.kind === "ws" || e.kind === "sse") : e.kind !== c) return false;
+    }
+    const q = ui.fSearch.value.trim().toLowerCase();
+    if (q) {
+      if (e._hay === undefined || e._hayRep !== e.repeat) { e._hay = ((e.event || "") + " " + connName(e) + " " + (e.summary || "") + " " + (e.json !== undefined ? compact(e.json, 3000) : "")).toLowerCase(); e._hayRep = e.repeat; }
+      if (!e._hay.includes(q)) return false;
+    }
+    return true;
+  }
+  function feedRow(e) {
+    const [label, color] = KIND[e.kind] || ["?", "#94a3b8"];
+    const kindEl = el("span", { className: "fk", textContent: label });
+    kindEl.style.setProperty("--c", color);
+    kindEl.style.setProperty("--cbg", tint(color, 0.14));
+    e._ts = el("span", { className: "fts", textContent: hms(e.t, true) });
+    e._sum = el("span", { className: "fsum", textContent: e.summary || "" });
+    e._rep = el("span", { className: "frep", textContent: e.repeat > 1 ? "×" + e.repeat : "", hidden: e.repeat < 2 });
+    const cn = connName(e);
+    const row = el("div", {
+      className: "frow" + (e.kind === "player" ? " pev" : e.player ? " pl" : "") + (e.level === "error" ? " lerr" : e.level === "warn" ? " lwarn" : "") + (feedState.sel === e ? " sel" : ""),
+      onclick: () => showFeedDetail(e, row),
+    }, [
+      e._ts,
+      el("span", { className: "fdir " + (e.dir || "none"), textContent: e.dir === "in" ? "↓" : e.dir === "out" ? "↑" : "·", title: e.dir === "in" ? "received" : e.dir === "out" ? "sent" : "" }),
+      kindEl,
+      cn ? el("span", { className: "fconn", textContent: cn, title: cn }) : null,
+      e.event ? el("span", { className: "fev", textContent: e.event, title: e.event }) : null,
+      e._sum,
+      e._rep,
+    ]);
+    e._row = row;
+    return row;
+  }
+  function renderFeedChips() {
+    const defs = [["all", "All"], ["players", "Players"], ["ws", "WebSocket"], ["http", "HTTP"], ["msg", "Messages"], ["console", "Console"], ["nav", "Navigation"]];
+    const colors = { players: "#34d399", ws: "#60a5fa", http: "#a78bfa", msg: "#f472b6", console: "#94a3b8", nav: "#fbbf24" };
+    ui.fChips.replaceChildren(...defs.map(([k, label]) => {
+      const c = el("span", { className: "chip" + (feedState.chip === k ? " on" : ""), role: "button", onclick: () => { feedState.chip = k; feedState.full = true; renderFeedChips(); flushFeed(); } },
+        [k !== "all" ? el("i") : null, label, el("span", { className: "n", textContent: String(mon.counts[k] || 0) })]);
+      if (colors[k]) { c.style.setProperty("--c", colors[k]); c.style.setProperty("--cbg", tint(colors[k], 0.14)); }
+      return c;
+    }));
+  }
+  function flushFeed() {
+    if (feedState.unseen && !(activeTab === "live" && feedState.view === "feed")) {
+      ui.badgeLive.hidden = false;
+      ui.badgeLive.textContent = feedState.unseen > 999 ? "999+" : String(feedState.unseen);
+    }
+    if (activeTab !== "live") return;
+    if (feedState.view === "players") { renderPlayers(); return; }
+    renderFeedChips();
+    const list = ui.feed;
+    const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+    if (feedState.full) {
+      const rows = [];
+      for (let i = mon.entries.length - 1; i >= 0 && rows.length < 400; i--) if (feedMatch(mon.entries[i])) rows.push(mon.entries[i]);
+      list.replaceChildren(...rows.reverse().map(feedRow));
+      feedState.full = false;
+    } else {
+      const fresh = [];
+      for (let i = mon.entries.length - 1; i >= 0 && mon.entries[i].seq > feedState.renderedSeq; i--) if (feedMatch(mon.entries[i])) fresh.push(mon.entries[i]);
+      if (fresh.length) {
+        list.querySelector(".empty")?.remove();
+        list.append(...fresh.reverse().map(feedRow));
+        while (list.childElementCount > 400) list.firstElementChild.remove();
+      }
+      for (const e of mon.dirty) {
+        if (!e._row || !e._row.isConnected) continue;
+        e._rep.textContent = "×" + e.repeat;
+        e._rep.hidden = false;
+        e._sum.textContent = e.summary || "";
+        e._ts.textContent = hms(e.t, true);
+        if (feedState.sel === e) showFeedDetail(e, e._row, true);
+      }
+    }
+    mon.dirty.clear();
+    feedState.renderedSeq = mon.seq;
+    if (!list.childElementCount) {
+      list.append(el("div", { className: "empty" }, [icon("radio", 28),
+        !monitorOn() ? "Live feed is off — turn on “Monitor network & events” in Export & tools"
+        : mon.entries.length ? "Nothing matches this filter"
+        : "Listening… play the game or click around the site. Sockets opened before the ripper started appear as soon as they send something."]));
+    }
+    if (atBottom) list.scrollTop = list.scrollHeight;
+  }
+  function showFeedDetail(e, row, refresh) {
+    if (!refresh) {
+      feedState.sel = e;
+      ui.feed.querySelectorAll(".frow.sel").forEach((r) => r.classList.remove("sel"));
+      row && row.classList.add("sel");
+    }
+    ui.fDetail.hidden = false;
+    const [label] = KIND[e.kind] || ["?"];
+    ui.fdTitle.textContent = label + (e.event ? " · " + e.event : "") + (e.dir === "in" ? "  ↓ received" : e.dir === "out" ? "  ↑ sent" : "");
+    ui.fdSub.textContent = [hms(e.t, true), connName(e), e.proto, e.size ? fmtBytes(e.size) : "", e.repeat > 1 ? "×" + e.repeat + " (latest shown)" : "", e.url || ""].filter(Boolean).join(" · ");
+    let body = e.json !== undefined ? JSON.stringify(e.json, null, 2) : e.text != null ? e.text : e.bin ? hexDump(e.bin, 4096) : e.summary || "";
+    if (body && body.length > 200000) body = body.slice(0, 200000) + "\n…";
+    ui.fdPre.textContent = body || "(empty)";
+  }
+
+  function renderPlayers() {
+    const now = Date.now();
+    while (mon.recent.length && now - mon.recent[0] > 5000) mon.recent.shift();
+    const ps = [...mon.players.values()].sort((a, b) => b.last - a.last);
+    const active = ps.filter((p) => !p.left && now - p.last < 15000).length;
+    psSeen.v.textContent = String(ps.length);
+    psOnline.v.textContent = String(active);
+    ui.monDot.classList.toggle("on", active > 0);
+    psConns.v.textContent = String([...mon.conns.values()].filter((c) => c.open).length);
+    psRate.v.textContent = (mon.recent.length / 5).toFixed(1);
+    const q = ui.fSearch.value.trim().toLowerCase();
+    const shown = ps.filter((p) => !q || (String(p.name || "") + " " + String(p.id ?? "") + " " + fmtPlace(p.place)).toLowerCase().includes(q)).slice(0, 300);
+    if (!shown.length) {
+      ui.pTableBody.replaceChildren(el("div", { className: "empty" }, [icon("users", 28), ps.length ? "No players match the search"
+        : "No players detected yet. They show up when the site sends player data (names, ids, rooms, positions) over WebSocket, HTTP or messages."]));
+    } else {
+      ui.pTableBody.replaceChildren(...shown.map((p) => {
+        const label = p.name || "Player " + p.id;
+        const on = !p.left && now - p.last < 15000;
+        const av = el("span", { className: "av", textContent: label.replace(/^player\s*/i, "").slice(0, 2).toUpperCase() || "?" });
+        av.style.background = "hsl(" + hue(p.key) + " 55% 38%)";
+        return el("div", { className: "prow", title: "Show this player's messages in the feed", onclick: () => {
+          ui.fSearch.value = p.name || String(p.id);
+          setFeedView("feed");
+          feedState.chip = "all";
+          feedState.full = true;
+          flushFeed();
+        } }, [
+          el("span", { className: "avw" }, [av, el("i", { className: "dot" + (on ? " on" : "") })]),
+          el("span", { className: "pn" }, [el("b", { textContent: label }), el("span", { textContent: [p.id != null && p.name ? "id " + p.id : "", p.left ? "left" : ""].filter(Boolean).join(" · ") })]),
+          el("span", { className: "pw", textContent: fmtPlace(p.place) || "—" }),
+          el("span", { className: "pp", textContent: p.pos ? "(" + fmtPos(p.pos) + ")" : "" }),
+          el("span", { className: "pl2", textContent: ago(p.last) }),
+          el("span", { className: "pc", textContent: p.count + " msg" }),
+        ]);
+      }));
+    }
+    const evs = mon.playerEvents.filter((ev) => !q || (ev.label + " " + ev.text).toLowerCase().includes(q)).slice(-80).reverse();
+    ui.pActivity.replaceChildren(...(evs.length ? evs.map((ev) => el("div", { className: "arow" }, [
+      el("span", { className: "fts", textContent: hms(ev.t) }),
+      el("b", { textContent: ev.label }),
+      el("span", { textContent: ev.text }),
+    ])) : [el("div", { className: "more", textContent: "Joins, leaves and room/scene changes will appear here." })]));
+  }
+  function setFeedView(v) {
+    feedState.view = v;
+    ui.fvFeed.classList.toggle("on", v === "feed");
+    ui.fvPlayers.classList.toggle("on", v === "players");
+    ui.feedView.hidden = v !== "feed";
+    ui.playersView.hidden = v !== "players";
+    ui.fSearch.placeholder = v === "feed" ? "Search events, players, URLs…" : "Search players…";
+    feedState.full = true;
+    if (v === "feed") { feedState.unseen = 0; ui.badgeLive.hidden = true; }
+    flushFeed();
+  }
+  ui.fvFeed.onclick = () => setFeedView("feed");
+  ui.fvPlayers.onclick = () => setFeedView("players");
+  ui.fSearch.oninput = () => { feedState.full = true; flushFeed(); };
+  ui.fPause.onclick = () => {
+    mon.paused = !mon.paused;
+    ui.fPause.replaceChildren(icon(mon.paused ? "play" : "pause", 15), el("span", { textContent: mon.paused ? "Resume" : "Pause" }));
+    ui.fPause.classList.toggle("primary", mon.paused);
+  };
+  ui.fClear.onclick = () => {
+    mon.entries = []; mon.players.clear(); mon.playerEvents = []; mon.lastByKey.clear(); mon.dirty.clear();
+    for (const k in mon.counts) mon.counts[k] = 0;
+    feedState.sel = null; ui.fDetail.hidden = true; feedState.full = true;
+    flushFeed();
+  };
+  ui.fExport.onclick = () => {
+    const site = siteNameOf(state.win);
+    if (feedState.view === "players") {
+      const players = [...mon.players.values()].map((p) => ({ id: p.id, name: p.name, place: p.place, position: p.pos, firstSeen: new Date(p.first).toISOString(), lastSeen: new Date(p.last).toISOString(), messages: p.count, left: p.left }));
+      triggerDownload(JSON.stringify({ players, activity: mon.playerEvents.map((e) => ({ time: new Date(e.t).toISOString(), player: e.label, event: e.text })) }, null, 2), site + "-players.json", "application/json");
+      return;
+    }
+    const lines = mon.entries.map((e) => JSON.stringify({
+      time: new Date(e.t).toISOString(), kind: e.kind, dir: e.dir || undefined, connection: connName(e) || undefined, event: e.event || undefined,
+      protocol: e.proto, repeat: e.repeat > 1 ? e.repeat : undefined, url: e.url, summary: e.summary,
+      data: e.json !== undefined ? e.json : e.text, hex: e.bin && e.json === undefined ? [...e.bin.subarray(0, 4096)].map((x) => x.toString(16).padStart(2, "0")).join("") : undefined,
+    }));
+    triggerDownload(lines.join("\n") + "\n", site + "-feed.ndjson", "application/x-ndjson");
+  };
+  ui.fdClose.onclick = () => { ui.fDetail.hidden = true; feedState.sel = null; ui.feed.querySelectorAll(".frow.sel").forEach((r) => r.classList.remove("sel")); };
+  ui.fdCopy.onclick = () => copyText(ui.fdPre.textContent);
+  const playersTimer = setInterval(() => { if (activeTab === "live" && feedState.view === "players") renderPlayers(); }, 1000);
+
   // ───────────────────────────── preview ─────────────────────────────
   let previewToken = 0, previewData = null;
   async function showPreview(it, force) {
@@ -1990,7 +2919,7 @@ if __name__ == "__main__":
   const opts = () => ({
     stealth: ui.stealth.checked, deep: ui.deep.checked, offline: ui.offline.checked, originalHtml: ui.original.checked,
     unpack: ui.unpack.checked, manifest: ui.manifest.checked, stream: ui.stream.checked && !ui.stream.disabled,
-    concurrency: Math.max(1, Math.min(16, +ui.conc.value || 6)), standaloneMode: ui.mode.value,
+    concurrency: Math.max(1, Math.min(16, +ui.conc.value || 6)), standaloneMode: ui.mode.value, fsButton: ui.fsBtn.checked,
   });
   const selected = () => state.items.filter((x) => x.checked);
 
@@ -2026,7 +2955,7 @@ if __name__ == "__main__":
     state.typeFilter = null;
     ui.fill.style.width = "0%";
     ui.status.textContent = "";
-    if (ui.live.checked && !ui.stealth.checked) installHooks(win);
+    if (ui.live.checked || ui.monitor.checked) installHooks(win);
     log("Scanning " + (contexts.find((c) => c.win === win) || {}).label + "...");
     await scanContext(win, { stealth: ui.stealth.checked, deep: ui.deep.checked, log, signal: ctx.signal });
     state.engines = detectEngines(win, state.items);
@@ -2043,8 +2972,17 @@ if __name__ == "__main__":
   ui.frame.onchange = () => { state.win = contexts[+ui.frame.value].win; run(doScan); };
   ui.rescan.onclick = () => run(doScan);
   ui.cancel.onclick = () => state.abort && state.abort.abort();
-  ui.live.onchange = () => { if (ui.live.checked) installHooks(state.win); else { for (const w of [...hookCleanups.keys()]) uninstallHooks(w); ui.capture.checked = false; } };
-  ui.capture.onchange = () => { if (ui.capture.checked) { ui.live.checked = true; installHooks(state.win); } };
+  const syncHooks = () => {
+    if (ui.live.checked || ui.monitor.checked) installHooks(state.win);
+    else for (const w of [...hookCleanups.keys()]) uninstallHooks(w);
+    updateCount();
+    feedState.full = true;
+    flushFeed();
+  };
+  ui.live.onchange = () => { if (!ui.live.checked) ui.capture.checked = false; syncHooks(); };
+  ui.capture.onchange = () => { if (ui.capture.checked) ui.live.checked = true; syncHooks(); };
+  ui.monitor.onchange = syncHooks;
+  ui.hideNoise.onchange = () => { feedState.full = true; flushFeed(); };
   ui.stealth.onchange = () => { if (ui.stealth.checked) { ui.conc.value = "1"; } };
   ui.zip.onclick = () => run(async (ctx) => {
     const sel = selected();
@@ -2074,10 +3012,23 @@ if __name__ == "__main__":
   };
 
   const toggleMin = () => {
+    if (ui.panel.classList.contains("max")) toggleMax();
     const min = ui.panel.classList.toggle("min");
     ui.min.replaceChildren(icon(min ? "plus" : "minus", 16));
     ui.min.title = (min ? "Expand" : "Minimize") + " (Alt+Shift+A)";
   };
+  let savedPos = null;
+  const toggleMax = () => {
+    const on = !ui.panel.classList.contains("max");
+    if (on && ui.panel.classList.contains("min")) toggleMin();
+    ui.panel.classList.toggle("max", on);
+    if (on) { savedPos = host.style.cssText; host.style.left = "12px"; host.style.top = "12px"; host.style.right = "auto"; }
+    else if (savedPos != null) host.style.cssText = savedPos;
+    ui.max.replaceChildren(icon(on ? "restore" : "maximize", 16));
+    ui.max.title = on ? "Restore size (double-click header)" : "Maximize (double-click header)";
+  };
+  ui.max.onclick = toggleMax;
+  ui.hdr.addEventListener("dblclick", (e) => { if (!e.target.closest("button")) toggleMax(); });
   ui.clearLog.onclick = () => ui.log.replaceChildren();
   ui.copyLog.onclick = () => copyText([...ui.log.childNodes].map((n) => n.textContent).join("\n"));
   ui.min.onclick = toggleMin;
@@ -2089,12 +3040,13 @@ if __name__ == "__main__":
     for (const w of [...hookCleanups.keys()]) uninstallHooks(w);
     if (state.previewUrl) nativeRevokeURL(state.previewUrl);
     removeEventListener("keydown", onKey, true);
+    clearInterval(playersTimer);
     captured.clear();
     host.remove();
     if (window.__assetRipper && window.__assetRipper.destroy === destroy) delete window.__assetRipper;
   }
   ui.close.onclick = destroy;
-  window.__assetRipper = { destroy, state, version: "2.0" };
+  window.__assetRipper = { destroy, state, mon, version: "2.1" };
 
   refreshContexts();
   log("Asset Ripper 2 ready. Tip: keep 'Live capture' on and play the game to catch lazily loaded assets.");
