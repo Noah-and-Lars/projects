@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Asset Ripper
 // @namespace    asset-ripper.local
-// @version      2.9
+// @version      3.0
 // @description  Rip game assets, watch live network and player activity, export offline copies. Reopens after refreshes on tabs where it was open; Alt+Shift+R opens it anywhere.
 // @match        *://*/*
 // @run-at       document-start
@@ -363,7 +363,7 @@ const assetRipperMain = async (launch = {}) => {
   };
 
   // ───────────────────────────── scanner ─────────────────────────────
-  async function scanContext(win, { stealth, deep, log, signal, agents = 16 }) {
+  async function scanContext(win, { stealth, deep, log, signal, agents = 16, turbo = false }) {
     const origin = win.location.origin;
     const doc = win.document;
     const sizes = new Map();
@@ -413,16 +413,18 @@ const assetRipperMain = async (launch = {}) => {
 
     if (stealth || !deep) return;
 
-    await crawl(win, { log, signal, agents });
+    await crawl(win, { log, signal, agents, turbo });
   }
 
   // ───────────────────────────── crawler: parallel search agents ─────────────────────────────
   // Readers open text files (and .wasm binaries) and pull out every file reference; probers check each lead.
   // Everything runs as one pipeline with no rounds: a file found by a prober goes straight back to the readers,
   // so the search keeps widening until nothing new turns up (or the caps are hit).
-  async function crawl(win, { log, signal, agents = 16 }) {
+  async function crawl(win, { log, signal, agents = 16, turbo = false }) {
+    // Turbo: more agents, every candidate location probed at once, much higher limits. Fast and loud.
+    const LIM = turbo ? { ms: 300000, reads: 20000, probes: 60000, guesses: 6000 } : { ms: 120000, reads: 6000, probes: 20000, guesses: 2000 };
     const origin = win.location.origin, doc = win.document;
-    const t0 = performance.now(), MAX_MS = 120000;
+    const t0 = performance.now(), MAX_MS = LIM.ms;
     const readQ = [], probeQ = [], guessQ = [];
     const family = new Map(); // "levels/level#.json" → how many were found from real references
     const seenRead = new Set(), seenProbe = new Set(), seenDirs = new Set();
@@ -449,13 +451,13 @@ const assetRipperMain = async (launch = {}) => {
 
     function enqueueRead(u) {
       u = u.split("#")[0];
-      if (seenRead.has(u) || seenRead.size > 6000) return;
+      if (seenRead.has(u) || seenRead.size > LIM.reads) return;
       seenRead.add(u);
       readQ.push(u);
     }
     function enqueueProbe(u, src = "deep", alts = null) {
       try { u = new URL(u).href.split("#")[0]; } catch { return; }
-      if (!isHttp(u) || state.byUrl.has(u) || SKIP.test(u) || seenProbe.size > 20000) return;
+      if (!isHttp(u) || state.byUrl.has(u) || SKIP.test(u) || seenProbe.size > LIM.probes) return;
       if (seenProbe.has(u)) { if (alts && alts.length) enqueueProbe(alts[0], src, alts.slice(1)); return; }
       seenProbe.add(u);
       probeQ.push({ u, src, alts });
@@ -474,7 +476,9 @@ const assetRipperMain = async (launch = {}) => {
         if (cands.length >= 8) break;
         try { const c = new URL(rel, b); if (c.origin === origin && !cands.includes(c.href)) cands.push(c.href); } catch {}
       }
-      if (cands.length) enqueueProbe(cands[0], "deep", cands.slice(1));
+      if (!cands.length) return;
+      if (turbo) for (const c of cands) enqueueProbe(c, "deep"); // all at once
+      else enqueueProbe(cands[0], "deep", cands.slice(1)); // one after another, stop at the first hit
     };
     // level3.json → also try level2.json / level4.json; each hit keeps the chain going until a miss.
     const famKey = (m) => m[1] + "#" + m[3];
@@ -494,7 +498,7 @@ const assetRipperMain = async (launch = {}) => {
     const nextGuess = () => {
       while (guessQ.length) {
         const g = guessQ.shift();
-        if (stats.guesses >= 2000) { guessQ.length = 0; return null; }
+        if (stats.guesses >= LIM.guesses) { guessQ.length = 0; return null; }
         if (!g.chain && (family.get(g.fam) || 0) >= 3) continue;
         let u;
         try { u = new URL(g.u).href; } catch { continue; }
@@ -662,7 +666,7 @@ const assetRipperMain = async (launch = {}) => {
       renderAgents({ stats, lanes, nReaders, queue: 0, ms: performance.now() - t0, active: false });
     }
     const by = Object.entries(stats.sources).map(([k, v]) => k + " " + v).join(", ");
-    log("Crawl: " + (nReaders + nProbers) + " agents · read " + stats.read + " files · probed " + stats.probed + " URLs" +
+    log("Crawl" + (turbo ? " [turbo]" : "") + ": " + (nReaders + nProbers) + " agents · read " + stats.read + " files · probed " + stats.probed + " URLs" +
       (stats.listings ? " · " + stats.listings + " folder listing(s)" : "") + " · found " + stats.found + " new" + (by ? " (" + by + ")" : "") +
       " · " + ((performance.now() - t0) / 1000).toFixed(1) + "s", stats.found ? "ok" : "");
   }
@@ -698,9 +702,9 @@ const assetRipperMain = async (launch = {}) => {
     return out;
   }
 
-  async function fillSizes(win, signal) {
-    const todo = state.items.filter((it) => it.size == null && !it.blob && it.win === win).slice(0, 800);
-    await pool(todo, 6, async (it) => {
+  async function fillSizes(win, signal, turbo = false) {
+    const todo = state.items.filter((it) => it.size == null && !it.blob && it.win === win).slice(0, turbo ? 5000 : 800);
+    await pool(todo, turbo ? 24 : 6, async (it) => {
       try {
         const r = await realFetch(win, it.url, { method: "HEAD", signal, cache: "force-cache" });
         const len = +r.headers.get("content-length");
@@ -2764,6 +2768,10 @@ if __name__ == "__main__":
       .src.live{color:var(--acc)}.src.blob{color:var(--mag)}.src.deep{color:var(--yel)}.src.cache{color:var(--cya)}
       .src.guess{color:var(--org)}.src.sw{color:var(--cya)}.src.idb{color:var(--mag)}.src.listing{color:var(--blu)}
       .agents{border:1px solid var(--line);background:var(--bg1);font-size:11px}
+      .turbo-badge{color:var(--ink);background:var(--red);font-weight:700;padding:0 6px;text-transform:uppercase;letter-spacing:.5px;flex-shrink:0}
+      .warnrow{margin:2px 8px 6px;padding:4px 8px;border:1px solid #6b2f30;background:#1b1011;color:#e7b3b4;line-height:1.45;white-space:normal}
+      .warnrow b{color:var(--red)}
+      .opt:has(input[aria-label="Turbo mode"]:checked) b{color:var(--red)}
       .ahead{padding:2px 8px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .ahead b{color:var(--acc);font-weight:700}
       .lanes{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));border-top:1px solid var(--line);max-height:132px;overflow:hidden}
@@ -2911,14 +2919,20 @@ if __name__ == "__main__":
   // ── header ──
   ui.sub = el("span", { textContent: location.hostname || "local page" });
   ui.engines = el("div", { className: "engines" });
+  ui.turboBadge = el("span", { className: "turbo-badge", textContent: "turbo", title: "Turbo mode is on: noisy, not stealthy", hidden: true });
+  ui.turboWarn = el("div", { className: "warnrow", hidden: true }, [
+    el("b", { textContent: "⚠ noisy · not stealthy" }),
+    " — fires dozens of requests at once, many to files that don't exist. That's easy to spot in the site's server logs, " +
+    "can trip rate limits or bot protection, and may get your IP temporarily blocked. Use stealth mode if you need to stay quiet.",
+  ]);
   ui.max = iconBtn("maximize", "Maximize (double-click header)");
   ui.min = iconBtn("minus", "Minimize (Alt+Shift+A)");
   ui.close = iconBtn("x", "Close and remove hooks");
   ui.close.classList.add("close");
   ui.hdr = el("div", { className: "hdr" }, [
     el("div", { className: "logo" }),
-    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v2.9" })]), ui.sub]),
-    ui.engines, ui.max, ui.min, ui.close,
+    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v3.0" })]), ui.sub]),
+    ui.turboBadge, ui.engines, ui.max, ui.min, ui.close,
   ]);
 
   // ── tabs ──
@@ -3015,6 +3029,8 @@ if __name__ == "__main__":
         group("Scanning", [
           opt("deep", "Deep scan", "Read JS/JSON/CSS for files that haven't loaded yet", true),
           opt("stealth", "Stealth mode", "No probing, one download at a time, random delays", false),
+          opt("turbo", "Turbo mode", "max speed: 64 agents, all candidate paths at once, higher limits, 24 parallel downloads", false),
+          ui.turboWarn,
           optRow("Parallel downloads", "1–16 at once", ui.conc),
           optRow("Search agents", "parallel crawlers, 2–48", ui.agentsN),
         ]),
@@ -3651,7 +3667,7 @@ if __name__ == "__main__":
   const opts = () => ({
     stealth: ui.stealth.checked, deep: ui.deep.checked, offline: ui.offline.checked, originalHtml: ui.original.checked,
     unpack: ui.unpack.checked, manifest: ui.manifest.checked, stream: ui.stream.checked && !ui.stream.disabled,
-    concurrency: Math.max(1, Math.min(16, +ui.conc.value || 6)), standaloneMode: ui.mode.value, fsButton: ui.fsBtn.checked,
+    concurrency: ui.turbo.checked ? 24 : Math.max(1, Math.min(16, +ui.conc.value || 6)), standaloneMode: ui.mode.value, fsButton: ui.fsBtn.checked,
     strip: ui.strip.checked, ...stripSettings(),
   });
   // Quotes, angle brackets and backslashes would break the HTML/JS the replacement is written into.
@@ -3721,13 +3737,13 @@ if __name__ == "__main__":
     ui.status.textContent = "";
     if (ui.live.checked || ui.monitor.checked) installHooks(win);
     log("Scanning " + (contexts.find((c) => c.win === win) || {}).label + "...");
-    await scanContext(win, { stealth: ui.stealth.checked, deep: ui.deep.checked, log, signal: ctx.signal, agents: Math.max(2, Math.min(48, +ui.agentsN.value || 24)) });
+    await scanContext(win, { stealth: ui.stealth.checked, deep: ui.deep.checked, log, signal: ctx.signal, agents: ui.turbo.checked ? 64 : Math.max(2, Math.min(48, +ui.agentsN.value || 24)), turbo: ui.turbo.checked });
     state.engines = detectEngines(win, state.items);
     if (!flagNamesEdited) ui.flagNames.value = detectGameNames(win).join(", ");
     state.pageFlags = null;
     renderAll();
     log("Scan complete: " + state.items.length + " assets" + (state.engines.length ? " · engine: " + state.engines.join(", ") : ""), "ok");
-    if (!ui.stealth.checked) fillSizes(win, ctx.signal).then(updateCount, () => {}).then(() => flagFiles(win, null, { auto: true })).catch(() => {});
+    if (!ui.stealth.checked) fillSizes(win, ctx.signal, ui.turbo.checked).then(updateCount, () => {}).then(() => flagFiles(win, null, { auto: true })).catch(() => {});
   }
 
   ui.flagBtn.onclick = () => run((ctx) => flagFiles(state.win, ctx.signal));
@@ -3750,7 +3766,21 @@ if __name__ == "__main__":
   ui.capture.onchange = () => { if (ui.capture.checked) ui.live.checked = true; syncHooks(); };
   ui.monitor.onchange = syncHooks;
   ui.hideNoise.onchange = () => { feedState.full = true; flushFeed(); };
-  ui.stealth.onchange = () => { if (ui.stealth.checked) { ui.conc.value = "1"; } };
+  // Turbo and stealth are opposites: turning one on turns the other off.
+  const syncTurbo = (announce) => {
+    const on = ui.turbo.checked;
+    ui.turboWarn.hidden = !on;
+    ui.turboBadge.hidden = !on;
+    ui.agentsN.disabled = on;
+    if (announce) log(on ? "Turbo mode ON — 64 agents, noisy and easy to detect. Turn it off when you don't need the speed." : "Turbo mode off", on ? "warn" : "");
+  };
+  ui.stealth.onchange = () => {
+    if (ui.stealth.checked) { ui.conc.value = "1"; if (ui.turbo.checked) { ui.turbo.checked = false; syncTurbo(true); } }
+  };
+  ui.turbo.onchange = () => {
+    if (ui.turbo.checked && ui.stealth.checked) ui.stealth.checked = false;
+    syncTurbo(true);
+  };
   ui.zip.onclick = () => run(async (ctx) => {
     const sel = selected();
     if (!sel.length) return log("Nothing selected", "err");
@@ -3885,7 +3915,7 @@ if __name__ == "__main__":
     if (window.__assetRipper && window.__assetRipper.destroy === destroy) delete window.__assetRipper;
   }
   ui.close.onclick = destroy;
-  window.__assetRipper = { destroy, state, mon, version: "2.9" };
+  window.__assetRipper = { destroy, state, mon, version: "3.0" };
 
   // ───────────────────────────── persistence: survive refreshes ─────────────────────────────
   // Session data (assets, flags, feed, players, log, panel state) lives in this tab's sessionStorage,
@@ -3897,7 +3927,7 @@ if __name__ == "__main__":
     del(k) { try { window[area].removeItem(PKEY + "." + k); } catch {} },
   });
   const sess = store("sessionStorage"), local = store("localStorage");
-  const OPT_KEYS = ["live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains", "keepAlive"];
+  const OPT_KEYS = ["live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains", "keepAlive", "turbo"];
   const FIELD_KEYS = ["conc", "agentsN", "mode", "sort", "stripWith", "stripKeep", "stripScope", "stripWords", "stripWordsWith"];
 
   const saveSettings = () => local.set("settings", {
@@ -4130,6 +4160,8 @@ if __name__ == "__main__":
   };
 
   loadSettings();
+  syncTurbo(false);
+  if (ui.turbo.checked) log("Turbo mode is on (saved setting) — noisy, not stealthy", "warn");
   const shell = window.__arShell;
   if (shell) state.win = shell.frame.contentWindow;
   refreshContexts();
