@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Asset Ripper
 // @namespace    asset-ripper.local
-// @version      3.0
+// @version      3.1
 // @description  Rip game assets, watch live network and player activity, export offline copies. Reopens after refreshes on tabs where it was open; Alt+Shift+R opens it anywhere.
 // @match        *://*/*
 // @run-at       document-start
@@ -274,8 +274,8 @@ const assetRipperMain = async (launch = {}) => {
     if (existing) { if (size && !existing.size) existing.size = size; return null; }
     let u;
     try { u = new URL(url); } catch { return null; }
-    const e = ext || extOf(url) || "bin";
-    const inner = ext || innerExtOf(url) || e;
+    const e = ext || extOf(url) || (path ? extOf(path) : "") || "bin"; // "/games/b/" saved as games/b/index.html is a page
+    const inner = ext || innerExtOf(url) || (path ? innerExtOf(path) : "") || e;
     const it = {
       id: state.nextId++, url, ext: e, inner, type: classify(inner), size, source, blob, win,
       path: uniquePath(path || toPath(u, state.origin), state.paths), checked: true, cached: false,
@@ -669,6 +669,205 @@ const assetRipperMain = async (launch = {}) => {
     log("Crawl" + (turbo ? " [turbo]" : "") + ": " + (nReaders + nProbers) + " agents · read " + stats.read + " files · probed " + stats.probed + " URLs" +
       (stats.listings ? " · " + stats.listings + " folder listing(s)" : "") + " · found " + stats.found + " new" + (by ? " (" + by + ")" : "") +
       " · " + ((performance.now() - t0) / 1000).toFixed(1) + "s", stats.found ? "ok" : "");
+  }
+
+  // ───────────────────────────── explorer: load every page of the site ─────────────────────────────
+  // Opens each same-site page in an invisible, locked-down frame (no forms, popups, dialogs, downloads,
+  // top-level navigation or sound), optionally presses Play, waits for loading to settle, and records
+  // every file the page loaded. Links on those pages are followed too.
+  const DANGER_URL = /log-?out|sign-?out|signoff|delete|remove|destroy|unsubscribe|checkout|purchase|payment|\/pay\b|billing|cart\/(add|remove)|\breset\b|revoke|disconnect|deactivate|\badmin\b|wp-admin|\/api\//i;
+  const DANGER_TEXT = /log ?out|sign ?out|delete|remove|\bbuy\b|purchase|\bpay\b|checkout|subscribe|report|\bsend\b|\bpost\b|submit|confirm|reset|\bban\b|\bkick\b|close account/i;
+  const PLAY_TEXT = /^[\s▶►]*(play( now| game)?|start( game)?|click (here )?to (play|start)|tap to (play|start)|press (any key|start|play)|continue|begin|launch|run game)[\s!.]*$/i;
+  const NOT_PAGE = /\.(png|jpe?g|gif|webp|avif|svg|ico|bmp|mp3|ogg|wav|m4a|mp4|webm|zip|rar|7z|gz|pdf|json|m?js|css|glb|gltf|bin|wasm|data|unityweb|pck|txt|xml|woff2?|ttf|otf|swf|apk|exe|dmg)(\?|$)/i;
+
+  const framesOf = (w, out = []) => {
+    out.push(w);
+    try { for (let i = 0; i < w.frames.length && out.length < 20; i++) { try { if (w.frames[i].document) framesOf(w.frames[i], out); } catch {} } } catch {}
+    return out;
+  };
+  const resourceCount = (w) => framesOf(w).reduce((n, fw) => { try { return n + fw.performance.getEntriesByType("resource").length; } catch { return n; } }, 0);
+  const waitFor = (ms, signal) => new Promise((res, rej) => {
+    const t = setTimeout(res, ms);
+    if (signal) signal.addEventListener("abort", () => { clearTimeout(t); rej(new DOMException("Aborted", "AbortError")); }, { once: true });
+  });
+  const waitLoad = (f, maxMs, signal) => Promise.race([
+    new Promise((res) => f.addEventListener("load", res, { once: true })),
+    waitFor(maxMs, signal),
+  ]);
+  // Done when no new file has started loading for quietMs (or maxMs has passed).
+  async function waitQuiet(w, quietMs, maxMs, signal) {
+    const t0 = Date.now();
+    let last = -1, since = Date.now();
+    while (Date.now() - t0 < maxMs) {
+      const n = resourceCount(w);
+      if (n !== last) { last = n; since = Date.now(); }
+      else if (Date.now() - since >= quietMs) return;
+      await waitFor(200, signal);
+    }
+  }
+  // Clicks obvious Play/Start buttons (never anything that leaves the page or looks destructive) and the game canvas.
+  function pressPlay(w) {
+    let clicked = 0;
+    for (const fw of framesOf(w)) {
+      let doc;
+      try { doc = fw.document; } catch { continue; }
+      if (!doc || !doc.body) continue;
+      const cands = doc.querySelectorAll("button, [role=button], input[type=button], a, .play, .start, #play, #start, [class*=play i], [id*=play i]");
+      for (const el of cands) {
+        if (clicked >= 4) break;
+        const label = (el.getAttribute("aria-label") || el.value || el.title || el.textContent || "").trim();
+        if (!label || label.length > 40 || DANGER_TEXT.test(label) || !PLAY_TEXT.test(label)) continue;
+        if (el.closest("form")) continue;
+        const href = el.tagName === "A" ? el.getAttribute("href") || "" : "";
+        if (href && !href.startsWith("#") && !/^javascript:/i.test(href)) continue; // that would leave the page
+        try { el.click(); clicked++; } catch {}
+      }
+      const cv = [...doc.querySelectorAll("canvas")].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+      if (cv && cv.clientWidth > 50) {
+        const r = cv.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+          try {
+            const Ev = type.startsWith("pointer") && fw.PointerEvent ? fw.PointerEvent : fw.MouseEvent;
+            cv.dispatchEvent(new Ev(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, pointerType: "mouse" }));
+          } catch {}
+        }
+        clicked++;
+      }
+    }
+    return clicked;
+  }
+  const pagePathFor = (u) => {
+    const x = new URL(u);
+    let p = toPath(x, state.origin);
+    if (!/\.html?$/i.test(p)) p = p.replace(/\.(php|aspx?|jsp|cgi)$/i, "") + ".html";
+    return p;
+  };
+
+  async function explore(rootWin, { log, signal, maxPages = 25, parallel = 2, stayInFolder = true, play = true, perPageMs = 12000, quietMs = 1500 }) {
+    const origin = rootWin.location.origin;
+    const startUrl = rootWin.location.href.split("#")[0];
+    const folder = startUrl.replace(/[?#].*$/, "").replace(/[^/]*$/, "");
+    const short = (u) => (u.startsWith(origin) ? u.slice(origin.length) : u) || "/";
+    const queue = [], seen = new Set([startUrl]);
+    const stats = { pages: 0, found: 0, skipped: 0, failed: 0 };
+    const lanes = new Array(parallel).fill("");
+    const t0 = performance.now();
+    const addFound = (u, extra) => {
+      u = u.split("#")[0];
+      if (!isHttp(u) || SKIP.test(u)) return false;
+      const it = addItem({ url: u, source: "explore", win: rootWin, ...extra });
+      if (it) { stats.found++; return true; }
+      return false;
+    };
+    const enqueuePage = (href, base) => {
+      let u;
+      try { u = new URL(href, base); } catch { return; }
+      if (u.origin !== origin || !/^https?:$/.test(u.protocol)) return;
+      u.hash = "";
+      const s = u.href;
+      if (seen.has(s)) return;
+      seen.add(s);
+      if (stayInFolder && !s.startsWith(folder)) return;
+      if (DANGER_URL.test(u.pathname + u.search)) { stats.skipped++; return; }
+      if (NOT_PAGE.test(u.pathname)) { addFound(s); return; } // a link to a file: just record it
+      queue.push(s);
+    };
+    const linksFrom = (doc) => {
+      try {
+        doc.querySelectorAll("a[href], area[href], [data-href], [data-url], [data-link]").forEach((a) => {
+          const h = a.getAttribute("href") || a.getAttribute("data-href") || a.getAttribute("data-url") || a.getAttribute("data-link");
+          if (h && !/^(javascript|mailto|tel|data|blob|#)/i.test(h.trim())) enqueuePage(h.trim(), doc.baseURI);
+        });
+      } catch {}
+    };
+    for (const fw of framesOf(rootWin)) { try { linksFrom(fw.document); } catch {} }
+    // Links that only exist in the page's original HTML or scripts (menus built later) count too.
+    try {
+      const html = await getPageHtml(rootWin, true);
+      for (const m of html.matchAll(/href\s*=\s*["']([^"'#][^"']*)["']/gi)) enqueuePage(m[1], rootWin.document.baseURI);
+    } catch {}
+
+    const box = document.createElement("div");
+    box.style.cssText = "position:fixed;left:-12000px;top:0;width:1024px;height:768px;overflow:hidden;pointer-events:none;opacity:0";
+    box.setAttribute("aria-hidden", "true");
+    (document.body || document.documentElement).appendChild(box);
+
+    const visit = async (url, lane) => {
+      lanes[lane] = "load  " + short(url);
+      const f = document.createElement("iframe");
+      f.setAttribute("sandbox", "allow-scripts allow-same-origin"); // no forms, popups, dialogs, downloads or top navigation
+      f.setAttribute("allow", "autoplay 'none'; fullscreen 'none'; camera 'none'; microphone 'none'; geolocation 'none'");
+      f.setAttribute("tabindex", "-1");
+      f.style.cssText = "width:1024px;height:768px;border:0";
+      f.src = url;
+      box.appendChild(f);
+      try {
+        await waitLoad(f, perPageMs, signal);
+        let w = null;
+        try { w = f.contentDocument ? f.contentWindow : null; } catch {}
+        if (!w) { stats.failed++; return; } // refused to load in a frame, or redirected off-site
+        if (play) {
+          await waitFor(400, signal);
+          lanes[lane] = "play  " + short(url);
+          pressPlay(w);
+        }
+        lanes[lane] = "wait  " + short(url);
+        await waitQuiet(w, quietMs, perPageMs, signal);
+        let n = 0;
+        for (const fw of framesOf(w)) {
+          let entries = [];
+          try { entries = fw.performance.getEntriesByType("resource"); } catch {}
+          for (const e of entries) if (addFound(e.name, { size: e.decodedBodySize || null })) n++;
+          try {
+            fw.document.querySelectorAll("img[src],source[src],audio[src],video[src],video[poster],link[rel~=preload][href],link[rel~=stylesheet][href],script[src]").forEach((el) => {
+              if (addFound(el.src || el.href || el.poster || "")) n++;
+            });
+          } catch {}
+          linksFrom(fw.document);
+        }
+        try { const finalUrl = w.location.href.split("#")[0]; if (addFound(finalUrl, { path: pagePathFor(finalUrl) })) n++; } catch {}
+        stats.pages++;
+        log("Explored " + short(url) + " → " + n + " new file(s)");
+        scheduleRender();
+      } catch (e) {
+        if (signal && signal.aborted) throw e;
+        stats.failed++;
+      } finally {
+        try { f.src = "about:blank"; } catch {}
+        f.remove();
+        lanes[lane] = "";
+      }
+    };
+
+    const view = setInterval(() => renderExplore({ stats, lanes, queue: queue.length, maxPages, ms: performance.now() - t0, active: true }), 200);
+    let started = 0;
+    try {
+      await Promise.all(Array.from({ length: parallel }, async (_, lane) => {
+        for (;;) {
+          if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
+          if (started >= maxPages) return;
+          const url = queue.shift();
+          if (!url) {
+            if (lanes.every((l) => !l)) return; // nobody is loading a page that could add more links
+            await waitFor(150, signal);
+            continue;
+          }
+          started++;
+          await visit(url, lane);
+        }
+      }));
+    } finally {
+      clearInterval(view);
+      box.remove();
+      renderExplore({ stats, lanes, queue: queue.length, maxPages, ms: performance.now() - t0, active: false });
+    }
+    const left = queue.length;
+    log("Explore: visited " + stats.pages + " page(s) · found " + stats.found + " new file(s)" +
+      (stats.skipped ? " · skipped " + stats.skipped + " risky link(s) (logout, delete, checkout…)" : "") +
+      (stats.failed ? " · " + stats.failed + " page(s) wouldn't load in a frame" : "") +
+      (left ? " · " + left + " more page(s) not visited (raise max_pages)" : "") +
+      " · " + ((performance.now() - t0) / 1000).toFixed(1) + "s", stats.found ? "ok" : "");
+    return stats;
   }
 
   async function idbFileKeys(win, limit = 3000) {
@@ -2075,6 +2274,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         ".json": "application/json", ".data": "application/octet-stream", ".glb": "model/gltf-binary",
         ".gltf": "model/gltf+json", ".ktx2": "image/ktx2", ".webp": "image/webp", ".pck": "application/octet-stream"}
 
+    def translate_path(self, path):
+        p = super().translate_path(path)
+        if not os.path.exists(p) and os.path.exists(p + ".html"):
+            return p + ".html"
+        return p
+
     def guess_type(self, path):
         for s in COMPRESSED:
             if path.endswith(s):
@@ -2766,7 +2971,7 @@ if __name__ == "__main__":
       .name{color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto;max-width:78%}
       .src{flex-shrink:0;color:var(--dim)}
       .src.live{color:var(--acc)}.src.blob{color:var(--mag)}.src.deep{color:var(--yel)}.src.cache{color:var(--cya)}
-      .src.guess{color:var(--org)}.src.sw{color:var(--cya)}.src.idb{color:var(--mag)}.src.listing{color:var(--blu)}
+      .src.explore{color:var(--blu)}.src.guess{color:var(--org)}.src.sw{color:var(--cya)}.src.idb{color:var(--mag)}.src.listing{color:var(--blu)}
       .agents{border:1px solid var(--line);background:var(--bg1);font-size:11px}
       .turbo-badge{color:var(--ink);background:var(--red);font-weight:700;padding:0 6px;text-transform:uppercase;letter-spacing:.5px;flex-shrink:0}
       .warnrow{margin:2px 8px 6px;padding:4px 8px;border:1px solid #6b2f30;background:#1b1011;color:#e7b3b4;line-height:1.45;white-space:normal}
@@ -2931,7 +3136,7 @@ if __name__ == "__main__":
   ui.close.classList.add("close");
   ui.hdr = el("div", { className: "hdr" }, [
     el("div", { className: "logo" }),
-    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v3.0" })]), ui.sub]),
+    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v3.1" })]), ui.sub]),
     ui.turboBadge, ui.engines, ui.max, ui.min, ui.close,
   ]);
 
@@ -2956,6 +3161,10 @@ if __name__ == "__main__":
   // ── assets pane ──
   ui.frame = el("select", { className: "grow", title: "Which window or iframe to rip" });
   ui.rescan = btn("Rescan", "refresh");
+  ui.explore = btn("explore site", null, "", "Load every page of the site in the background (and press Play) so everything gets loaded and captured");
+  ui.exMax = el("input", { type: "number", className: "num", value: "25", min: "1", max: "500", title: "Most pages to visit" });
+  ui.exPar = el("input", { type: "number", className: "num", value: "2", min: "1", max: "8", title: "Pages loading at the same time" });
+  ui.exTime = el("input", { type: "number", className: "num", value: "12", min: "3", max: "60", title: "Longest wait per page, in seconds" });
   const stat = (label, extra) => {
     const v = el("div", { className: "v", textContent: "0" });
     return { v, node: el("div", { className: "stat" }, [el("div", { className: "k" }, [extra, label]), v]) };
@@ -2989,7 +3198,7 @@ if __name__ == "__main__":
     ui.pBody,
   ]);
   ui.panes.assets = el("div", { className: "pane" }, [
-    el("div", { className: "row" }, [ui.frame, ui.rescan]),
+    el("div", { className: "row" }, [ui.frame, ui.rescan, ui.explore]),
     el("div", { className: "stats" }, [sTotal.node, sSel.node, sSize.node, sLive.node]),
     el("div", { className: "row" }, [el("label", { className: "field", title: "Official names to flag (detected from the page, editable)" }, [el("span", { className: "gl fl", textContent: "flag:" }), ui.flagNames]), ui.flagBtn]),
     el("div", { className: "row" }, [el("label", { className: "field" }, [icon("search"), ui.filter]), ui.sort, el("div", { className: "seg" }, [ui.all, ui.none, ui.invert])]),
@@ -3037,6 +3246,13 @@ if __name__ == "__main__":
         group("Session", [
           opt("keepAlive", "Survive refreshes", "console: the page runs in a frame, so F5 / Ctrl+R reload the page but keep the panel", true),
           opt("autoOpen", "Always open here", "userscript: open on every visit to this site, not just this tab", false),
+        ]),
+        group("Explore site", [
+          opt("pressPlay", "Press play", "click Play/Start buttons and the game canvas on each page", true),
+          opt("stayFolder", "Stay in this folder", "only visit pages under the current folder", true),
+          optRow("Max pages", "pages to visit", ui.exMax),
+          optRow("Pages at once", "background frames, 1–8", ui.exPar),
+          optRow("Time per page", "seconds, max", ui.exTime),
         ]),
         group("Live feed", [
           opt("monitor", "Monitor network & events", "WebSocket, HTTP, iframe messages, navigation, players", true),
@@ -3269,6 +3485,22 @@ if __name__ == "__main__":
     ])) : [];
     ui.agentBox.replaceChildren(head, ...(rows.length ? [el("div", { className: "lanes" }, rows)] : []));
     if (!active) agentHideTimer = setTimeout(() => { ui.agentBox.hidden = true; }, 6000);
+  }
+
+  function renderExplore({ stats, lanes, queue, maxPages, ms, active }) {
+    clearTimeout(agentHideTimer);
+    ui.agentBox.hidden = false;
+    const head = el("div", { className: "ahead" }, [
+      el("b", { textContent: active ? "exploring" : "explore done" }),
+      "  " + lanes.length + " frame(s) · pages " + stats.pages + "/" + maxPages + " · found ",
+      el("b", { textContent: "+" + stats.found }),
+      " · queued " + queue + (stats.skipped ? " · skipped " + stats.skipped : "") + " · " + (ms / 1000).toFixed(1) + "s",
+    ]);
+    const rows = active ? lanes.map((l, i) => el("div", { className: "lane" + (l ? "" : " idle") }, [
+      el("span", { className: "aid", textContent: "f" + String(i + 1).padStart(2, "0") }), l || "idle",
+    ])) : [];
+    ui.agentBox.replaceChildren(head, ...(rows.length ? [el("div", { className: "lanes" }, rows)] : []));
+    if (!active) agentHideTimer = setTimeout(() => { ui.agentBox.hidden = true; }, 8000);
   }
 
   function renderPageFlag() {
@@ -3680,7 +3912,7 @@ if __name__ == "__main__":
 
   const setBusy = (b) => {
     state.busy = b;
-    [ui.rescan, ui.zip, ui.html, ui.frame, ui.curl].forEach((x) => (x.disabled = b));
+    [ui.rescan, ui.explore, ui.zip, ui.html, ui.frame, ui.curl].forEach((x) => (x.disabled = b));
     ui.cancel.hidden = !b;
     ui.panel.classList.toggle("busy", b);
     ui.rescan.classList.toggle("spin", b);
@@ -3754,6 +3986,26 @@ if __name__ == "__main__":
   ui.invert.onclick = () => { visibleItems().forEach((x) => (x.checked = !x.checked)); renderList(); };
   ui.frame.onchange = () => { state.win = contexts[+ui.frame.value].win; run(doScan); };
   ui.rescan.onclick = () => run(doScan);
+  const clampN = (v, lo, hi, d) => Math.max(lo, Math.min(hi, Math.round(+v) || d));
+  ui.explore.onclick = () => run(async ({ log, signal }) => {
+    const win = state.win, turbo = ui.turbo.checked, stealth = ui.stealth.checked;
+    const o = {
+      maxPages: clampN(ui.exMax.value, 1, 500, 25),
+      parallel: stealth ? 1 : turbo ? Math.max(6, clampN(ui.exPar.value, 1, 8, 2)) : clampN(ui.exPar.value, 1, 8, 2),
+      stayInFolder: ui.stayFolder.checked, play: ui.pressPlay.checked,
+      perPageMs: clampN(ui.exTime.value, 3, 60, 12) * 1000, quietMs: turbo ? 800 : stealth ? 2500 : 1500,
+    };
+    if (ui.live.checked || ui.monitor.checked) installHooks(win);
+    log("Exploring " + win.location.host + ": up to " + o.maxPages + " page(s), " + o.parallel + " at a time" + (o.play ? ", pressing Play" : "") + (o.stayInFolder ? ", staying in this folder" : ""));
+    const r = await explore(win, { log, signal, ...o });
+    if (r.found && ui.deep.checked && !stealth) {
+      log("Deep-scanning what the pages loaded…");
+      await crawl(win, { log, signal, agents: turbo ? 64 : clampN(ui.agentsN.value, 2, 48, 24), turbo });
+    }
+    state.engines = detectEngines(win, state.items);
+    renderAll();
+    if (!stealth) fillSizes(win, signal, turbo).then(updateCount, () => {});
+  });
   ui.cancel.onclick = () => state.abort && state.abort.abort();
   const syncHooks = () => {
     if (ui.live.checked || ui.monitor.checked) installHooks(state.win);
@@ -3915,7 +4167,7 @@ if __name__ == "__main__":
     if (window.__assetRipper && window.__assetRipper.destroy === destroy) delete window.__assetRipper;
   }
   ui.close.onclick = destroy;
-  window.__assetRipper = { destroy, state, mon, version: "3.0" };
+  window.__assetRipper = { destroy, state, mon, version: "3.1" };
 
   // ───────────────────────────── persistence: survive refreshes ─────────────────────────────
   // Session data (assets, flags, feed, players, log, panel state) lives in this tab's sessionStorage,
@@ -3927,8 +4179,8 @@ if __name__ == "__main__":
     del(k) { try { window[area].removeItem(PKEY + "." + k); } catch {} },
   });
   const sess = store("sessionStorage"), local = store("localStorage");
-  const OPT_KEYS = ["live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains", "keepAlive", "turbo"];
-  const FIELD_KEYS = ["conc", "agentsN", "mode", "sort", "stripWith", "stripKeep", "stripScope", "stripWords", "stripWordsWith"];
+  const OPT_KEYS = ["live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains", "keepAlive", "turbo", "pressPlay", "stayFolder"];
+  const FIELD_KEYS = ["conc", "agentsN", "exMax", "exPar", "exTime", "mode", "sort", "stripWith", "stripKeep", "stripScope", "stripWords", "stripWordsWith"];
 
   const saveSettings = () => local.set("settings", {
     opts: Object.fromEntries(OPT_KEYS.filter((k) => ui[k]).map((k) => [k, ui[k].checked])),
