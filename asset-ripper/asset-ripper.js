@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Asset Ripper
 // @namespace    asset-ripper.local
-// @version      2.7
+// @version      2.8
 // @description  Rip game assets, watch live network and player activity, export offline copies. Reopens after refreshes on tabs where it was open; Alt+Shift+R opens it anywhere.
 // @match        *://*/*
 // @run-at       document-start
@@ -12,8 +12,9 @@
 /*  Asset Ripper 2
  *
  *  Two ways to run it:
- *   • Paste into the DevTools console. State (assets, flags, live feed, players, settings) is saved to the
- *     tab's session storage, so pasting it again after a refresh picks up where you left off.
+ *   • Paste into the DevTools console. With "survive refreshes" on (default) the page moves into a full-screen
+ *     frame and the panel stays in the outer shell, so F5 / Ctrl+R and page-to-page navigation keep it alive.
+ *     State is also saved to the tab's session storage, so pasting again after a real reload picks up where you left off.
  *   • Install as a userscript (Tampermonkey / Violentmonkey: "Create new script", paste this file).
  *     It then reopens by itself after refreshes and page loads on tabs where it was open, starts before the
  *     page's own scripts (so the live feed catches connections made during load), and Alt+Shift+R opens it anywhere.
@@ -314,8 +315,18 @@ const assetRipperMain = async (launch = {}) => {
 
   // ───────────────────────────── contexts & engines ─────────────────────────────
   const getContexts = () => {
-    const list = [{ label: "Main window (" + (location.hostname || "local") + ")", win: window }];
-    document.querySelectorAll("iframe, frame").forEach((f, idx) => {
+    const shell = window.__arShell;
+    const list = [];
+    let doc = document;
+    if (shell) {
+      try {
+        const w = shell.frame.contentWindow;
+        doc = shell.frame.contentDocument;
+        if (w && doc) list.push({ label: "Page (keep-alive) · " + (w.location.hostname || "local") + w.location.pathname, win: w });
+      } catch { doc = null; }
+    }
+    if (!list.length) list.push({ label: "Main window (" + (location.hostname || "local") + ")", win: window });
+    if (doc) doc.querySelectorAll("iframe, frame").forEach((f, idx) => {
       try {
         const w = f.contentWindow;
         if (w && w.document && w.location.origin && w.performance) {
@@ -1155,7 +1166,7 @@ const assetRipperMain = async (launch = {}) => {
         lastTitle = t;
         if (monitorOn()) ingest({ kind: "nav", conn: "you", event: "title", summary: "Page title  “" + from + "”  →  “" + t + "”" }, { json: { from, to: t } });
       });
-      titleObs.observe(win.document.head || win.document.documentElement, { subtree: true, childList: true, characterData: true });
+      titleObs.observe(win.document, { subtree: true, childList: true, characterData: true });
       c.push(() => { Hh.pushState = oPush; Hh.replaceState = oRep; win.removeEventListener("popstate", onPop); win.removeEventListener("hashchange", onHash); titleObs.disconnect(); });
     } catch {}
 
@@ -2664,7 +2675,7 @@ if __name__ == "__main__":
   ui.close.classList.add("close");
   ui.hdr = el("div", { className: "hdr" }, [
     el("div", { className: "logo" }),
-    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v2.6" })]), ui.sub]),
+    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v2.8" })]), ui.sub]),
     ui.engines, ui.max, ui.min, ui.close,
   ]);
 
@@ -2762,6 +2773,7 @@ if __name__ == "__main__":
           optRow("Parallel downloads", "1–16 at once", ui.conc),
         ]),
         group("Session", [
+          opt("keepAlive", "Survive refreshes", "console: the page runs in a frame, so F5 / Ctrl+R reload the page but keep the panel", true),
           opt("autoOpen", "Always open here", "userscript: open on every visit to this site, not just this tab", false),
         ]),
         group("Live feed", [
@@ -3368,7 +3380,7 @@ if __name__ == "__main__":
   const refreshContexts = () => {
     contexts = getContexts();
     ui.frame.replaceChildren(...contexts.map((c, i) => el("option", { value: String(i), textContent: c.label, selected: c.win === state.win })));
-    if (!contexts.some((c) => c.win === state.win)) state.win = window;
+    if (!contexts.some((c) => c.win === state.win)) state.win = contexts[0].win;
   };
 
   const opts = () => ({
@@ -3608,7 +3620,7 @@ if __name__ == "__main__":
     if (window.__assetRipper && window.__assetRipper.destroy === destroy) delete window.__assetRipper;
   }
   ui.close.onclick = destroy;
-  window.__assetRipper = { destroy, state, mon, version: "2.7" };
+  window.__assetRipper = { destroy, state, mon, version: "2.8" };
 
   // ───────────────────────────── persistence: survive refreshes ─────────────────────────────
   // Session data (assets, flags, feed, players, log, panel state) lives in this tab's sessionStorage,
@@ -3620,7 +3632,7 @@ if __name__ == "__main__":
     del(k) { try { window[area].removeItem(PKEY + "." + k); } catch {} },
   });
   const sess = store("sessionStorage"), local = store("localStorage");
-  const OPT_KEYS = ["live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains"];
+  const OPT_KEYS = ["live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains", "keepAlive"];
   const FIELD_KEYS = ["conc", "mode", "sort", "stripWith", "stripKeep", "stripScope", "stripWords", "stripWordsWith"];
 
   const saveSettings = () => local.set("settings", {
@@ -3731,12 +3743,111 @@ if __name__ == "__main__":
     ui.autoOpen.checked = false;
     log("Forgot the saved session and settings for this site", "ok");
   };
+  // ───────────────────────────── keep-alive: survive refreshes from the console ─────────────────────────────
+  // The launcher moved the page into a full-screen frame (see takeover()). The panel lives in the outer shell,
+  // so F5 / Ctrl+R and the page's own reloads/navigations only replace the frame's document.
+  let shellTimer = 0, unwrapping = false, frameDoc = null, frameUrl = "", frameLeft = false;
+  const pathOf = (u) => { try { const x = new URL(u); return x.pathname + x.search; } catch { return u; } };
+  const shellGuard = (e) => { if (!unwrapping && window.__assetRipper) { e.preventDefault(); e.returnValue = ""; } };
+  const reloadKey = (e) => {
+    const shell = window.__arShell;
+    if (!shell || !window.__assetRipper) return; // panel closed: let the browser reload normally
+    if (e.key === "F5" || ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "r" || e.key === "R"))) {
+      e.preventDefault();
+      e.stopPropagation();
+      try { shell.frame.contentWindow.location.reload(); } catch { shell.frame.src = frameUrl || shell.url; }
+    }
+  };
+  function onFrameDocument(win, first) {
+    hookCleanups.delete(win); // the previous document's hooks died with it
+    for (const c of mon.conns.values()) c.open = false;
+    if (ui.live.checked || ui.monitor.checked) installHooks(win);
+    try { win.addEventListener("keydown", reloadKey, true); } catch {}
+    const url = win.location.href;
+    if (!first) {
+      for (const it of state.items) it.restored = true; // keep what was found before the reload
+      const same = url === frameUrl;
+      if (monitorOn()) feedAdd(same
+        ? { kind: "nav", conn: "you", event: "reload", summary: "Page reloaded  " + pathOf(url) + "  (panel kept)", json: { url } }
+        : { kind: "nav", conn: "you", event: "page load", summary: "You moved  " + pathOf(frameUrl) + "  →  " + pathOf(url), json: { from: frameUrl, to: url } });
+      log(same ? "Page reloaded inside the keep-alive frame" : "Page changed to " + pathOf(url), "ok");
+    }
+    frameUrl = url;
+    const rescan = () => {
+      if (frameDoc !== win.document) return; // navigated again meanwhile
+      try { win.focus(); } catch {}
+      if (state.busy) { setTimeout(rescan, 500); return; }
+      run(doScan);
+    };
+    if (win.document.readyState === "complete") rescan(); else win.addEventListener("load", rescan, { once: true });
+  }
+  function setupShell(shell) {
+    const f = shell.frame;
+    addEventListener("beforeunload", shellGuard);
+    addEventListener("keydown", reloadKey, true);
+    f.addEventListener("load", () => setTimeout(() => {
+      let ok = false;
+      try { ok = !!f.contentDocument; } catch {}
+      if (ok) return;
+      if (!frameDoc) {
+        log("This site refuses to load inside a frame, so keep-alive can't work here — reloading normally (paste again after refreshes).", "err");
+        ui.keepAlive.checked = false;
+        saveSettings();
+        unwrapping = true;
+        saveSession(true);
+        location.href = shell.url;
+      } else if (!frameLeft) {
+        frameLeft = true;
+        log("The page went to another site; the panel can only follow pages on " + location.host, "warn");
+      }
+    }, 50));
+    const tick = () => {
+      let doc = null;
+      try { doc = f.contentDocument; } catch {}
+      if (!doc || doc.URL === "about:blank") return;
+      if (doc !== frameDoc) {
+        const first = frameDoc === null;
+        frameDoc = doc;
+        frameLeft = false;
+        onFrameDocument(f.contentWindow, first);
+      }
+      try { // keep the address bar and tab title in step with the framed page
+        const href = f.contentWindow.location.href;
+        frameUrl = href; // follows in-page URL changes (pushState), so a refresh is recognised as a reload
+        if (href !== location.href && new URL(href).origin === location.origin) history.replaceState(history.state, "", href);
+        if (doc.title && doc.title !== document.title) document.title = doc.title;
+      } catch {}
+    };
+    shellTimer = setInterval(tick, 30);
+    tick();
+    log("Keep-alive on: the page runs inside a frame, so F5 / Ctrl+R reload the page and the panel stays. The browser's reload button asks first. Turn off in 3:export → # session.", "ok");
+  }
+  const stopShell = () => {
+    clearInterval(shellTimer);
+    removeEventListener("beforeunload", shellGuard);
+    removeEventListener("keydown", reloadKey, true);
+  };
+  ui.keepAlive.onchange = () => {
+    saveSettings();
+    if (ui.keepAlive.checked && !window.__arShell) {
+      log("Switching to keep-alive: the page reloads once inside a frame…", "ok");
+      saveSession(true);
+      setTimeout(() => { try { window.__assetRipper.destroy(); } catch {} if (takeover()) assetRipperMain({}); }, 60);
+    } else if (!ui.keepAlive.checked && window.__arShell) {
+      log("Leaving keep-alive: reloading the page normally (paste again to restore)", "ok");
+      unwrapping = true;
+      saveSession(true);
+      location.href = frameUrl || window.__arShell.url;
+    }
+  };
+
   // Closing the panel: save (so pasting again restores) but stop reopening after refreshes.
   const baseDestroy = destroy, me = window.__assetRipper;
   const finish = () => { baseDestroy(); if (window.__assetRipper === me) delete window.__assetRipper; };
   const destroyAndDisarm = () => {
     saveSession(true);
     sess.del("armed");
+    stopShell();
     clearInterval(saveTimer);
     removeEventListener("pagehide", onPageHide);
     document.removeEventListener("visibilitychange", onVis);
@@ -3746,6 +3857,7 @@ if __name__ == "__main__":
   // A re-paste or re-launch replaces this instance without disarming the tab.
   window.__assetRipper.destroy = () => {
     saveSession(true);
+    stopShell();
     clearInterval(saveTimer);
     removeEventListener("pagehide", onPageHide);
     document.removeEventListener("visibilitychange", onVis);
@@ -3753,13 +3865,85 @@ if __name__ == "__main__":
   };
 
   loadSettings();
+  const shell = window.__arShell;
+  if (shell) state.win = shell.frame.contentWindow;
   refreshContexts();
   const restored = restoreSession();
   if (!restored) log("Asset Ripper ready · keep live capture on and play to catch lazily loaded assets · 1-4 tabs, / search");
   if (launch.auto) log("Reopened automatically after page load (userscript)", "ok");
   sess.set("armed", 1);
-  await run(doScan);
+  if (shell) setupShell(shell); // scans each time the framed page loads
+  else await run(doScan);
 };
+
+// ───────────────────────────── keep-alive takeover (console mode) ─────────────────────────────
+// Stops the current copy of the page (so the game doesn't keep running twice), turns this document into a
+// shell, and loads the same URL in a full-screen same-origin frame. Returns false when it can't or needn't.
+function stopPage() {
+  try { window.stop(); } catch {}
+  try { const last = setTimeout(() => {}, 0); for (let i = 1; i <= last + 50; i++) { clearTimeout(i); clearInterval(i); } } catch {}
+  try { const last = requestAnimationFrame(() => {}); for (let i = 1; i <= last + 5; i++) cancelAnimationFrame(i); } catch {}
+  try { document.querySelectorAll("audio,video").forEach((m) => { try { m.pause(); m.muted = true; } catch {} }); } catch {}
+  // Web Audio contexts and sockets can't be listed, so close the usual ones (Unity, Howler, CreateJS) and any reachable from globals.
+  const AC = window.AudioContext || window.webkitAudioContext, WS = window.WebSocket, ES = window.EventSource;
+  const seen = new Set();
+  const kill = (v) => {
+    if (!v || typeof v !== "object" || seen.has(v)) return;
+    try {
+      if (AC && v instanceof AC) { seen.add(v); v.close(); }
+      else if (WS && v instanceof WS) { seen.add(v); v.close(); }
+      else if (ES && v instanceof ES) { seen.add(v); v.close(); }
+    } catch {}
+  };
+  try { kill(window.WEBAudio && window.WEBAudio.audioContext); kill(window.Howler && window.Howler.ctx); kill(window.createjs && window.createjs.WebAudioPlugin && window.createjs.WebAudioPlugin.context); } catch {}
+  try {
+    for (const k of Object.getOwnPropertyNames(window).slice(0, 4000)) {
+      let v;
+      try { v = window[k]; } catch { continue; }
+      if (!v || typeof v !== "object" || v === window || v === document) continue;
+      kill(v);
+      let keys = [];
+      try { keys = Object.keys(v).slice(0, 200); } catch {}
+      for (const k2 of keys) {
+        let w;
+        try { w = v[k2]; } catch { continue; }
+        if (w && typeof w === "object") { kill(w); try { kill(w.context); kill(w.ctx); kill(w.socket); kill(w.ws); } catch {} }
+      }
+    }
+  } catch {}
+  // Sockets we couldn't reach are closed the next time they try to send (e.g. a socket.io pong).
+  try { if (WS) WS.prototype.send = function () { try { this.close(); } catch {} }; } catch {}
+}
+
+function takeover() {
+  if (window.__arShell || window.top !== window) return false;
+  const url = location.href, title = document.title;
+  stopPage();
+  try {
+    document.open();
+    document.write("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title></title></head><body></body></html>");
+    document.close();
+  } catch { // e.g. Trusted Types: rebuild by hand instead
+    const html = document.documentElement;
+    while (html.firstChild) html.firstChild.remove();
+    html.append(document.createElement("head"), document.createElement("body"));
+  }
+  document.title = title;
+  Object.assign(document.documentElement.style, { height: "100%", margin: "0", background: "#000", overflow: "hidden" });
+  Object.assign(document.body.style, { height: "100%", margin: "0", background: "#000", overflow: "hidden" });
+  const f = document.createElement("iframe");
+  f.id = "__ar_frame";
+  f.title = title || "page";
+  f.allowFullscreen = true;
+  f.setAttribute("allow", "autoplay; fullscreen; gamepad; clipboard-read; clipboard-write; accelerometer; gyroscope; xr-spatial-tracking; screen-wake-lock; web-share");
+  // No allow-top-navigation: a frame-busting script can't break out and wipe the panel; clicked _top links still work.
+  f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-pointer-lock allow-presentation allow-orientation-lock allow-top-navigation-by-user-activation");
+  Object.assign(f.style, { position: "fixed", inset: "0", width: "100%", height: "100%", border: "0", background: "#000" });
+  f.src = url;
+  document.body.appendChild(f);
+  Object.defineProperty(window, "__arShell", { value: { frame: f, url, since: Date.now() }, configurable: true, writable: true, enumerable: false });
+  return true;
+}
 
 // ───────────────────────────── launcher ─────────────────────────────
 // Pasted in the console: starts right away.
@@ -3863,6 +4047,12 @@ if (document.readyState === "loading") {
     if (e.altKey && e.shiftKey && e.code === "KeyR" && !window.__assetRipper) { e.preventDefault(); e.stopPropagation(); start(false); }
   }, true);
 } else {
+  let keep = true;
+  try { const st = JSON.parse(lGet("settings") || "null"); if (st && st.opts && st.opts.keepAlive === false) keep = false; } catch {}
+  if (keep && !window.__arShell && window.top === window) {
+    if (window.__assetRipper) { try { window.__assetRipper.destroy(); } catch {} } // saves its session first
+    takeover();
+  }
   assetRipperMain({ auto: false });
 }
 })();
