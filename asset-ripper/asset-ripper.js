@@ -1,4 +1,22 @@
-/*  Asset Ripper 2 — paste into the DevTools console of a page.
+// ==UserScript==
+// @name         Asset Ripper
+// @namespace    asset-ripper.local
+// @version      2.7
+// @description  Rip game assets, watch live network and player activity, export offline copies. Reopens after refreshes on tabs where it was open; Alt+Shift+R opens it anywhere.
+// @match        *://*/*
+// @run-at       document-start
+// @grant        none
+// @noframes
+// ==/UserScript==
+
+/*  Asset Ripper 2
+ *
+ *  Two ways to run it:
+ *   • Paste into the DevTools console. State (assets, flags, live feed, players, settings) is saved to the
+ *     tab's session storage, so pasting it again after a refresh picks up where you left off.
+ *   • Install as a userscript (Tampermonkey / Violentmonkey: "Create new script", paste this file).
+ *     It then reopens by itself after refreshes and page loads on tabs where it was open, starts before the
+ *     page's own scripts (so the live feed catches connections made during load), and Alt+Shift+R opens it anywhere.
  *
  *  Features
  *   • Scan: loaded resources, DOM/CSS references, recursive deep scan of JS/JSON/CSS/HTML
@@ -10,9 +28,10 @@
  *   • Standalone single HTML: universal virtual-filesystem packer, dedicated Unity packers, simple inliner
  *   • Extras: copy URL list, curl script, canvas screenshot
  */
-(async () => {
-  "use strict";
+(() => {
+"use strict";
 
+const assetRipperMain = async (launch = {}) => {
   // ───────────────────────────── bootstrap ─────────────────────────────
   if (window.__assetRipper && typeof window.__assetRipper.destroy === "function") {
     try { window.__assetRipper.destroy(); } catch {}
@@ -819,7 +838,7 @@
   function feedAdd(e) {
     if (mon.paused && e.kind !== "player") return null;
     if (e.noise && ui.hideNoise.checked) return null;
-    const now = Date.now();
+    const now = e.at || Date.now(); // "at": events replayed from before the panel started
     e.t = now;
     if (e.kind === "ws" || e.kind === "sse") { mon.recent.push(now); if (mon.recent.length > 20000) mon.recent.splice(0, 10000); }
     // Collapse bursts of the same message that differ only in numbers (e.g. 60 Hz position updates).
@@ -863,8 +882,8 @@
     return added;
   }
 
-  function onWsData(conn, dir, data) {
-    const base = { kind: conn.kind, dir, conn: conn.id };
+  function onWsData(conn, dir, data, at) {
+    const base = { kind: conn.kind, dir, conn: conn.id, at };
     if (typeof data === "string") { base.size = data.length; ingest(base, decodeText(data)); return; }
     if (data && typeof data.arrayBuffer === "function" && typeof data.size === "number") {
       base.size = data.size;
@@ -878,7 +897,7 @@
     }
   }
 
-  function onHttp(win, { method, url, status, ms, reqBody, error, body }) {
+  function onHttp(win, { method, url, status, ms, reqBody, error, body, at }) {
     if (!monitorOn()) return;
     let short = url;
     try { const u = new URL(url); short = (u.origin === win.location.origin ? "" : u.host) + u.pathname + u.search; } catch {}
@@ -889,7 +908,7 @@
       const json = {};
       if (reqDec) json.request = reqDec.json !== undefined ? reqDec.json : reqDec.text;
       if (bodyDec) json.response = bodyDec.json !== undefined ? bodyDec.json : bodyDec.text !== undefined ? bodyDec.text : summarize(bodyDec);
-      ingest({ kind: "http", dir: "", conn: method, event: method + " " + short, url, noise: SKIP.test(url),
+      ingest({ kind: "http", dir: "", conn: method, event: method + " " + short, url, noise: SKIP.test(url), at,
         summary: head + (bodyDec ? " · " + summarize(bodyDec) : error ? " · " + error : "") },
       { json: Object.keys(json).length ? json : undefined });
     }, () => {});
@@ -910,6 +929,10 @@
     if (hookCleanups.has(win)) return;
     const c = [];
     hookCleanups.set(win, c);
+    // Userscript mode: lightweight hooks installed at document-start recorded what happened during page load.
+    // Swap them out for the real hooks, then replay what they recorded.
+    const pre = win === window ? window.__arPre : null;
+    if (pre) { pre.restore.forEach((f) => { try { f(); } catch {} }); try { delete window.__arPre; } catch {} }
     try { win.performance.setResourceTimingBufferSize(100000); } catch {}
     try {
       const po = new win.PerformanceObserver((list) => { for (const e of list.getEntries()) onLiveResource(win, e); });
@@ -1000,7 +1023,7 @@
     try {
       const WS = win.WebSocket;
       if (WS) {
-        const attach = (ws, how) => {
+        const attach = (ws, how, at) => {
           if (wsSeen.has(ws)) return mon.conns.get(wsSeen.get(ws));
           const id = "ws" + ++mon.connSeq;
           wsSeen.set(ws, id);
@@ -1011,7 +1034,7 @@
           ws.addEventListener("message", (ev) => { conn.recv++; if (monitorOn()) onWsData(conn, "in", ev.data); });
           ws.addEventListener("open", () => { conn.open = true; if (monitorOn()) feedAdd({ kind: "ws", conn: id, event: "open", summary: "Connected · " + ws.url }); });
           ws.addEventListener("close", (ev) => { conn.open = false; if (monitorOn()) feedAdd({ kind: "ws", conn: id, event: "close", summary: "Closed · code " + ev.code + (ev.reason ? " · " + ev.reason : "") }); });
-          if (monitorOn()) feedAdd({ kind: "ws", conn: id, event: how === "new" ? "connecting" : "tapped", summary: (how === "new" ? "Opening " : "Tapped existing socket ") + ws.url });
+          if (monitorOn()) feedAdd({ kind: "ws", conn: id, at, event: how === "tap" ? "tapped" : "connecting", summary: (how === "tap" ? "Tapped existing socket " : "Opening ") + ws.url });
           return conn;
         };
         const Patched = function WebSocket(url, protocols) {
@@ -1028,8 +1051,29 @@
           return oSend.apply(this, arguments);
         };
         c.push(() => { win.WebSocket = WS; WS.prototype.send = oSend; });
+        if (pre) {
+          for (const rec of pre.ws) {
+            const evs = rec.events || [];
+            rec.events = null;
+            const conn = attach(rec.ws, "early", evs[0] && evs[0][2]);
+            for (const [type, data, t] of evs.slice(1)) {
+              if (!monitorOn()) break;
+              if (type === "in" || type === "out") { conn[type === "in" ? "recv" : "sent"]++; onWsData(conn, type, data, t); }
+              else if (type === "open") feedAdd({ kind: "ws", conn: conn.id, at: t, event: "open", summary: "Connected · " + rec.ws.url });
+              else if (type === "close") feedAdd({ kind: "ws", conn: conn.id, at: t, event: "close", summary: "Closed · code " + data });
+            }
+          }
+        }
       }
     } catch {}
+
+    if (pre && monitorOn()) {
+      for (const r of pre.http) {
+        Promise.resolve(r.done).then(() => onHttp(win, { method: r.method, url: r.url, status: r.status, ms: r.ms || 0, reqBody: r.reqBody, error: r.error, at: r.t0,
+          body: Promise.resolve(r.body).then((t) => (t == null ? null : decodeText(t)), () => null) }));
+      }
+      if (ui.consoleLog.checked) for (const [lv, text, t] of pre.console) ingest({ kind: "console", conn: lv, level: lv, summary: text.slice(0, 400), at: t }, { text });
+    }
 
     // EventSource (server-sent events), including named events the page subscribes to
     try {
@@ -1392,6 +1436,66 @@
   const NS_RX = /^https?:\/\/(www\.)?(w3\.org|purl\.org|xmlns\.com|schema\.org|ns\.adobe\.com|schemas\.(xmlsoap|microsoft|openxmlformats)\.)/i;
   const STRIP_TEXT = /^(html?|css|m?js|cjs|json|xml|svg|txt|md|csv|tsv|ini|cfg|ya?ml|plist|atlas|gltf)$/;
 
+  // ───────────────────────────── flags: copyright notices, licenses, official names ─────────────────────────────
+  const COPY_RX = /©|&copy;|\(c\)\s*(?:19|20)\d{2}|\bcopyright\b|\ball rights reserved\b/gi;
+  const LIC_RX = /@license\b|SPDX-License-Identifier|\blicensed under\b/gi;
+  const COPY_RX_BIN = /copyright|all rights reserved|©\s?(?:19|20)\d{2}/gi; // binaries: no bare "©" (byte 0xA9 is common); "tEXtCopyright" in PNGs
+  const COPY_TEST = /©|&copy;|\(c\)\s*(?:19|20)\d{2}|\bcopyright\b|\ball rights reserved\b/i;
+  const escRx = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  const namesRegex = (names) => names.length
+    ? new RegExp("(?<![\\p{L}\\p{N}_])(?:" + names.map(escRx).join("|") + ")(?![\\p{L}\\p{N}_])", "giu") : null;
+  const parseNames = (v) => [...new Set(String(v || "").split(",").map((w) => w.trim()).filter((w) => w.length >= 2))].sort((a, b) => b.length - a.length);
+
+  // Official names from the page itself: title, social/app meta tags and engine config (e.g. Unity productName).
+  function detectGameNames(win) {
+    const doc = win.document, out = new Set();
+    const GENERIC = /^(home|play|games?|online|free|unblocked|loading|untitled|index|welcome|menu|main)$/i;
+    const add = (s) => {
+      if (!s) return;
+      for (let part of String(s).split(/\s+[-|–—:·•]\s+|\s*\|\s*/)) {
+        part = part.replace(/^(play(ing)?|welcome to)\s+/i, "");
+        for (let i = 0; i < 3; i++) part = part.replace(/\s+(online|free|unblocked|game|games|for free|full ?screen|html5|webgl|on [\w.-]+|now)$/i, "");
+        part = part.trim();
+        if (part.length >= 3 && part.length <= 60 && !GENERIC.test(part) && !/^[\w-]+\.[a-z]{2,}$/i.test(part)) out.add(part);
+      }
+    };
+    add(doc.title);
+    doc.querySelectorAll('meta[property="og:title"],meta[property="og:site_name"],meta[name="application-name"],meta[name="apple-mobile-web-app-title"],meta[name="twitter:title"]')
+      .forEach((m) => add(m.content));
+    for (const sc of doc.querySelectorAll("script:not([src])")) {
+      for (const m of sc.textContent.matchAll(/\b(productName|gameName|game_name|GAME_NAME|appName)\s*[:=]\s*["'`]([^"'`\n]{3,60})["'`]/g)) add(m[2]);
+    }
+    return [...out].slice(0, 8);
+  }
+
+  function findFlags(txt, nameRx, binary) {
+    const snip = (i, len) => txt.slice(Math.max(0, i - 48), Math.min(txt.length, i + len + 72))
+      .replace(binary ? /[^\x20-\x7e©]+/g : /[\x00-\x1f\x7f-\x9f]+/g, " ").replace(/\s+/g, " ").trim();
+    const copyright = [], license = [], names = new Map(), nameSnips = [];
+    // One notice often matches several times ("©" … "All rights reserved"): keep matches at least 120 chars apart.
+    const collect = (rx, arr, max) => { let lastAt = -1e9; for (const m of txt.matchAll(rx)) { if (arr.length >= max) break; if (m.index - lastAt < 120) continue; lastAt = m.index; arr.push(snip(m.index, m[0].length)); } };
+    collect(binary ? COPY_RX_BIN : COPY_RX, copyright, 5);
+    if (!binary) collect(LIC_RX, license, 3);
+    if (nameRx) {
+      let lastNameAt = -1e9;
+      for (const m of txt.matchAll(nameRx)) {
+        const k = m[0].replace(/\s+/g, " ");
+        names.set(k, (names.get(k) || 0) + 1);
+        if (nameSnips.length < 3 && m.index - lastNameAt >= 120) { nameSnips.push(snip(m.index, m[0].length)); lastNameAt = m.index; }
+        if (names.size > 30) break;
+      }
+    }
+    return copyright.length || license.length || names.size ? { copyright, license, names: [...names.entries()], nameSnips } : null;
+  }
+
+  // Reads a file's bytes as searchable text: UTF-8 for text formats, latin1 (strict patterns) for binaries.
+  const flagText = async (it, data) => {
+    if (STRIP_TEXT.test(it.inner) || TEXT_EXT.test(it.inner)) { const t = decodeUtf8(data); if (t != null) return { txt: t, binary: false }; }
+    if (COMPRESSED_SUFFIX.test(it.ext)) data = await maybeDecompress(data, it.path);
+    return { txt: new TextDecoder("latin1").decode(data), binary: true };
+  };
+
+
   // Plain domains: only real TLDs. Generic ones are matched anywhere in strings/text; country codes only in prose
   // (strings containing spaces, page text), because keys like "intro.de" are common in translation files.
   // TLDs that collide with everyday code names (app, game, page, name, id, info, play, top, win, online…) are left out on purpose.
@@ -1440,7 +1544,7 @@
     return out + src.slice(last);
   }
 
-  function makeStripper({ replacement, keep, scope, protect, domains = true }) {
+  function makeStripper({ replacement, keep, scope, protect, domains = true, links = true, words = "", wordsWith = "" }) {
     const keepList = String(keep || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
     const hosts = new Map();
     let count = 0;
@@ -1488,7 +1592,7 @@
       return domainPass(text, true);
     };
 
-    function strip(text, { html = false, base = null, ext = null } = {}) {
+    function stripLinks(text, { html = false, base = null, ext = null } = {}) {
       if (html) {
         text = text.replace(anchorRx, (m, pre, q, v) => {
           const t = v.trim();
@@ -1520,11 +1624,65 @@
       const e = String(ext || "").toLowerCase();
       return stripDomains(text, html || /^html?$/.test(e) ? "html" : /^(m?js|cjs|json|css|gltf|atlas)$/.test(e) ? "code" : "text");
     }
-    const summary = () => {
-      const top = [...hosts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([h, n]) => h + " ×" + n).join(", ");
-      return count ? "Replaced " + count + " link(s)" + (top ? " — " + top + (hosts.size > 6 ? ", …" : "") : "") : "No outside links found";
+
+    // ── name replacer: names the user typed (e.g. "Retro Bowl, Slope") → wordsWith ──
+    const terms = String(words || "").split(",").map((w) => w.trim()).filter((w) => w.length >= 2).sort((a, b) => b.length - a.length);
+    const wordRx = terms.length
+      ? new RegExp("(?<![\\p{L}\\p{N}_])(?:" + terms.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")).join("|") + ")(?![\\p{L}\\p{N}_])", "giu")
+      : null;
+    const nameHits = new Map();
+    let nameCount = 0;
+    // Paths and URLs ("retro bowl/sprites.png", "img/Slope icon.png") would stop loading if renamed.
+    const looksLikePath = (str) => /^(\w+:)?\/\/|\.[a-z0-9]{2,5}$|^[\w.\-]*\/[\w.\-/]*$/i.test(str.trim());
+    // Copyright/credit lines are left exactly as they are.
+    const replaceNames = (str) => str.split(/(\n)/).map((line) => COPY_TEST.test(line) ? line : line.replace(wordRx, (m) => {
+      nameCount++;
+      const k = m.replace(/\s+/g, " ");
+      nameHits.set(k, (nameHits.get(k) || 0) + 1);
+      return wordsWith;
+    })).join("");
+    // In code, only sentence-like strings with more than the name are touched: a string that is just
+    // "Slope" or "Retro Bowl" is often a scene, save or asset key.
+    const isProse = (str) => /\s/.test(str.trim()) && /\p{L}/u.test(str.replace(wordRx, "")) && !looksLikePath(str);
+    const namesInCode = (src) => mapJsStrings(src, (str) => (isProse(str) ? replaceNames(str) : str));
+    const NAME_ATTRS = /(\s(?:title|alt|aria-label|placeholder|content|label|value)\s*=\s*)(["'])([^"']*)\2/gi;
+    const namesInHtml = (src) => src.replace(/(<(script|style)\b([^>]*)>)([\s\S]*?)(<\/\2\s*>)|(<!--[\s\S]*?-->)|(<[^>]*>)|([^<]+)/gi,
+      (m, open, tag, attrs, body, close, comment, tagText, text) => {
+        if (open) {
+          if (tag.toLowerCase() === "style") return m;
+          const isCode = !/type\s*=\s*["']?(?!(text|application)\/(javascript|ecmascript|json|ld\+json)|module)[\w/+-]+/i.test(attrs);
+          return open + (isCode ? namesInCode(body) : namesInHtml(body)) + close;
+        }
+        if (comment) return m;
+        if (tagText) return tagText.replace(NAME_ATTRS, (a, pre, q, v) => pre + q + (looksLikePath(v) ? v : replaceNames(v)) + q);
+        return replaceNames(text);
+      });
+    const stripNames = (text, html, ext) => {
+      if (!wordRx) return text;
+      const e = String(ext || "").toLowerCase();
+      if (html || /^html?$/.test(e)) return namesInHtml(text);
+      if (/^(m?js|cjs|json|gltf|atlas)$/.test(e)) return namesInCode(text);
+      if (e === "css") return text;
+      return replaceNames(text);
     };
-    return { strip, summary, get count() { return count; } };
+
+    function strip(text, o = {}) {
+      if (links) text = stripLinks(text, o);
+      return stripNames(text, o.html, o.ext);
+    }
+    const summary = () => {
+      const parts = [];
+      if (links) {
+        const top = [...hosts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([h, n]) => h + " ×" + n).join(", ");
+        parts.push(count ? "Replaced " + count + " link(s)" + (top ? " — " + top + (hosts.size > 6 ? ", …" : "") : "") : "No outside links found");
+      }
+      if (wordRx) {
+        const top = [...nameHits.entries()].sort((a, b) => b[1] - a[1]).map(([h, n]) => h + " ×" + n).join(", ");
+        parts.push(nameCount ? "replaced " + nameCount + " name(s) — " + top : "none of the listed names found");
+      }
+      return parts.join("; ");
+    };
+    return { strip, summary, get count() { return count + nameCount; } };
   }
 
   // Files that make up a rip: exact URLs plus the folders they live in (used as base URLs by game code).
@@ -1727,7 +1885,7 @@ if __name__ == "__main__":
     const pagePath = pagePathOf(win);
     const origin = win.location.origin;
     const rewrite = opts.offline ? makeRewriter([...items, { url: pageUrl, path: pagePath }], origin) : null;
-    const stripper = opts.strip ? makeStripper({ replacement: opts.stripWith, keep: opts.stripKeep, scope: opts.stripScope, protect: ripProtector([...items.map((x) => x.url), pageUrl], pageUrl), domains: opts.stripDomains }) : null;
+    const stripper = wantStrip(opts) ? stripperFor(opts, ripProtector([...items.map((x) => x.url), pageUrl], pageUrl)) : null;
 
     let html = await getPageHtml(win, opts.originalHtml);
     if (stripper) html = stripper.strip(html, { html: true, base: pageUrl });
@@ -1805,7 +1963,8 @@ if __name__ == "__main__":
         }
       }
       const finalPath = await zip.add(it.path, out);
-      manifest.push({ url: it.url, path: finalPath, type: it.type, size: data.length, sha256: opts.manifest ? await sha256(data) : undefined });
+      manifest.push({ url: it.url, path: finalPath, type: it.type, size: data.length, sha256: opts.manifest ? await sha256(data) : undefined,
+        flags: it.flags ? { copyright: it.flags.copyright, license: it.flags.license, names: Object.fromEntries(it.flags.names) } : undefined });
       if (opts.unpack) await extract(it, data);
     };
 
@@ -1815,6 +1974,7 @@ if __name__ == "__main__":
     if (opts.manifest) {
       await zip.add("_ripper/manifest.json", enc.encode(JSON.stringify({
         source: pageUrl, page: pagePath, created: new Date().toISOString(), engines: state.engines,
+        pageFlags: state.pageFlags ? { copyright: state.pageFlags.copyright, license: state.pageFlags.license, names: Object.fromEntries(state.pageFlags.names) } : undefined,
         totalBytes: bytes, files: manifest.sort((a, b) => a.path.localeCompare(b.path)),
       }, null, 2)));
     }
@@ -1835,6 +1995,7 @@ if __name__ == "__main__":
       opts.offline ? "URLs inside HTML/CSS/JS/JSON were rewritten to local root-relative paths (/...)." : "URLs were NOT rewritten; the page may still load files from the original site.",
       "Files from other domains are under _external/<host>/.",
       "*_unpacked/ and *_textures/ folders contain files extracted from bundles; the game itself doesn't need them.",
+      "Files containing copyright notices, licenses or the official game name are listed under \"flags\" in _ripper/manifest.json.",
       "",
       "Only keep or share assets you have the right to use.",
     ].join("\n")));
@@ -1847,7 +2008,7 @@ if __name__ == "__main__":
     if (streaming) log("Zip written to disk (" + fmtBytes(zip.offset) + ")", "ok");
     else triggerDownload(blob, zipName, "application/zip");
     if (failed) log(failed + " file(s) failed (usually cross-origin files without CORS)", "warn");
-    if (stripper) log("Link stripper: " + stripper.summary(), stripper.count ? "ok" : "");
+    if (stripper) log("Stripper: " + stripper.summary(), stripper.count ? "ok" : "");
   }
 
   // ───────────────────────────── standalone HTML ─────────────────────────────
@@ -2031,7 +2192,7 @@ if __name__ == "__main__":
     log("Packing " + list.length + " files into a single self-contained HTML (virtual filesystem)...");
     const files = new Array(list.length), blocks = new Array(list.length);
     const pageUrl = win.location.href.split("#")[0];
-    const stripper = opts.strip ? makeStripper({ replacement: opts.stripWith, keep: opts.stripKeep, scope: opts.stripScope, protect: ripProtector([...list.map((x) => x.url), pageUrl], pageUrl), domains: opts.stripDomains }) : null;
+    const stripper = wantStrip(opts) ? stripperFor(opts, ripProtector([...list.map((x) => x.url), pageUrl], pageUrl)) : null;
     let bytes = 0, done = 0, failed = 0;
     await pool(list, opts.stealth ? 1 : Math.min(4, opts.concurrency), async (it, i) => {
       let data;
@@ -2064,7 +2225,7 @@ if __name__ == "__main__":
       "<" + "script>" + escScript(boot) + "</" + "script></body></html>",
     ], name + "-standalone.html", "text/html");
     if (failed) log(failed + " file(s) missing; the page will try the network for them", "warn");
-    if (stripper) log("Link stripper: " + stripper.summary(), stripper.count ? "ok" : "");
+    if (stripper) log("Stripper: " + stripper.summary(), stripper.count ? "ok" : "");
   }
 
   async function packUnity(items, opts, { log, progress, signal }) {
@@ -2190,11 +2351,11 @@ if __name__ == "__main__":
     }
     if (opts.fsButton) { const fsScript = doc.createElement("script"); fsScript.textContent = FS_SNIPPET; doc.body.appendChild(fsScript); }
     let out = doc.documentElement.outerHTML;
-    if (opts.strip) {
+    if (wantStrip(opts)) {
       const pageUrl = win.location.href.split("#")[0];
-      const st = makeStripper({ replacement: opts.stripWith, keep: opts.stripKeep, scope: opts.stripScope, protect: ripProtector([...state.items.map((x) => x.url), pageUrl], pageUrl), domains: opts.stripDomains });
+      const st = stripperFor(opts, ripProtector([...state.items.map((x) => x.url), pageUrl], pageUrl));
       out = st.strip(out, { html: true, base: pageUrl });
-      log("Link stripper: " + st.summary(), st.count ? "ok" : "");
+      log("Stripper: " + st.summary(), st.count ? "ok" : "");
     }
     triggerDownload(["<!DOCTYPE html>\n", out], siteNameOf(win) + "-inline.html", "text/html");
   }
@@ -2357,6 +2518,17 @@ if __name__ == "__main__":
       .src{flex-shrink:0;color:var(--dim)}
       .src.live{color:var(--acc)}.src.blob{color:var(--mag)}.src.deep{color:var(--yel)}.src.cache{color:var(--cya)}
       .size{width:9ch;flex-shrink:0;text-align:right;color:var(--dim)}
+      .pageflag{display:flex;align-items:baseline;gap:8px;padding:2px 8px;border:1px solid #4a3f22;background:#14120c;cursor:pointer;white-space:nowrap;overflow:hidden}
+      .pageflag:hover{border-color:var(--yel)}
+      .pageflag b{color:var(--yel);font-weight:700}
+      .pageflag .dim{color:var(--dim);overflow:hidden;text-overflow:ellipsis;min-width:0}
+      .flag{flex-shrink:0;font-weight:700}.flag.c{color:var(--yel)}.flag.l{color:var(--dim)}.flag.n{color:var(--cya)}
+      .flags{border:1px solid #4a3f22;margin-bottom:8px;background:#14120c}
+      .flags h5{font-size:12px;font-weight:400;color:var(--yel);padding:2px 8px;border-bottom:1px solid #4a3f22;text-transform:lowercase}
+      .flags h5::before{content:"# ";color:var(--mute)}
+      .flags div{padding:1px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--fg)}
+      .flags b{font-weight:700;white-space:pre}.flags b.c{color:var(--yel)}.flags b.l{color:var(--dim)}.flags b.n{color:var(--cya)}
+      .field .fl{color:var(--yel)}
       .empty{padding:22px 12px;text-align:center;color:var(--mute);text-transform:lowercase}
       .empty .gl{display:none}
       .empty::before{content:"-- "}.empty::after{content:" --"}
@@ -2492,7 +2664,7 @@ if __name__ == "__main__":
   ui.close.classList.add("close");
   ui.hdr = el("div", { className: "hdr" }, [
     el("div", { className: "logo" }),
-    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v2.4" })]), ui.sub]),
+    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v2.6" })]), ui.sub]),
     ui.engines, ui.max, ui.min, ui.close,
   ]);
 
@@ -2524,6 +2696,11 @@ if __name__ == "__main__":
   ui.liveDot = el("span", { className: "dot" });
   const sTotal = stat("found"), sSel = stat("selected"), sSize = stat("size"), sLive = stat("live", ui.liveDot);
   Object.assign(ui, { stTotal: sTotal.v, stSel: sSel.v, stSize: sSize.v, stLive: sLive.v });
+  ui.flagNames = el("input", { type: "text", placeholder: "official game names, comma separated (auto-detected)", spellcheck: false });
+  ui.flagBtn = btn("flag files", null, "", "Search files for copyright notices, licenses and these names");
+  ui.pageFlag = el("div", { className: "pageflag", hidden: true, title: "Click to see the matches" });
+  let flagNamesEdited = false;
+  ui.flagNames.oninput = () => { flagNamesEdited = true; };
   ui.filter = el("input", { type: "text", placeholder: "filter  (text or /regex/)", spellcheck: false });
   ui.sort = el("select", { title: "Sort" }, [["path", "Path"], ["size", "Largest"], ["type", "Type"], ["new", "Newest"], ["source", "Source"]]
     .map(([v, t]) => el("option", { value: v, textContent: "sort:" + t.toLowerCase() })));
@@ -2546,8 +2723,10 @@ if __name__ == "__main__":
   ui.panes.assets = el("div", { className: "pane" }, [
     el("div", { className: "row" }, [ui.frame, ui.rescan]),
     el("div", { className: "stats" }, [sTotal.node, sSel.node, sSize.node, sLive.node]),
+    el("div", { className: "row" }, [el("label", { className: "field", title: "Official names to flag (detected from the page, editable)" }, [el("span", { className: "gl fl", textContent: "flag:" }), ui.flagNames]), ui.flagBtn]),
     el("div", { className: "row" }, [el("label", { className: "field" }, [icon("search"), ui.filter]), ui.sort, el("div", { className: "seg" }, [ui.all, ui.none, ui.invert])]),
     ui.chips,
+    ui.pageFlag,
     el("div", { className: "listwrap" }, ui.list),
     ui.preview,
   ]);
@@ -2561,13 +2740,16 @@ if __name__ == "__main__":
   ui.copyUrls = tool("copy", "Copy URLs", "Selected file URLs to clipboard");
   ui.curl = tool("terminal", "curl script", "Shell script that re-downloads everything");
   ui.shot = tool("camera", "Canvas PNG", "Screenshot of the game canvas");
-  ui.stripFiles = tool("tool", "Strip files", "Pick local files or a .zip; replace their links; download the result");
+  ui.stripFiles = tool("tool", "Strip files", "Pick local files or a .zip; replace links and listed names; download the result");
   ui.stripPicker = el("input", { type: "file", multiple: true, hidden: true });
+  ui.forget = tool("tool", "Forget session", "Clear what is saved for this site: assets, feed, players, settings");
   ui.stripWith = el("input", { type: "text", className: "txt", value: "https://example.com/your-link", spellcheck: false, title: "What every stripped link becomes" });
   ui.stripKeep = el("input", { type: "text", className: "txt", value: "", placeholder: "e.g. cdn.mysite.com", spellcheck: false, title: "Links containing any of these (comma separated) are kept" });
+  ui.stripWords = el("input", { type: "text", className: "txt", value: "", placeholder: "e.g. Retro Bowl, Slope", spellcheck: false, title: "Names to replace, comma separated (whole words, any case)" });
+  ui.stripWordsWith = el("input", { type: "text", className: "txt", value: "your game", spellcheck: false, title: "What each listed name becomes" });
   ui.stripScope = el("select", { title: "Which links to replace" }, [["all", "every url"], ["links", "clickable links only"]].map(([v, t]) => el("option", { value: v, textContent: t })));
   ui.panes.export = el("div", { className: "pane" }, [
-    el("div", { className: "tools" }, [ui.copyUrls, ui.curl, ui.shot, ui.stripFiles, ui.stripPicker]),
+    el("div", { className: "tools" }, [ui.copyUrls, ui.curl, ui.shot, ui.stripFiles, ui.forget, ui.stripPicker]),
     el("div", { className: "grid2" }, [
       el("div", { className: "pane" }, [
         group("Capture", [
@@ -2578,6 +2760,9 @@ if __name__ == "__main__":
           opt("deep", "Deep scan", "Read JS/JSON/CSS for files that haven't loaded yet", true),
           opt("stealth", "Stealth mode", "No probing, one download at a time, random delays", false),
           optRow("Parallel downloads", "1–16 at once", ui.conc),
+        ]),
+        group("Session", [
+          opt("autoOpen", "Always open here", "userscript: open on every visit to this site, not just this tab", false),
         ]),
         group("Live feed", [
           opt("monitor", "Monitor network & events", "WebSocket, HTTP, iframe messages, navigation, players", true),
@@ -2593,12 +2778,14 @@ if __name__ == "__main__":
           opt("manifest", "Manifest + SHA-256", "Adds _ripper/manifest.json", true),
           opt("stream", "Stream to disk", "Write directly to a file — for huge games", false),
         ]),
-        group("Link stripper", [
+        group("Strip", [
           opt("strip", "Strip links", "replace outside links in exported files", false),
           opt("stripDomains", "Plain domains", "also replace bare domains like coolgames.com", true),
           optRow("Replace with", "placeholder", ui.stripWith),
           optRow("Keep", "never replace", ui.stripKeep),
           optRow("Scope", "what counts as a link", ui.stripScope),
+          optRow("Replace names", "comma separated", ui.stripWords),
+          optRow("Names become", "replacement text", ui.stripWordsWith),
         ]),
         group("Exported game", [
           opt("fsBtn", "Fullscreen button", "adds a fullscreen button to exported games", true),
@@ -2697,10 +2884,14 @@ if __name__ == "__main__":
     toastTimer = setTimeout(() => ui.status.classList.remove("flash"), 3000);
   }
 
+  const logHistory = [];
+  const logLine = (ts, msg, kind) => ui.log.appendChild(el("div", { className: "ln" + (kind ? " " + kind : "") }, [el("span", { className: "ts", textContent: ts }), el("span", { textContent: msg })]));
   function log(msg, kind) {
     const t = new Date();
     const ts = [t.getHours(), t.getMinutes(), t.getSeconds()].map((x) => String(x).padStart(2, "0")).join(":");
-    ui.log.appendChild(el("div", { className: "ln" + (kind ? " " + kind : "") }, [el("span", { className: "ts", textContent: ts }), el("span", { textContent: msg })]));
+    logLine(ts, msg, kind);
+    logHistory.push({ ts, msg, kind });
+    if (logHistory.length > 300) logHistory.shift();
     while (ui.log.childNodes.length > 600) ui.log.firstChild.remove();
     ui.log.scrollTop = ui.log.scrollHeight;
     if (activeTab !== "activity") {
@@ -2726,7 +2917,7 @@ if __name__ == "__main__":
     let test = null;
     if (q.length > 2 && q.startsWith("/") && q.endsWith("/")) { try { const rx = new RegExp(q.slice(1, -1), "i"); test = (s) => rx.test(s); } catch {} }
     if (!test && q) { const ql = q.toLowerCase(); test = (s) => s.toLowerCase().includes(ql); }
-    let list = state.items.filter((it) => (!state.typeFilter || it.type === state.typeFilter) && (!test || test(it.path + " " + it.type + " " + it.url)));
+    let list = state.items.filter((it) => (!state.typeFilter || (state.typeFilter === "__flagged" ? !!it.flags : it.type === state.typeFilter)) && (!test || test(it.path + " " + it.type + " " + it.url)));
     const s = ui.sort.value;
     list = list.slice().sort(
       s === "size" ? (a, b) => (b.size || 0) - (a.size || 0)
@@ -2763,7 +2954,44 @@ if __name__ == "__main__":
       }, [type ? el("i") : null, label, el("span", { className: "n", textContent: String(n) })]);
       return type ? colorize(c, type) : c;
     };
-    ui.chips.replaceChildren(chip("All", null, state.items.length), ...Object.keys(counts).sort().map((t) => chip(t, t, counts[t])));
+    const nFlagged = state.items.filter((x) => x.flags).length;
+    const flagChip = nFlagged ? chip("flagged", "__flagged", nFlagged) : null;
+    if (flagChip) { flagChip.style.setProperty("--c", "#d8b66a"); flagChip.title = "Files containing copyright notices, licenses or official names"; }
+    ui.chips.replaceChildren(chip("All", null, state.items.length), ...(flagChip ? [flagChip] : []), ...Object.keys(counts).sort().map((t) => chip(t, t, counts[t])));
+  }
+
+  const flagMarks = (it) => {
+    const f = it.flags;
+    if (!f) return [];
+    const out = [];
+    if (f.copyright.length) out.push(el("span", { className: "flag c", textContent: "©", title: f.copyright[0] }));
+    else if (f.license.length) out.push(el("span", { className: "flag l", textContent: "lic", title: f.license[0] }));
+    if (f.names.length) out.push(el("span", { className: "flag n", textContent: "name", title: f.names.map(([n, c]) => n + " ×" + c).join(", ") }));
+    return out;
+  };
+  const flagBox = (it) => {
+    const f = it.flags, rows = [];
+    f.copyright.forEach((x) => rows.push(el("div", {}, [el("b", { className: "c", textContent: "©    " }), x])));
+    f.license.forEach((x) => rows.push(el("div", {}, [el("b", { className: "l", textContent: "lic  " }), x])));
+    if (f.names.length) rows.push(el("div", {}, [el("b", { className: "n", textContent: "name " }), f.names.map(([n, c]) => n + " ×" + c).join(", ")]));
+    f.nameSnips.forEach((x) => rows.push(el("div", {}, [el("b", { className: "n", textContent: "  …  " }), x])));
+    return el("div", { className: "flags" }, [el("h5", { textContent: "flags" }), ...rows]);
+  };
+
+  function renderPageFlag() {
+    const pf = state.pageFlags;
+    ui.pageFlag.hidden = !pf;
+    if (!pf) return;
+    ui.pageFlag.replaceChildren(el("b", { textContent: "⚑ page " }), el("span", { textContent: pagePathOf(state.win) }), "  ",
+      ...flagMarks({ flags: pf }), "  ", el("span", { className: "dim", textContent: (pf.copyright[0] || pf.license[0] || pf.nameSnips[0] || "").slice(0, 140) }));
+    ui.pageFlag.onclick = () => {
+      state.previewItem = null;
+      ui.preview.hidden = false;
+      ui.pTitle.textContent = pagePathOf(state.win);
+      ui.pSub.textContent = "page HTML · flags";
+      ui.pBody.replaceChildren(flagBox({ flags: pf }));
+      renderList();
+    };
   }
 
   function renderList() {
@@ -2784,6 +3012,7 @@ if __name__ == "__main__":
           slash >= 0 ? el("span", { className: "dir", textContent: "‎" + it.path.slice(0, slash + 1) + "‎" }) : null,
           el("span", { className: "name", textContent: it.path.slice(slash + 1) }),
         ]),
+        ...flagMarks(it),
         it.source !== "page" ? el("span", { className: "src " + it.source, textContent: it.source + (it.cached && it.source !== "cache" ? "+c" : "") }) : null,
         el("span", { className: "size", textContent: it.size != null ? fmtBytes(it.size) : "-" }),
       ]);
@@ -2815,7 +3044,7 @@ if __name__ == "__main__":
   function renderEngines() {
     ui.engines.replaceChildren(...state.engines.map((e) => el("span", { className: "eng", textContent: e })));
   }
-  function renderAll() { renderChips(); renderList(); renderEngines(); }
+  function renderAll() { renderChips(); renderPageFlag(); renderList(); renderEngines(); }
   let renderTimer = 0;
   function scheduleRender() {
     if (renderTimer) return;
@@ -3113,6 +3342,7 @@ if __name__ == "__main__":
     } catch (e) {
       ui.pBody.replaceChildren(el("div", { className: "meta", style: "color:var(--err)", textContent: "Preview failed: " + e.message }), pre(hexDump(data)));
     }
+    if (token === previewToken && it.flags) ui.pBody.prepend(flagBox(it));
   }
   ui.pClose.onclick = () => { ui.preview.hidden = true; state.previewItem = null; previewToken++; renderList(); };
   ui.pCopy.onclick = () => state.previewItem && copyText(state.previewItem.url);
@@ -3148,7 +3378,11 @@ if __name__ == "__main__":
     strip: ui.strip.checked, ...stripSettings(),
   });
   // Quotes, angle brackets and backslashes would break the HTML/JS the replacement is written into.
-  const stripSettings = () => ({ stripWith: ui.stripWith.value.replace(/["'`<>\\]/g, "").trim(), stripKeep: ui.stripKeep.value, stripScope: ui.stripScope.value, stripDomains: ui.stripDomains.checked });
+  const stripSettings = () => ({ stripWith: ui.stripWith.value.replace(/["'`<>\\]/g, "").trim(), stripKeep: ui.stripKeep.value, stripScope: ui.stripScope.value, stripDomains: ui.stripDomains.checked,
+    stripWords: ui.stripWords.value, stripWordsWith: ui.stripWordsWith.value.replace(/["'`<>\\]/g, "").trim() });
+  const wantStrip = (o) => o.strip || !!String(o.stripWords || "").trim();
+  const stripperFor = (o, protect) => makeStripper({ replacement: o.stripWith, keep: o.stripKeep, scope: o.stripScope, protect,
+    domains: o.stripDomains, links: o.strip, words: o.stripWords, wordsWith: o.stripWordsWith });
   const selected = () => state.items.filter((x) => x.checked);
 
   const setBusy = (b) => {
@@ -3175,11 +3409,36 @@ if __name__ == "__main__":
     }
   }
 
+  async function flagFiles(win, signal, { auto = false } = {}) {
+    const names = parseNames(ui.flagNames.value);
+    const nameRx = namesRegex(names);
+    try { state.pageFlags = findFlags(await getPageHtml(win, ui.original.checked), nameRx, false); } catch { state.pageFlags = null; }
+    const limit = auto ? 5e6 : 20e6;
+    const todo = state.items.filter((it) => it.win === win && (it.size == null || it.size <= limit));
+    let flagged = 0, done = 0;
+    await pool(todo, 4, async (it) => {
+      let data;
+      try { data = await getData(it, signal); } catch (e) { if (signal && signal.aborted) throw e; return; }
+      if (!auto) progress(++done, todo.length, 0, "flagging " + it.path);
+      if (data.length > limit) return;
+      const { txt, binary } = await flagText(it, data);
+      it.flags = findFlags(txt, nameRx, binary);
+      if (it.flags) flagged++;
+    }, signal);
+    renderAll();
+    const copies = state.items.filter((x) => x.flags && x.flags.copyright.length).length;
+    const named = state.items.filter((x) => x.flags && x.flags.names.length).length;
+    const pf = state.pageFlags;
+    if (pf) log("Flagged page " + pagePathOf(win) + ": " + [pf.copyright.length ? "copyright notice" : "", pf.license.length ? "license" : "", pf.names.length ? "names " + pf.names.map(([n, c]) => n + " ×" + c).join(", ") : ""].filter(Boolean).join(", "), "warn");
+    log("Flagged " + flagged + " file(s): " + copies + " with copyright notices, " + named + " with official names" +
+      (names.length ? " (" + names.join(", ") + ")" : " (no names set)") + " — filter with the 'flagged' chip", flagged ? "warn" : "ok");
+  }
+
   async function doScan(ctx) {
     refreshContexts();
     const win = state.win;
     state.origin = win.location.origin;
-    resetCatalog((it) => it.win === win && (it.blob || it.cached));
+    resetCatalog((it) => (it.win === win && (it.blob || it.cached)) || it.restored);
     state.typeFilter = null;
     ui.fill.style.width = "0%";
     ui.status.textContent = "";
@@ -3187,11 +3446,14 @@ if __name__ == "__main__":
     log("Scanning " + (contexts.find((c) => c.win === win) || {}).label + "...");
     await scanContext(win, { stealth: ui.stealth.checked, deep: ui.deep.checked, log, signal: ctx.signal });
     state.engines = detectEngines(win, state.items);
+    if (!flagNamesEdited) ui.flagNames.value = detectGameNames(win).join(", ");
+    state.pageFlags = null;
     renderAll();
     log("Scan complete: " + state.items.length + " assets" + (state.engines.length ? " · engine: " + state.engines.join(", ") : ""), "ok");
-    if (!ui.stealth.checked) fillSizes(win, ctx.signal).then(updateCount, () => {});
+    if (!ui.stealth.checked) fillSizes(win, ctx.signal).then(updateCount, () => {}).then(() => flagFiles(win, null, { auto: true })).catch(() => {});
   }
 
+  ui.flagBtn.onclick = () => run((ctx) => flagFiles(state.win, ctx.signal));
   ui.filter.oninput = () => { state.lastClicked = -1; renderList(); };
   ui.sort.onchange = renderList;
   ui.all.onclick = () => { visibleItems().forEach((x) => (x.checked = true)); renderList(); };
@@ -3238,10 +3500,18 @@ if __name__ == "__main__":
   };
   async function stripLocalFiles(files, { log, progress }) {
     const o = stripSettings();
-    const st = makeStripper({ replacement: o.stripWith, keep: o.stripKeep, scope: o.stripScope, protect: null, domains: o.stripDomains });
+    const st = stripperFor({ ...o, strip: true }, null);
     const out = [];
     let changed = 0, zipped = false;
+    const flagRx = namesRegex(parseNames(ui.flagNames.value));
+    const flaggedFiles = [];
     const process = (path, data) => {
+      if (data) {
+        const ext0 = (path.match(/\.([a-z0-9]+)$/i) || [, ""])[1].toLowerCase();
+        const asText = STRIP_TEXT.test(ext0) || TEXT_EXT.test(ext0) ? decodeUtf8(data) : null;
+        const f = findFlags(asText != null ? asText : new TextDecoder("latin1").decode(data.subarray(0, 20e6)), flagRx, asText == null);
+        if (f) flaggedFiles.push(path + "  " + [f.copyright.length ? "©" : f.license.length ? "lic" : "", f.names.length ? "name: " + f.names.map(([n]) => n).join(", ") : ""].filter(Boolean).join("  "));
+      }
       const ext = (path.match(/\.([a-z0-9]+)$/i) || [, ""])[1].toLowerCase();
       if (data && STRIP_TEXT.test(ext)) {
         const txt = decodeUtf8(data);
@@ -3266,7 +3536,12 @@ if __name__ == "__main__":
         }
       } else process(f.webkitRelativePath || f.name, bytes);
     }
-    log("Link stripper: " + st.summary() + " in " + changed + " file(s)", st.count ? "ok" : "warn");
+    log("Stripper: " + st.summary() + " · " + changed + " file(s) changed", st.count ? "ok" : "warn");
+    if (flaggedFiles.length) {
+      log("Flagged " + flaggedFiles.length + " file(s) with copyright notices, licenses or official names:", "warn");
+      flaggedFiles.slice(0, 40).forEach((x) => log("  ⚑ " + x, "warn"));
+      if (flaggedFiles.length > 40) log("  … and " + (flaggedFiles.length - 40) + " more", "warn");
+    }
     if (out.length === 1 && !zipped) {
       const name = out[0].path.split("/").pop().replace(/(\.[^.]+)?$/, "-stripped$1");
       triggerDownload(out[0].data, name);
@@ -3333,9 +3608,261 @@ if __name__ == "__main__":
     if (window.__assetRipper && window.__assetRipper.destroy === destroy) delete window.__assetRipper;
   }
   ui.close.onclick = destroy;
-  window.__assetRipper = { destroy, state, mon, version: "2.4" };
+  window.__assetRipper = { destroy, state, mon, version: "2.7" };
 
+  // ───────────────────────────── persistence: survive refreshes ─────────────────────────────
+  // Session data (assets, flags, feed, players, log, panel state) lives in this tab's sessionStorage,
+  // so it survives refreshes and page loads on the same site. Settings live in localStorage.
+  const PKEY = "__assetRipper.v2";
+  const store = (area) => ({
+    get(k) { try { const v = window[area].getItem(PKEY + "." + k); return v == null ? null : JSON.parse(v); } catch { return null; } },
+    set(k, v) { try { window[area].setItem(PKEY + "." + k, JSON.stringify(v)); return true; } catch { return false; } },
+    del(k) { try { window[area].removeItem(PKEY + "." + k); } catch {} },
+  });
+  const sess = store("sessionStorage"), local = store("localStorage");
+  const OPT_KEYS = ["live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains"];
+  const FIELD_KEYS = ["conc", "mode", "sort", "stripWith", "stripKeep", "stripScope", "stripWords", "stripWordsWith"];
+
+  const saveSettings = () => local.set("settings", {
+    opts: Object.fromEntries(OPT_KEYS.filter((k) => ui[k]).map((k) => [k, ui[k].checked])),
+    fields: Object.fromEntries(FIELD_KEYS.filter((k) => ui[k]).map((k) => [k, ui[k].value])),
+    flagNames: flagNamesEdited ? ui.flagNames.value : null,
+  });
+  const loadSettings = () => {
+    const st = local.get("settings");
+    ui.autoOpen.checked = local.get("autoOpen") === 1;
+    if (!st) return;
+    for (const [k, v] of Object.entries(st.opts || {})) if (ui[k] && !ui[k].disabled) ui[k].checked = !!v;
+    for (const [k, v] of Object.entries(st.fields || {})) if (ui[k] && v != null) ui[k].value = v;
+    if (st.flagNames != null) { ui.flagNames.value = st.flagNames; flagNamesEdited = true; }
+  };
+  let settingsTimer = 0;
+  const onSettingChange = (e) => {
+    if (e.target === ui.autoOpen) { if (ui.autoOpen.checked) local.set("autoOpen", 1); else local.del("autoOpen"); return; }
+    clearTimeout(settingsTimer);
+    settingsTimer = setTimeout(saveSettings, 300);
+  };
+  root.addEventListener("change", onSettingChange);
+  root.addEventListener("input", onSettingChange);
+
+  const small = (v, max = 4000) => { if (v === undefined) return undefined; try { const t = JSON.stringify(v); return t && t.length <= max ? v : undefined; } catch { return undefined; } };
+  const slimEntry = (e) => ({
+    t: e.t, kind: e.kind, dir: e.dir, conn: e.conn, event: e.event, proto: e.proto, summary: e.summary, size: e.size, repeat: e.repeat,
+    player: e.player, level: e.level, url: e.url, noise: e.noise, json: small(e.json), text: e.text ? String(e.text).slice(0, 4000) : undefined,
+  });
+  let lastSig = "";
+  function saveSession(force) {
+    const sig = [state.items.length, mon.seq, mon.players.size, logHistory.length, activeTab, ui.panel.className, host.style.cssText, feedState.view,
+      state.items.filter((x) => x.checked).length, state.items.filter((x) => x.flags).length].join("|");
+    if (!force && sig === lastSig) return;
+    lastSig = sig;
+    const data = {
+      v: 1, savedAt: Date.now(), page: location.href, title: document.title,
+      ui: { tab: activeTab, min: ui.panel.classList.contains("min"), max: ui.panel.classList.contains("max"), pos: ui.panel.classList.contains("max") ? savedPos : host.style.cssText,
+        feedView: feedState.view, chip: feedState.chip, filter: ui.filter.value, fSearch: ui.fSearch.value },
+      items: state.items.filter((it) => !it.blob).slice(-5000).map((it) => ({ url: it.url, path: it.path, ext: it.ext, inner: it.inner, type: it.type, size: it.size, source: it.source, checked: it.checked, flags: it.flags || undefined })),
+      pageFlags: state.pageFlags || undefined,
+      engines: state.engines,
+      feed: mon.entries.slice(-1500).map(slimEntry),
+      counts: mon.counts,
+      conns: [...mon.conns.values()].map((c) => ({ id: c.id, label: c.label, url: c.url, kind: c.kind, sent: c.sent, recv: c.recv, since: c.since })),
+      connSeq: mon.connSeq,
+      players: [...mon.players.values()].map((q) => ({ key: q.key, id: q.id, name: q.name, place: q.place, pos: q.pos, first: q.first, last: q.last, count: q.count, left: q.left })),
+      playerEvents: mon.playerEvents.slice(-300),
+      log: logHistory.slice(-200),
+    };
+    // sessionStorage holds ~5 MB per site: drop payloads, then history, if it doesn't fit.
+    if (sess.set("session", data)) return;
+    data.feed = data.feed.slice(-800).map((e) => ({ ...e, json: undefined, text: undefined }));
+    if (sess.set("session", data)) return;
+    data.feed = data.feed.slice(-200);
+    data.items = data.items.slice(-1500).map((x) => ({ ...x, flags: undefined }));
+    if (!sess.set("session", data)) log("Couldn't save the session (storage full or blocked)", "warn");
+  }
+
+  function restoreSession() {
+    const d = sess.get("session");
+    if (!d || d.v !== 1) return false;
+    for (const l of d.log || []) { logLine(l.ts, l.msg, l.kind); logHistory.push(l); }
+    for (const x of d.items || []) {
+      const it = addItem({ url: x.url, source: x.source, size: x.size, ext: x.ext, path: x.path, win: window });
+      if (!it) continue;
+      it.inner = x.inner || it.inner;
+      it.type = x.type || it.type;
+      it.checked = x.checked !== false;
+      it.flags = x.flags || null;
+      it.restored = true;
+    }
+    state.pageFlags = d.pageFlags || null;
+    state.engines = d.engines || [];
+    for (const x of d.feed || []) { x.seq = ++mon.seq; x.repeat = x.repeat || 1; mon.entries.push(x); }
+    if (d.counts) Object.assign(mon.counts, d.counts);
+    mon.connSeq = Math.max(mon.connSeq, d.connSeq || 0);
+    for (const c of d.conns || []) mon.conns.set(c.id, { ...c, open: false });
+    for (const q of d.players || []) mon.players.set(q.key, { ...q, lastEv: {} });
+    mon.playerEvents = d.playerEvents || [];
+
+    // What happened between the save and now: a refresh, or a page load somewhere else on the site.
+    const here = location.href.split("#")[0], before = String(d.page || "").split("#")[0];
+    const short = (u) => { try { const x = new URL(u); return x.pathname + x.search; } catch { return u; } };
+    feedAdd(here === before
+      ? { kind: "nav", conn: "you", event: "reload", summary: "Page reloaded  " + short(here), json: { url: here } }
+      : { kind: "nav", conn: "you", event: "page load", summary: "You moved  " + short(before) + "  →  " + short(here) + (document.title ? "  (" + document.title + ")" : ""), json: { from: before, to: here, title: document.title } });
+
+    const u = d.ui || {};
+    if (u.pos) host.style.cssText = u.pos;
+    if (u.filter) ui.filter.value = u.filter;
+    if (u.fSearch) ui.fSearch.value = u.fSearch;
+    if (u.chip) feedState.chip = u.chip;
+    if (u.feedView) setFeedView(u.feedView);
+    if (u.tab) showTab(u.tab);
+    if (u.max) toggleMax(); else if (u.min) toggleMin();
+    log("Restored session from " + hms(d.savedAt) + ": " + (d.items || []).length + " assets, " + (d.feed || []).length + " feed events, " + (d.players || []).length + " players", "ok");
+    return true;
+  }
+
+  const saveTimer = setInterval(() => saveSession(false), 3000);
+  const onPageHide = () => saveSession(true);
+  const onVis = () => { if (document.visibilityState === "hidden") saveSession(true); };
+  addEventListener("pagehide", onPageHide);
+  document.addEventListener("visibilitychange", onVis);
+  ui.forget.onclick = () => {
+    sess.del("session"); local.del("settings"); local.del("autoOpen");
+    ui.autoOpen.checked = false;
+    log("Forgot the saved session and settings for this site", "ok");
+  };
+  // Closing the panel: save (so pasting again restores) but stop reopening after refreshes.
+  const baseDestroy = destroy, me = window.__assetRipper;
+  const finish = () => { baseDestroy(); if (window.__assetRipper === me) delete window.__assetRipper; };
+  const destroyAndDisarm = () => {
+    saveSession(true);
+    sess.del("armed");
+    clearInterval(saveTimer);
+    removeEventListener("pagehide", onPageHide);
+    document.removeEventListener("visibilitychange", onVis);
+    finish();
+  };
+  ui.close.onclick = destroyAndDisarm;
+  // A re-paste or re-launch replaces this instance without disarming the tab.
+  window.__assetRipper.destroy = () => {
+    saveSession(true);
+    clearInterval(saveTimer);
+    removeEventListener("pagehide", onPageHide);
+    document.removeEventListener("visibilitychange", onVis);
+    finish();
+  };
+
+  loadSettings();
   refreshContexts();
-  log("Asset Ripper 2 ready. Tip: keep 'Live capture' on and play the game to catch lazily loaded assets.");
+  const restored = restoreSession();
+  if (!restored) log("Asset Ripper ready · keep live capture on and play to catch lazily loaded assets · 1-4 tabs, / search");
+  if (launch.auto) log("Reopened automatically after page load (userscript)", "ok");
+  sess.set("armed", 1);
   await run(doScan);
+};
+
+// ───────────────────────────── launcher ─────────────────────────────
+// Pasted in the console: starts right away.
+// As a userscript (document-start): starts only on tabs where the panel was open (or "always open here"),
+// after installing tiny hooks that record sockets, requests and console output made while the page loads.
+const PKEY = "__assetRipper.v2";
+const sGet = (k) => { try { return sessionStorage.getItem(PKEY + "." + k); } catch { return null; } };
+const lGet = (k) => { try { return localStorage.getItem(PKEY + "." + k); } catch { return null; } };
+const armed = () => sGet("armed") === "1" || lGet("autoOpen") === "1";
+
+function installPreHooks() {
+  if (window.__arPre) return;
+  const buf = { ws: [], http: [], console: [], restore: [] };
+  Object.defineProperty(window, "__arPre", { value: buf, configurable: true, writable: true, enumerable: false });
+  const str = (a) => { if (typeof a === "string") return a; try { const t = JSON.stringify(a); return t === undefined ? String(a) : t.slice(0, 300); } catch { return String(a); } };
+  try {
+    const WS = window.WebSocket, oSend = WS.prototype.send;
+    const P = function WebSocket(url, protocols) {
+      const ws = protocols === undefined ? new WS(url) : new WS(url, protocols);
+      const rec = { ws, events: [["connecting", null, Date.now()]] };
+      buf.ws.push(rec);
+      const push = (ev) => { if (rec.events && rec.events.length < 5000) rec.events.push(ev); };
+      ws.addEventListener("open", () => push(["open", null, Date.now()]));
+      ws.addEventListener("message", (e) => push(["in", e.data, Date.now()]));
+      ws.addEventListener("close", (e) => push(["close", e.code + (e.reason ? " · " + e.reason : ""), Date.now()]));
+      return ws;
+    };
+    P.prototype = WS.prototype;
+    Object.setPrototypeOf(P, WS);
+    WS.prototype.send = function (d) {
+      const rec = buf.ws.find((r) => r.ws === this);
+      if (rec && rec.events && rec.events.length < 5000) rec.events.push(["out", d, Date.now()]);
+      return oSend.apply(this, arguments);
+    };
+    window.WebSocket = P;
+    buf.restore.push(() => { if (window.WebSocket === P) window.WebSocket = WS; WS.prototype.send = oSend; });
+  } catch {}
+  try {
+    const of = window.fetch;
+    window.fetch = function (input, init) {
+      const t0 = Date.now(), p = of.apply(this, arguments);
+      let method = "GET", url = "";
+      try {
+        const isReq = input && typeof input === "object" && typeof input.url === "string";
+        url = new URL(isReq ? input.url : String(input), location.href).href;
+        method = String((init && init.method) || (isReq && input.method) || "GET").toUpperCase();
+      } catch {}
+      const rec = { method, url, t0, reqBody: init && typeof init.body === "string" ? init.body : null };
+      if (buf.http.length < 2000) buf.http.push(rec);
+      rec.done = p.then((r) => {
+        rec.status = r.status; rec.ms = Date.now() - t0; rec.url = r.url || url;
+        const ct = r.headers.get("content-type") || "";
+        if (/json|text\/plain/i.test(ct) && (+r.headers.get("content-length") || 0) < 524288) rec.body = r.clone().text().catch(() => null);
+      }, (e) => { rec.status = 0; rec.ms = Date.now() - t0; rec.error = String((e && e.message) || e); });
+      return p;
+    };
+    buf.restore.push(() => { window.fetch = of; });
+  } catch {}
+  try {
+    const X = XMLHttpRequest.prototype, oOpen = X.open, oSend = X.send;
+    X.open = function (m, u) {
+      try { this.__arPreInfo = { method: String(m || "GET").toUpperCase(), url: new URL(String(u), location.href).href }; } catch {}
+      return oOpen.apply(this, arguments);
+    };
+    X.send = function (body) {
+      const info = this.__arPreInfo;
+      if (info && buf.http.length < 2000) {
+        const t0 = Date.now(), rec = { method: info.method, url: info.url, t0, reqBody: typeof body === "string" ? body : null };
+        buf.http.push(rec);
+        rec.done = new Promise((res) => this.addEventListener("loadend", () => {
+          rec.status = this.status; rec.ms = Date.now() - t0; rec.url = this.responseURL || info.url;
+          try { if ((this.responseType === "" || this.responseType === "text") && /json|text\/plain/i.test(this.getResponseHeader("content-type") || "")) rec.body = this.responseText.slice(0, 524288); } catch {}
+          res();
+        }));
+      }
+      return oSend.apply(this, arguments);
+    };
+    buf.restore.push(() => { X.open = oOpen; X.send = oSend; });
+  } catch {}
+  try {
+    const con = window.console, orig = {};
+    for (const lv of ["log", "info", "warn", "error", "debug"]) {
+      const o = (orig[lv] = con[lv]);
+      con[lv] = function () {
+        if (buf.console.length < 500 && !(typeof arguments[0] === "string" && arguments[0].startsWith("[AssetRipper]"))) {
+          buf.console.push([lv, [...arguments].map(str).join(" ").replace(/%c/g, ""), Date.now()]);
+        }
+        return o.apply(this, arguments);
+      };
+    }
+    buf.restore.push(() => { for (const lv in orig) con[lv] = orig[lv]; });
+  } catch {}
+}
+
+if (window.top !== window && document.readyState === "loading") return; // userscript: only the top page hosts the panel
+if (document.readyState === "loading") {
+  if (armed()) installPreHooks();
+  const start = (auto) => { if (!window.__assetRipper) assetRipperMain({ auto }); };
+  document.addEventListener("DOMContentLoaded", () => { if (armed()) start(true); }, { once: true });
+  addEventListener("keydown", (e) => {
+    if (e.altKey && e.shiftKey && e.code === "KeyR" && !window.__assetRipper) { e.preventDefault(); e.stopPropagation(); start(false); }
+  }, true);
+} else {
+  assetRipperMain({ auto: false });
+}
 })();
