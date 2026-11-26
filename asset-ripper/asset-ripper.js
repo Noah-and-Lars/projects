@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Asset Ripper
 // @namespace    asset-ripper.local
-// @version      2.8
+// @version      2.9
 // @description  Rip game assets, watch live network and player activity, export offline copies. Reopens after refreshes on tabs where it was open; Alt+Shift+R opens it anywhere.
 // @match        *://*/*
 // @run-at       document-start
@@ -363,15 +363,21 @@ const assetRipperMain = async (launch = {}) => {
   };
 
   // ───────────────────────────── scanner ─────────────────────────────
-  async function scanContext(win, { stealth, deep, log, signal }) {
+  async function scanContext(win, { stealth, deep, log, signal, agents = 16 }) {
     const origin = win.location.origin;
     const doc = win.document;
     const sizes = new Map();
     const found = [];
 
-    for (const e of win.performance.getEntriesByType("resource")) {
-      found.push([e.name, "page"]);
-      if (e.decodedBodySize) sizes.set(e.name.split("#")[0], e.decodedBodySize);
+    const frameWins = [win];
+    try { for (let i = 0; i < win.frames.length && frameWins.length < 20; i++) { try { const fw = win.frames[i]; if (fw.location.origin === win.location.origin) frameWins.push(fw); } catch {} } } catch {}
+    for (const fw of frameWins) {
+      let entries = [];
+      try { entries = fw.performance.getEntriesByType("resource"); } catch {}
+      for (const e of entries) {
+        found.push([e.name, "page"]);
+        if (e.decodedBodySize) sizes.set(e.name.split("#")[0], e.decodedBodySize);
+      }
     }
     doc.querySelectorAll("script[src],link[href],img[src],source[src],audio[src],video[src],video[poster],embed[src],object[data],track[src],input[src]")
       .forEach((n) => {
@@ -407,31 +413,125 @@ const assetRipperMain = async (launch = {}) => {
 
     if (stealth || !deep) return;
 
-    // Deep scan: read text files for references to files that haven't loaded yet (2 levels deep).
+    await crawl(win, { log, signal, agents });
+  }
+
+  // ───────────────────────────── crawler: parallel search agents ─────────────────────────────
+  // Readers open text files (and .wasm binaries) and pull out every file reference; probers check each lead.
+  // Everything runs as one pipeline with no rounds: a file found by a prober goes straight back to the readers,
+  // so the search keeps widening until nothing new turns up (or the caps are hit).
+  async function crawl(win, { log, signal, agents = 16 }) {
+    const origin = win.location.origin, doc = win.document;
+    const t0 = performance.now(), MAX_MS = 120000;
+    const readQ = [], probeQ = [], guessQ = [];
+    const family = new Map(); // "levels/level#.json" → how many were found from real references
+    const seenRead = new Set(), seenProbe = new Set(), seenDirs = new Set();
+    const stats = { read: 0, probed: 0, found: 0, guesses: 0, listings: 0, sources: {} };
+    const nReaders = Math.max(2, Math.round(agents / 3)), nProbers = Math.max(2, agents - nReaders);
+    const lanes = new Array(nReaders + nProbers).fill("");
+    let active = 0, stopped = false;
+
+    const textLike = (u) => /\.(m?js|cjs|json|css|html?|xml|atlas|gltf|map|txt|plist|fnt|tmx|tsx|svg)(\?|$)/i.test(u);
+    const binLike = (u) => /\.wasm(\?|$)/i.test(u);
+    const short = (u) => u.startsWith(origin) ? u.slice(origin.length) : u.replace(/^https?:\/\//, "");
     const bases = new Set([doc.baseURI.split(/[?#]/)[0].replace(/[^/]*$/, ""), origin + "/"]);
-    for (const it of state.items) {
-      if (!it.url.startsWith(origin + "/")) continue;
-      const d = it.url.split("?")[0].replace(/[^/]*$/, "");
-      bases.add(d);
-      bases.add(d.replace(/\/(assets|models|js|chunks|static|build|data|media|dist|lib)\/$/i, "/"));
-    }
+    const addBase = (u) => {
+      if (!u.startsWith(origin + "/")) return;
+      const d = u.split(/[?#]/)[0].replace(/[^/]*$/, "");
+      if (bases.size < 400) { bases.add(d); bases.add(d.replace(/\/(assets|models|js|chunks|static|build|data|media|dist|lib)\/$/i, "/")); }
+      if (seenDirs.size < 120 && !seenDirs.has(d)) { seenDirs.add(d); enqueueRead(d); } // try the folder: some servers list their files
+    };
     const relRx = new RegExp("[\"'`(]([a-zA-Z0-9_\\-.\\/@%~+]+\\.(?:" + ASSET_EXT + "))(?:\\?[^\"'`)\\s]*)?[\"'`)]", "gi");
     const absRx = new RegExp("https?:\\/\\/[^\\s\"'`()<>\\\\]+?\\.(?:" + ASSET_EXT + ")(?:\\?[^\\s\"'`()<>\\\\]*)?(?=[\"'`)\\s\\\\]|$)", "gi");
+    const binRx = new RegExp("([a-zA-Z0-9_\\-./]{2,200}\\.(?:" + ASSET_EXT + "))(?=[\\x00\"'\\s,;)]|$)", "g");
+    const mapRx = /[/*]#\s*sourceMappingURL=([^\s*'"]+)/g;
+    const seqRx = /^(.*?)(\d{1,4})(\.[a-z0-9]{1,8})(\?.*)?$/i;
 
-    const collect = (txt, fileUrl, cands) => {
+    function enqueueRead(u) {
+      u = u.split("#")[0];
+      if (seenRead.has(u) || seenRead.size > 6000) return;
+      seenRead.add(u);
+      readQ.push(u);
+    }
+    function enqueueProbe(u, src = "deep", alts = null) {
+      try { u = new URL(u).href.split("#")[0]; } catch { return; }
+      if (!isHttp(u) || state.byUrl.has(u) || SKIP.test(u) || seenProbe.size > 20000) return;
+      if (seenProbe.has(u)) { if (alts && alts.length) enqueueProbe(alts[0], src, alts.slice(1)); return; }
+      seenProbe.add(u);
+      probeQ.push({ u, src, alts });
+    }
+    // A relative path is tried next to the file that mentions it first; only if that misses, in the site root and
+    // the folders where most files have turned up so far. Keeps the probe count small on big games.
+    const dirHits = new Map();
+    let topCache = [], topAt = -1;
+    const topBases = () => {
+      if (topAt !== stats.found) { topAt = stats.found; topCache = [...dirHits.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([d]) => d); }
+      return topCache;
+    };
+    const probeRelative = (rel, fileDir) => {
+      const cands = [];
+      for (const b of [fileDir, origin + "/", ...topBases(), ...bases]) {
+        if (cands.length >= 8) break;
+        try { const c = new URL(rel, b); if (c.origin === origin && !cands.includes(c.href)) cands.push(c.href); } catch {}
+      }
+      if (cands.length) enqueueProbe(cands[0], "deep", cands.slice(1));
+    };
+    // level3.json → also try level2.json / level4.json; each hit keeps the chain going until a miss.
+    const famKey = (m) => m[1] + "#" + m[3];
+    function guessNeighbors(u, src) {
+      if (!u.startsWith(origin + "/")) return;
+      const m = u.match(seqRx);
+      if (!m) return;
+      if (src !== "guess") family.set(famKey(m), (family.get(famKey(m)) || 0) + 1);
+      const n = parseInt(m[2], 10), w = m[2].length;
+      for (const k of [n + 1, n - 1]) {
+        if (k < 0) continue;
+        const ks = m[2][0] === "0" ? String(k).padStart(w, "0") : String(k);
+        guessQ.push({ u: m[1] + ks + m[3] + (m[4] || ""), fam: famKey(m), chain: src === "guess" });
+      }
+    }
+    // Guesses only run once real leads are exhausted, and only for families the game doesn't already list in full.
+    const nextGuess = () => {
+      while (guessQ.length) {
+        const g = guessQ.shift();
+        if (stats.guesses >= 2000) { guessQ.length = 0; return null; }
+        if (!g.chain && (family.get(g.fam) || 0) >= 3) continue;
+        let u;
+        try { u = new URL(g.u).href; } catch { continue; }
+        if (seenProbe.has(u) || state.byUrl.has(u)) continue;
+        seenProbe.add(u);
+        stats.guesses++;
+        return { u, src: "guess", alts: null };
+      }
+      return null;
+    };
+    function found(u, size, src) {
+      const it = addItem({ url: u, source: src, size, win });
+      if (it) { stats.found++; stats.sources[src] = (stats.sources[src] || 0) + 1; scheduleRender(); }
+      addBase(u);
+      if (u.startsWith(origin + "/")) { const d = u.split(/[?#]/)[0].replace(/[^/]*$/, ""); dirHits.set(d, (dirHits.get(d) || 0) + 1); }
+      if (textLike(u) || binLike(u)) enqueueRead(u);
+      guessNeighbors(u, src);
+    }
+    function collect(txt, fileUrl) {
       const fileDir = fileUrl.split(/[?#]/)[0].replace(/[^/]*$/, "");
-      for (const m of txt.matchAll(absRx)) cands.add(m[0]);
+      for (const m of txt.matchAll(absRx)) enqueueProbe(m[0]);
+      for (const m of txt.matchAll(mapRx)) { try { enqueueProbe(new URL(m[1], fileUrl).href); } catch {} }
       for (const m of txt.matchAll(relRx)) {
         const raw = m[1];
         if (raw.length > 240 || raw.startsWith("//") || /^[a-z]+:/i.test(raw)) continue;
-        if (raw.startsWith("/")) { cands.add(origin + raw); continue; }
-        const rel = raw.replace(/^\.\//, "");
-        for (const b of [fileDir, ...bases]) {
-          try { const c = new URL(rel, b); if (c.origin === origin) cands.add(c.href); } catch {}
-        }
+        if (raw.startsWith("/")) { enqueueProbe(origin + raw); continue; }
+        probeRelative(raw.replace(/^\.\//, ""), fileDir);
       }
-    };
-
+    }
+    function collectBinary(txt, fileUrl) {
+      const fileDir = fileUrl.split(/[?#]/)[0].replace(/[^/]*$/, "");
+      for (const m of txt.matchAll(binRx)) {
+        const raw = m[1].replace(/^\.?\//, "");
+        if (!raw || raw.length > 200 || !/[a-z]/i.test(raw)) continue;
+        probeRelative(raw, fileDir);
+      }
+    }
     const verify = async (u) => {
       try {
         let r = await realFetch(win, u, { method: "HEAD", signal, cache: "force-cache" });
@@ -441,7 +541,7 @@ const assetRipperMain = async (launch = {}) => {
         }
         if (!r.ok) return null;
         const ct = r.headers.get("content-type") || "";
-        if (/text\/html/i.test(ct) && !/\.html?(\?|$)/i.test(u)) return null; // SPA fallback
+        if (/text\/html/i.test(ct) && !/\.html?(\?|$)/i.test(u)) return null; // SPA fallback page, not a real file
         const len = r.status === 206 ? (r.headers.get("content-range") || "").split("/")[1] : r.headers.get("content-length");
         return { size: +len || null };
       } catch (e) {
@@ -449,38 +549,153 @@ const assetRipperMain = async (launch = {}) => {
         return null;
       }
     };
+    // Text leads are fetched once with GET: that both proves the file exists and gives us its contents.
+    const probeAndRead = async (u) => {
+      try {
+        const r = await realFetch(win, u, { signal, cache: "force-cache" });
+        if (!r.ok) return null;
+        const ct = r.headers.get("content-type") || "";
+        if (/text\/html/i.test(ct) && !/\.html?(\?|$)/i.test(u)) return null;
+        const txt = await r.text();
+        seenRead.add(u.split("#")[0]);
+        if (txt.length < 40e6) collect(txt, u);
+        stats.read++;
+        return { size: +r.headers.get("content-length") || txt.length };
+      } catch (e) {
+        if (signal && signal.aborted) throw e;
+        return null;
+      }
+    };
+    const readOne = async (u) => {
+      const r = await realFetch(win, u, { signal, cache: "force-cache" });
+      if (!r.ok) return;
+      if (u.endsWith("/")) { // folder: only useful if the server lists it
+        const ct = r.headers.get("content-type") || "";
+        if (!/html/i.test(ct)) return;
+        const t = await r.text();
+        if (!/<title>\s*(Index of|Directory listing)|<h1>\s*Index of/i.test(t)) return;
+        stats.listings++;
+        for (const m of t.matchAll(/href\s*=\s*["']([^"'?#]+)["']/gi)) {
+          let abs;
+          try { abs = new URL(m[1], u).href; } catch { continue; }
+          if (!abs.startsWith(u) || abs === u) continue;
+          if (abs.endsWith("/")) { if (seenDirs.size < 300 && !seenDirs.has(abs)) { seenDirs.add(abs); enqueueRead(abs); } }
+          else enqueueProbe(abs, "listing");
+        }
+        return;
+      }
+      if (binLike(u)) {
+        const b = new Uint8Array(await r.arrayBuffer());
+        if (b.length < 80e6) collectBinary(new TextDecoder("latin1").decode(b), u);
+      } else {
+        const txt = await r.text();
+        if (txt.length < 40e6) collect(txt, u);
+      }
+      stats.read++;
+    };
 
-    const scanned = new Set();
-    let queue = state.items.filter((it) => /^(m?js|json|css|html?|xml|atlas|gltf)$/.test(it.inner) && it.url.startsWith(origin + "/"));
-    let total = 0;
-    for (let depth = 0; depth < 3 && (queue.length || depth === 0); depth++) {
-      const cands = new Set();
-      if (depth === 0) collect(doc.documentElement.outerHTML, doc.baseURI, cands);
-      log("Deep scan pass " + (depth + 1) + ": reading " + queue.length + " text files...");
-      await pool(queue, 6, async (it) => {
-        if (scanned.has(it.url)) return;
-        scanned.add(it.url);
+    const worker = async (id, kind) => {
+      for (;;) {
+        if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
+        if (!stopped && performance.now() - t0 > MAX_MS) { stopped = true; log("Crawl time limit reached; stopping with what was found", "warn"); }
+        // Each agent prefers its own queue but helps with the other one when it runs dry.
+        let job = null, type = kind;
+        if (!stopped) {
+          const mine = kind === "read" ? readQ : probeQ, other = kind === "read" ? probeQ : readQ;
+          job = mine.shift();
+          if (!job && other.length) { job = other.shift(); type = kind === "read" ? "probe" : "read"; }
+          if (!job && !readQ.length && !active) { job = nextGuess(); type = "probe"; }
+        }
+        if (!job) {
+          if (stopped || (!active && !readQ.length && !probeQ.length && !guessQ.length)) return;
+          await sleep(20);
+          continue;
+        }
+        active++;
         try {
-          const r = await realFetch(win, it.url, { signal, cache: "force-cache" });
-          if (!r.ok) return;
-          const txt = await r.text();
-          if (txt.length < 40e6) collect(txt, it.url, cands);
-        } catch (e) { if (signal && signal.aborted) throw e; }
-      }, signal);
+          if (type === "read") { lanes[id] = (job.endsWith("/") ? "list  " : "read  ") + short(job); await readOne(job); }
+          else {
+            lanes[id] = "probe " + short(job.u);
+            stats.probed++;
+            const isText = textLike(job.u) && !seenRead.has(job.u);
+            const v = isText ? await probeAndRead(job.u) : await verify(job.u);
+            if (v) found(job.u, v.size, job.src);
+            else if (job.alts && job.alts.length) enqueueProbe(job.alts[0], job.src, job.alts.slice(1));
+          }
+        } catch (e) { if (signal && signal.aborted) throw e; } finally { active--; lanes[id] = ""; }
+      }
+    };
 
-      let list = [...cands].filter((u) => !state.byUrl.has(u) && !SKIP.test(u));
-      if (list.length > 5000) { log("Capping " + list.length + " candidates to 5000", "warn"); list = list.slice(0, 5000); }
-      if (!list.length) break;
-      log("Verifying " + list.length + " candidate URLs...");
-      const added = [];
-      await pool(list, 16, async (u) => {
-        const v = await verify(u);
-        if (v) { const it = addItem({ url: u, source: "deep", size: v.size, win }); if (it) added.push(it); }
-      }, signal);
-      total += added.length;
-      queue = added.filter((it) => /^(m?js|json|css|html?|xml|atlas|gltf)$/.test(it.inner));
+    // Seeds: the page, every text/wasm file already known, plus places the page itself doesn't reference.
+    collect(doc.documentElement.outerHTML, doc.baseURI);
+    for (const it of state.items) { addBase(it.url); if (textLike(it.url) || binLike(it.url)) enqueueRead(it.url); }
+    const extras = [];
+    extras.push((async () => { // service worker scripts often precache every asset
+      try {
+        for (const reg of await win.navigator.serviceWorker.getRegistrations()) {
+          for (const w of [reg.active, reg.waiting, reg.installing]) if (w && w.scriptURL) found(w.scriptURL, null, "sw");
+        }
+      } catch {}
+    })());
+    extras.push((async () => { // Cache Storage (PWAs, service workers)
+      try {
+        if (!win.caches) return;
+        for (const name of await win.caches.keys()) {
+          const cache = await win.caches.open(name);
+          for (const req of (await cache.keys()).slice(0, 5000)) if (isHttp(req.url) && !SKIP.test(req.url)) found(req.url, null, "sw");
+        }
+      } catch {}
+    })());
+    extras.push((async () => { // IndexedDB keys that look like files (Unity caches its builds here)
+      try { for (const u of await idbFileKeys(win)) enqueueProbe(new URL(u, win.location.href).href, "idb"); } catch {}
+    })());
+    await Promise.all(extras);
+
+    const view = setInterval(() => renderAgents({ stats, lanes, nReaders, queue: readQ.length + probeQ.length, ms: performance.now() - t0, active: true }), 150);
+    try {
+      await Promise.all([
+        ...Array.from({ length: nReaders }, (_, i) => worker(i, "read")),
+        ...Array.from({ length: nProbers }, (_, i) => worker(nReaders + i, "probe")),
+      ]);
+    } finally {
+      clearInterval(view);
+      renderAgents({ stats, lanes, nReaders, queue: 0, ms: performance.now() - t0, active: false });
     }
-    log("Deep scan found " + total + " extra files");
+    const by = Object.entries(stats.sources).map(([k, v]) => k + " " + v).join(", ");
+    log("Crawl: " + (nReaders + nProbers) + " agents · read " + stats.read + " files · probed " + stats.probed + " URLs" +
+      (stats.listings ? " · " + stats.listings + " folder listing(s)" : "") + " · found " + stats.found + " new" + (by ? " (" + by + ")" : "") +
+      " · " + ((performance.now() - t0) / 1000).toFixed(1) + "s", stats.found ? "ok" : "");
+  }
+
+  async function idbFileKeys(win, limit = 3000) {
+    const out = new Set();
+    if (!win.indexedDB || !win.indexedDB.databases) return out;
+    const fileRx = new RegExp("\\.(" + ASSET_EXT + ")(\\?|$)", "i");
+    for (const { name } of (await win.indexedDB.databases()).slice(0, 20)) {
+      if (!name) continue;
+      const db = await new Promise((res) => {
+        let req;
+        try { req = win.indexedDB.open(name); } catch { res(null); return; }
+        req.onsuccess = () => res(req.result);
+        req.onerror = () => res(null);
+        req.onblocked = () => res(null);
+        req.onupgradeneeded = () => { try { req.transaction.abort(); } catch {} res(null); }; // never create or change a database
+      });
+      if (!db) continue;
+      try {
+        for (const store of [...db.objectStoreNames].slice(0, 20)) {
+          const keys = await new Promise((res) => {
+            try { const rq = db.transaction(store, "readonly").objectStore(store).getAllKeys(null, 2000); rq.onsuccess = () => res(rq.result || []); rq.onerror = () => res([]); } catch { res([]); }
+          });
+          for (const k of keys) {
+            const s = typeof k === "string" ? k : Array.isArray(k) ? k.find((x) => typeof x === "string") : null;
+            if (s && s.length < 500 && (isHttp(s) || fileRx.test(s))) out.add(s);
+            if (out.size >= limit) return out;
+          }
+        }
+      } finally { db.close(); }
+    }
+    return out;
   }
 
   async function fillSizes(win, signal) {
@@ -1085,6 +1300,25 @@ const assetRipperMain = async (launch = {}) => {
       }
       if (ui.consoleLog.checked) for (const [lv, text, t] of pre.console) ingest({ kind: "console", conn: lv, level: lv, summary: text.slice(0, 400), at: t }, { text });
     }
+
+    // Web Worker scripts
+    try {
+      for (const name of ["Worker", "SharedWorker"]) {
+        const W = win[name];
+        if (!W) continue;
+        const P = function (url, opts) {
+          try {
+            const abs = new URL(String(url), win.location.href).href;
+            if (isHttp(abs) && ui.live.checked && win === state.win && addItem({ url: abs, source: "live", win })) noteLive();
+          } catch {}
+          return opts === undefined ? new W(url) : new W(url, opts);
+        };
+        P.prototype = W.prototype;
+        try { Object.setPrototypeOf(P, W); } catch {}
+        win[name] = P;
+        c.push(() => { win[name] = W; });
+      }
+    } catch {}
 
     // EventSource (server-sent events), including named events the page subscribes to
     try {
@@ -2528,6 +2762,14 @@ if __name__ == "__main__":
       .name{color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto;max-width:78%}
       .src{flex-shrink:0;color:var(--dim)}
       .src.live{color:var(--acc)}.src.blob{color:var(--mag)}.src.deep{color:var(--yel)}.src.cache{color:var(--cya)}
+      .src.guess{color:var(--org)}.src.sw{color:var(--cya)}.src.idb{color:var(--mag)}.src.listing{color:var(--blu)}
+      .agents{border:1px solid var(--line);background:var(--bg1);font-size:11px}
+      .ahead{padding:2px 8px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .ahead b{color:var(--acc);font-weight:700}
+      .lanes{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));border-top:1px solid var(--line);max-height:132px;overflow:hidden}
+      .lane{padding:0 8px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--fg)}
+      .lane.idle{color:var(--mute)}
+      .lane .aid{color:var(--acc);margin-right:8px}
       .size{width:9ch;flex-shrink:0;text-align:right;color:var(--dim)}
       .pageflag{display:flex;align-items:baseline;gap:8px;padding:2px 8px;border:1px solid #4a3f22;background:#14120c;cursor:pointer;white-space:nowrap;overflow:hidden}
       .pageflag:hover{border-color:var(--yel)}
@@ -2675,7 +2917,7 @@ if __name__ == "__main__":
   ui.close.classList.add("close");
   ui.hdr = el("div", { className: "hdr" }, [
     el("div", { className: "logo" }),
-    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v2.8" })]), ui.sub]),
+    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v2.9" })]), ui.sub]),
     ui.engines, ui.max, ui.min, ui.close,
   ]);
 
@@ -2710,6 +2952,7 @@ if __name__ == "__main__":
   ui.flagNames = el("input", { type: "text", placeholder: "official game names, comma separated (auto-detected)", spellcheck: false });
   ui.flagBtn = btn("flag files", null, "", "Search files for copyright notices, licenses and these names");
   ui.pageFlag = el("div", { className: "pageflag", hidden: true, title: "Click to see the matches" });
+  ui.agentBox = el("div", { className: "agents", hidden: true });
   let flagNamesEdited = false;
   ui.flagNames.oninput = () => { flagNamesEdited = true; };
   ui.filter = el("input", { type: "text", placeholder: "filter  (text or /regex/)", spellcheck: false });
@@ -2738,12 +2981,14 @@ if __name__ == "__main__":
     el("div", { className: "row" }, [el("label", { className: "field" }, [icon("search"), ui.filter]), ui.sort, el("div", { className: "seg" }, [ui.all, ui.none, ui.invert])]),
     ui.chips,
     ui.pageFlag,
+    ui.agentBox,
     el("div", { className: "listwrap" }, ui.list),
     ui.preview,
   ]);
 
   // ── export pane ──
   ui.conc = el("input", { type: "number", className: "num", value: "6", min: "1", max: "16", title: "Parallel downloads" });
+  ui.agentsN = el("input", { type: "number", className: "num", value: "24", min: "2", max: "48", title: "Parallel search agents for the deep scan" });
   ui.mode = el("select", { title: "How to build the standalone HTML" }, [
     ["auto", "Auto"], ["universal", "Universal (virtual FS)"], ["unity", "Unity WebGL"], ["inline", "Inline CSS/JS only"],
   ].map(([v, t]) => el("option", { value: v, textContent: t })));
@@ -2771,6 +3016,7 @@ if __name__ == "__main__":
           opt("deep", "Deep scan", "Read JS/JSON/CSS for files that haven't loaded yet", true),
           opt("stealth", "Stealth mode", "No probing, one download at a time, random delays", false),
           optRow("Parallel downloads", "1–16 at once", ui.conc),
+          optRow("Search agents", "parallel crawlers, 2–48", ui.agentsN),
         ]),
         group("Session", [
           opt("keepAlive", "Survive refreshes", "console: the page runs in a frame, so F5 / Ctrl+R reload the page but keep the panel", true),
@@ -2989,6 +3235,25 @@ if __name__ == "__main__":
     f.nameSnips.forEach((x) => rows.push(el("div", {}, [el("b", { className: "n", textContent: "  …  " }), x])));
     return el("div", { className: "flags" }, [el("h5", { textContent: "flags" }), ...rows]);
   };
+
+  // Live view of the crawler: one lane per agent, plus totals. Stays up for a few seconds after it finishes.
+  let agentHideTimer = 0;
+  function renderAgents({ stats, lanes, nReaders, queue, ms, active }) {
+    clearTimeout(agentHideTimer);
+    ui.agentBox.hidden = false;
+    const head = el("div", { className: "ahead" }, [
+      el("b", { textContent: active ? "crawling" : "crawl done" }),
+      "  " + lanes.length + " agents · read " + stats.read + " · probed " + stats.probed + " · found ",
+      el("b", { textContent: "+" + stats.found }),
+      " · queue " + queue + " · " + (ms / 1000).toFixed(1) + "s",
+    ]);
+    const rows = active ? lanes.map((l, i) => el("div", { className: "lane" + (l ? "" : " idle") }, [
+      el("span", { className: "aid", textContent: "a" + String(i + 1).padStart(2, "0") }),
+      l || "idle",
+    ])) : [];
+    ui.agentBox.replaceChildren(head, ...(rows.length ? [el("div", { className: "lanes" }, rows)] : []));
+    if (!active) agentHideTimer = setTimeout(() => { ui.agentBox.hidden = true; }, 6000);
+  }
 
   function renderPageFlag() {
     const pf = state.pageFlags;
@@ -3456,7 +3721,7 @@ if __name__ == "__main__":
     ui.status.textContent = "";
     if (ui.live.checked || ui.monitor.checked) installHooks(win);
     log("Scanning " + (contexts.find((c) => c.win === win) || {}).label + "...");
-    await scanContext(win, { stealth: ui.stealth.checked, deep: ui.deep.checked, log, signal: ctx.signal });
+    await scanContext(win, { stealth: ui.stealth.checked, deep: ui.deep.checked, log, signal: ctx.signal, agents: Math.max(2, Math.min(48, +ui.agentsN.value || 24)) });
     state.engines = detectEngines(win, state.items);
     if (!flagNamesEdited) ui.flagNames.value = detectGameNames(win).join(", ");
     state.pageFlags = null;
@@ -3620,7 +3885,7 @@ if __name__ == "__main__":
     if (window.__assetRipper && window.__assetRipper.destroy === destroy) delete window.__assetRipper;
   }
   ui.close.onclick = destroy;
-  window.__assetRipper = { destroy, state, mon, version: "2.8" };
+  window.__assetRipper = { destroy, state, mon, version: "2.9" };
 
   // ───────────────────────────── persistence: survive refreshes ─────────────────────────────
   // Session data (assets, flags, feed, players, log, panel state) lives in this tab's sessionStorage,
@@ -3633,7 +3898,7 @@ if __name__ == "__main__":
   });
   const sess = store("sessionStorage"), local = store("localStorage");
   const OPT_KEYS = ["live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains", "keepAlive"];
-  const FIELD_KEYS = ["conc", "mode", "sort", "stripWith", "stripKeep", "stripScope", "stripWords", "stripWordsWith"];
+  const FIELD_KEYS = ["conc", "agentsN", "mode", "sort", "stripWith", "stripKeep", "stripScope", "stripWords", "stripWordsWith"];
 
   const saveSettings = () => local.set("settings", {
     opts: Object.fromEntries(OPT_KEYS.filter((k) => ui[k]).map((k) => [k, ui[k].checked])),
@@ -4038,7 +4303,9 @@ function installPreHooks() {
   } catch {}
 }
 
-if (window.top !== window && document.readyState === "loading") return; // userscript: only the top page hosts the panel
+// Userscript managers can inject into frames too (including their initial about:blank / about:srcdoc documents):
+// only the top page hosts the panel. Pasting into a real iframe's console context still works.
+if (window.top !== window && (document.readyState === "loading" || /^about:/.test(location.href))) return;
 if (document.readyState === "loading") {
   if (armed()) installPreHooks();
   const start = (auto) => { if (!window.__assetRipper) assetRipperMain({ auto }); };
