@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Asset Ripper
 // @namespace    asset-ripper.local
-// @version      3.4.1
+// @version      3.5
 // @description  Rip game assets, watch live network and player activity, export offline copies. Reopens after refreshes on tabs where it was open; Alt+Shift+R opens it anywhere.
 // @match        *://*/*
 // @run-at       document-start
@@ -2218,32 +2218,725 @@ const assetRipperMain = async (launch = {}) => {
     return [...out].slice(0, 8);
   }
 
-  function findFlags(txt, nameRx, binary) {
-    const snip = (i, len) => txt.slice(Math.max(0, i - 48), Math.min(txt.length, i + len + 72))
-      .replace(binary ? /[^\x20-\x7e©]+/g : /[\x00-\x1f\x7f-\x9f]+/g, " ").replace(/\s+/g, " ").trim();
-    const copyright = [], license = [], names = new Map(), nameSnips = [];
-    // One notice often matches several times ("©" … "All rights reserved"): keep matches at least 120 chars apart.
-    const collect = (rx, arr, max) => { let lastAt = -1e9; for (const m of txt.matchAll(rx)) { if (arr.length >= max) break; if (m.index - lastAt < 120) continue; lastAt = m.index; arr.push(snip(m.index, m[0].length)); } };
-    collect(binary ? COPY_RX_BIN : COPY_RX, copyright, 5);
-    if (!binary) collect(LIC_RX, license, 3);
-    if (nameRx) {
-      let lastNameAt = -1e9;
-      for (const m of txt.matchAll(nameRx)) {
-        const k = m[0].replace(/\s+/g, " ");
-        names.set(k, (names.get(k) || 0) + 1);
-        if (nameSnips.length < 3 && m.index - lastNameAt >= 120) { nameSnips.push(snip(m.index, m[0].length)); lastNameAt = m.index; }
-        if (names.size > 30) break;
-      }
+  // ───────────────────────────── deep flag engine ─────────────────────────────
+  // Finds copyright notices, trademarks, the game's names (in any spelling), owners, credits, licenses, third-party
+  // libraries, links and embedded metadata. It reads text files, the metadata inside images/audio/fonts/models,
+  // and looks inside zips, Unity bundles, GLB models, data: URIs and base64 blobs. Every finding has a location,
+  // a snippet with the match highlighted, and the context it was found in (comment, string, code, page text…).
+  const FLAG_CATS = { C: ["copyright", "#e0686a"], T: ["trademark", "#d6935a"], N: ["names", "#d8b66a"], O: ["owners", "#bf8ad4"],
+    K: ["credits", "#6bc2c0"], L: ["licenses", "#72a7d6"], B: ["libraries", "#8a9199"], U: ["links", "#5fae8a"], M: ["metadata", "#b6a27a"] };
+  const FLAG_ORDER = Object.keys(FLAG_CATS);
+  const FLAG_CAP = { C: 40, T: 30, N: 80, O: 30, K: 30, L: 30, B: 20, U: 120, M: 40 }; // findings kept per file (counts go on)
+  // score = first hit + each extra, capped, per category; libraries barely count, a copyright notice counts most
+  const FLAG_SCORE = { C: [30, 5, 45], T: [22, 4, 30], O: [18, 4, 26], N: [8, 2, 24], K: [8, 2, 16], L: [5, 1, 10], B: [1, 0, 2], U: [2, 1, 12], M: [5, 1, 10] };
+  const flagScore = (counts) => Math.min(100, Object.entries(counts).reduce((s, [c, n]) => { const w = FLAG_SCORE[c]; return n && w ? s + Math.min(w[2], w[0] + w[1] * (n - 1)) : s; }, 0));
+
+  const COPY_FIND = /©|&copy;|&#169;|&#xa9;|\\u00a9|\\xa9|\(c\)(?=\s*(?:(?:19|20)\d{2}|[A-Z]))|\bcopyright\b|\ball rights reserved\b/gi;
+  const COPY_FIND_BIN = /\bcopyright\b|\ball rights reserved\b|©\s?(?:19|20)\d{2}/gi;
+  const TM_FIND = /™|®|&trade;|&reg;|&#8482;|&#174;|\\u2122|\\u00ae|\((?:tm|TM)\)|\b(?:[Rr]egistered\s+)?[Tt]rade\s?[Mm]arks?\b/g;
+  const TM_FIND_BIN = /\b(?:registered\s+)?trade\s?marks?\b/gi;
+  const LIC_FIND = /@license\b[^\n*]{0,80}|SPDX-License-Identifier:?\s*[\w.\-+ ()]{2,60}|\blicen[cs]ed\s+under\b[^\n]{0,90}|["']licen[cs]es?["']\s*:\s*["'][^"'\n]{2,60}["']|Permission is hereby granted, free of charge|Redistribution and use in source and binary forms|GNU (?:Lesser |Library |Affero )?General Public License[^\n]{0,30}|Creative Commons\s+(?:Attribution|Zero|CC0)[^\n]{0,60}|SIL Open Font License[^\n]{0,20}|Mozilla Public License[^\n]{0,20}|This is free and unencumbered software/gi;
+  const LIC_ID = /\b(MIT|ISC|Zlib|Unlicense|WTFPL|0BSD|CC0(?:[- ]1\.0)?|OFL(?:[- ]1\.1)?|Apache(?:[- ]License)?,?[- ](?:Version[- ])?2\.0|BSD[- ][0234][- ]Clause|[AL]?GPL[- ]?v?[23](?:\.0)?(?:\+|-only|-or-later)?|MPL[- ]?2\.0|EPL[- ]?[12]\.0|CC[- ]BY(?:[- ](?:SA|NC|ND)){0,2}(?:[- ][1-4]\.0)?)\b/i;
+  function licIdOf(s) {
+    const m = LIC_ID.exec(s);
+    if (m) { const id = m[1].replace(/\s+/g, "-"); return /^apache/i.test(id) ? "Apache-2.0" : /^cc/i.test(id) ? id.toUpperCase() : id; }
+    if (/Permission is hereby granted/i.test(s)) return "MIT";
+    if (/Redistribution and use in source/i.test(s)) return "BSD";
+    if (/GNU Lesser|GNU Library/i.test(s)) return "LGPL";
+    if (/GNU Affero/i.test(s)) return "AGPL";
+    if (/GNU General Public/i.test(s)) return "GPL";
+    const cc = /Creative Commons\s+Attribution((?:[- ](?:ShareAlike|NonCommercial|NoDerivs|NoDerivatives))*)(?:[^\d\n]{0,20}(\d\.\d))?/i.exec(s);
+    if (cc) return "CC-BY" + cc[1].replace(/ShareAlike/i, "SA").replace(/NonCommercial/i, "NC").replace(/NoDerivs|NoDerivatives/i, "ND").replace(/\s/g, "-").toUpperCase() + (cc[2] ? "-" + cc[2] : "");
+    if (/Creative Commons\s+(?:Zero|CC0)/i.test(s)) return "CC0";
+    if (/SIL Open Font/i.test(s)) return "OFL";
+    if (/Mozilla Public/i.test(s)) return "MPL-2.0";
+    if (/free and unencumbered/i.test(s)) return "Unlicense";
+    return null;
+  }
+  const CREDIT_FIND = /\b(made|created|developed|designed|programmed|coded|written|published|produced|composed|illustrated|animated|directed|art(?:work)?|music|sounds?|sfx|audio|graphics|code|programming|design|story|levels?|sprites?|fonts?|translat(?:ion|ed)|locali[sz]ation|ported|maintained|powered)\s+(?:(?:and|&)\s+\w+\s+)?by:?[ \t]+(@?[^\s"'`<>,;:(){}\[\]]{2,40}(?:[ \t]+[^\s"'`<>,;:(){}\[\]]{1,30}){0,4})/gi;
+  const KEY_FIND = /["']?\b(author|artist|composer|creator|credits?|designer|maker|developer|publisher|company(?:_?[Nn]ame)?|studio|organi[sz]ation|copyright|licen[cs]e)["']?\s*[:=]\s*["'`]([^"'`\n]{2,100})["'`]/gi;
+  const OWN_FIND = /\b(?:trade\s?marks?\s+of|property\s+of|owned\s+by|copyright\s+holders?\s+(?:is|are)|a\s+game\s+by|games?\s+by)\s+([^\n.,;<>"'`(){}]{2,50})/gi;
+  const SUGGEST_FIND = /["']?\b(productName|gameName|game_name|GAME_NAME|appName|short_name|application-name|og:site_name|og:title)["']?\s*(?:[:=]|content=)\s*["'`]([^"'`\n]{3,60})["'`]/g;
+  const URL_FIND = /\b(?:https?|wss?|ftp):\/\/[^\s"'`<>()\\{}|^]+|(?<![\w:\/])\/\/(?:[a-z0-9-]+\.)+[a-z]{2,24}(?=[\/"'`\s?#:])[^\s"'`<>()\\{}|^]*/gi;
+  const EMAIL_FIND = /(?<![\w.+-])[\w.+-]{1,64}@((?:[a-z0-9-]+\.)+([a-z]{2,24}))(?![\w-])/gi;
+  const TRACKERS = /(google-analytics|googletagmanager|doubleclick|googlesyndication|adservice\.google|facebook\.(?:net|com)\/tr|connect\.facebook|hotjar|mixpanel|segment\.(?:io|com)|amplitude|gameanalytics|adinplay|cpmstar|adsense|imasdk|applovin|unityads|ironsrc|chartboost|crazygames\.com\/sdk|poki-cdn|gamedistribution|yandex\.ru\/(?:metrika|ads)|mc\.yandex|clarity\.ms|sentry\.io|bugsnag|newrelic|cloudflareinsights)/i;
+  // Third-party code: its notices are reported as libraries + licenses, not as the game's own copyright.
+  const LIBS = [["three.js", /\bthree(?:\.module|\.min)?\.js\b|\bthree\.js\b|mrdoob/i], ["howler.js", /\bhowler/i], ["pixi.js", /\bpixi(?:\.js)?\b|pixijs/i], ["phaser", /\bphaser\b/i],
+    ["babylon.js", /\bbabylon(?:js|\.js)?\b/i], ["jquery", /\bjquery\b/i], ["react", /\breact(?:-dom)?\b(?!ion)/i], ["vue", /\bvue(?:\.js)?\b/i], ["lodash", /\blodash\b/i],
+    ["pako", /\bpako\b/i], ["jszip", /\bjszip\b/i], ["matter.js", /\bmatter(?:-js|\.js)\b/i], ["box2d", /\bbox2d/i], ["socket.io", /\bsocket\.io\b/i], ["gsap", /\bgsap\b|greensock/i],
+    ["createjs", /\b(?:createjs|easeljs|soundjs|preloadjs|tweenjs)\b/i], ["cocos", /\bcocos(?:2d|creator)?\b/i], ["construct", /\bscirra\b|\bconstruct ?[23]\b/i],
+    ["playcanvas", /\bplaycanvas\b/i], ["godot", /\bgodot\b/i], ["unity", /\bunity technologies\b|\bunityloader\b|\bunity webgl\b/i], ["emscripten", /\bemscripten\b/i],
+    ["spine runtime", /esoteric software|\bspine runtimes?\b/i], ["tween.js", /\btween\.js\b/i], ["stats.js", /\bstats\.js\b/i], ["hammer.js", /\bhammer(?:\.js|js)\b/i],
+    ["axios", /\baxios\b/i], ["firebase", /\bfirebase\b/i], ["core-js", /\bcore-js\b/i], ["regenerator", /\bregenerator-runtime\b/i], ["webfontloader", /\bwebfont(?:loader)?\b/i],
+    ["localforage", /\blocalforage\b/i], ["msgpack", /\bmsgpack\b/i], ["protobuf.js", /\bprotobuf(?:js|\.js)?\b/i], ["ammo.js", /\bammo\.js\b/i], ["cannon.js", /\bcannon(?:-es|\.js)\b/i],
+    ["planck.js", /\bplanck(?:\.js)?\b/i], ["p5.js", /\bp5(?:\.min)?\.js\b/i], ["tensorflow.js", /\btensorflow\b/i], ["bootstrap", /\bbootstrap\b/i], ["font awesome", /\bfont ?awesome\b/i],
+    ["google fonts", /fonts\.googleapis|\bgoogle fonts\b/i], ["tslib", /\btslib\b/i], ["zone.js", /\bzone\.js\b/i], ["angular", /\b@?angular\b/i], ["svelte", /\bsvelte\b/i], ["preact", /\bpreact\b/i],
+    ["immer", /\bimmer\b/i], ["dexie", /\bdexie\b/i], ["peerjs", /\bpeerjs\b/i], ["colyseus", /\bcolyseus\b/i], ["photon", /\bexit games\b|\bphoton(?:engine)?\b/i]];
+  const LIB_PATH = /(^|\/)(vendor|vendors|lib|libs|third[-_]?party|node_modules|externals?|plugins)\//i;
+  const LIB_HINT = /@license|SPDX|Permission is hereby granted|Redistribution and use|licen[cs]ed under|\bMIT License\b|Apache License|@preserve|\bv\d+\.\d+\.\d+\b/i;
+  const libOf = (window) => { for (const [n, rx] of LIBS) if (rx.test(window)) return n; return null; };
+  const libVersion = (window, name) => {
+    const at = name ? window.toLowerCase().indexOf(name.split(/[ .]/)[0]) : -1;
+    const m = /\bv?(\d+\.\d+(?:\.\d+)?(?:-[\w.]+)?)\b/.exec(at >= 0 ? window.slice(at, at + 120) : window);
+    return m ? m[1] : "";
+  };
+  const OWNER_STOP = /^(the|this|that|by|all|and|or|of|notice|holders?|owners?|year|years|license|licen[cs]ed|reserved|info|text|see|is|are|was|for|with|its|it|their|his|her|you|your|our|we|they|null|undefined|true|false|none|n\/a|[\d\s\-–,.]+)$/i;
+  // "© 2019-2024 Starlight Games, Inc. All rights reserved." → "Starlight Games, Inc"
+  function ownerOf(notice) {
+    let s = notice.replace(/^[^©(Cc&\\]*?(?=©|\(c\)|copyright|&copy;|&#169;|\\u00a9)/i, "");
+    s = s.replace(/^(?:\s|©|\(c\)|&copy;|&#169;|&#xa9;|\\u00a9|\\xa9|copyright\b|:)+/gi, "");
+    s = s.replace(/^(?:(?:19|20)\d{2}(?:\s*[-–,]\s*(?:(?:19|20)?\d{2,4}|present|now|today))*\s*[,.]?\s*)+/i, "");
+    s = s.replace(/^(?:©|\(c\)|by)\s+/i, "");
+    s = s.split(/\s*(?:\ball rights\b|\bsome rights\b|[.;|<>"'`*{}\[\]=]|\s[-–—]\s|,\s*(?=(?:19|20)\d{2})|\bunder\b|\blicen[cs]ed\b|\bhttps?:|\(|$)/i)[0] || "";
+    s = s.replace(/[\s,]+(?:19|20)\d{2}(?:\s*[-–]\s*(?:19|20)?\d{2,4})?$/, "");
+    s = s.replace(/,?\s*(?:inc|llc|ltd|gmbh|co|corp|s\.?a|b\.?v)\.?$/i, (m) => m.replace(/\.$/, "")).replace(/[\s,]+$/, "").trim();
+    if (s.length < 2 || s.length > 60 || !/\p{L}/u.test(s) || OWNER_STOP.test(s) || /[=(){}]|function|return|\bvar\b|\bconst\b/.test(s)) return null;
+    return s;
+  }
+  const normOwner = (s) => s.toLowerCase().replace(/,?\s*(inc|llc|ltd|gmbh|corp|co)\.?$/i, "").replace(/[^\p{L}\p{N}]+/gu, "");
+  // Credits: keep the capitalised words of "music by J. Rivera and friends" → "J. Rivera"
+  function creditName(raw) {
+    const out = [];
+    for (const w of raw.trim().split(/\s+/)) {
+      if (/^(@|\p{Lu}|\d)/u.test(w) || (out.length && /^(of|de|van|von|la|le|da|&)$/i.test(w))) out.push(w); else break;
     }
-    return copyright.length || license.length || names.size ? { copyright, license, names: [...names.entries()], nameSnips } : null;
+    while (out.length && /^(of|de|van|von|la|le|da|&)$/i.test(out[out.length - 1])) out.pop();
+    const s = out.join(" ").replace(/[.,!]+$/, "");
+    return s.length >= 2 && !OWNER_STOP.test(s) ? s : null;
   }
 
-  // Reads a file's bytes as searchable text: UTF-8 for text formats, latin1 (strict patterns) for binaries.
-  const flagText = async (it, data) => {
-    if (STRIP_TEXT.test(it.inner) || TEXT_EXT.test(it.inner)) { const t = decodeUtf8(data); if (t != null) return { txt: t, binary: false }; }
-    if (COMPRESSED_SUFFIX.test(it.ext)) data = await maybeDecompress(data, it.path);
-    return { txt: new TextDecoder("latin1").decode(data), binary: true };
+  // Any spelling of each name: "Pixel Racer" also finds PixelRacer, pixel-racer, pixel_racer, Pixel%20Racer,
+  // "Pixel " + "Racer", \u-escaped and reversed copies.
+  function nameMatcher(list) {
+    list = (list || []).filter((n) => n && n.trim().length >= 2);
+    if (!list.length) return null;
+    const SEP = "(?:[\\s_.\\-+]|%20|\\\\u0020|\\\\x20|&nbsp;|&#32;|[\"'`]\\s*\\+\\s*[\"'`]){0,3}";
+    const words = (n) => n.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2").split(/[\s_.\-]+/).filter(Boolean);
+    const alts = list.map((n) => words(n).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(SEP)).sort((a, b) => b.length - a.length);
+    const key = (s) => s.replace(/\\u0020|\\x20|%20|&nbsp;|&#32;/g, " ").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    const canon = new Map(list.map((n) => [key(n), n]));
+    const single = new Set(list.filter((n) => words(n).length === 1).map(key));
+    const rev = [...canon.keys()].filter((s) => s.length >= 6).map((s) => [s, [...s].reverse().join("")]);
+    return { rx: new RegExp("(?<![\\p{L}\\p{N}])(?:" + alts.join("|") + ")(?![\\p{L}\\p{N}])", "giu"), canon, key, single, rev, list };
+  }
+
+  // ── context of a match inside a text file ──
+  function contextAt(txt, i, kind) {
+    const ls = txt.lastIndexOf("\n", i - 1) + 1, pre = txt.slice(Math.max(ls, i - 2000), i);
+    if (kind === "html" || kind === "svg" || kind === "xml") {
+      const back = txt.slice(Math.max(0, i - 4000), i);
+      if (back.lastIndexOf("<!--") > back.lastIndexOf("-->")) return "comment";
+      const sOpen = back.lastIndexOf("<script"), sClose = back.lastIndexOf("</script");
+      if (sOpen > sClose) return contextAt(txt, i, "js");
+      return back.lastIndexOf("<") > back.lastIndexOf(">") ? "tag" : "text";
+    }
+    if (kind === "js" || kind === "css" || kind === "json") {
+      const back = txt.slice(Math.max(0, i - 3000), i);
+      if (kind !== "json" && back.lastIndexOf("/*") > back.lastIndexOf("*/")) return "comment";
+      let q = null;
+      for (let k = 0; k < pre.length; k++) {
+        const ch = pre[k];
+        if (q) { if (ch === "\\") k++; else if (ch === q) q = null; }
+        else if (ch === '"' || ch === "'" || ch === "`") q = ch;
+        else if (kind === "js" && ch === "/" && pre[k + 1] === "/" && pre[k - 1] !== ":") return "comment";
+      }
+      return q ? "string" : kind === "json" ? "json" : "code";
+    }
+    return "";
+  }
+  const kindOf = (path) => {
+    const e = (path.match(/\.([a-z0-9]+)(?:$|[?#])/i) || [, ""])[1].toLowerCase();
+    return /^html?$/.test(e) ? "html" : e === "svg" ? "svg" : /^(xml|plist|xmp)$/.test(e) ? "xml" : /^(m?js|cjs|ts)$/.test(e) ? "js" : e === "css" ? "css" : /^(json|gltf|webmanifest|map|atlas)$/.test(e) ? "json" : "text";
   };
+
+  // ── one file's result ──
+  function flagResult() { return { findings: [], counts: {}, owners: [], suggest: [], inner: 0, _seen: new Map() }; }
+  function addFinding(res, f, pos) {
+    const k = f.c + "|" + (f.v || "").toLowerCase() + "|" + (f.in || "");
+    const last = res._seen.get(k);
+    if (last != null && (f.c === "B" || (pos != null && (pos === last || ("CTLOK".includes(f.c) && Math.abs(pos - last) < 160))))) return false; // the same notice twice, or a library already listed
+    res._seen.set(k, pos == null ? -1e9 : pos);
+    res.counts[f.c] = (res.counts[f.c] || 0) + 1;
+    if (res.findings.filter((x) => x.c === f.c).length < FLAG_CAP[f.c]) res.findings.push(f);
+    return true;
+  }
+  const cleanSnip = (s) => s.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\ufffd]+/g, " ").replace(/\s+/g, " ");
+  // snippet around [i, j): up to ~70 chars before and ~100 after, on the same line
+  function snipAt(txt, i, j) {
+    const ls = txt.lastIndexOf("\n", i - 1) + 1, le0 = txt.indexOf("\n", j), le = le0 < 0 ? txt.length : le0;
+    const a = Math.max(ls, i - 70), b = Math.min(le, j + 100);
+    const pre = (a > ls ? "…" : "") + cleanSnip(txt.slice(a, i)).trimStart(), mid = cleanSnip(txt.slice(i, j)), post = cleanSnip(txt.slice(j, b)).trimEnd() + (b < le ? "…" : "");
+    return { s: (pre + mid + post).slice(0, 260), h: [pre.length, pre.length + mid.length] };
+  }
+  function lineIndex(txt) {
+    let nl = null;
+    return (i) => {
+      if (!nl) { nl = [0]; for (let k = txt.indexOf("\n"); k >= 0; k = txt.indexOf("\n", k + 1)) nl.push(k + 1); }
+      let lo = 0, hi = nl.length - 1;
+      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (nl[mid] <= i) lo = mid; else hi = mid - 1; }
+      return (lo + 1) + ":" + (i - nl[lo] + 1);
+    };
+  }
+
+  // ── text files ──
+  function scanText(res, txt, path, o, where = {}) {
+    const kind = where.kind || kindOf(path), loc = lineIndex(txt), inner = where.in, pfx = where.pfx || "";
+    const lim = Math.min(txt.length, 30e6);
+    if (lim < txt.length) txt = txt.slice(0, lim);
+    const mk = (c, i, j, v, extra) => {
+      const { s, h } = snipAt(txt, i, j);
+      return addFinding(res, Object.assign({ c, loc: where.at || pfx + loc(i), ctx: where.ctx || contextAt(txt, i, kind), s, h, v, in: inner }, extra || {}), where.at ? (where.pos || 0) + i : i);
+    };
+    const libPath = LIB_PATH.test(path);
+    const fileLib = libOf(path.split("/").pop());
+    if (fileLib && !inner && !where.pfx) addFinding(res, { c: "B", loc: "file", ctx: "file name", s: path, h: [0, 0], v: fileLib, lib: fileLib }, null);
+    // notices: copyright & licenses, split into "the game's" and "a library's"
+    // Only the notice's own comment block (or its own line) decides whether it belongs to a library.
+    const libAt = (i) => {
+      const open = txt.lastIndexOf("/*", i), close = txt.lastIndexOf("*/", i);
+      let w;
+      if (open >= 0 && open > close && i - open < 4000) { const e = txt.indexOf("*/", i); w = txt.slice(open, e < 0 ? Math.min(txt.length, i + 600) : Math.min(e + 2, i + 3000)); }
+      else { const ls = txt.lastIndexOf("\n", i - 1) + 1, le0 = txt.indexOf("\n", i), le = le0 < 0 ? txt.length : le0; w = txt.slice(Math.max(ls, i - 300), Math.min(le, i + 300)); }
+      const lib = libOf(w) || fileLib;
+      if (lib) return lib;
+      if ((libPath || LIB_HINT.test(w)) && !/proprietary|all rights reserved/i.test(w)) return "third-party code";
+      return null;
+    };
+    let lastNotice = -1e9;
+    for (const m of txt.matchAll(COPY_FIND)) {
+      const i = m.index, ls = txt.lastIndexOf("\n", i - 1) + 1;
+      if (i < lastNotice + 4) continue; // "All rights reserved" right after the notice it belongs to
+      if (/^copyright$/i.test(m[0]) && /^(?:["'`]|\s*=)/.test(txt.slice(i + 9, i + 12))) continue; // name="copyright" / "copyright": the value is read separately
+      if ((kind === "html" || kind === "svg") && /^<meta\b/i.test(txt.slice(txt.lastIndexOf("<", i), txt.lastIndexOf("<", i) + 5)) && txt.lastIndexOf(">", i) < txt.lastIndexOf("<", i)) continue; // <meta> tags are read as metadata
+      // the notice: from the match (or a "Copyright" just before it) to the end of the sentence/comment/string
+      const lead = /copyright\s*$/i.exec(txt.slice(Math.max(ls, i - 14), i));
+      const start = lead ? i - lead[0].length : i;
+      let end = i + m[0].length;
+      const stop = /\*\/|-->|<\/|["'`;\n]|\.\s/g;
+      stop.lastIndex = end + 2;
+      const sm = stop.exec(txt);
+      end = Math.min(sm ? sm.index + (sm[0] === ". " ? 1 : 0) : txt.length, i + 180);
+      const notice = cleanSnip(txt.slice(start, end)).trim();
+      lastNotice = end;
+      if (/^\W*copyright\W*$/i.test(notice) || /copyright\w*\s*[:=]\s*(?:function|\{|\[|null|true|false|\d)/i.test(notice)) continue; // a bare key/variable, not a notice
+      const lib = libAt(i);
+      if (lib) {
+        const id = licIdOf(txt.slice(Math.max(0, i - 400), i + 400));
+        const ver = libVersion(txt.slice(Math.max(0, i - 300), i + 300), lib);
+        mk("B", i, end, lib, ver ? { lib, ver } : { lib });
+        if (id) mk("L", i, end, id, { lib });
+        continue;
+      }
+      const own = ownerOf(notice);
+      if (mk("C", i, end, notice.slice(0, 120), own ? { own } : null) && own) res.owners.push([own, "C"]);
+    }
+    for (const m of txt.matchAll(LIC_FIND)) {
+      const id = licIdOf(m[0]) || licIdOf(txt.slice(m.index, m.index + 300)) || "license notice";
+      const lib = libAt(m.index);
+      mk("L", m.index, m.index + m[0].length, id, lib ? { lib } : null);
+      if (lib && lib !== "third-party code") mk("B", m.index, m.index + m[0].length, lib, { lib });
+    }
+    let lastTm = -1e9;
+    for (const m of txt.matchAll(TM_FIND)) {
+      const i = m.index, before = txt.slice(Math.max(0, i - 50), i);
+      const tail = before.split(/[.!?:;|>"'(\[\]{}=]|\s[-–—]\s/).pop();
+      const nm = /((?:[\p{Lu}\d][\p{L}\d'’&\-]*\s?){1,4})\s*$/u.exec(tail);
+      const ofm = /^trade\s?marks?\s+of\s+([^\n.,;<>"'`(){}]{2,50})/i.exec(txt.slice(i, i + 80));
+      const symbol = !/trade/i.test(m[0]);
+      if (!symbol && !/trade\s?marks?\s+(of|are|is|belong)|\bregistered\b|trademarks?\s+(?:of|and)/i.test(txt.slice(Math.max(0, i - 40), i + 60))) continue; // "trademark" as a plain word
+      if (!symbol && i - lastTm < 90) continue; // "Pixel Racer™ is a trademark of …" is one finding
+      if (symbol) lastTm = i;
+      const v = symbol && nm ? nm[1].trim() + "™" : cleanSnip(txt.slice(i, i + 90).split(/<|\n|\.(?:\s|$)/)[0]).trim();
+      mk("T", symbol && nm ? i - nm[0].length : i, i + m[0].length, v);
+      if (symbol && nm && nm[1].trim().length >= 3) res.suggest.push(nm[1].trim());
+      if (ofm) { const own = ownerOf("© " + ofm[1]); if (own) res.owners.push([own, "T"]); }
+    }
+    for (const m of txt.matchAll(OWN_FIND)) {
+      const own = ownerOf("© " + m[1]);
+      if (own && mk("O", m.index, m.index + m[0].length, own, { own })) res.owners.push([own, "O"]);
+    }
+    for (const m of txt.matchAll(KEY_FIND)) {
+      const key = m[1].toLowerCase(), val = m[2].trim();
+      if (/^(?:https?:|\.|\/|\{|\$)/.test(val) || /^[a-z_]+$/.test(val) && val.length < 4) continue;
+      const i = m.index, j = i + m[0].length;
+      if (/^(author|artist|composer|creator|credits?|designer|maker)$/.test(key)) { if (/\bby\b/i.test(val)) continue; const n = creditName(val) || (val.length <= 60 ? val : null); if (n) mk("K", i, j, key + ": " + n); }
+      else if (/^(developer|publisher|company|company_?name|studio|organi[sz]ation)$/.test(key)) { const own = ownerOf("© " + val); if (own && mk("O", i, j, own, { own })) res.owners.push([own, "O"]); }
+      else if (/^licen[cs]e$/.test(key)) mk("L", i, j, licIdOf(val) || val.slice(0, 40), libAt(i) ? { lib: libAt(i) } : null);
+      else if (key === "copyright" && !COPY_TEST.test(val)) { const own = ownerOf("© " + val); if (mk("C", i, j, val.slice(0, 120), own ? { own } : null) && own) res.owners.push([own, "C"]); }
+    }
+    for (const m of txt.matchAll(CREDIT_FIND)) {
+      const role = m[1].toLowerCase(), n = creditName(m[2]);
+      if (!n) continue;
+      const lib = role === "powered" ? libOf(n) : null;
+      if (lib) mk("B", m.index, m.index + m[0].length, lib, { lib });
+      else mk("K", m.index, m.index + m[1].length + 4 + m[2].length, role + " by " + n);
+    }
+    for (const m of txt.matchAll(SUGGEST_FIND)) res.suggest.push(m[2].trim());
+    if (/(^|\/)(manifest|package|site)\.(json|webmanifest)$|\.webmanifest$/i.test(path)) for (const m of txt.matchAll(/"(?:name|short_name|title)"\s*:\s*"([^"\n]{3,60})"/g)) res.suggest.push(m[1]);
+    // names in any spelling
+    const nm = o.names;
+    if (nm) {
+      for (const m of txt.matchAll(nm.rx)) {
+        const k = nm.key(m[0]);
+        const ctx = where.ctx || contextAt(txt, m.index, kind);
+        if (nm.single.has(k) && m[0] === m[0].toLowerCase() && ctx === "code") continue; // "slope" the variable, not "Slope" the game
+        mk("N", m.index, m.index + m[0].length, m[0].replace(/\\u0020|\\x20|%20|&nbsp;|&#32;/g, " ").replace(/["'`]\s*\+\s*["'`]/g, ""), { name: nm.canon.get(k) || nm.list[0] });
+      }
+      if (nm.rev.length && txt.length < 8e6) {
+        const low = txt.toLowerCase();
+        for (const [k, r] of nm.rev) for (let p = low.indexOf(r); p >= 0; p = low.indexOf(r, p + r.length)) mk("N", p, p + r.length, txt.slice(p, p + r.length), { name: nm.canon.get(k), ctx: "reversed" });
+      }
+    }
+    // links, plain domains and e-mail addresses
+    const urlSpans = [];
+    for (const m of txt.matchAll(URL_FIND)) {
+      const u = m[0].replace(/[.,;:!?)\]}'"]+$/, "");
+      let host = "";
+      try { host = new URL(u.startsWith("//") ? "https:" + u : u).hostname; } catch { continue; }
+      if (!host || NS_RX.test(u) || /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(host) || /^data:/.test(u)) continue;
+      urlSpans.push([m.index, m.index + u.length]);
+      mk("U", m.index, m.index + u.length, host, TRACKERS.test(u) ? { note: "tracker/ads" } : { url: u.slice(0, 200) });
+    }
+    if (kind !== "json" || txt.length < 2e6) {
+      for (const m of txt.matchAll(DOMAIN_RX)) {
+        const tld = (m[2] || "").toLowerCase();
+        if (!STRONG_TLD.has(tld) && !(CC_TLD.has(tld) && /\s/.test(txt.slice(Math.max(0, m.index - 30), m.index)))) continue;
+        if (urlSpans.some(([a, b]) => m.index >= a && m.index < b)) continue;
+        const host = m[1].toLowerCase();
+        if (/^[a-z0-9]\.[a-z]+$/.test(host) || BUILTIN_KEEP.test(host)) continue;
+        if (/\.(js|css|png|jpe?g|json|html?|mp3|ogg|wav|wasm|data|glb|gltf|txt|xml|svg|webp|gif|map)$/i.test(host)) continue;
+        mk("U", m.index, m.index + m[0].length, host, TRACKERS.test(host) ? { note: "tracker/ads" } : { note: "plain domain" });
+      }
+    }
+    for (const m of txt.matchAll(EMAIL_FIND)) {
+      const tld = m[2].toLowerCase();
+      if (!STRONG_TLD.has(tld) && !CC_TLD.has(tld)) continue;
+      mk("U", m.index, m.index + m[0].length, "email " + m[0].toLowerCase(), { note: "e-mail" });
+    }
+    if (kind === "html" || kind === "svg" || kind === "xml") {
+      for (const m of txt.matchAll(/<meta\b[^>]*>/gi)) {
+        const tag = m[0], k = (/\b(?:name|property|itemprop)\s*=\s*["']([^"']+)["']/i.exec(tag) || [])[1], v = (/\bcontent\s*=\s*["']([^"']*)["']/i.exec(tag) || [])[1];
+        if (k && v && /^(author|copyright|dc\.rights|rights|generator|publisher|designer|owner|og:site_name|application-name|twitter:site|twitter:creator|dcterms\.(?:rights|creator|publisher))$/i.test(k))
+          metaEntry(res, { where: "HTML meta", key: k, value: v }, o, inner, pfx + loc(m.index));
+      }
+      metaXmp(txt, kind === "svg" ? "SVG metadata" : "XMP", []).forEach((e) => metaEntry(res, e, o, inner, pfx + "meta"));
+    }
+    return txt;
+  }
+
+  // ── embedded data: escape runs, data: URIs and base64 blobs ──
+  async function scanEmbedded(res, txt, path, o, depth, inner) {
+    const loc = lineIndex(txt);
+    // \u0050\u0069… and &#80;&#105;… and %50%69…: decode the run and scan the plain text
+    for (const m of txt.matchAll(/(?:\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2}){4,}|(?:&#x?[0-9a-fA-F]{2,5};){4,}|(?:%[0-9A-Fa-f]{2}){4,}/g)) {
+      let dec;
+      try {
+        dec = m[0].replace(/\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|&#x([0-9a-fA-F]+);|&#(\d+);/g, (_, a, b, c, d) => String.fromCodePoint(parseInt(a || b || c, a || b || c ? 16 : 10) || +d));
+        if (dec.includes("%")) dec = decodeURIComponent(dec);
+      } catch { continue; }
+      if (dec.length >= 4 && dec !== m[0]) scanText(res, dec, path, o, { in: inner, at: loc(m.index), pos: m.index, ctx: "escaped", kind: "text" });
+    }
+    if (depth >= 2) return;
+    let blobs = 0;
+    const DATA_RX = /data:([\w\/+.\-]+);base64,([A-Za-z0-9+\/]{80,}={0,2})/g, B64_RX = /(?<![A-Za-z0-9+\/=,_-])[A-Za-z0-9+\/]{64,}={0,2}(?![A-Za-z0-9+\/=_-])/g;
+    const seen = [];
+    for (const rx of [DATA_RX, B64_RX]) {
+      for (const m of txt.matchAll(rx)) {
+        if (++blobs > 120) return;
+        const b64 = rx === DATA_RX ? m[2] : m[0];
+        if (rx === B64_RX && (seen.some(([a, b]) => m.index >= a && m.index < b) || /^[A-Za-z]+$/.test(b64) || b64.length > 8e6)) continue;
+        seen.push([m.index, m.index + m[0].length]);
+        let bytes;
+        try { const s = atob(b64.slice(0, 8e6)); bytes = new Uint8Array(s.length); for (let k = 0; k < s.length; k++) bytes[k] = s.charCodeAt(k); } catch { continue; }
+        const name = rx === DATA_RX ? "data:" + m[1] : "base64";
+        const sub = (inner ? inner + " › " : "") + name + "@" + loc(m.index);
+        if (rx === B64_RX) {
+          const t = decodeUtf8(bytes);
+          const printable = t && (t.match(/[\x20-\x7e\s\u00a0-\uffff]/g) || []).length / t.length;
+          if (t && printable > 0.92 && /[a-z]{3}/i.test(t)) { res.inner++; scanText(res, t, path, o, { in: inner, at: loc(m.index), pos: m.index, ctx: "base64", kind: "text" }); continue; }
+          if (!sniffMagic(bytes)) continue;
+        }
+        res.inner++;
+        const mime = rx === DATA_RX ? m[1] : "";
+        await flagInto(res, "embedded." + ((mime && MIME_EXT[mime]) || (mime ? mime.split("/").pop().replace(/\+xml$/, "") : "bin")), bytes, o, depth + 1, sub);
+      }
+    }
+  }
+  const sniffMagic = (b) => b.length > 8 && ((b[0] === 0x89 && b[1] === 0x50) || (b[0] === 0xff && b[1] === 0xd8) || (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) ||
+    str4(b, 0) === "OggS" || str4(b, 0) === "fLaC" || str4(b, 0) === "RIFF" || str4(b, 0) === "wOFF" || str4(b, 0) === "OTTO" || (b[0] === 0 && b[1] === 1 && b[2] === 0 && b[3] === 0) ||
+    str4(b, 0) === "glTF" || (b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) || (b[0] === 0x50 && b[1] === 0x4b && b[2] === 3) || str4(b, 4) === "ftyp");
+
+  // ── metadata readers: each returns [{ where, key, value }] ──
+  const str4 = (b, o) => o + 4 <= b.length ? String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]) : "";
+  const latin1 = (b) => { let s = ""; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return s; };
+  const utf8 = (b) => new TextDecoder().decode(b);
+  const utf16 = (b, le) => new TextDecoder(le ? "utf-16le" : "utf-16be").decode(b);
+  const inflateZ = async (b) => { try { return await streamThrough(b, new DecompressionStream("deflate")); } catch { return null; } };
+  const dvOf = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const trimNul = (s) => s.replace(/\0+$/g, "").replace(/\0/g, " ").trim();
+  // printable runs of a binary chunk (for EXIF blobs, Photoshop IRB, unknown files)
+  const strings = (b, min = 6, max = 400) => {
+    const out = [];
+    let run = "";
+    for (let i = 0; i < b.length && out.length < max; i++) {
+      const c = b[i];
+      if ((c >= 32 && c < 127) || c === 9) run += String.fromCharCode(c);
+      else { if (run.length >= min) out.push(run); run = ""; }
+    }
+    if (run.length >= min) out.push(run);
+    return out;
+  };
+  function metaXmp(text, where, out) {
+    for (const m of text.matchAll(/<((?:dc|xmpRights|xmp|photoshop|Iptc4xmpCore|plus|cc|xmpDM|pdf):[\w]+)\b[^>]*>([\s\S]*?)<\/\1>/g)) {
+      const v = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      if (v) out.push({ where, key: m[1], value: v.slice(0, 400) });
+    }
+    for (const m of text.matchAll(/\b((?:dc|xmpRights|xmp|photoshop|Iptc4xmpCore|cc|pdf):(?:rights|creator|CreatorTool|Credit|Source|WebStatement|UsageTerms|Marked|Owner|Author|Producer|license|attributionName|Copyright\w*))="([^"]+)"/g)) out.push({ where, key: m[1], value: m[2] });
+    return out;
+  }
+  function metaTiff(b, where, out) { // EXIF/TIFF IFD0 text tags
+    if (b.length < 8) return;
+    const le = b[0] === 0x49, dv = dvOf(b), u16 = (o) => dv.getUint16(o, le), u32 = (o) => dv.getUint32(o, le);
+    const TAGS = { 0x010e: "ImageDescription", 0x010f: "Make", 0x0131: "Software", 0x013b: "Artist", 0x8298: "Copyright", 0x9c9b: "XPTitle", 0x9c9c: "XPComment", 0x9c9d: "XPAuthor", 0x9c9f: "XPSubject" };
+    try {
+      const ifd = u32(4), n = u16(ifd);
+      for (let k = 0; k < Math.min(n, 200); k++) {
+        const e = ifd + 2 + k * 12, tag = u16(e), type = u16(e + 2), cnt = u32(e + 4);
+        if (!TAGS[tag]) continue;
+        const size = type === 1 || type === 2 || type === 7 ? cnt : 0, off = size > 4 ? u32(e + 8) : e + 8;
+        if (!size || off + size > b.length) continue;
+        const raw = b.subarray(off, off + size);
+        out.push({ where, key: TAGS[tag], value: trimNul(tag >= 0x9c9b ? utf16(raw, true) : latin1(raw)) });
+      }
+    } catch {}
+  }
+  async function metaPng(b, out) {
+    const dv = dvOf(b);
+    for (let o = 8, n = 0; o + 12 <= b.length && n < 4000; n++) {
+      const len = dv.getUint32(o), type = str4(b, o + 4), d = b.subarray(o + 8, Math.min(b.length, o + 8 + len));
+      if (type === "tEXt") { const z = d.indexOf(0); if (z > 0) out.push({ where: "PNG tEXt", key: latin1(d.subarray(0, z)), value: latin1(d.subarray(z + 1)) }); }
+      else if (type === "zTXt") { const z = d.indexOf(0); const v = z > 0 ? await inflateZ(d.subarray(z + 2)) : null; if (v) out.push({ where: "PNG zTXt", key: latin1(d.subarray(0, z)), value: latin1(v) }); }
+      else if (type === "iTXt") {
+        const z = d.indexOf(0); if (z <= 0) { o += 12 + len; continue; }
+        const comp = d[z + 1], l1 = d.indexOf(0, z + 3), l2 = d.indexOf(0, l1 + 1);
+        let t = d.subarray(l2 + 1);
+        if (comp === 1) t = (await inflateZ(t)) || new Uint8Array(0);
+        const key = latin1(d.subarray(0, z)), val = utf8(t);
+        if (key === "XML:com.adobe.xmp") metaXmp(val, "PNG XMP", out); else out.push({ where: "PNG iTXt", key, value: val });
+      } else if (type === "eXIf") metaTiff(d, "PNG EXIF", out);
+      else if (type === "IEND") return o + 12 + len;
+      o += 12 + len;
+    }
+    return b.length;
+  }
+  function metaJpeg(b, out) {
+    const dv = dvOf(b);
+    for (let o = 2, n = 0; o + 4 <= b.length && b[o] === 0xff && n < 500; n++) {
+      const m = b[o + 1];
+      if (m === 0xda || m === 0xd9) break;
+      if (m === 0xd8 || (m >= 0xd0 && m <= 0xd7) || m === 0x01) { o += 2; continue; }
+      const len = dv.getUint16(o + 2), seg = b.subarray(o + 4, o + 2 + len);
+      if (m === 0xe1 && str4(seg, 0) === "Exif") metaTiff(seg.subarray(6), "JPEG EXIF", out);
+      else if (m === 0xe1 && latin1(seg.subarray(0, 28)).startsWith("http://ns.adobe.com/xap/1.0/")) metaXmp(utf8(seg.subarray(29)), "JPEG XMP", out);
+      else if (m === 0xfe) out.push({ where: "JPEG comment", key: "Comment", value: latin1(seg) });
+      else if (m === 0xed) strings(seg, 6, 40).forEach((s) => out.push({ where: "JPEG IPTC", key: "IPTC", value: s }));
+      o += 2 + len;
+    }
+  }
+  function metaGif(b, out) {
+    let o = 13;
+    if (b[10] & 0x80) o += 3 * (1 << ((b[10] & 7) + 1));
+    const blocks = (p) => { const parts = []; while (p < b.length && b[p]) { parts.push(b.subarray(p + 1, p + 1 + b[p])); p += 1 + b[p]; } return [parts, p + 1]; };
+    for (let n = 0; o < b.length && n < 20000; n++) {
+      if (b[o] === 0x21) {
+        const label = b[o + 1];
+        if (label === 0xff && latin1(b.subarray(o + 3, o + 14)) === "XMP DataXMP") { const end = Math.min(b.length, o + 200000); metaXmp(latin1(b.subarray(o + 14, end)), "GIF XMP", out); }
+        const [parts, next] = blocks(o + 2);
+        if (label === 0xfe) out.push({ where: "GIF comment", key: "Comment", value: latin1(Uint8Array.from(parts.flatMap((p) => [...p]))) });
+        o = next;
+      } else if (b[o] === 0x2c) {
+        let p = o + 10;
+        if (b[o + 9] & 0x80) p += 3 * (1 << ((b[o + 9] & 7) + 1));
+        o = blocks(p + 1)[1];
+      } else return b[o] === 0x3b ? o + 1 : b.length;
+    }
+    return b.length;
+  }
+  function metaRiff(b, out) { // WAV/AVI INFO lists, WebP EXIF/XMP, embedded ID3
+    const dv = dvOf(b), form = str4(b, 8);
+    const INFO = { ICOP: "Copyright", IART: "Artist", INAM: "Title", ICMT: "Comment", ISFT: "Software", IENG: "Engineer", ICRD: "Date", IGNR: "Genre", ISRC: "Source", IPRD: "Product", ICMS: "Commissioned", ISBJ: "Subject" };
+    const walk = (s, e, depth) => {
+      for (let o = s, n = 0; o + 8 <= e && n < 2000; n++) {
+        const id = str4(b, o), len = dv.getUint32(o + 4, true), d = b.subarray(o + 8, Math.min(e, o + 8 + len));
+        if (id === "LIST" && depth < 3) walk(o + 12, Math.min(e, o + 8 + len), depth + 1);
+        else if (INFO[id]) out.push({ where: form + " INFO", key: INFO[id], value: trimNul(latin1(d)) });
+        else if (id === "EXIF") metaTiff(str4(d, 0) === "Exif" ? d.subarray(6) : d, form + " EXIF", out);
+        else if (id === "XMP ") metaXmp(utf8(d), form + " XMP", out);
+        else if (id === "id3 " || id === "ID3 ") metaId3(d, out);
+        o += 8 + len + (len & 1);
+      }
+    };
+    walk(12, b.length, 0);
+  }
+  function metaId3(b, out) {
+    if (b.length > 128 && latin1(b.subarray(b.length - 128, b.length - 125)) === "TAG") {
+      const t = b.subarray(b.length - 128);
+      [["Title", 3, 30], ["Artist", 33, 30], ["Album", 63, 30], ["Comment", 97, 28]].forEach(([k, s, l]) => { const v = trimNul(latin1(t.subarray(s, s + l))); if (v) out.push({ where: "ID3v1", key: k, value: v }); });
+    }
+    if (latin1(b.subarray(0, 3)) !== "ID3") return;
+    const ver = b[3], flags = b[5], ss = (o) => (b[o] << 21) | (b[o + 1] << 14) | (b[o + 2] << 7) | b[o + 3];
+    const end = Math.min(b.length, 10 + ss(6));
+    let o = 10;
+    if (flags & 0x40) o += ver === 4 ? ss(10) : 4 + ((b[10] << 24) | (b[11] << 16) | (b[12] << 8) | b[13]);
+    const dec = (enc, d) => trimNul(enc === 1 ? (d[0] === 0xff ? utf16(d.subarray(2), true) : utf16(d.subarray(2), false)) : enc === 2 ? utf16(d, false) : enc === 3 ? utf8(d) : latin1(d));
+    const NAMES = { TIT2: "Title", TPE1: "Artist", TPE2: "Album artist", TCOM: "Composer", TCOP: "Copyright", TPUB: "Publisher", TENC: "Encoded by", TSSE: "Encoder", TOWN: "Owner", TEXT: "Lyricist", TOLY: "Original lyricist", TOPE: "Original artist", TALB: "Album", TIT1: "Group", TT2: "Title", TP1: "Artist", TCR: "Copyright", TCM: "Composer" };
+    for (let n = 0; o + 10 <= end && n < 300; n++) {
+      const v22 = ver === 2, id = v22 ? latin1(b.subarray(o, o + 3)) : str4(b, o);
+      if (!/^[A-Z0-9]{3,4}$/.test(id)) break;
+      const size = v22 ? (b[o + 3] << 16) | (b[o + 4] << 8) | b[o + 5] : ver === 4 ? ss(o + 4) : dvOf(b).getUint32(o + 4);
+      const hl = v22 ? 6 : 10, d = b.subarray(o + hl, Math.min(end, o + hl + size));
+      if (d.length) {
+        if (id === "TXXX" || id === "TXX") { const z = d.indexOf(0, 1); out.push({ where: "ID3", key: dec(d[0], d.subarray(1, z)), value: dec(d[0], d.subarray(z + 1)) }); }
+        else if (id[0] === "T") out.push({ where: "ID3", key: NAMES[id] || id, value: dec(d[0], d.subarray(1)) });
+        else if (id === "COMM" || id === "COM") { const rest = d.subarray(4), z = rest.indexOf(0); out.push({ where: "ID3", key: "Comment", value: dec(d[0], rest.subarray(z + 1)) }); }
+        else if (id === "WXXX") { const z = d.indexOf(0, 1); out.push({ where: "ID3", key: "URL", value: trimNul(latin1(d.subarray(z + 1))) }); }
+        else if (id[0] === "W") out.push({ where: "ID3", key: "URL " + id, value: trimNul(latin1(d)) });
+        else if (id === "USER") out.push({ where: "ID3", key: "Terms of use", value: dec(d[0], d.subarray(4)) });
+      }
+      o += hl + size;
+    }
+  }
+  function vorbisComments(b, where, out) {
+    try {
+      const dv = dvOf(b);
+      let o = 0;
+      const vl = dv.getUint32(o, true); o += 4;
+      if (vl > b.length) return;
+      out.push({ where, key: "Encoder", value: utf8(b.subarray(o, o + vl)) }); o += vl;
+      const n = dv.getUint32(o, true); o += 4;
+      for (let k = 0; k < Math.min(n, 300) && o + 4 <= b.length; k++) {
+        const l = dv.getUint32(o, true); o += 4;
+        const s = utf8(b.subarray(o, o + l)); o += l;
+        const eq = s.indexOf("=");
+        if (eq > 0 && !/^METADATA_BLOCK_PICTURE$/i.test(s.slice(0, eq))) out.push({ where, key: s.slice(0, eq), value: s.slice(eq + 1) });
+      }
+    } catch {}
+  }
+  function metaOgg(b, out) {
+    const payload = [];
+    for (let o = 0, pages = 0; o + 27 <= b.length && str4(b, o) === "OggS" && pages < 6; pages++) {
+      const segs = b[o + 26];
+      let len = 0;
+      for (let k = 0; k < segs; k++) len += b[o + 27 + k];
+      payload.push(b.subarray(o + 27 + segs, o + 27 + segs + len));
+      o += 27 + segs + len;
+    }
+    const all = new Uint8Array(payload.reduce((s, p) => s + p.length, 0));
+    payload.reduce((off, p) => (all.set(p, off), off + p.length), 0);
+    const s = latin1(all.subarray(0, Math.min(all.length, 2e6)));
+    let i = s.indexOf("\x03vorbis");
+    if (i >= 0) return vorbisComments(all.subarray(i + 7), "Vorbis comments", out);
+    i = s.indexOf("OpusTags");
+    if (i >= 0) return vorbisComments(all.subarray(i + 8), "Opus tags", out);
+  }
+  function metaFlac(b, out) {
+    for (let o = 4, n = 0; o + 4 <= b.length && n < 64; n++) {
+      const last = b[o] & 0x80, type = b[o] & 0x7f, len = (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3];
+      if (type === 4) vorbisComments(b.subarray(o + 4, o + 4 + len), "FLAC tags", out);
+      o += 4 + len;
+      if (last) break;
+    }
+  }
+  function metaMp4(b, out) {
+    const dv = dvOf(b);
+    const KEYS = { "\xa9nam": "Title", "\xa9ART": "Artist", aART: "Album artist", "\xa9alb": "Album", "\xa9cmt": "Comment", "\xa9too": "Encoder", "\xa9wrt": "Composer", cprt: "Copyright", "\xa9cpy": "Copyright", "\xa9pub": "Publisher", desc: "Description", "\xa9day": "Year", "\xa9swr": "Software", "\xa9aut": "Author", "\xa9inf": "Info" };
+    const walk = (s, e, depth) => {
+      for (let o = s, n = 0; o + 8 <= e && n < 4000; n++) {
+        let size = dv.getUint32(o);
+        const type = str4(b, o + 4);
+        let hl = 8;
+        if (size === 1 && o + 16 <= e) { size = Number(dv.getBigUint64(o + 8)); hl = 16; }
+        if (size === 0) size = e - o;
+        if (size < hl || o + size > e) break;
+        if (/^(moov|udta|ilst|trak|mdia|minf|stbl)$/.test(type) && depth < 8) walk(o + hl, o + size, depth + 1);
+        else if (type === "meta" && depth < 8) walk(o + hl + 4, o + size, depth + 1);
+        else if (KEYS[type]) {
+          const d = b.subarray(o + hl, o + size);
+          if (str4(d, 4) === "data") out.push({ where: "MP4 tags", key: KEYS[type], value: trimNul(utf8(d.subarray(16))) });
+          else if (type === "cprt") out.push({ where: "MP4 tags", key: "Copyright", value: trimNul(utf8(d.subarray(6))) });
+          else if (d.length > 4) out.push({ where: "MP4 tags", key: KEYS[type], value: trimNul(utf8(d.subarray(4))) });
+        }
+        o += size;
+      }
+    };
+    walk(0, b.length, 0);
+  }
+  const FONT_NAMES = { 0: "Copyright", 1: "Family", 4: "Full name", 5: "Version", 7: "Trademark", 8: "Manufacturer", 9: "Designer", 10: "Description", 11: "Vendor URL", 12: "Designer URL", 13: "License", 14: "License URL", 16: "Typographic family" };
+  function fontNameTable(t, where, out) {
+    try {
+      const dv = dvOf(t), count = dv.getUint16(2), sOff = dv.getUint16(4), got = new Map();
+      for (let k = 0; k < Math.min(count, 500); k++) {
+        const r = 6 + k * 12, plat = dv.getUint16(r), lang = dv.getUint16(r + 4), id = dv.getUint16(r + 6), len = dv.getUint16(r + 8), off = dv.getUint16(r + 10);
+        if (!FONT_NAMES[id]) continue;
+        const raw = t.subarray(sOff + off, sOff + off + len);
+        const v = trimNul(plat === 3 || plat === 0 ? utf16(raw, false) : latin1(raw));
+        const pref = (plat === 3 && lang === 0x409) || (plat === 1 && lang === 0) ? 2 : 1;
+        if (v && (!got.has(id) || got.get(id)[0] < pref)) got.set(id, [pref, v]);
+      }
+      for (const [id, [, v]] of got) out.push({ where, key: FONT_NAMES[id], value: v });
+    } catch {}
+  }
+  async function metaFont(b, out) {
+    const dv = dvOf(b), tag = str4(b, 0);
+    if (tag === "wOFF") {
+      const n = dv.getUint16(12);
+      for (let k = 0; k < n; k++) {
+        const r = 44 + k * 20;
+        if (str4(b, r) !== "name") continue;
+        const off = dv.getUint32(r + 4), comp = dv.getUint32(r + 8), orig = dv.getUint32(r + 12);
+        let t = b.subarray(off, off + comp);
+        if (comp < orig) t = await inflateZ(t);
+        if (t) fontNameTable(t, "WOFF name table", out);
+      }
+      return;
+    }
+    if (tag === "wOF2") { out.push({ where: "WOFF2", key: "note", value: "brotli-compressed font: its name table can't be read in the browser" }); return; }
+    let base = 0;
+    if (tag === "ttcf") base = dv.getUint32(12);
+    const n = dv.getUint16(base + 4);
+    for (let k = 0; k < Math.min(n, 100); k++) {
+      const r = base + 12 + k * 16;
+      if (str4(b, r) === "name") fontNameTable(b.subarray(dv.getUint32(r + 8), dv.getUint32(r + 8) + dv.getUint32(r + 12)), "font name table", out);
+    }
+  }
+  function metaGltf(json, out) {
+    const a = (json && json.asset) || {};
+    if (a.copyright) out.push({ where: "glTF asset", key: "copyright", value: String(a.copyright) });
+    if (a.generator) out.push({ where: "glTF asset", key: "generator", value: String(a.generator) });
+    for (const [k, v] of Object.entries(a.extras || {})) if (typeof v === "string") out.push({ where: "glTF extras", key: k, value: v });
+    const xmp = json && json.extensions && json.extensions.KHR_xmp_json_ld;
+    for (const p of (xmp && xmp.packets) || []) for (const [k, v] of Object.entries(p)) if (/^(dc|xmpRights):/.test(k)) out.push({ where: "glTF XMP", key: k, value: typeof v === "string" ? v : JSON.stringify(v).replace(/[{}\[\]"]/g, " ").slice(0, 300) });
+  }
+
+  // A metadata entry becomes findings: always "metadata", plus copyright/credit/license/owner/name/link when it is one.
+  function metaEntry(res, e, o, inner, locStr) {
+    const key = String(e.key || "").trim(), value = String(e.value || "").replace(/\s+/g, " ").trim();
+    if (!value || value.length < 2) return;
+    const loc = locStr || "meta";
+    const s = key + ": " + value.slice(0, 220), h = [key.length + 2, key.length + 2 + Math.min(value.length, 220)];
+    const base = { loc, ctx: e.where, s, h, in: inner, meta: true };
+    let hit = false;
+    if (/copyright|rights|cprt|tcop|icop|^©cpy$/i.test(key) || COPY_TEST.test(value)) {
+      const own = ownerOf(/©|copyright|\(c\)/i.test(value) ? value : "© " + value);
+      addFinding(res, Object.assign({}, base, { c: "C", v: value.slice(0, 120), own }), null); hit = true;
+      if (own) res.owners.push([own, "M"]);
+    }
+    if (/licen[cs]e|usage ?terms|webstatement|terms of use|^cc:/i.test(key) || licIdOf(value)) { addFinding(res, Object.assign({}, base, { c: "L", v: licIdOf(value) || value.slice(0, 60) }), null); hit = true; }
+    if (/^(artist|author|composer|creator|designer|engineer|lyricist|original artist|album artist|xpauthor|dc:creator|photoshop:credit|attributionname)$/i.test(key)) { addFinding(res, Object.assign({}, base, { c: "K", v: key.toLowerCase() + ": " + value.slice(0, 80) }), null); hit = true; }
+    if (/^(publisher|manufacturer|organization|organisation|owner|make|commissioned|company)$/i.test(key)) {
+      const own = ownerOf("© " + value);
+      if (own) { addFinding(res, Object.assign({}, base, { c: "O", v: own, own }), null); res.owners.push([own, "M"]); hit = true; }
+    }
+    if (/^trademark$/i.test(key)) { addFinding(res, Object.assign({}, base, { c: "T", v: value.slice(0, 80) }), null); hit = true; }
+    if (/^(product|productname|application-name|og:site_name|apple-mobile-web-app-title)$/i.test(key) && value.length >= 3 && value.length <= 60) res.suggest.push(value);
+    if (o.names) for (const m of value.matchAll(o.names.rx)) { addFinding(res, Object.assign({}, base, { c: "N", v: m[0], name: o.names.canon.get(o.names.key(m[0])) }), null); hit = true; }
+    for (const m of value.matchAll(URL_FIND)) { let host = ""; try { host = new URL(m[0].startsWith("//") ? "https:" + m[0] : m[0]).hostname; } catch {} if (host && !NS_RX.test(m[0])) addFinding(res, Object.assign({}, base, { c: "U", v: host }), null); }
+    if (!hit && /software|generator|encoder|tool|comment|description|creatortool|producer|source|note|vendor|title|family|full name|album|hidden data/i.test(key)) addFinding(res, Object.assign({}, base, { c: "M", v: e.where + " · " + key }), null);
+  }
+
+  // Binaries with no reader: printable strings, strict patterns only (a bare 0xA9 byte isn't a "©").
+  function scanStrings(res, b, path, o, inner) {
+    const ss = strings(b.subarray(0, 30e6), 6, 20000), txt = ss.join("\n");
+    const loc = lineIndex(txt);
+    const mk = (c, i, j, v, extra) => { const { s, h } = snipAt(txt, i, j); return addFinding(res, Object.assign({ c, loc: "strings " + loc(i).split(":")[0], ctx: "binary", s, h, v, in: inner }, extra || {}), i); };
+    for (const m of txt.matchAll(COPY_FIND_BIN)) {
+      const le = txt.indexOf("\n", m.index), notice = txt.slice(Math.max(txt.lastIndexOf("\n", m.index) + 1, m.index - 10), le < 0 ? txt.length : le).slice(0, 160);
+      const own = ownerOf(notice);
+      if (mk("C", m.index, m.index + m[0].length, notice.trim(), own ? { own } : null) && own) res.owners.push([own, "C"]);
+    }
+    for (const m of txt.matchAll(TM_FIND_BIN)) mk("T", m.index, m.index + m[0].length, txt.slice(m.index, m.index + 60).split("\n")[0]);
+    for (const m of txt.matchAll(/(?:licen[cs]e|SPDX)[^\n]{0,80}/gi)) { const id = licIdOf(m[0]); if (id) mk("L", m.index, m.index + m[0].length, id); }
+    if (o.names) for (const m of txt.matchAll(o.names.rx)) if (m[0].length >= 5) mk("N", m.index, m.index + m[0].length, m[0], { name: o.names.canon.get(o.names.key(m[0])) });
+    for (const m of txt.matchAll(/\bhttps?:\/\/[^\s"'<>]{4,}/g)) { let host = ""; try { host = new URL(m[0]).hostname; } catch {} if (host && !NS_RX.test(m[0])) mk("U", m.index, m.index + m[0].length, host); }
+  }
+
+  // ── one file (or one file inside a zip/bundle/data URI) ──
+  async function flagInto(res, path, data, o, depth = 0, inner) {
+    if (o.signal && o.signal.aborted) throw new DOMException("Aborted", "AbortError");
+    if (/\.(br|gz)$/i.test(path) || (data[0] === 0x1f && data[1] === 0x8b)) { data = await maybeDecompress(data, path); path = path.replace(/\.(br|gz)$/i, ""); }
+    const ext = (path.match(/\.([a-z0-9]+)(?:$|[?#])/i) || [, ""])[1].toLowerCase();
+    const b = data, tag = str4(b, 0);
+    const meta = [];
+    let imgEnd = 0; // images: where the image data officially ends; anything after it was appended on purpose
+    try {
+      if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) imgEnd = await metaPng(b, meta);
+      else if (b[0] === 0xff && b[1] === 0xd8) { metaJpeg(b, meta); for (let k = b.length - 2; k > 2; k--) if (b[k] === 0xff && b[k + 1] === 0xd9) { imgEnd = k + 2; break; } }
+      else if (tag === "GIF8") imgEnd = metaGif(b, meta);
+      else if (tag === "RIFF") metaRiff(b, meta);
+      else if (tag === "OggS") metaOgg(b, meta);
+      else if (tag === "fLaC") metaFlac(b, meta);
+      else if (latin1(b.subarray(0, 3)) === "ID3" || ext === "mp3") metaId3(b, meta);
+      else if (str4(b, 4) === "ftyp") metaMp4(b, meta);
+      else if (tag === "wOFF" || tag === "wOF2" || tag === "OTTO" || tag === "true" || tag === "ttcf" || (b[0] === 0 && b[1] === 1 && b[2] === 0 && b[3] === 0 && /^(ttf|otf|ttc|font)$/.test(ext))) await metaFont(b, meta);
+      else if (tag === "glTF") {
+        const g = parseGlb(b);
+        if (g) {
+          metaGltf(g.json, meta);
+          if (depth < 2) for (const img of gltfImages(g.json, g.bin)) { res.inner++; await flagInto(res, img.name, img.data, o, depth + 1, (inner ? inner + " › " : "") + img.name); }
+        }
+      }
+    } catch {}
+    if (imgEnd && b.length - imgEnd > 8) {
+      const tail = b.subarray(imgEnd);
+      const pk = (() => { for (let k = 0; k + 4 <= tail.length; k++) if (tail[k] === 0x50 && tail[k + 1] === 0x4b && tail[k + 2] === 3 && tail[k + 3] === 4) return k; return -1; })();
+      meta.push({ where: "data after the image", key: "hidden data", value: fmtBytes(tail.length) + " appended after the end of the image" + (pk >= 0 ? " (contains a zip)" : "") });
+      for (const x of strings(tail, 6, 60)) meta.push({ where: "data after the image", key: "appended text", value: x.replace(/^(?:tEXt|iTXt|zTXt)/, "") });
+      if (pk >= 0 && depth < 2) { res.inner++; await flagInto(res, "appended.zip", tail.subarray(pk), o, depth + 1, (inner ? inner + " › " : "") + "appended zip"); }
+    }
+    for (const e of meta) metaEntry(res, e, o, inner, "meta");
+    if (meta.length) res.metaRead = true;
+    // containers
+    if (depth < 2 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4) {
+      try {
+        let n = 0;
+        for (const e of await readZip(b)) {
+          if (!e.data || e.name.endsWith("/") || ++n > 3000) continue;
+          res.inner++;
+          await flagInto(res, e.name, e.data, o, depth + 1, (inner ? inner + " › " : "") + e.name);
+        }
+        return res;
+      } catch {}
+    }
+    if (depth < 2 && tag === "Unit") {
+      const entries = unityWebData(b);
+      if (entries) { for (const e of entries.slice(0, 3000)) { res.inner++; await flagInto(res, e.name, e.data, o, depth + 1, (inner ? inner + " › " : "") + e.name); } return res; }
+    }
+    if (meta.length || /^(png|jpe?g|gif|webp|mp3|ogg|oga|opus|flac|wav|m4a|mp4|aac|woff2?|ttf|otf|glb)$/.test(ext)) {
+      if (!meta.length) scanStrings(res, b.subarray(0, 3e6), path, o, inner); // compressed media: only the start, where text chunks live
+      return res;
+    }
+    const txt = decodeUtf8(b.length > 30e6 ? b.subarray(0, 30e6) : b);
+    if (txt != null && !/[\x00-\x08\x0e-\x1a]/.test(txt.slice(0, 4096))) {
+      scanText(res, txt, path, o, { in: inner });
+      if (ext === "gltf") { try { const g = JSON.parse(txt); const m2 = []; metaGltf(g, m2); m2.forEach((e) => metaEntry(res, e, o, inner, "json")); } catch {} }
+      await scanEmbedded(res, txt, path, o, depth, inner);
+    } else if (b.length < 64e6) scanStrings(res, b, path, o, inner);
+    return res;
+  }
+
+  const flagJson = (e) => ({ score: e.score, categories: e.fcats, counts: e.fcounts, findings: e.findings.map((f) => ({ category: FLAG_CATS[f.c][0], location: f.loc, context: f.ctx || undefined,
+    inside: f.in || undefined, value: f.v, owner: f.own || undefined, library: f.lib || undefined, note: f.note || undefined, snippet: f.s })) });
+  // Public entry: scan one file's bytes. Returns findings, per-category counts, a 0–100 score, owners and name suggestions.
+  async function flagBytes(path, data, o = {}) {
+    const res = flagResult();
+    await flagInto(res, path, data, o, 0, undefined);
+    delete res._seen;
+    res.cats = FLAG_ORDER.filter((c) => res.counts[c] || (c === "O" && res.owners.length) || (c === "M" && res.findings.some((f) => f.meta))).join("");
+    if (res.owners.length && !res.counts.O) res.counts.O = 0; // owners named in notices still mark the file with O (score comes from C)
+    res.score = flagScore(res.counts);
+    res.findings.sort((a, b) => FLAG_ORDER.indexOf(a.c) - FLAG_ORDER.indexOf(b.c));
+    return res;
+  }
 
 
   // Plain domains: only real TLDs. Generic ones are matched anywhere in strings/text; country codes only in prose
@@ -2750,7 +3443,7 @@ if __name__ == "__main__":
       }
       const finalPath = await zip.add(it.path, out);
       manifest.push({ url: it.url, path: finalPath, type: it.type, size: data.length, sha256: opts.manifest ? await sha256(data) : undefined,
-        flags: it.flags ? { copyright: it.flags.copyright, license: it.flags.license, names: Object.fromEntries(it.flags.names) } : undefined });
+        flags: it.findings ? flagJson(it) : undefined });
       if (opts.unpack) await extract(it, data);
     };
 
@@ -2760,7 +3453,7 @@ if __name__ == "__main__":
     if (opts.manifest) {
       await zip.add("_ripper/manifest.json", enc.encode(JSON.stringify({
         source: pageUrl, page: pagePath, created: new Date().toISOString(), engines: state.engines,
-        pageFlags: state.pageFlags ? { copyright: state.pageFlags.copyright, license: state.pageFlags.license, names: Object.fromEntries(state.pageFlags.names) } : undefined,
+        pageFlags: state.flagPage ? flagJson(state.flagPage) : undefined,
         totalBytes: bytes, files: manifest.sort((a, b) => a.path.localeCompare(b.path)),
       }, null, 2)));
     }
@@ -3253,6 +3946,16 @@ if __name__ == "__main__":
       .btn.danger{color:var(--red);border-color:#5a2c2d}
       .btn.danger:hover:not(:disabled){background:var(--red);color:var(--ink);border-color:var(--red)}
       .btn.spin .gl{display:inline-block;animation:blink .6s steps(1) infinite}
+      /* accent buttons: each key action has its own colour, so they don't all blend in */
+      .btn.k{color:var(--k);border-color:color-mix(in srgb,var(--k) 50%,var(--line2));background:color-mix(in srgb,var(--k) 7%,var(--bg1))}
+      .btn.k .gl{color:var(--k)}
+      .btn.k:hover:not(:disabled){background:var(--k);border-color:var(--k);color:var(--ink)}
+      .btn.k:hover:not(:disabled) .gl{color:var(--ink)}
+      .k-acc{--k:var(--acc)}.k-blu{--k:var(--blu)}.k-mag{--k:var(--mag)}.k-red{--k:var(--red)}.k-cya{--k:var(--cya)}.k-yel{--k:var(--yel)}.k-org{--k:var(--org)}
+      /* quiet buttons: secondary actions */
+      .btn.q{border-color:transparent;background:none;color:var(--dim)}
+      .btn.q:hover:not(:disabled){color:var(--fg);border-color:var(--line2);background:var(--bg2)}
+      .btn.primary{box-shadow:0 0 0 1px rgba(143,207,106,.25),0 0 14px rgba(143,207,106,.18)}
 
       /* filters */
       .chips{display:flex;gap:2px 4px;flex-wrap:wrap}
@@ -3314,16 +4017,62 @@ if __name__ == "__main__":
       button.aiq:disabled{opacity:.4;cursor:default}
       .atag{color:var(--mag);flex-shrink:0;font-size:11px}
       .panel.max .ailog{max-height:none;height:calc(100vh - 330px)}
-      .pageflag{display:flex;align-items:baseline;gap:8px;padding:2px 8px;border:1px solid #4a3f22;background:#14120c;cursor:pointer;white-space:nowrap;overflow:hidden}
-      .pageflag:hover{border-color:var(--yel)}
-      .pageflag b{color:var(--yel);font-weight:700}
+      .pageflag{display:flex;align-items:center;gap:8px;padding:2px 8px;border:1px solid #4d2a2b;background:#150f10;cursor:pointer;white-space:nowrap;overflow:hidden}
+      .pageflag:hover{border-color:var(--red)}
+      .pageflag b{color:var(--red);font-weight:700}
+      .pageflag .fsum{display:inline-flex;gap:4px;align-items:center;color:var(--fg)}
       .pageflag .dim{color:var(--dim);overflow:hidden;text-overflow:ellipsis;min-width:0}
-      .flag{flex-shrink:0;font-weight:700}.flag.c{color:var(--yel)}.flag.l{color:var(--dim)}.flag.n{color:var(--cya)}
-      .flags{border:1px solid #4a3f22;margin-bottom:8px;background:#14120c}
-      .flags h5{font-size:12px;font-weight:400;color:var(--yel);padding:2px 8px;border-bottom:1px solid #4a3f22;text-transform:lowercase}
-      .flags h5::before{content:"# ";color:var(--mute)}
-      .flags div{padding:1px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--fg)}
-      .flags b{font-weight:700;white-space:pre}.flags b.c{color:var(--yel)}.flags b.l{color:var(--dim)}.flags b.n{color:var(--cya)}
+      .sp{flex:1}
+      .ftags{display:inline-flex;gap:2px;flex-shrink:0}
+      .ftag{display:inline-block;min-width:14px;padding:0 2px;text-align:center;font-size:10.5px;line-height:15px;font-weight:700;color:var(--ink);background:var(--c)}
+      .fxstrip{border:1px solid #4d2a2b;background:#150f10;margin-bottom:8px;padding:3px 0}
+      .fxstrip div{display:flex;gap:8px;align-items:baseline;padding:1px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .fxstrip div span:last-child{overflow:hidden;text-overflow:ellipsis}
+      .lnk{border:none;background:none;color:var(--red);font:inherit;font-size:12px;cursor:pointer;padding:1px 8px}
+      .lnk:hover{text-decoration:underline}
+      .fxsum{color:var(--dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .fxowners{display:flex;flex-wrap:wrap;align-items:center;gap:2px 0;padding:3px 8px;border:1px solid var(--line2);background:var(--bg1);line-height:20px}
+      .fxowners .dim{color:var(--dim);white-space:pre}
+      .fxowners .own{color:var(--mag)}
+      .chip.addname{border:1px dashed var(--yel);color:var(--yel);background:none;font:inherit;font-size:12px;margin-left:4px;text-transform:none}
+      .chip.addname:hover{background:var(--yel);color:var(--ink)}
+      .menuwrap{position:relative}
+      .menu{position:absolute;right:0;top:28px;z-index:5;display:flex;flex-direction:column;min-width:260px;background:var(--bg1);border:1px solid var(--line2);box-shadow:0 8px 24px rgba(0,0,0,.5)}
+      .menu button{border:none;background:none;color:var(--fg);text-align:left;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer;white-space:pre}
+      .menu button:hover{background:var(--blu);color:var(--ink)}
+      .fxsplit{display:flex;gap:8px;height:46vh;min-height:260px}
+      .fxlist{width:44%;flex-shrink:0;overflow:auto;border:1px solid var(--line);outline:none}
+      .fxlist:focus-visible{border-color:var(--acc)}
+      .fxit{display:flex;align-items:center;gap:8px;padding:0 6px;line-height:21px;white-space:nowrap;cursor:pointer}
+      .fxit:hover{background:var(--bg2)}
+      .fxit.sel{background:var(--bg2);box-shadow:inset 2px 0 0 var(--acc)}
+      .fxit.off .fxp{opacity:.4;text-decoration:line-through}
+      .fxp{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+      .sbar{letter-spacing:-1px;flex-shrink:0}.sbar.hi{color:var(--red)}.sbar.mid{color:var(--yel)}.sbar.lo{color:var(--mute)}
+      .fxdet{flex:1;min-width:0;display:flex;flex-direction:column;border:1px solid var(--line)}
+      .fxh{display:flex;align-items:center;gap:8px;padding:3px 6px 3px 8px;background:var(--bg1);border-bottom:1px solid var(--line);min-width:0}
+      .fxh b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex-shrink:1}
+      .fxh .dim{color:var(--dim);white-space:nowrap}
+      .fxh .btn{height:22px;padding:0 8px}
+      .fxrows{flex:1;overflow:auto}
+      .fx{display:flex;gap:8px;align-items:baseline;padding:2px 8px;border-bottom:1px dashed var(--line);cursor:pointer;min-width:0}
+      .fx:hover{background:var(--bg2)}
+      .fx.more{color:var(--mute);cursor:default}
+      .fxl{color:var(--mute);flex-shrink:0;min-width:7ch;white-space:nowrap}
+      .fxt{display:inline-flex;gap:2px;flex-shrink:0}
+      .fxb{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#b4babf}
+      .fxb mark{background:color-mix(in srgb,var(--c) 26%,transparent);color:var(--fg);outline:1px solid color-mix(in srgb,var(--c) 60%,transparent)}
+      .fxin{color:var(--blu)}
+      .fxc{color:var(--mute)}
+      .fxctx{margin:0;padding:4px 8px 6px;background:var(--bg);border-bottom:1px solid var(--line);font-size:11.5px;line-height:1.55;color:var(--dim);white-space:pre;overflow:auto}
+      .fxctx .hit{color:var(--fg);background:#1d1a12}
+      .fxfoot{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 8px;border-top:1px solid var(--line);background:var(--bg1)}
+      .fxfoot .nm{color:var(--yel);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+      .fxfoot .dim{color:var(--dim);white-space:nowrap}
+      .fxfoot .btn{height:22px;padding:0 8px}
+      .fxintro{text-transform:none;line-height:1.7;padding:26px 18px}
+      .fxintro::before,.fxintro::after{content:""}
+      .panel.max .fxsplit{height:calc(100vh - 300px)}
       .field .fl{color:var(--yel)}
       .empty{padding:22px 12px;text-align:center;color:var(--mute);text-transform:lowercase}
       .empty .gl{display:none}
@@ -3368,12 +4117,11 @@ if __name__ == "__main__":
       .sw:checked{background:var(--acc);border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--bg)}
       .sw:disabled{opacity:.3;cursor:not-allowed}
       .opt:has(.sw:not(:checked)) b{color:var(--dim)}
-      .tools{border:1px solid var(--line);display:flex;flex-direction:column}
-      .tool{display:flex;align-items:baseline;gap:10px;padding:2px 8px;line-height:20px;border:none;background:none;color:var(--fg);cursor:pointer;text-align:left;font-size:12px}
-      .tool:hover{background:var(--bg2)}
-      .tool .gl{color:var(--mute)}
-      .tool b{color:var(--acc);font-weight:400;width:15ch;flex-shrink:0}
-      .tool span{color:var(--dim)}
+      .tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;padding:6px}
+      .tool{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:5px 9px;line-height:18px;border:1px solid var(--line2);background:var(--bg);color:var(--fg);cursor:pointer;text-align:left;font-size:12px;min-width:0}
+      .tool:hover{border-color:var(--acc);background:#121a10}
+      .tool b{color:var(--acc);font-weight:700}
+      .tool span{color:var(--dim);font-size:11.5px;white-space:normal}
 
       /* live feed */
       .feed{border:1px solid var(--line);overflow:auto;max-height:42vh;min-height:240px;font-size:11.5px}
@@ -3435,7 +4183,7 @@ if __name__ == "__main__":
       .panel.max .ptable{max-height:calc(100vh - 480px);min-height:160px}
       .panel.max .log{max-height:none;height:calc(100vh - 200px)}
       @media (prefers-reduced-motion:reduce){.busy .logo,.btn.spin .gl{animation:none}}
-      @media (max-width:560px){.grid2{grid-template-columns:1fr}.engines,.status,.pp,.pc,.fconn,.size{display:none}.pn{width:16ch}.ttl span{display:none}}
+      @media (max-width:560px){.fxsplit{flex-direction:column;height:auto}.fxlist{width:auto;max-height:30vh}.fxdet{min-height:40vh}.grid2{grid-template-columns:1fr}.engines,.status,.pp,.pc,.fconn,.size{display:none}.pn{width:16ch}.ttl span{display:none}}
 
     `,
   }));
@@ -3466,7 +4214,7 @@ if __name__ == "__main__":
   ui.close.classList.add("close");
   ui.hdr = el("div", { className: "hdr" }, [
     el("div", { className: "logo" }),
-    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v3.4.1" })]), ui.sub]),
+    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v3.5" })]), ui.sub]),
     ui.turboBadge, ui.engines, ui.max, ui.min, ui.close,
   ]);
 
@@ -3474,7 +4222,8 @@ if __name__ == "__main__":
   ui.badgeAssets = el("span", { className: "badge", textContent: "0" });
   ui.badgeLog = el("span", { className: "badge", textContent: "0", hidden: true });
   ui.badgeLive = el("span", { className: "badge", textContent: "0", hidden: true });
-  const tabDefs = [["assets", "1:assets", ui.badgeAssets], ["live", "2:live", ui.badgeLive], ["export", "3:export", null], ["activity", "4:log", ui.badgeLog], ["ai", "5:ai", null]];
+  ui.badgeFlags = el("span", { className: "badge alert", textContent: "0", hidden: true });
+  const tabDefs = [["assets", "1:assets", ui.badgeAssets], ["live", "2:live", ui.badgeLive], ["export", "3:tools", null], ["activity", "4:log", ui.badgeLog], ["ai", "5:ai", null], ["flags", "6:flags", ui.badgeFlags]];
   ui.tabs = {};
   ui.panes = {};
   const tabBar = el("div", { className: "tabs", role: "tablist" }, tabDefs.map(([k, label, badge]) =>
@@ -3485,13 +4234,14 @@ if __name__ == "__main__":
     for (const [key, t] of Object.entries(ui.tabs)) { t.classList.toggle("on", key === k); t.setAttribute("aria-selected", String(key === k)); }
     for (const [key, p] of Object.entries(ui.panes)) p.hidden = key !== k;
     if (k === "live" && typeof feedState !== "undefined") { feedState.full = true; if (feedState.view === "feed") { feedState.unseen = 0; ui.badgeLive.hidden = true; } flushFeed(); }
+    if (k === "flags" && typeof renderFlags === "function") renderFlags();
     if (k === "activity") { unseenLog = 0; ui.badgeLog.hidden = true; ui.badgeLog.classList.remove("alert"); ui.log.scrollTop = ui.log.scrollHeight; }
   }
 
   // ── assets pane ──
   ui.frame = el("select", { className: "grow", title: "Which window or iframe to rip" });
-  ui.rescan = btn("Rescan", "refresh");
-  ui.explore = btn("explore site", null, "", "Load every page of the site in the background (and press Play) so everything gets loaded and captured");
+  ui.rescan = btn("Rescan", "refresh", "k k-acc", "Scan the page again");
+  ui.explore = btn("explore site", null, "k k-blu", "Load every page of the site in the background (and press Play) so everything gets loaded and captured");
   ui.exMax = el("input", { type: "number", className: "num", value: "25", min: "1", max: "500", title: "Most pages to visit" });
   ui.exPar = el("input", { type: "number", className: "num", value: "2", min: "1", max: "8", title: "Pages loading at the same time" });
   ui.exTime = el("input", { type: "number", className: "num", value: "12", min: "3", max: "60", title: "Longest wait per page, in seconds" });
@@ -3503,12 +4253,12 @@ if __name__ == "__main__":
   const sTotal = stat("found"), sSel = stat("selected"), sSize = stat("size"), sLive = stat("live", ui.liveDot);
   Object.assign(ui, { stTotal: sTotal.v, stSel: sSel.v, stSize: sSize.v, stLive: sLive.v });
   ui.flagNames = el("input", { type: "text", placeholder: "official game names, comma separated (auto-detected)", spellcheck: false });
-  ui.flagBtn = btn("flag files", null, "", "Search files for copyright notices, licenses and these names");
-  ui.pageFlag = el("div", { className: "pageflag", hidden: true, title: "Click to see the matches" });
+  ui.flagBtn = btn("scan for flags", null, "k k-red", "Search every file (and inside zips, bundles and metadata) for copyright, trademarks, names, owners, credits, licenses, libraries and links");
+  ui.pageFlag = el("div", { className: "pageflag", hidden: true, title: "Open 6:flags" });
   ui.agentBox = el("div", { className: "agents", hidden: true });
   let flagNamesEdited = false;
   ui.flagNames.oninput = () => { flagNamesEdited = true; };
-  ui.aiFind = btn("ai find", null, "", "Ask the AI to find files matching what you typed, e.g. 'enemy sprites' or 'jump sounds'");
+  ui.aiFind = btn("ai find", null, "k k-mag", "Ask the AI to find files matching what you typed, e.g. 'enemy sprites' or 'jump sounds'");
   ui.filter = el("input", { type: "text", placeholder: "filter  (text or /regex/)", spellcheck: false });
   ui.sort = el("select", { title: "Sort" }, [["path", "Path"], ["size", "Largest"], ["type", "Type"], ["new", "Newest"], ["source", "Source"]]
     .map(([v, t]) => el("option", { value: v, textContent: "sort:" + t.toLowerCase() })));
@@ -3519,9 +4269,9 @@ if __name__ == "__main__":
   ui.list = el("div", { className: "list", role: "list" });
   ui.pTitle = el("b");
   ui.pSub = el("span");
-  ui.pCopy = btn("copy url", null, "", "Copy URL");
-  ui.pOpen = btn("open", "external", "", "Open in new tab");
-  ui.pSave = btn("save", "download");
+  ui.pCopy = btn("copy url", null, "q", "Copy URL");
+  ui.pOpen = btn("open", "external", "q", "Open in new tab");
+  ui.pSave = btn("save", "download", "q");
   ui.pClose = iconBtn("x", "Close preview");
   ui.pBody = el("div", { className: "pbody" });
   ui.preview = el("div", { className: "preview", hidden: true }, [
@@ -3531,7 +4281,6 @@ if __name__ == "__main__":
   ui.panes.assets = el("div", { className: "pane" }, [
     el("div", { className: "row" }, [ui.frame, ui.rescan, ui.explore]),
     el("div", { className: "stats" }, [sTotal.node, sSel.node, sSize.node, sLive.node]),
-    el("div", { className: "row" }, [el("label", { className: "field", title: "Official names to flag (detected from the page, editable)" }, [el("span", { className: "gl fl", textContent: "flag:" }), ui.flagNames]), ui.flagBtn]),
     el("div", { className: "row" }, [el("label", { className: "field" }, [icon("search"), ui.filter]), ui.aiFind, ui.sort, el("div", { className: "seg" }, [ui.all, ui.none, ui.invert])]),
     ui.chips,
     ui.pageFlag,
@@ -3544,13 +4293,13 @@ if __name__ == "__main__":
   ui.conc = el("input", { type: "number", className: "num", value: "6", min: "1", max: "16", title: "Parallel downloads" });
   ui.aiKey = el("input", { type: "password", className: "txt", placeholder: "sk-ant-…", autocomplete: "off", spellcheck: false, title: "Your Anthropic API key (kept in memory unless 'remember key' is on)" });
   ui.aiModel = el("select", { title: "Which Claude model the AI uses" }, [["claude-haiku-5-5", "haiku 5.5 · cheapest"], ["claude-opus-5-5", "opus 5.5 · best"]].map(([v, t]) => el("option", { value: v, textContent: t })));
-  ui.aiTestBtn = btn("test key", null, "", "Checks the key with a free request");
+  ui.aiTestBtn = btn("test key", null, "k k-mag", "Checks the key with a free request");
   ui.splitMB = el("input", { type: "number", className: "num", value: "30", min: "1", max: "4000", title: "Largest size of each zip part, in MB" });
   ui.agentsN = el("input", { type: "number", className: "num", value: "24", min: "2", max: "48", title: "Parallel search agents for the deep scan" });
   ui.mode = el("select", { title: "How to build the standalone HTML" }, [
     ["auto", "Auto"], ["universal", "Universal (virtual FS)"], ["unity", "Unity WebGL"], ["inline", "Inline CSS/JS only"],
   ].map(([v, t]) => el("option", { value: v, textContent: t })));
-  const tool = (iconName, title, desc) => el("button", { className: "tool" }, [icon("tool"), el("b", { textContent: title.toLowerCase().replace(/\s+/g, "-") }), el("span", { textContent: "# " + desc })]);
+  const tool = (iconName, title, desc) => el("button", { className: "tool" }, [el("b", { textContent: "$ " + title.toLowerCase().replace(/\s+/g, "-") }), el("span", { textContent: desc })]);
   ui.copyUrls = tool("copy", "Copy URLs", "Selected file URLs to clipboard");
   ui.curl = tool("terminal", "curl script", "Shell script that re-downloads everything");
   ui.shot = tool("camera", "Canvas PNG", "Screenshot of the game canvas");
@@ -3563,7 +4312,7 @@ if __name__ == "__main__":
   ui.stripWordsWith = el("input", { type: "text", className: "txt", value: "your game", spellcheck: false, title: "What each listed name becomes" });
   ui.stripScope = el("select", { title: "Which links to replace" }, [["all", "every url"], ["links", "clickable links only"]].map(([v, t]) => el("option", { value: v, textContent: t })));
   ui.panes.export = el("div", { className: "pane" }, [
-    el("div", { className: "tools" }, [ui.copyUrls, ui.curl, ui.shot, ui.stripFiles, ui.forget, ui.stripPicker]),
+    el("div", { className: "group" }, [el("h5", { textContent: "quick tools" }), el("div", { className: "tools" }, [ui.copyUrls, ui.curl, ui.shot, ui.stripFiles, ui.forget, ui.stripPicker])]),
     el("div", { className: "grid2" }, [
       el("div", { className: "pane" }, [
         group("Capture", [
@@ -3639,14 +4388,14 @@ if __name__ == "__main__":
   ui.fvFeed = el("button", { textContent: "Feed", className: "on" });
   ui.fvPlayers = el("button", { textContent: "Players" });
   ui.fSearch = el("input", { type: "text", placeholder: "grep events, players, urls", spellcheck: false });
-  ui.fPause = btn("Pause", "pause", "", "Stop recording new events");
-  ui.fClear = btn("clear", null, "", "Clear feed and players");
-  ui.fExport = btn("export", null, "", "Export (feed → NDJSON, players → JSON)");
+  ui.fPause = btn("Pause", "pause", "k k-yel", "Stop recording new events");
+  ui.fClear = btn("clear", null, "q", "Clear feed and players");
+  ui.fExport = btn("export", null, "k k-cya", "Export (feed → NDJSON, players → JSON)");
   ui.fChips = el("div", { className: "chips" });
   ui.feed = el("div", { className: "feed", role: "log" });
   ui.fdTitle = el("b");
   ui.fdSub = el("span");
-  ui.fdCopy = btn("copy", null, "", "Copy");
+  ui.fdCopy = btn("copy", null, "q", "Copy");
   ui.fdClose = iconBtn("x", "Close");
   ui.fdPre = el("pre");
   ui.fDetail = el("div", { className: "preview", hidden: true }, [
@@ -3677,12 +4426,12 @@ if __name__ == "__main__":
   // ── ai pane ──
   ui.aiLog = el("div", { className: "ailog", role: "log" }, [el("div", { className: "aiempty", textContent:
     "Ask anything about this game, or tell the AI what to do: \"scrape the site for every file\", \"select only the music and download it\", \"what's in config.json?\". " +
-    "The AI sees a snapshot of the scan (file list, flags, live feed). It uses your own Anthropic API key: add it under 3:export → # ai." })]);
+    "The AI sees a snapshot of the scan (file list, flags, live feed). It uses your own Anthropic API key: add it under 3:tools → # ai." })]);
   ui.aiInput = el("textarea", { className: "aiin", rows: 2, placeholder: "ask, or tell it what to do — e.g. scrape the site for every file  (Enter sends)", spellcheck: false });
   ui.aiSend = btn("send", null, "primary");
   ui.aiStop = btn("stop", "stop", "danger");
   ui.aiStop.hidden = true;
-  ui.aiNew = btn("new chat", null, "", "Forget the conversation so far");
+  ui.aiNew = btn("new chat", null, "q", "Forget the conversation so far");
   ui.aiCost = el("span", { className: "aicost", textContent: "no AI requests yet" });
   const aiQuick = (label, prompt) => el("button", { className: "chip aiq", textContent: label, title: prompt, onclick: () => aiAsk(prompt, label) });
   ui.aiTag = el("button", { className: "chip aiq", textContent: "tag all files", title: "Label every file (character, enemy, music, …) — shows an estimate first" });
@@ -3700,22 +4449,40 @@ if __name__ == "__main__":
     el("div", { className: "row" }, [ui.aiInput, ui.aiSend, ui.aiStop]),
   ]);
 
+  // ── flags pane (6:flags) ──
+  ui.fxSum = el("span", { className: "fxsum", textContent: "no flag scan yet" });
+  ui.fxExport = btn("export report ▾", null, "k k-blu", "Download every finding as text, JSON or CSV");
+  ui.fxMenu = el("div", { className: "menu", hidden: true }, [["txt", "readable text"], ["json", "JSON (everything)"], ["csv", "CSV (one row per finding)"]].map(([f, t]) =>
+    el("button", { textContent: "report." + f + "  # " + t, onclick: () => { ui.fxMenu.hidden = true; exportFlagReport(f); } })));
+  ui.fxExport.onclick = (e) => { e.stopPropagation(); ui.fxMenu.hidden = !ui.fxMenu.hidden; };
+  ui.fxOwners = el("div", { className: "fxowners", hidden: true });
+  ui.fxChips = el("div", { className: "chips" });
+  ui.fxList = el("div", { className: "fxlist", role: "listbox", tabIndex: 0, "aria-label": "Flagged files" });
+  ui.fxDet = el("div", { className: "fxdet" });
+  ui.panes.flags = el("div", { className: "pane" }, [
+    el("div", { className: "row" }, [el("label", { className: "field", title: "Official names to look for (auto-detected from the page; edit freely). Every spelling is matched." }, [el("span", { className: "gl fl", textContent: "names:" }), ui.flagNames]), ui.flagBtn]),
+    el("div", { className: "row" }, [ui.fxSum, el("span", { className: "sp" }), el("div", { className: "menuwrap" }, [ui.fxExport, ui.fxMenu])]),
+    ui.fxOwners,
+    ui.fxChips,
+    el("div", { className: "fxsplit" }, [ui.fxList, ui.fxDet]),
+  ]);
+
   // ── activity pane ──
   ui.log = el("div", { className: "log", role: "log" });
-  ui.clearLog = btn("clear", null);
-  ui.copyLog = btn("copy log", null);
+  ui.clearLog = btn("clear", null, "q");
+  ui.copyLog = btn("copy log", null, "k k-cya");
   ui.panes.activity = el("div", { className: "pane" }, [ui.log, el("div", { className: "row", style: "justify-content:flex-end" }, [ui.copyLog, ui.clearLog])]);
 
   // ── footer ──
   ui.fill = el("div", { className: "fill" });
-  ui.status = el("div", { className: "status", textContent: "ready · 1-4 switch tabs · / search · alt+shift+a hide" });
+  ui.status = el("div", { className: "status", textContent: "ready · 1-6 switch tabs · / search · alt+shift+a hide" });
   ui.cancel = btn("Cancel", "stop", "danger");
   ui.cancel.hidden = true;
-  ui.html = btn("Standalone HTML", null, "", "One self-contained .html file that runs offline");
+  ui.html = btn("Standalone HTML", null, "k k-cya", "One self-contained .html file that runs offline");
   ui.zip = btn("Download ZIP", "download", "primary", "Selected files in their folder layout, ready to run offline");
   ui.toast = el("div", { className: "toast" });
 
-  ui.content = el("div", { className: "content" }, [ui.panes.assets, ui.panes.live, ui.panes.export, ui.panes.activity, ui.panes.ai]);
+  ui.content = el("div", { className: "content" }, [ui.panes.assets, ui.panes.live, ui.panes.export, ui.panes.activity, ui.panes.ai, ui.panes.flags]);
   ui.body = el("div", { style: "display:contents" }, [
     tabBar, ui.content,
     el("div", { className: "foot" }, [el("div", { className: "prog" }, ui.fill), el("div", { className: "fbar" }, [ui.status, ui.cancel, ui.html, ui.zip])]),
@@ -3824,29 +4591,194 @@ if __name__ == "__main__":
     };
     const nFlagged = state.items.filter((x) => x.flags).length;
     const flagChip = nFlagged ? chip("flagged", "__flagged", nFlagged) : null;
-    if (flagChip) { flagChip.style.setProperty("--c", "#d8b66a"); flagChip.title = "Files containing copyright notices, licenses or official names"; }
+    if (flagChip) { flagChip.style.setProperty("--c", "#e0686a"); flagChip.title = "Files with flag findings (details in 6:flags)"; }
     const aiChip = state.aiMatches ? chip("ai: " + (state.aiQuery || "").slice(0, 24), "__ai", state.aiMatches.size) : null;
     if (aiChip) { aiChip.style.setProperty("--c", "#bf8ad4"); aiChip.title = "Files the AI matched to: " + state.aiQuery; }
     ui.chips.replaceChildren(chip("All", null, state.items.length), ...(aiChip ? [aiChip] : []), ...(flagChip ? [flagChip] : []), ...Object.keys(counts).sort().map((t) => chip(t, t, counts[t])));
   }
 
-  const flagMarks = (it) => {
-    const f = it.flags;
-    if (!f) return [];
-    const out = [];
-    if (f.copyright.length) out.push(el("span", { className: "flag c", textContent: "©", title: f.copyright[0] }));
-    else if (f.license.length) out.push(el("span", { className: "flag l", textContent: "lic", title: f.license[0] }));
-    if (f.names.length) out.push(el("span", { className: "flag n", textContent: "name", title: f.names.map(([n, c]) => n + " ×" + c).join(", ") }));
-    return out;
+  const fTag = (c, tip) => el("span", { className: "ftag", style: "--c:" + FLAG_CATS[c][1], textContent: c, title: FLAG_CATS[c][0] + (tip ? " · " + tip : "") });
+  const flagTags = (it) => it.fcats ? [el("span", { className: "ftags", title: flagSummary(it) + " · score " + it.score }, [...it.fcats].slice(0, 7).map((c) => fTag(c)))] : [];
+  const findingsStrip = (it) => {
+    const total = Object.values(it.fcounts || {}).reduce((x, n) => x + n, 0);
+    return el("div", { className: "fxstrip" }, [
+      ...it.findings.slice(0, 3).map((f) => el("div", {}, [fTag(f.c), el("span", { className: "fxl", textContent: f.loc }), el("span", { textContent: f.s.slice(0, 180) })])),
+      el("button", { className: "lnk", textContent: total + " finding" + (total === 1 ? "" : "s") + " · score " + it.score + " · open in 6:flags →", onclick: () => { state.flagSel = it.path; showTab("flags"); } }),
+    ]);
   };
-  const flagBox = (it) => {
-    const f = it.flags, rows = [];
-    f.copyright.forEach((x) => rows.push(el("div", {}, [el("b", { className: "c", textContent: "©    " }), x])));
-    f.license.forEach((x) => rows.push(el("div", {}, [el("b", { className: "l", textContent: "lic  " }), x])));
-    if (f.names.length) rows.push(el("div", {}, [el("b", { className: "n", textContent: "name " }), f.names.map(([n, c]) => n + " ×" + c).join(", ")]));
-    f.nameSnips.forEach((x) => rows.push(el("div", {}, [el("b", { className: "n", textContent: "  …  " }), x])));
-    return el("div", { className: "flags" }, [el("h5", { textContent: "flags" }), ...rows]);
-  };
+  const scoreBar = (x) => { const n = Math.max(1, Math.ceil(x / 25)); return el("span", { className: "sbar " + (x >= 50 ? "hi" : x >= 25 ? "mid" : "lo"), textContent: "▮".repeat(n) + "▯".repeat(4 - n), title: "score " + x }); };
+
+  // ── 6:flags: files ranked by score on the left, every finding of the chosen file on the right ──
+  state.flagOn = new Set(FLAG_ORDER.filter((c) => c !== "B"));
+  state.flagSel = null;
+  function renderFlags() {
+    const rep = state.flagReport;
+    const n = rep ? rep.flagged : 0;
+    ui.badgeFlags.textContent = String(n);
+    ui.badgeFlags.hidden = !n;
+    if (activeTab !== "flags") return;
+    if (!rep) {
+      ui.fxSum.textContent = "no flag scan yet";
+      ui.fxOwners.hidden = true;
+      ui.fxChips.replaceChildren(...FLAG_ORDER.map((c) => el("span", { className: "chip", style: "--c:" + FLAG_CATS[c][1] }, [el("i"), FLAG_CATS[c][0]])));
+      ui.fxList.replaceChildren(el("div", { className: "empty", textContent: "nothing scanned yet" }));
+      const go = btn("scan for flags", null, "k k-red");
+      go.onclick = () => ui.flagBtn.click();
+      ui.fxDet.replaceChildren(el("div", { className: "empty fxintro" }, [
+        "scans every file — and inside zips, unity bundles, glb models, data: uris and base64 — for copyright notices, trademarks, the game's names in any spelling, owners, credits, licenses, third-party libraries, links and hidden metadata (png / jpeg / gif / webp / mp3 / ogg / flac / wav / mp4 / fonts / gltf)",
+        el("br"), go]));
+      return;
+    }
+    ui.fxSum.textContent = "scanned " + rep.scanned + " file" + (rep.scanned === 1 ? "" : "s") + (rep.inner ? " · " + rep.inner + " inside zips/bundles" : "") + " · " + rep.flagged + " flagged" + (rep.ms ? " · " + (rep.ms / 1000).toFixed(1) + "s" : "");
+    const owners = [...rep.owners.values()].sort((a, b) => b.n - a.n).slice(0, 4);
+    const kids = [];
+    if (owners.length) {
+      kids.push(el("span", { className: "dim", textContent: "# looks like it belongs to " }));
+      owners.forEach((o, i) => kids.push(i ? el("span", { className: "dim", textContent: " · " }) : null,
+        el("b", { className: "own", textContent: o.name, title: Object.entries(o.src).map(([c, k]) => FLAG_CATS[c][0] + " ×" + k).join(", ") + " · in " + o.files.size + " file(s)" })));
+    }
+    if (rep.suggest.length) {
+      kids.push(el("span", { className: "dim", textContent: (owners.length ? "   " : "") + "# names not in your list: " }));
+      rep.suggest.slice(0, 5).forEach((x) => kids.push(el("button", { className: "chip addname", textContent: "+ " + x, title: "Add to the names to look for, then scan again", onclick: () => addFlagName(x) })));
+    }
+    ui.fxOwners.hidden = !kids.length;
+    ui.fxOwners.replaceChildren(...kids.filter(Boolean));
+    ui.fxChips.replaceChildren(...FLAG_ORDER.map((c) => el("span", {
+      className: "chip" + (state.flagOn.has(c) ? " on" : ""), style: "--c:" + FLAG_CATS[c][1], role: "button",
+      title: (state.flagOn.has(c) ? "Hide " : "Show ") + FLAG_CATS[c][0] + (c === "O" ? " (unique owners)" : ""),
+      onclick: () => { if (state.flagOn.has(c)) state.flagOn.delete(c); else state.flagOn.add(c); renderFlags(); },
+    }, [el("i"), FLAG_CATS[c][0], el("span", { className: "n", textContent: String(rep.totals[c] || 0) })])));
+    const entries = flagEntries(false).sort((a, b) => b.score - a.score || a.path.localeCompare(b.path));
+    if (!entries.some((e) => e.path === state.flagSel)) state.flagSel = entries.length ? entries[0].path : null;
+    ui.fxList.replaceChildren(...entries.slice(0, 2000).map((e) => el("div", {
+      className: "fxit" + (e.path === state.flagSel ? " sel" : "") + (e.checked === false ? " off" : ""), title: e.path + (e.isPage ? " (the page)" : ""), role: "option",
+      onclick: () => { state.flagSel = e.path; renderFlags(); },
+    }, [scoreBar(e.score), el("span", { className: "fxp", textContent: (e.isPage ? "⌂ " : "") + e.path }), el("span", { className: "ftags" }, [...(e.fcats || "")].filter((c) => state.flagOn.has(c)).map((c) => fTag(c)))])),
+      ...(entries.length ? [] : [el("div", { className: "empty", textContent: rep.flagged ? "no files in the chosen categories" : "nothing flagged — clean" })]));
+    const sel = ui.fxList.querySelector(".sel");
+    if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: "nearest" });
+    renderFlagDetail(entries.find((e) => e.path === state.flagSel));
+  }
+  function renderFlagDetail(e) {
+    if (!e) { ui.fxDet.replaceChildren(el("div", { className: "empty", textContent: "pick a file on the left" })); return; }
+    const fs = e.findings.filter((f) => state.flagOn.has(f.c));
+    const total = Object.values(e.fcounts || {}).reduce((x, n) => x + n, 0);
+    const item = e.isPage ? null : e;
+    const tick = item ? btn(item.checked ? "untick" : "tick", null, "k k-yel", item.checked ? "Leave this file out of downloads" : "Include this file in downloads") : null;
+    const open = item ? btn("open", null, "q", "Show it in 1:assets") : null;
+    if (tick) tick.onclick = () => { item.checked = !item.checked; renderList(); renderFlags(); };
+    if (open) open.onclick = () => { showTab("assets"); showPreview(item); };
+    const head = el("div", { className: "fxh" }, [el("b", { textContent: e.path, title: e.path }),
+      el("span", { className: "dim", textContent: (e.size != null ? fmtBytes(e.size) + " · " : "") + total + " finding" + (total === 1 ? "" : "s") + " · score " + e.score }), el("span", { className: "sp" }), tick, open]);
+    const rows = fs.map((f) => {
+      const extra = f.own ? "owner → " + f.own : f.lib ? "library → " + f.lib : f.note || (f.name && f.name.toLowerCase() !== String(f.v).toLowerCase() ? "= " + f.name : "");
+      const row = el("div", { className: "fx", title: (f.in ? "inside " + f.in + "\n" : "") + "click for more context" }, [
+        el("span", { className: "fxl", textContent: f.loc }),
+        el("span", { className: "fxt" }, [fTag(f.c), f.meta && f.c !== "M" ? fTag("M", f.ctx) : null]),
+        el("span", { className: "fxb" }, [
+          f.in ? el("span", { className: "fxin", textContent: f.in + " › " }) : null,
+          f.h[0] > 30 ? "…" + f.s.slice(f.h[0] - 28, f.h[0]) : f.s.slice(0, f.h[0]), el("mark", { style: "--c:" + FLAG_CATS[f.c][1], textContent: f.s.slice(f.h[0], f.h[1]) }), f.s.slice(f.h[1]),
+          f.ctx || extra ? el("span", { className: "fxc", textContent: "  # " + [f.ctx, extra].filter(Boolean).join(" · ") }) : null,
+        ]),
+      ]);
+      row.onclick = () => toggleFlagContext(row, e, f);
+      return row;
+    });
+    const hidden = total - e.findings.length;
+    if (hidden > 0) rows.push(el("div", { className: "fx more", textContent: "… " + hidden + " more of the same kind not listed (the first " + FLAG_CAP.N + " names / " + FLAG_CAP.U + " links / " + FLAG_CAP.C + " notices per file are kept)" }));
+    if (!rows.length) rows.push(el("div", { className: "empty", textContent: "no findings in the chosen categories" }));
+    const nm = new Map();
+    for (const f of e.findings) if (f.c === "N") nm.set(f.v, (nm.get(f.v) || 0) + 1);
+    const foot = [];
+    if (nm.size) {
+      const add = btn("add to name stripper", null, "k k-yel", "Replace these names in downloads (3:tools → strip → replace names). Copyright and license lines are never changed.");
+      add.onclick = () => addStripNames([...new Set(e.findings.filter((f) => f.c === "N").map((f) => f.name || f.v))]);
+      foot.push(el("div", { className: "fxfoot" }, [el("span", { className: "dim", textContent: "names here: " }), el("span", { className: "nm", textContent: [...nm].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => k + " ×" + v).join(" · ") }), el("span", { className: "sp" }), add]));
+    }
+    ui.fxDet.replaceChildren(head, el("div", { className: "fxrows" }, rows), ...foot);
+  }
+  // Click a finding: show the lines around it (read again from the file; findings inside bundles show their snippet only).
+  async function toggleFlagContext(row, e, f) {
+    if (row.nextSibling && row.nextSibling.classList && row.nextSibling.classList.contains("fxctx")) { row.nextSibling.remove(); return; }
+    const box = el("pre", { className: "fxctx", textContent: "…" });
+    row.after(box);
+    try {
+      if (f.in || !/^\d+:\d+$/.test(f.loc)) { box.textContent = (f.in ? "inside " + f.in + "\n" : "") + f.s; return; }
+      const txt = e.isPage ? await getPageHtml(state.win, ui.original.checked) : decodeUtf8(await getData(e));
+      if (txt == null) { box.textContent = f.s; return; }
+      const [ln, col] = f.loc.split(":").map(Number), lines = txt.split("\n");
+      const out = [];
+      for (let k = Math.max(1, ln - 2); k <= Math.min(lines.length, ln + 2); k++) {
+        let t = lines[k - 1];
+        const start = t.length > 220 ? Math.max(0, (k === ln ? col : 1) - 110) : 0;
+        t = (start ? "…" : "") + t.slice(start, start + 220) + (t.length > start + 220 ? "…" : "");
+        out.push(el("div", { className: k === ln ? "hit" : "" }, [el("span", { className: "fxl", textContent: String(k).padStart(6) + "  " }), t]));
+      }
+      box.replaceChildren(...out);
+    } catch (err) { box.textContent = "couldn't read the file: " + err.message; }
+  }
+  function addFlagName(x) {
+    ui.flagNames.value = parseNames(ui.flagNames.value + ", " + x).reverse().join(", ");
+    flagNamesEdited = true;
+    ui.flagNames.dispatchEvent(new Event("input", { bubbles: true }));
+    run((ctx) => flagFiles(state.win, ctx.signal));
+  }
+  function addStripNames(list) {
+    const cur = parseNames(ui.stripWords.value), have = new Set(cur.map((x) => x.toLowerCase()));
+    const add = list.filter((x) => !have.has(x.toLowerCase()));
+    ui.stripWords.value = [...cur, ...add].join(", ");
+    ui.stripWords.dispatchEvent(new Event("input", { bubbles: true }));
+    toast(add.length ? "Name stripper will replace: " + add.join(", ") + " (3:tools → strip)" : "Those names are already in the name stripper");
+    log(add.length ? "Added to the name stripper: " + add.join(", ") + " — they become \"" + (ui.stripWordsWith.value || "your game") + "\" in downloads (copyright and license lines are left alone)" : "Names already in the name stripper", "ok");
+  }
+  function exportFlagReport(fmt) {
+    const rep = state.flagReport;
+    if (!rep) return log("Run a flag scan first", "warn");
+    const entries = flagEntries(true).sort((a, b) => b.score - a.score);
+    const site = siteNameOf(state.win), stamp = new Date(rep.at).toISOString();
+    let out, mime;
+    if (fmt === "json") {
+      out = JSON.stringify({ page: state.win.location.href.split("#")[0], scanned: stamp, files: rep.scanned, insideBundles: rep.inner, flagged: rep.flagged, totals: Object.fromEntries(FLAG_ORDER.map((c) => [FLAG_CATS[c][0], rep.totals[c] || 0])),
+        owners: [...rep.owners.values()].sort((a, b) => b.n - a.n).map((o) => ({ name: o.name, mentions: o.n, sources: o.src, files: [...o.files] })),
+        names: Object.fromEntries([...rep.names].map(([k, v]) => [k, v.n])), domains: Object.fromEntries([...rep.domains].map(([k, v]) => [k, v.n])),
+        licenses: Object.fromEntries([...rep.licenses].map(([k, v]) => [k, v.n])), libraries: [...rep.libs.keys()], suggestedNames: rep.suggest,
+        results: entries.map((e) => Object.assign({ path: e.path, page: e.isPage || undefined }, flagJson(e))) }, null, 2);
+      mime = "application/json";
+    } else if (fmt === "csv") {
+      const q = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+      const rows = [["file", "score", "category", "location", "context", "inside", "value", "owner_or_library", "snippet"].join(",")];
+      for (const e of entries) for (const f of e.findings) rows.push([e.path, e.score, FLAG_CATS[f.c][0], f.loc, f.ctx, f.in, f.v, f.own || f.lib || f.note, f.s].map(q).join(","));
+      out = rows.join("\r\n");
+      mime = "text/csv";
+    } else {
+      const L = ["asset-ripper flag report", "page:    " + state.win.location.href.split("#")[0], "scanned: " + stamp + " · " + rep.scanned + " files" + (rep.inner ? " + " + rep.inner + " inside bundles" : "") + " · " + rep.flagged + " flagged", ""];
+      L.push("totals:  " + FLAG_ORDER.map((c) => FLAG_CATS[c][0] + " " + (rep.totals[c] || 0)).join(" · "));
+      if (rep.owners.size) L.push("owners:  " + [...rep.owners.values()].sort((a, b) => b.n - a.n).map((o) => o.name + " (" + o.n + ")").join(", "));
+      if (rep.licenses.size) L.push("licenses: " + [...rep.licenses].map(([k, v]) => k + " ×" + v.n).join(", "));
+      if (rep.libs.size) L.push("libraries: " + [...rep.libs.keys()].join(", "));
+      if (rep.domains.size) L.push("domains: " + [...rep.domains].sort((a, b) => b[1].n - a[1].n).map(([k, v]) => k + " ×" + v.n + (v.note === "tracker/ads" ? " (tracker)" : "")).join(", "));
+      L.push("", "C copyright · T trademark · N name · O owner · K credit · L license · B library · U link · M metadata", "");
+      for (const e of entries) {
+        L.push(e.path + (e.isPage ? " (page)" : "") + "   score " + e.score + "   [" + e.fcats + "]");
+        for (const f of e.findings) L.push("  " + f.c + "  " + (f.loc + (f.in ? " in " + f.in : "")).padEnd(14) + "  " + f.s + (f.ctx ? "   # " + f.ctx : "") + (f.own ? " · owner " + f.own : "") + (f.lib ? " · library " + f.lib : ""));
+        L.push("");
+      }
+      out = L.join("\n");
+      mime = "text/plain";
+    }
+    triggerDownload(enc.encode(out), site + "-flags." + fmt, mime);
+    log("Saved the flag report as " + site + "-flags." + fmt, "ok");
+  }
+  ui.fxList.addEventListener("keydown", (ev) => {
+    if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp" && ev.key !== "x") return;
+    ev.preventDefault();
+    const entries = flagEntries(false).sort((a, b) => b.score - a.score || a.path.localeCompare(b.path));
+    const i = entries.findIndex((e) => e.path === state.flagSel);
+    if (ev.key === "x") { const e = entries[i]; if (e && !e.isPage) { e.checked = !e.checked; renderList(); renderFlags(); } return; }
+    const next = entries[Math.max(0, Math.min(entries.length - 1, i + (ev.key === "ArrowDown" ? 1 : -1)))];
+    if (next) { state.flagSel = next.path; renderFlags(); }
+  });
+  root.addEventListener("click", (ev) => { if (!ui.fxMenu.hidden && !ev.composedPath().includes(ui.fxMenu) && !ev.composedPath().includes(ui.fxExport)) ui.fxMenu.hidden = true; });
 
   // Live view of the crawler: one lane per agent, plus totals. Stays up for a few seconds after it finishes.
   let agentHideTimer = 0;
@@ -3884,20 +4816,15 @@ if __name__ == "__main__":
   }
 
   function renderPageFlag() {
-    const pf = state.pageFlags;
-    ui.pageFlag.hidden = !pf;
-    if (!pf) return;
-    ui.pageFlag.replaceChildren(el("b", { textContent: "⚑ page " }), el("span", { textContent: pagePathOf(state.win) }), "  ",
-      ...flagMarks({ flags: pf }), "  ", el("span", { className: "dim", textContent: (pf.copyright[0] || pf.license[0] || pf.nameSnips[0] || "").slice(0, 140) }));
-    ui.pageFlag.onclick = () => {
-      state.previewItem = null;
-      ui.preview.hidden = false;
-      ui.pTitle.textContent = pagePathOf(state.win);
-      ui.pSub.textContent = "page HTML · flags";
-      ui.pBody.replaceChildren(flagBox({ flags: pf }));
-      renderList();
-    };
+    const rep = state.flagReport;
+    ui.pageFlag.hidden = !rep || !rep.flagged;
+    if (ui.pageFlag.hidden) return;
+    ui.pageFlag.replaceChildren(el("b", { textContent: "⚑ " + rep.flagged + " flagged" }),
+      ...FLAG_ORDER.filter((c) => rep.totals[c] && c !== "B").map((c) => el("span", { className: "fsum" }, [fTag(c), String(rep.totals[c])])),
+      el("span", { className: "sp" }), el("span", { className: "dim", textContent: (rep.owners.size ? "belongs to " + topOwner(rep) + " · " : "") + "open 6:flags →" }));
+    ui.pageFlag.onclick = () => showTab("flags");
   }
+
 
   function renderList() {
     const vis = visibleItems();
@@ -3919,7 +4846,7 @@ if __name__ == "__main__":
           slash >= 0 ? el("span", { className: "dir", textContent: "‎" + it.path.slice(0, slash + 1) + "‎" }) : null,
           el("span", { className: "name", textContent: it.path.slice(slash + 1) }),
         ]),
-        ...flagMarks(it),
+        ...flagTags(it),
         it.source !== "page" ? el("span", { className: "src " + it.source, textContent: it.source + (it.cached && it.source !== "cache" ? "+c" : "") }) : null,
         el("span", { className: "size", textContent: it.size != null ? fmtBytes(it.size) : "-" }),
       ]);
@@ -3951,7 +4878,7 @@ if __name__ == "__main__":
   function renderEngines() {
     ui.engines.replaceChildren(...state.engines.map((e) => el("span", { className: "eng", textContent: e })));
   }
-  function renderAll() { renderChips(); renderPageFlag(); renderList(); renderEngines(); }
+  function renderAll() { renderChips(); renderPageFlag(); renderList(); renderEngines(); renderFlags(); }
   let renderTimer = 0;
   function scheduleRender() {
     if (renderTimer) return;
@@ -4249,7 +5176,7 @@ if __name__ == "__main__":
     } catch (e) {
       ui.pBody.replaceChildren(el("div", { className: "meta", style: "color:var(--err)", textContent: "Preview failed: " + e.message }), pre(hexDump(data)));
     }
-    if (token === previewToken && it.flags) ui.pBody.prepend(flagBox(it));
+    if (token === previewToken && it.findings && it.findings.length) ui.pBody.prepend(findingsStrip(it));
   }
   ui.pClose.onclick = () => { ui.preview.hidden = true; state.previewItem = null; previewToken++; renderList(); };
   ui.pCopy.onclick = () => state.previewItem && copyText(state.previewItem.url);
@@ -4317,29 +5244,87 @@ if __name__ == "__main__":
     }
   }
 
+  // One file's (or the page's) findings onto its entry, plus the short summary other parts of the tool read.
+  function setItemFlags(it, r) {
+    if (r && r.findings && r.findings.length) {
+      it.findings = r.findings; it.fcounts = r.counts; it.fcats = r.cats; it.score = r.score; it.owners = r.owners || [];
+      const names = new Map();
+      for (const f of r.findings) if (f.c === "N") names.set(f.v, (names.get(f.v) || 0) + 1);
+      it.flags = { copyright: r.findings.filter((f) => f.c === "C").slice(0, 5).map((f) => f.v), license: [...new Set(r.findings.filter((f) => f.c === "L").map((f) => f.v))].slice(0, 5), names: [...names] };
+    } else { it.findings = it.fcounts = it.fcats = it.owners = it.flags = null; it.score = 0; }
+  }
+  const flagEntries = (all) => {
+    const list = [...(state.flagPage ? [state.flagPage] : []), ...state.items.filter((it) => it.findings && it.findings.length)];
+    return all ? list : list.filter((e) => [...(e.fcats || "")].some((c) => state.flagOn.has(c)));
+  };
+  function buildFlagReport(extra = {}) {
+    const entries = flagEntries(true);
+    if (!entries.length && !extra.scanned) { state.flagReport = null; return null; }
+    const rep = { at: extra.at || Date.now(), ms: extra.ms || 0, scanned: extra.scanned || entries.length, inner: extra.inner || 0, flagged: entries.length, totals: {},
+      owners: new Map(), names: new Map(), domains: new Map(), licenses: new Map(), libs: new Map(), suggest: extra.suggest || [] };
+    const bump = (map, key, path, x) => { const v = map.get(key) || Object.assign({ n: 0, files: new Set() }, x); v.n++; v.files.add(path); map.set(key, v); };
+    for (const e of entries) {
+      for (const [c, n] of Object.entries(e.fcounts || {})) rep.totals[c] = (rep.totals[c] || 0) + n;
+      for (const [name, src] of e.owners || []) {
+        const k = normOwner(name);
+        if (!k) continue;
+        const o = rep.owners.get(k) || { name, n: 0, src: {}, files: new Set() };
+        o.n++; o.src[src] = (o.src[src] || 0) + 1; o.files.add(e.path);
+        rep.owners.set(k, o);
+      }
+      for (const f of e.findings) {
+        if (f.c === "N") bump(rep.names, f.v, e.path, { name: f.name });
+        else if (f.c === "U") bump(rep.domains, f.v, e.path, { note: f.note });
+        else if (f.c === "L") bump(rep.licenses, f.v, e.path, {});
+        else if (f.c === "B") bump(rep.libs, f.v, e.path, {});
+      }
+    }
+    rep.totals.O = rep.owners.size;
+    state.flagReport = rep;
+    return rep;
+  }
+  const flagSummary = (e) => FLAG_ORDER.filter((c) => e.fcounts && e.fcounts[c]).map((c) => FLAG_CATS[c][0] + " ×" + e.fcounts[c]).join(", ");
+  const topOwner = (rep) => { const o = [...rep.owners.values()].sort((a, b) => b.n - a.n)[0]; return o ? o.name : ""; };
+
   async function flagFiles(win, signal, { auto = false } = {}) {
+    const t0 = performance.now();
     const names = parseNames(ui.flagNames.value);
-    const nameRx = namesRegex(names);
-    try { state.pageFlags = findFlags(await getPageHtml(win, ui.original.checked), nameRx, false); } catch { state.pageFlags = null; }
-    const limit = auto ? 5e6 : 20e6;
+    const o = { names: nameMatcher(names), signal };
+    const suggest = new Map();
+    const note = (r) => { for (const x of r.suggest || []) { const k = x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""); if (k.length >= 3 && !suggest.has(k)) suggest.set(k, x); } };
+    let inner = 0, scanned = 0;
+    try {
+      const path = pagePathOf(win);
+      const r = await flagBytes(path, enc.encode(await getPageHtml(win, ui.original.checked)), o);
+      note(r);
+      const pg = { path, isPage: true, size: null };
+      setItemFlags(pg, r);
+      state.flagPage = pg.findings ? pg : null;
+    } catch (e) { if (signal && signal.aborted) throw e; state.flagPage = null; }
+    const limit = auto ? 8e6 : 64e6;
     const todo = state.items.filter((it) => it.win === win && (it.size == null || it.size <= limit));
-    let flagged = 0, done = 0;
-    await pool(todo, 4, async (it) => {
+    let done = 0;
+    await pool(todo, auto ? 3 : 4, async (it) => {
       let data;
       try { data = await getData(it, signal); } catch (e) { if (signal && signal.aborted) throw e; return; }
       if (!auto) progress(++done, todo.length, 0, "flagging " + it.path);
       if (data.length > limit) return;
-      const { txt, binary } = await flagText(it, data);
-      it.flags = findFlags(txt, nameRx, binary);
-      if (it.flags) flagged++;
+      let r = null;
+      try { r = await flagBytes(it.path, data, o); } catch (e) { if (signal && signal.aborted) throw e; }
+      scanned++;
+      if (r) { inner += r.inner; note(r); }
+      setItemFlags(it, r);
     }, signal);
+    const have = new Set(names.map((n) => n.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")));
+    const GENERIC = /^(home|play|game|games|menu|loading|untitled|index|main|default|unity|webgl|player|settings|options|new game|level ?\d+|app|my app|react app|document)$/i;
+    const rep = buildFlagReport({ ms: performance.now() - t0, scanned, inner,
+      suggest: [...suggest].filter(([k, x]) => !have.has(k) && !GENERIC.test(x) && x.length <= 40).map(([, x]) => x).slice(0, 8) });
     renderAll();
-    const copies = state.items.filter((x) => x.flags && x.flags.copyright.length).length;
-    const named = state.items.filter((x) => x.flags && x.flags.names.length).length;
-    const pf = state.pageFlags;
-    if (pf) log("Flagged page " + pagePathOf(win) + ": " + [pf.copyright.length ? "copyright notice" : "", pf.license.length ? "license" : "", pf.names.length ? "names " + pf.names.map(([n, c]) => n + " ×" + c).join(", ") : ""].filter(Boolean).join(", "), "warn");
-    log("Flagged " + flagged + " file(s): " + copies + " with copyright notices, " + named + " with official names" +
-      (names.length ? " (" + names.join(", ") + ")" : " (no names set)") + " — filter with the 'flagged' chip", flagged ? "warn" : "ok");
+    const t = rep.totals, pf = state.flagPage;
+    if (pf) log("Flagged page " + pf.path + ": " + flagSummary(pf), "warn");
+    log("Flag scan: " + scanned + " file(s)" + (inner ? " + " + inner + " inside bundles" : "") + " · " + rep.flagged + " flagged" +
+      (rep.flagged ? " · " + FLAG_ORDER.filter((c) => t[c]).map((c) => FLAG_CATS[c][0] + " " + t[c]).join(" · ") : "") + " · " + (rep.ms / 1000).toFixed(1) + "s" +
+      (rep.owners.size ? " · looks like it belongs to " + topOwner(rep) : "") + (rep.flagged ? " — see 6:flags" : ""), rep.flagged ? "warn" : "ok");
   }
 
   async function doScan(ctx) {
@@ -4355,7 +5340,7 @@ if __name__ == "__main__":
     await scanContext(win, { stealth: ui.stealth.checked, deep: ui.deep.checked, log, signal: ctx.signal, agents: ui.turbo.checked ? 64 : Math.max(2, Math.min(48, +ui.agentsN.value || 24)), turbo: ui.turbo.checked });
     state.engines = detectEngines(win, state.items);
     if (!flagNamesEdited) ui.flagNames.value = detectGameNames(win).join(", ");
-    state.pageFlags = null;
+    state.flagPage = null;
     renderAll();
     log("Scan complete: " + state.items.length + " assets" + (state.engines.length ? " · engine: " + state.engines.join(", ") : ""), "ok");
     if (!ui.stealth.checked) fillSizes(win, ctx.signal, ui.turbo.checked).then(updateCount, () => {}).then(() => flagFiles(win, null, { auto: true })).catch(() => {});
@@ -4461,14 +5446,15 @@ if __name__ == "__main__":
     const st = stripperFor({ ...o, strip: true }, null);
     const out = [];
     let changed = 0, zipped = false;
-    const flagRx = namesRegex(parseNames(ui.flagNames.value));
+    const fo = { names: nameMatcher(parseNames(ui.flagNames.value)) };
     const flaggedFiles = [];
-    const process = (path, data) => {
+    const process = async (path, data) => {
       if (data) {
-        const ext0 = (path.match(/\.([a-z0-9]+)$/i) || [, ""])[1].toLowerCase();
-        const asText = STRIP_TEXT.test(ext0) || TEXT_EXT.test(ext0) ? decodeUtf8(data) : null;
-        const f = findFlags(asText != null ? asText : new TextDecoder("latin1").decode(data.subarray(0, 20e6)), flagRx, asText == null);
-        if (f) flaggedFiles.push(path + "  " + [f.copyright.length ? "©" : f.license.length ? "lic" : "", f.names.length ? "name: " + f.names.map(([n]) => n).join(", ") : ""].filter(Boolean).join("  "));
+        try {
+          const r = await flagBytes(path, data, fo);
+          const c = r.findings.find((f) => f.c === "C");
+          if (r.findings.length) flaggedFiles.push(path + "  [" + r.cats + "] score " + r.score + (c ? "  " + c.v.slice(0, 80) : ""));
+        } catch {}
       }
       const ext = (path.match(/\.([a-z0-9]+)$/i) || [, ""])[1].toLowerCase();
       if (data && STRIP_TEXT.test(ext)) {
@@ -4490,13 +5476,13 @@ if __name__ == "__main__":
         log("Reading " + f.name + " (" + entries.length + " files)");
         for (const e of entries) {
           if (!e.data) { log("Skipped " + e.name + " (unsupported compression " + e.method + ")", "warn"); continue; }
-          process(files.length > 1 ? f.name.replace(/\.zip$/i, "") + "/" + e.name : e.name, e.data);
+          await process(files.length > 1 ? f.name.replace(/\.zip$/i, "") + "/" + e.name : e.name, e.data);
         }
-      } else process(f.webkitRelativePath || f.name, bytes);
+      } else await process(f.webkitRelativePath || f.name, bytes);
     }
     log("Stripper: " + st.summary() + " · " + changed + " file(s) changed", st.count ? "ok" : "warn");
     if (flaggedFiles.length) {
-      log("Flagged " + flaggedFiles.length + " file(s) with copyright notices, licenses or official names:", "warn");
+      log("Flagged " + flaggedFiles.length + " file(s) [C copyright · T trademark · N name · O owner · K credit · L license · B library · U link · M metadata]:", "warn");
       flaggedFiles.slice(0, 40).forEach((x) => log("  ⚑ " + x, "warn"));
       if (flaggedFiles.length > 40) log("  … and " + (flaggedFiles.length - 40) + " more", "warn");
     }
@@ -4546,7 +5532,7 @@ if __name__ == "__main__":
     if (!path.includes(host) || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = path[0];
     if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) && t.type !== "checkbox") { if (e.key === "Escape") t.blur(); return; }
-    const tabKeys = { 1: "assets", 2: "live", 3: "export", 4: "activity", 5: "ai" };
+    const tabKeys = { 1: "assets", 2: "live", 3: "export", 4: "activity", 5: "ai", 6: "flags" };
     if (tabKeys[e.key]) showTab(tabKeys[e.key]);
     else if (e.key === "/") (activeTab === "live" ? ui.fSearch : ui.filter).focus();
     else return;
@@ -4566,7 +5552,7 @@ if __name__ == "__main__":
     if (window.__assetRipper && window.__assetRipper.destroy === destroy) delete window.__assetRipper;
   }
   ui.close.onclick = destroy;
-  window.__assetRipper = { destroy, state, mon, throttle, version: "3.4.1" };
+  window.__assetRipper = { destroy, state, mon, throttle, version: "3.5", flagBytes, nameMatcher };
 
   // ───────────────────────────── AI: Claude, with the user's own API key ─────────────────────────────
   // Uses Anthropic's official JS SDK, loaded from a CDN the first time the AI is used. The key lives in memory
@@ -4608,7 +5594,7 @@ if __name__ == "__main__":
   })());
   async function aiClient() {
     const key = ui.aiKey.value.trim();
-    if (!key) throw new Error("add your Anthropic API key under 3:export → # ai first");
+    if (!key) throw new Error("add your Anthropic API key under 3:tools → # ai first");
     const Anthropic = await loadSdk();
     aiState.Anthropic = Anthropic;
     if (!aiState.client || aiState.clientKey !== key) {
@@ -4622,7 +5608,7 @@ if __name__ == "__main__":
   const aiErrText = (e) => {
     const A = aiState.Anthropic;
     if (A && e instanceof A.APIUserAbortError) return "stopped";
-    if (A && e instanceof A.AuthenticationError) return "the API key was rejected — check it under 3:export → # ai";
+    if (A && e instanceof A.AuthenticationError) return "the API key was rejected — check it under 3:tools → # ai";
     if (A && e instanceof A.PermissionDeniedError) return "this key isn't allowed to do that (permission denied)";
     if (A && e instanceof A.NotFoundError) return "that model isn't available to this key (" + e.message + ")";
     if (A && e instanceof A.RateLimitError) return "rate limited, or the workspace's spend limit is reached — wait a bit or raise the limit";
@@ -4661,15 +5647,19 @@ if __name__ == "__main__":
     L.push("", "## Files (path | type | size | how found | ai tag | flags)");
     const files = state.items.slice().sort((a, b) => a.path.localeCompare(b.path));
     for (const it of files.slice(0, maxFiles)) {
-      const f = it.flags ? [it.flags.copyright.length ? "©" : "", it.flags.license.length ? "license" : "", it.flags.names.length ? "names" : ""].filter(Boolean).join("+") : "";
+      const f = it.fcats ? "flags " + it.fcats : "";
       L.push([it.path, it.type, it.size != null ? fmtBytes(it.size) : "?", it.source, it.aiTag || "", f].join(" | "));
     }
     if (files.length > maxFiles) L.push("… and " + (files.length - maxFiles) + " more files not listed");
-    const pf = state.pageFlags, flagged = state.items.filter((x) => x.flags);
-    if (pf || flagged.length) {
-      L.push("", "## Flags (copyright notices, licenses, official names)");
-      if (pf) L.push("page: " + [...pf.copyright, ...pf.license].slice(0, 3).map((x) => x.slice(0, 160)).join(" … ") + (pf.names.length ? " | names: " + pf.names.map(([n, c]) => n + "×" + c).join(", ") : ""));
-      for (const it of flagged.slice(0, 40)) L.push(it.path + ": " + [...it.flags.copyright, ...it.flags.license].slice(0, 2).map((x) => x.slice(0, 160)).join(" … ") + (it.flags.names.length ? " | names: " + it.flags.names.map(([n, c]) => n + "×" + c).join(", ") : ""));
+    const fr = state.flagReport;
+    if (fr && fr.flagged) {
+      L.push("", "## Flags (C copyright · T trademark · N name · O owner · K credit · L license · B library · U link · M metadata)");
+      L.push("totals: " + FLAG_ORDER.filter((c) => fr.totals[c]).map((c) => FLAG_CATS[c][0] + " " + fr.totals[c]).join(", "));
+      if (fr.owners.size) L.push("likely owners: " + [...fr.owners.values()].sort((a, b) => b.n - a.n).slice(0, 5).map((o) => o.name + " (" + Object.entries(o.src).map(([c, n]) => c + "×" + n).join(" ") + ")").join(", "));
+      if (fr.licenses.size) L.push("licenses: " + [...fr.licenses].slice(0, 10).map(([k, v]) => k + "×" + v.n).join(", "));
+      if (fr.libs.size) L.push("libraries: " + [...fr.libs.keys()].slice(0, 15).join(", "));
+      for (const e of flagEntries(true).sort((a, b) => b.score - a.score).slice(0, 40))
+        L.push(e.path + " (score " + e.score + ", " + e.fcats + "): " + e.findings.slice(0, 4).map((f) => "[" + f.c + " " + f.loc + "] " + String(f.v).slice(0, 100)).join(" ; "));
     }
     const players = [...mon.players.values()].sort((a, b) => b.last - a.last).slice(0, 30);
     if (players.length) {
@@ -4725,6 +5715,8 @@ if __name__ == "__main__":
       input_schema: { type: "object", properties: { path: { type: "string" }, max_chars: { type: "integer", minimum: 200, maximum: 30000 } }, required: ["path"], additionalProperties: false } },
     { name: "flag_files", description: "Search the files for copyright notices, licenses and official names. names: comma-separated official names to look for (optional; the panel auto-detects some).",
       input_schema: { type: "object", properties: { names: { type: "string" } }, additionalProperties: false } },
+    { name: "get_flags", description: "Flag scan results (run flag_files first). Without a path: totals, likely owners, names, domains, licenses, libraries and the highest-scoring files. With a path: every finding in that file (location, category, context, snippet).",
+      input_schema: { type: "object", properties: { path: { type: "string" }, category: { type: "string", enum: Object.values(FLAG_CATS).map((x) => x[0]) } }, additionalProperties: false } },
     { name: "tag_files", description: "Label every file with a category (character, enemy, music, level-data, …) using a separate cheap AI request. Costs a little; the user is asked if it's over $0.10.",
       input_schema: { type: "object", properties: {}, additionalProperties: false } },
     { name: "set_option", description: "Turn a panel setting on or off. Settings: " + Object.keys(OPTION_KEYS).join(", ") + ". turbo asks the user first.",
@@ -4819,7 +5811,7 @@ if __name__ == "__main__":
     return (it) => (!test || test(it.path + " " + it.type + " " + (it.aiTag || ""))) && (!type || it.type === type) &&
       (!tag || it.aiTag === tag) && (!flagged || !!it.flags) && (!want || want.has(it.path));
   }
-  const fileLine = (it) => [it.path, it.type, it.size != null ? fmtBytes(it.size) : "?", it.source, it.aiTag || "", it.flags ? "flagged" : "", it.checked ? "" : "unticked"].join(" | ");
+  const fileLine = (it) => [it.path, it.type, it.size != null ? fmtBytes(it.size) : "?", it.source, it.aiTag || "", it.fcats ? "flags " + it.fcats + " (score " + it.score + ")" : "", it.checked ? "" : "unticked"].join(" | ");
   function statusText() {
     const byType = {};
     for (const it of state.items) byType[it.type] = (byType[it.type] || 0) + 1;
@@ -4891,6 +5883,24 @@ if __name__ == "__main__":
         return await panelTask((ctx) => flagFiles(state.win, ctx.signal));
       }
       case "tag_files": return await panelTask(aiTagAll);
+      case "get_flags": {
+        const fr = state.flagReport;
+        if (!fr) return "No flag scan yet. Run flag_files first.";
+        const cat = input.category ? FLAG_ORDER.find((c) => FLAG_CATS[c][0] === input.category) : null;
+        if (input.path) {
+          const e = flagEntries(true).find((x) => x.path === input.path) || flagEntries(true).find((x) => x.path.endsWith("/" + input.path));
+          if (!e) return "That file has no findings (or isn't in the list).";
+          return e.path + " — score " + e.score + " — " + flagSummary(e) + "\n" + e.findings.filter((f) => !cat || f.c === cat).map((f) =>
+            "[" + FLAG_CATS[f.c][0] + "] " + f.loc + (f.in ? " inside " + f.in : "") + (f.ctx ? " (" + f.ctx + ")" : "") + ": " + f.s + (f.own ? "  → owner " + f.own : "") + (f.lib ? "  → library " + f.lib : "")).join("\n");
+        }
+        const top = (m, n) => [...m].sort((a, b) => b[1].n - a[1].n).slice(0, n).map(([k, v]) => k + " ×" + v.n + " in " + v.files.size + " file(s)" + (v.note ? " (" + v.note + ")" : "")).join("; ");
+        return ["scanned " + fr.scanned + " files, " + fr.flagged + " flagged",
+          "totals: " + FLAG_ORDER.filter((c) => fr.totals[c]).map((c) => FLAG_CATS[c][0] + " " + fr.totals[c]).join(", "),
+          "likely owners: " + ([...fr.owners.values()].sort((a, b) => b.n - a.n).slice(0, 6).map((o) => o.name + " (" + o.n + " mentions)").join(", ") || "none"),
+          "names: " + (top(fr.names, 12) || "none"), "domains: " + (top(fr.domains, 20) || "none"), "licenses: " + (top(fr.licenses, 10) || "none"), "libraries: " + (top(fr.libs, 15) || "none"),
+          "suggested names not yet in the list: " + (fr.suggest.join(", ") || "none"),
+          "files by score:", ...flagEntries(true).filter((e) => !cat || (e.fcats || "").includes(cat)).sort((a, b) => b.score - a.score).slice(0, 60).map((e) => "  " + e.path + " — " + e.score + " — " + e.fcats)].join("\n");
+      }
       case "set_option": {
         const key = OPTION_KEYS[input.name];
         if (key === "turbo" && input.on && !ui.turbo.checked && !(await aiConfirm("turn on turbo (fast, but noisy and easy for the site to notice)"))) return "The user declined turbo mode.";
@@ -5172,8 +6182,9 @@ if __name__ == "__main__":
       v: 1, savedAt: Date.now(), page: location.href, title: document.title,
       ui: { tab: activeTab, min: ui.panel.classList.contains("min"), max: ui.panel.classList.contains("max"), pos: ui.panel.classList.contains("max") ? savedPos : host.style.cssText,
         feedView: feedState.view, chip: feedState.chip, filter: ui.filter.value, fSearch: ui.fSearch.value },
-      items: state.items.filter((it) => !it.blob).slice(-5000).map((it) => ({ url: it.url, path: it.path, ext: it.ext, inner: it.inner, type: it.type, size: it.size, source: it.source, checked: it.checked, flags: it.flags || undefined, aiTag: it.aiTag || undefined })),
-      pageFlags: state.pageFlags || undefined,
+      items: state.items.filter((it) => !it.blob).slice(-5000).map((it) => ({ url: it.url, path: it.path, ext: it.ext, inner: it.inner, type: it.type, size: it.size, source: it.source, checked: it.checked, aiTag: it.aiTag || undefined,
+        fx: it.findings ? { f: it.findings.slice(0, 30), n: it.fcounts, c: it.fcats, s: it.score, o: (it.owners || []).slice(0, 20) } : undefined })),
+      flagPage: state.flagPage ? { path: state.flagPage.path, f: state.flagPage.findings.slice(0, 40), n: state.flagPage.fcounts, c: state.flagPage.fcats, s: state.flagPage.score, o: (state.flagPage.owners || []).slice(0, 20) } : undefined,
       engines: state.engines,
       feed: mon.entries.slice(-1500).map(slimEntry),
       counts: mon.counts,
@@ -5203,11 +6214,13 @@ if __name__ == "__main__":
       it.inner = x.inner || it.inner;
       it.type = x.type || it.type;
       it.checked = x.checked !== false;
-      it.flags = x.flags || null;
+      if (x.fx) setItemFlags(it, { findings: x.fx.f, counts: x.fx.n, cats: x.fx.c, score: x.fx.s, owners: x.fx.o });
       if (x.aiTag) it.aiTag = x.aiTag;
       it.restored = true;
     }
-    state.pageFlags = d.pageFlags || null;
+    state.flagPage = null;
+    if (d.flagPage) { const pg = { path: d.flagPage.path, isPage: true, size: null }; setItemFlags(pg, { findings: d.flagPage.f, counts: d.flagPage.n, cats: d.flagPage.c, score: d.flagPage.s, owners: d.flagPage.o }); state.flagPage = pg; }
+    buildFlagReport({});
     state.engines = d.engines || [];
     for (const x of d.feed || []) { x.seq = ++mon.seq; x.repeat = x.repeat || 1; mon.entries.push(x); }
     if (d.counts) Object.assign(mon.counts, d.counts);
@@ -5376,7 +6389,7 @@ if __name__ == "__main__":
   if (shell) state.win = shell.frame.contentWindow;
   refreshContexts();
   const restored = restoreSession();
-  if (!restored) log("Asset Ripper ready · keep live capture on and play to catch lazily loaded assets · 1-4 tabs, / search");
+  if (!restored) log("Asset Ripper ready · keep live capture on and play to catch lazily loaded assets · 1-6 tabs, / search");
   if (launch.auto) log("Reopened automatically after page load (userscript)", "ok");
   sess.set("armed", 1);
   if (shell) setupShell(shell); // scans each time the framed page loads
