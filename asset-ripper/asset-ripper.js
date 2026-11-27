@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Asset Ripper
 // @namespace    asset-ripper.local
-// @version      3.5
+// @version      3.6
 // @description  Rip game assets, watch live network and player activity, export offline copies. Reopens after refreshes on tabs where it was open; Alt+Shift+R opens it anywhere.
 // @match        *://*/*
 // @run-at       document-start
@@ -2320,6 +2320,43 @@ const assetRipperMain = async (launch = {}) => {
     return { rx: new RegExp("(?<![\\p{L}\\p{N}])(?:" + alts.join("|") + ")(?![\\p{L}\\p{N}])", "giu"), canon, key, single, rev, list };
   }
 
+  // Renamer: finds each name in any spelling and writes the new name in the same style.
+  //   "Pixel Racer" → "Super Kart":  PixelRacer → SuperKart · pixel-racer → super-kart · pixel_racer → super_kart
+  //   PIXEL RACER → SUPER KART · pixelRacer → superKart · Pixel%20Racer → Super%20Kart
+  function nameRenamer(words, wordsWith) {
+    const terms = String(words || "").split(",").map((w) => w.trim()).filter((w) => w.length >= 2);
+    if (!terms.length) return null;
+    const split = (n) => n.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2").split(/[\s_.\-]+/).filter(Boolean);
+    const SEP = "(?:%20|[ \\t_.\\-])?";
+    const alts = terms.map((t) => split(t).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(SEP)).sort((a, b) => b.length - a.length);
+    const rx = new RegExp("(?<![\\p{L}\\p{N}])(?:" + alts.join("|") + ")(?![\\p{L}\\p{N}])", "giu");
+    const typed = String(wordsWith || "").trim() || "your game";
+    const repWords = split(typed);
+    const hasCaps = /\p{Lu}/u.test(typed);
+    const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+    // ctx: the text the match was found in and where, so a one-word name takes its neighbours' separator
+    function render(m, offset, whole, isPath) {
+      const sepM = /%20|[ \t_.\-]+/.exec(m);
+      let sep = sepM ? (sepM[0] === "%20" ? "%20" : sepM[0][0]) : "";
+      const glued = !sepM && terms.some((t) => /[\s_.\-]|\p{Ll}\p{Lu}/u.test(t)); // "PixelRacer" for a two-word name: keep it glued
+      if (!sepM && !glued && repWords.length > 1) {
+        const prev = whole ? whole[offset - 1] || "" : "", next = whole ? whole[offset + m.length] || "" : "";
+        sep = /[_]/.test(prev + next) ? "_" : /[-]/.test(prev + next) ? "-" : isPath ? "-" : " ";
+      }
+      const letters = m.replace(/[^\p{L}]/gu, "");
+      let w;
+      if (letters.length > 1 && letters === letters.toUpperCase()) w = repWords.map((x) => x.toUpperCase());
+      else if (letters === letters.toLowerCase()) w = repWords.map((x) => x.toLowerCase());
+      else if (!sep && /^\p{Ll}/u.test(m)) w = repWords.map((x, i) => (i ? cap(x) : x.toLowerCase()));
+      else w = hasCaps && sep === " " ? repWords : repWords.map(cap);
+      if (sep === " " && repWords.length === 1 && hasCaps) return typed;
+      return w.join(sep);
+    }
+    return { rx, render, terms };
+  }
+  // Lines that must never change: copyright, trademark and license notices.
+  const KEEP_LINE = /©|&copy;|\(c\)\s*(?:19|20)\d{2}|\bcopyright\b|\ball rights reserved\b|™|®|&trade;|&reg;|\btrade\s?marks?\b|@license|\blicen[cs]ed under\b|SPDX-License/i;
+
   // ── context of a match inside a text file ──
   function contextAt(txt, i, kind) {
     const ls = txt.lastIndexOf("\n", i - 1) + 1, pre = txt.slice(Math.max(ls, i - 2000), i);
@@ -2987,7 +3024,7 @@ const assetRipperMain = async (launch = {}) => {
     return out + src.slice(last);
   }
 
-  function makeStripper({ replacement, keep, scope, protect, domains = true, links = true, words = "", wordsWith = "" }) {
+  function makeStripper({ replacement, keep, scope, protect, domains = true, links = true, words = "", wordsWith = "", nameScope = "safe" }) {
     const keepList = String(keep || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
     const hosts = new Map();
     let count = 0;
@@ -3069,25 +3106,25 @@ const assetRipperMain = async (launch = {}) => {
     }
 
     // ── name replacer: names the user typed (e.g. "Retro Bowl, Slope") → wordsWith ──
-    const terms = String(words || "").split(",").map((w) => w.trim()).filter((w) => w.length >= 2).sort((a, b) => b.length - a.length);
-    const wordRx = terms.length
-      ? new RegExp("(?<![\\p{L}\\p{N}_])(?:" + terms.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")).join("|") + ")(?![\\p{L}\\p{N}_])", "giu")
-      : null;
+    const ren = nameRenamer(words, wordsWith);
+    const wordRx = ren ? ren.rx : null;
     const nameHits = new Map();
     let nameCount = 0;
     // Paths and URLs ("retro bowl/sprites.png", "img/Slope icon.png") would stop loading if renamed.
     const looksLikePath = (str) => /^(\w+:)?\/\/|\.[a-z0-9]{2,5}$|^[\w.\-]*\/[\w.\-/]*$/i.test(str.trim());
-    // Copyright/credit lines are left exactly as they are.
-    const replaceNames = (str) => str.split(/(\n)/).map((line) => COPY_TEST.test(line) ? line : line.replace(wordRx, (m) => {
+    // Copyright, trademark and license lines are left exactly as they are.
+    const replaceNames = (str) => str.split(/(\n)/).map((line) => KEEP_LINE.test(line) ? line : line.replace(wordRx, (m, off, whole) => {
       nameCount++;
-      const k = m.replace(/\s+/g, " ");
+      const out = ren.render(m, off, whole);
+      const k = m.replace(/\s+/g, " ") + " → " + out;
       nameHits.set(k, (nameHits.get(k) || 0) + 1);
-      return wordsWith;
+      return out;
     })).join("");
     // In code, only sentence-like strings with more than the name are touched: a string that is just
     // "Slope" or "Retro Bowl" is often a scene, save or asset key.
     const isProse = (str) => /\s/.test(str.trim()) && /\p{L}/u.test(str.replace(wordRx, "")) && !looksLikePath(str);
-    const namesInCode = (src) => mapJsStrings(src, (str) => (isProse(str) ? replaceNames(str) : str));
+    // "everywhere": every string in code that isn't a path or URL (titles, save keys, ids) — code itself is never touched.
+    const namesInCode = (src) => mapJsStrings(src, (str) => ((nameScope === "everywhere" ? !looksLikePath(str) : isProse(str)) ? replaceNames(str) : str));
     const NAME_ATTRS = /(\s(?:title|alt|aria-label|placeholder|content|label|value)\s*=\s*)(["'])([^"']*)\2/gi;
     const namesInHtml = (src) => src.replace(/(<(script|style)\b([^>]*)>)([\s\S]*?)(<\/\2\s*>)|(<!--[\s\S]*?-->)|(<[^>]*>)|([^<]+)/gi,
       (m, open, tag, attrs, body, close, comment, tagText, text) => {
@@ -3121,7 +3158,7 @@ const assetRipperMain = async (launch = {}) => {
       }
       if (wordRx) {
         const top = [...nameHits.entries()].sort((a, b) => b[1] - a[1]).map(([h, n]) => h + " ×" + n).join(", ");
-        parts.push(nameCount ? "replaced " + nameCount + " name(s) — " + top : "none of the listed names found");
+        parts.push(nameCount ? "renamed " + nameCount + " name(s) — " + top : "none of the listed names found");
       }
       return parts.join("; ");
     };
@@ -3314,6 +3351,38 @@ if __name__ == "__main__":
         httpd.serve_forever()
 `;
 
+  // "Rename files too": a renamed view of each matching item (the original entry is untouched).
+  function renameItemPaths(items, opts, log) {
+    if (!opts.renameFiles) return items;
+    const ren = nameRenamer(opts.stripWords, opts.stripWordsWith);
+    if (!ren) { log("Rename files: no names to rename set (3:tools → strip → rename names)", "warn"); return items; }
+    if (!opts.offline) { log("Rename files needs 'offline-ready' on (links are updated while rewriting) — files keep their names", "warn"); return items; }
+    const used = new Set(items.map((it) => it.path));
+    let n = 0;
+    const out = items.map((it) => {
+      const np = it.path.replace(ren.rx, (m, off, whole) => ren.render(m, off, whole, true));
+      if (np === it.path || used.has(np)) return it;
+      used.add(np);
+      n++;
+      const view = Object.create(it);
+      view.path = np;
+      return view;
+    });
+    // Relative references ("img/pixel-racer-logo.png", "../pixel-racer/a.png", "Pixel%20Racer.png") to renamed files/folders
+    const segs = new Map();
+    for (let k = 0; k < items.length; k++) {
+      if (out[k] === items[k]) continue;
+      const a = items[k].path.split("/"), b = out[k].path.split("/");
+      a.forEach((seg, j) => { if (seg !== b[j] && seg.length >= 3) { segs.set(seg, b[j]); try { segs.set(encodeURI(seg), encodeURI(b[j])); } catch {} } });
+    }
+    if (segs.size) {
+      const alt = [...segs.keys()].sort((x, y) => y.length - x.length).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+      const segRx = new RegExp("(?<=^|[\\/\"'`(=\\s,])(" + alt + ")(?=[\\/\"'`)?#\\s,]|$)", "g");
+      out.refRename = (t) => t.replace(segRx, (m) => segs.get(m) || m);
+    }
+    if (n) log("Renamed " + n + " file(s) whose path contains the names — links in the page, CSS, JS and JSON point to the new names. Paths the game builds at runtime can't be followed: if something stops loading, turn 'rename files too' off.", "ok");
+    return out;
+  }
   async function exportZip(items, opts, { log, progress, signal }) {
     const win = state.win;
     throttleStart(win.location.origin, opts.stealth ? 1 : opts.concurrency);
@@ -3337,7 +3406,9 @@ if __name__ == "__main__":
     const pageUrl = win.location.href.split("#")[0];
     const pagePath = pagePathOf(win);
     const origin = win.location.origin;
-    const rewrite = opts.offline ? makeRewriter([...items, { url: pageUrl, path: pagePath }], origin) : null;
+    items = renameItemPaths(items, opts, log);
+    const baseRewrite = opts.offline ? makeRewriter([...items, { url: pageUrl, path: pagePath }], origin) : null;
+    const rewrite = baseRewrite && items.refRename ? (t) => items.refRename(baseRewrite(t)) : baseRewrite;
     const stripper = wantStrip(opts) ? stripperFor(opts, ripProtector([...items.map((x) => x.url), pageUrl], pageUrl)) : null;
 
     let html = await getPageHtml(win, opts.originalHtml);
@@ -4214,7 +4285,7 @@ if __name__ == "__main__":
   ui.close.classList.add("close");
   ui.hdr = el("div", { className: "hdr" }, [
     el("div", { className: "logo" }),
-    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v3.5" })]), ui.sub]),
+    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v3.6" })]), ui.sub]),
     ui.turboBadge, ui.engines, ui.max, ui.min, ui.close,
   ]);
 
@@ -4310,6 +4381,8 @@ if __name__ == "__main__":
   ui.stripKeep = el("input", { type: "text", className: "txt", value: "", placeholder: "e.g. cdn.mysite.com", spellcheck: false, title: "Links containing any of these (comma separated) are kept" });
   ui.stripWords = el("input", { type: "text", className: "txt", value: "", placeholder: "e.g. Retro Bowl, Slope", spellcheck: false, title: "Names to replace, comma separated (whole words, any case)" });
   ui.stripWordsWith = el("input", { type: "text", className: "txt", value: "your game", spellcheck: false, title: "What each listed name becomes" });
+  ui.nameScope = el("select", { title: "Safe: on-screen text and sentences. Everywhere: also short strings in code such as titles, ids and save keys (code itself is never changed)" },
+    [["safe", "text & sentences (safe)"], ["everywhere", "everywhere in strings"]].map(([v, t]) => el("option", { value: v, textContent: t })));
   ui.stripScope = el("select", { title: "Which links to replace" }, [["all", "every url"], ["links", "clickable links only"]].map(([v, t]) => el("option", { value: v, textContent: t })));
   ui.panes.export = el("div", { className: "pane" }, [
     el("div", { className: "group" }, [el("h5", { textContent: "quick tools" }), el("div", { className: "tools" }, [ui.copyUrls, ui.curl, ui.shot, ui.stripFiles, ui.forget, ui.stripPicker])]),
@@ -4371,8 +4444,10 @@ if __name__ == "__main__":
           optRow("Replace with", "placeholder", ui.stripWith),
           optRow("Keep", "never replace", ui.stripKeep),
           optRow("Scope", "what counts as a link", ui.stripScope),
-          optRow("Replace names", "comma separated", ui.stripWords),
-          optRow("Names become", "replacement text", ui.stripWordsWith),
+          optRow("Rename names", "comma separated · every spelling", ui.stripWords),
+          optRow("Rename to", "new name, written in each one's style", ui.stripWordsWith),
+          optRow("Rename in", "where names may change", ui.nameScope),
+          opt("renameFiles", "Rename files too", "file/folder names containing the names; links in the rip are updated (needs offline-ready)", false),
         ]),
         group("Exported game", [
           opt("fsBtn", "Fullscreen button", "adds a fullscreen button to exported games", true),
@@ -4691,7 +4766,7 @@ if __name__ == "__main__":
     for (const f of e.findings) if (f.c === "N") nm.set(f.v, (nm.get(f.v) || 0) + 1);
     const foot = [];
     if (nm.size) {
-      const add = btn("add to name stripper", null, "k k-yel", "Replace these names in downloads (3:tools → strip → replace names). Copyright and license lines are never changed.");
+      const add = btn("rename these", null, "k k-yel", "Rename these names in downloads, in every spelling (3:tools → strip → rename names). Copyright, trademark and license lines are never changed.");
       add.onclick = () => addStripNames([...new Set(e.findings.filter((f) => f.c === "N").map((f) => f.name || f.v))]);
       foot.push(el("div", { className: "fxfoot" }, [el("span", { className: "dim", textContent: "names here: " }), el("span", { className: "nm", textContent: [...nm].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => k + " ×" + v).join(" · ") }), el("span", { className: "sp" }), add]));
     }
@@ -4728,8 +4803,8 @@ if __name__ == "__main__":
     const add = list.filter((x) => !have.has(x.toLowerCase()));
     ui.stripWords.value = [...cur, ...add].join(", ");
     ui.stripWords.dispatchEvent(new Event("input", { bubbles: true }));
-    toast(add.length ? "Name stripper will replace: " + add.join(", ") + " (3:tools → strip)" : "Those names are already in the name stripper");
-    log(add.length ? "Added to the name stripper: " + add.join(", ") + " — they become \"" + (ui.stripWordsWith.value || "your game") + "\" in downloads (copyright and license lines are left alone)" : "Names already in the name stripper", "ok");
+    toast(add.length ? "Will rename: " + add.join(", ") + " → " + (ui.stripWordsWith.value || "your game") + " (3:tools → strip)" : "Those names are already being renamed");
+    log(add.length ? "Renaming in downloads: " + add.join(", ") + " → \"" + (ui.stripWordsWith.value || "your game") + "\", every spelling in its own style (copyright, trademark and license lines are left alone). Change the new name under 3:tools → strip." : "Those names are already being renamed", "ok");
   }
   function exportFlagReport(fmt) {
     const rep = state.flagReport;
@@ -5214,10 +5289,10 @@ if __name__ == "__main__":
   });
   // Quotes, angle brackets and backslashes would break the HTML/JS the replacement is written into.
   const stripSettings = () => ({ stripWith: ui.stripWith.value.replace(/["'`<>\\]/g, "").trim(), stripKeep: ui.stripKeep.value, stripScope: ui.stripScope.value, stripDomains: ui.stripDomains.checked,
-    stripWords: ui.stripWords.value, stripWordsWith: ui.stripWordsWith.value.replace(/["'`<>\\]/g, "").trim() });
+    stripWords: ui.stripWords.value, stripWordsWith: ui.stripWordsWith.value.replace(/["'`<>\\]/g, "").trim(), stripNameScope: ui.nameScope.value, renameFiles: ui.renameFiles.checked });
   const wantStrip = (o) => o.strip || !!String(o.stripWords || "").trim();
   const stripperFor = (o, protect) => makeStripper({ replacement: o.stripWith, keep: o.stripKeep, scope: o.stripScope, protect,
-    domains: o.stripDomains, links: o.strip, words: o.stripWords, wordsWith: o.stripWordsWith });
+    domains: o.stripDomains, links: o.strip, words: o.stripWords, wordsWith: o.stripWordsWith, nameScope: o.stripNameScope });
   const selected = () => state.items.filter((x) => x.checked);
 
   const setBusy = (b) => {
@@ -5552,7 +5627,7 @@ if __name__ == "__main__":
     if (window.__assetRipper && window.__assetRipper.destroy === destroy) delete window.__assetRipper;
   }
   ui.close.onclick = destroy;
-  window.__assetRipper = { destroy, state, mon, throttle, version: "3.5", flagBytes, nameMatcher };
+  window.__assetRipper = { destroy, state, mon, throttle, version: "3.6", flagBytes, nameMatcher };
 
   // ───────────────────────────── AI: Claude, with the user's own API key ─────────────────────────────
   // Uses Anthropic's official JS SDK, loaded from a CDN the first time the AI is used. The key lives in memory
@@ -5717,6 +5792,8 @@ if __name__ == "__main__":
       input_schema: { type: "object", properties: { names: { type: "string" } }, additionalProperties: false } },
     { name: "get_flags", description: "Flag scan results (run flag_files first). Without a path: totals, likely owners, names, domains, licenses, libraries and the highest-scoring files. With a path: every finding in that file (location, category, context, snippet).",
       input_schema: { type: "object", properties: { path: { type: "string" }, category: { type: "string", enum: Object.values(FLAG_CATS).map((x) => x[0]) } }, additionalProperties: false } },
+    { name: "set_rename", description: "Set up renaming of the game's names in downloads: every spelling (PixelRacer, pixel-racer, PIXEL RACER…) becomes the new name in the same style. Copyright/trademark/license lines are never changed. everywhere=true also renames short strings in code (titles, ids, save keys); files=true also renames files whose path contains a name.",
+      input_schema: { type: "object", properties: { names: { type: "string", description: "Comma-separated names to rename" }, to: { type: "string", description: "The new name" }, everywhere: { type: "boolean" }, files: { type: "boolean" } }, required: ["names", "to"], additionalProperties: false } },
     { name: "tag_files", description: "Label every file with a category (character, enemy, music, level-data, …) using a separate cheap AI request. Costs a little; the user is asked if it's over $0.10.",
       input_schema: { type: "object", properties: {}, additionalProperties: false } },
     { name: "set_option", description: "Turn a panel setting on or off. Settings: " + Object.keys(OPTION_KEYS).join(", ") + ". turbo asks the user first.",
@@ -5883,6 +5960,16 @@ if __name__ == "__main__":
         return await panelTask((ctx) => flagFiles(state.win, ctx.signal));
       }
       case "tag_files": return await panelTask(aiTagAll);
+      case "set_rename": {
+        ui.stripWords.value = input.names;
+        ui.stripWordsWith.value = input.to.replace(/["'`<>\\]/g, "").trim();
+        if (input.everywhere != null) ui.nameScope.value = input.everywhere ? "everywhere" : "safe";
+        if (input.files != null) setChecked("renameFiles", input.files);
+        [ui.stripWords, ui.stripWordsWith, ui.nameScope].forEach((x) => x.dispatchEvent(new Event("input", { bubbles: true })));
+        const ren = nameRenamer(input.names, ui.stripWordsWith.value);
+        const ex = ren ? ren.terms.flatMap((t) => [t, t.replace(/\s+/g, ""), t.toLowerCase().replace(/\s+/g, "-"), t.toUpperCase()]).map((t) => t + " → " + t.replace(ren.rx, (m, off, whole) => ren.render(m, off, whole))).slice(0, 8).join(", ") : "";
+        return "Renaming set: " + ex + " · in " + (ui.nameScope.value === "everywhere" ? "every string in code (not paths)" : "text and sentences only") + (ui.renameFiles.checked ? " · file names too" : "") + ". It applies to the next download.";
+      }
       case "get_flags": {
         const fr = state.flagReport;
         if (!fr) return "No flag scan yet. Run flag_files first.";
@@ -6138,8 +6225,8 @@ if __name__ == "__main__":
     del(k) { try { window[area].removeItem(PKEY + "." + k); } catch {} },
   });
   const sess = store("sessionStorage"), local = store("localStorage");
-  const OPT_KEYS = ["live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains", "keepAlive", "turbo", "pressPlay", "stayFolder", "splitZip", "aiRemember", "aiAgent", "aiConfirm"];
-  const FIELD_KEYS = ["conc", "agentsN", "exMax", "exPar", "exTime", "splitMB", "aiModel", "mode", "sort", "stripWith", "stripKeep", "stripScope", "stripWords", "stripWordsWith"];
+  const OPT_KEYS = ["live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains", "keepAlive", "turbo", "pressPlay", "stayFolder", "splitZip", "aiRemember", "aiAgent", "aiConfirm", "renameFiles"];
+  const FIELD_KEYS = ["conc", "agentsN", "exMax", "exPar", "exTime", "splitMB", "aiModel", "mode", "sort", "stripWith", "stripKeep", "stripScope", "stripWords", "stripWordsWith", "nameScope"];
 
   const saveSettings = () => local.set("settings", {
     opts: Object.fromEntries(OPT_KEYS.filter((k) => ui[k]).map((k) => [k, ui[k].checked])),
