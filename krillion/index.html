@@ -28,9 +28,7 @@
         // Map blob: URLs from SAPP's made map back to /_next/ pathnames
         var full = blobToFullUrl[key];
         if (full) {
-          if (full.startsWith('http://localhost')) {
-            try { var u2 = new URL(full); return u2.pathname; } catch(e) {}
-          }
+          try { return new URL(full).pathname; } catch(e) {}
           return full;
         }
       } else if (key.startsWith('/_next/') && key.indexOf('?') >= 0) {
