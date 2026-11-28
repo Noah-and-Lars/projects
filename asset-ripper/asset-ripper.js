@@ -4378,7 +4378,7 @@ if __name__ == "__main__":
   ui.stripFiles = tool("tool", "Strip files", "Pick local files or a .zip; replace links and listed names; download the result");
   ui.stripPicker = el("input", { type: "file", multiple: true, hidden: true });
   ui.treeTool = tool("tool", "Tree map", "The whole rip as a detailed tree file: folders, sizes, hashes, references, bundles");
-  ui.treeFmt = el("select", { title: "Tree map format" }, [["html", "html · interactive"], ["txt", "txt · plain text"], ["ansi", "ans · terminal colour"]].map(([v, t]) => el("option", { value: v, textContent: t })));
+  ui.treeFmt = el("select", { title: "Tree map format" }, [["formal", "formal report · html / pdf"], ["svg", "tree diagram · svg"], ["html", "interactive · html"], ["txt", "plain text · txt"], ["ansi", "terminal colour · ans"]].map(([v, t]) => el("option", { value: v, textContent: t })));
   ui.treeBtn = btn("download tree", null, "k k-acc", "Build the tree map of the ticked files (or all files) and download it");
   ui.forget = tool("tool", "Forget session", "Clear what is saved for this site: assets, feed, players, settings");
   ui.stripWith = el("input", { type: "text", className: "txt", value: "https://example.com/your-link", spellcheck: false, title: "What every stripped link becomes" });
@@ -4458,7 +4458,7 @@ if __name__ == "__main__":
           optRow("Standalone packer", "Auto picks Unity or the universal VFS", ui.mode),
         ]),
         group("Tree map", [
-          optRow("Format", "html is collapsible and searchable", ui.treeFmt),
+          optRow("Format", "formal: drawn tree, figures and registers", ui.treeFmt),
           opt("treeDeps", "Reference graph", "which file uses which (reads text files)", true),
           opt("treeBundles", "Bundle contents", "zip / Unity / GLB entries as sub-trees", true),
           opt("treeHashes", "SHA-256 checksums", "per file + Merkle root (reads every file)", false),
@@ -5676,7 +5676,7 @@ if __name__ == "__main__":
 
   async function buildTreeMap(items, o, { log, progress, signal }) {
     const t0 = performance.now(), win = state.win, pageUrl = win.location.href.split("#")[0];
-    const fmt = o.fmt || "html";
+    const fmt = o.fmt || "formal";
     const total = items.reduce((x, it) => x + (it.size || 0), 0) || 1;
     // ── 1. read files when needed: checksums, bundle contents, references ──
     const info = new Map(items.map((it) => [it, {}]));
@@ -5754,6 +5754,7 @@ if __name__ == "__main__":
     };
     await agg(root);
     const merkle = root.hash;
+    if (fmt === "formal" || fmt === "svg") return formalTreeMap({ root, info, items, o, total, merkle, edges, pageUses: o.deps ? pageUses : null, maxDepth, win, pageUrl, log, t0 });
     // ── 4. render ──
     const ansi = fmt === "ansi";
     const C = (code, s) => (ansi ? "\x1b[38;5;" + code + "m" + s + "\x1b[0m" : s);
@@ -5937,6 +5938,250 @@ if __name__ == "__main__":
     log("Saved the tree map as " + name + ".html · " + items.length + " files · " + (nodeId - items.length) + " folders" + (o.deps ? " · " + edges + " references" : "") + " · open it in any browser", "ok");
   }
 
+  // ── formal tree map: a print-ready report with drawn tree diagrams (HTML document, or the main diagram as SVG) ──
+  const FORMAL_TYPE = { "3D Model": "#7d5a96", Texture: "#4f7d3a", Audio: "#9a7a2c", Video: "#9c4040", Font: "#2f7a77", "Bundle / Binary": "#9a5f2c", Script: "#3d6590", "Page / Style": "#5b5f63", Data: "#2f6f7a", Other: "#8a8d90" };
+  const xesc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+
+  async function formalTreeMap(t) {
+    const { root, info, items, o, total, merkle, edges, pageUses, maxDepth, win, pageUrl, log, t0 } = t;
+    const svgOnly = o.fmt === "svg";
+    const fr = state.flagReport;
+    const docNo = "AR-" + merkle.slice(0, 4).toUpperCase() + "-" + merkle.slice(4, 8).toUpperCase() + "-" + new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const when = new Date();
+    const share = (b) => ((100 * (b || 0)) / total).toFixed(2) + "%";
+    // ── generic node tree with hierarchical numbers ──
+    const numOf = new Map();
+    const make = (n, num, depth) => {
+      const dirs = [...n.dirs.values()].sort((a, b) => a.name.localeCompare(b.name));
+      const node = { kind: depth ? "dir" : "root", num, depth, label: n.name + "/", n, children: [] };
+      let k = 0;
+      for (const d of dirs) node.children.push(make(d, num ? num + "." + ++k : String(++k), depth + 1));
+      for (const it of n.files) {
+        const x = info.get(it), fnum = num ? num + "." + ++k : String(++k);
+        numOf.set(it, fnum);
+        const fn = { kind: "file", num: fnum, depth: depth + 1, label: baseName(it.path) || it.path, it, info: x, children: [] };
+        if (x.inner && x.inner.length) {
+          x.inner.slice(0, 24).forEach((e, i) => fn.children.push({ kind: "entry", num: fnum + "." + (i + 1), depth: depth + 2, label: e.name, e, children: [] }));
+          if (x.inner.length > 24) fn.children.push({ kind: "more", num: fnum + ".…", depth: depth + 2, label: "+ " + (x.inner.length - 24) + " further entries", children: [] });
+        }
+        node.children.push(fn);
+      }
+      return node;
+    };
+    const tree = make(root, "", 0);
+    tree.num = "0";
+    const detail = (nd) => {
+      if (nd.kind === "root" || nd.kind === "dir") {
+        const mix = Object.entries(nd.n.types).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([ty, c]) => (TYPE_CODE[ty] || "oth") + " " + c).join(", ");
+        return nd.n.count + " files · " + fmtBytes(nd.n.bytes) + " · " + share(nd.n.bytes) + " · " + mix + " · #" + nd.n.hash.slice(0, 8);
+      }
+      if (nd.kind === "file") {
+        const it = nd.it, x = nd.info;
+        return [it.type, fmtBytes(it.size), share(it.size), it.source || "page", "#" + (x.sha || x.leaf).slice(0, 8),
+          o.deps ? "out " + x.uses.size + " / in " + x.usedBy.size : "", it.fcats ? "flags " + it.fcats + " (" + it.score + ")" : ""].filter(Boolean).join(" · ");
+      }
+      if (nd.kind === "entry") return (nd.e.kind === "glb" ? "model part" : nd.e.kind + " entry") + (nd.e.size != null ? " · " + fmtBytes(nd.e.size) : "") + (nd.e.note ? " · " + nd.e.note : "");
+      return "listed in the bundle register";
+    };
+    // ── layout: leaves on rows, parents centred on their children, columns per level ──
+    const ROW = 34, PADX = 10, GAP = 54, TOP = 64, LEFT = 24;
+    const all = [];
+    const walk = (nd) => { all.push(nd); nd.children.forEach(walk); };
+    walk(tree);
+    for (const nd of all) {
+      nd.l1 = clip(nd.num + "  " + nd.label, 46);
+      nd.l2 = clip(detail(nd), 78);
+      nd.w = Math.ceil(Math.max(nd.l1.length * 6.7, nd.l2.length * 5.25)) + PADX * 2;
+    }
+    const levels = Math.max(...all.map((nd) => nd.depth)) + 1;
+    const colW = Array.from({ length: levels }, (_, d) => Math.max(120, ...all.filter((nd) => nd.depth === d).map((nd) => nd.w)));
+    const colX = [];
+    colW.reduce((x, w, d) => { colX[d] = x; return x + w + GAP; }, LEFT);
+    let row = 0;
+    const place = (nd) => {
+      nd.x = colX[nd.depth];
+      if (!nd.children.length) { nd.y = TOP + row++ * ROW; return; }
+      nd.children.forEach(place);
+      nd.y = (nd.children[0].y + nd.children[nd.children.length - 1].y) / 2;
+    };
+    place(tree);
+    const W1 = colX[levels - 1] + colW[levels - 1] + LEFT, H1 = TOP + row * ROW + 30;
+    // ── Figure 1 ──
+    const F = [];
+    F.push('<svg xmlns="http://www.w3.org/2000/svg" class="fig" viewBox="0 0 ' + W1 + " " + H1 + '" width="' + W1 + '" height="' + H1 + '" font-family="Helvetica Neue,Helvetica,Arial,sans-serif">');
+    F.push('<rect width="100%" height="100%" fill="#fff"/>');
+    for (let d = 0; d < levels; d++) {
+      F.push('<line x1="' + (colX[d] - GAP / 2) + '" y1="' + (TOP - 26) + '" x2="' + (colX[d] - GAP / 2) + '" y2="' + (H1 - 10) + '" stroke="#d9d9d4" stroke-dasharray="2 4"/>');
+      F.push('<text x="' + (colX[d] + 2) + '" y="' + (TOP - 34) + '" font-size="9" letter-spacing="1.5" fill="#777">LEVEL ' + d + "</text>");
+      F.push('<text x="' + (colX[d] + 2) + '" y="' + (TOP - 22) + '" font-size="8.5" fill="#999">' + all.filter((nd) => nd.depth === d).length + " node(s)</text>");
+    }
+    F.push('<line x1="' + LEFT + '" y1="' + (TOP - 16) + '" x2="' + (W1 - LEFT) + '" y2="' + (TOP - 16) + '" stroke="#222" stroke-width=".8"/>');
+    // branches
+    for (const nd of all) {
+      if (!nd.children.length) continue;
+      const trunk = nd.x + nd.w + GAP / 2 - 6, dashed = nd.kind === "file";
+      const st = 'stroke="' + (dashed ? "#8a8a8a" : "#1d1d1d") + '" stroke-width="' + (dashed ? ".7" : ".9") + '"' + (dashed ? ' stroke-dasharray="3 2"' : "") + ' fill="none"';
+      F.push("<path " + st + ' d="M' + (nd.x + nd.w) + " " + nd.y + "H" + trunk + '"/>');
+      const ys = nd.children.map((c) => c.y);
+      if (ys.length > 1) F.push("<path " + st + ' d="M' + trunk + " " + Math.min(...ys) + "V" + Math.max(...ys) + '"/>');
+      F.push('<circle cx="' + trunk + '" cy="' + nd.y + '" r="2.2" fill="#1d1d1d"/>');
+      for (const c of nd.children) {
+        F.push("<path " + st + ' d="M' + trunk + " " + c.y + "H" + (c.x - 4) + '"/>');
+        F.push('<path d="M' + (c.x - 4) + " " + (c.y - 2.5) + "L" + c.x + " " + c.y + "L" + (c.x - 4) + " " + (c.y + 2.5) + 'z" fill="' + (dashed ? "#8a8a8a" : "#1d1d1d") + '"/>');
+        if (ys.length > 1) F.push('<circle cx="' + trunk + '" cy="' + c.y + '" r="1.4" fill="#fff" stroke="#1d1d1d" stroke-width=".7"/>');
+      }
+    }
+    // nodes
+    for (const nd of all) {
+      const h = 26, y0 = nd.y - h / 2;
+      if (nd.kind === "root") F.push('<rect x="' + (nd.x - 3) + '" y="' + (y0 - 3) + '" width="' + (nd.w + 6) + '" height="' + (h + 6) + '" fill="none" stroke="#1d1d1d" stroke-width=".7"/>');
+      const fill = nd.kind === "root" ? "#ecebe6" : nd.kind === "dir" ? "#f4f3ef" : "#fff";
+      const stroke = nd.kind === "entry" || nd.kind === "more" ? '#9a9a9a" stroke-dasharray="2 2' : nd.kind === "file" ? "#8c8c8c" : "#1d1d1d";
+      F.push('<g><title>' + xesc(nd.num + " " + (nd.it ? nd.it.path : nd.label) + "\n" + detail(nd)) + "</title>");
+      F.push('<rect x="' + nd.x + '" y="' + y0 + '" width="' + nd.w + '" height="' + h + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width=".8"/>');
+      if (nd.kind === "file") F.push('<rect x="' + nd.x + '" y="' + y0 + '" width="3.5" height="' + h + '" fill="' + (FORMAL_TYPE[nd.it.type] || "#888") + '"/>');
+      const bold = nd.kind === "root" || nd.kind === "dir";
+      F.push('<text x="' + (nd.x + PADX) + '" y="' + (nd.y - 2) + '" font-size="11"' + (bold ? ' font-weight="700"' : "") + (nd.kind === "entry" || nd.kind === "more" ? ' font-style="italic"' : "") + ' fill="#111">' + xesc(nd.l1) + "</text>");
+      F.push('<text x="' + (nd.x + PADX) + '" y="' + (nd.y + 9.5) + '" font-size="8.6" fill="#666">' + xesc(nd.l2) + "</text>");
+      if (nd.kind === "file" && nd.it.fcats) F.push('<text x="' + (nd.x + nd.w - 4) + '" y="' + (nd.y - 4) + '" font-size="7.5" text-anchor="end" fill="#a3302f" font-weight="700">' + xesc(nd.it.fcats) + "</text>");
+      F.push("</g>");
+    }
+    F.push('<text x="' + LEFT + '" y="' + (H1 - 12) + '" font-size="8.5" fill="#888">' + xesc(docNo + " · " + all.length + " nodes · " + levels + " levels · root hash " + merkle.slice(0, 16)) + "</text>");
+    F.push("</svg>");
+    const fig1 = F.join("");
+    const name = siteNameOf(win) + "-structure";
+    if (svgOnly) {
+      triggerDownload(enc.encode('<?xml version="1.0" encoding="UTF-8"?>\n' + fig1), name + ".svg", "image/svg+xml");
+      log("Saved the tree diagram as " + name + ".svg · " + all.length + " nodes on " + levels + " levels", "ok");
+      return;
+    }
+    // ── Figure 2: reference arcs ──
+    let fig2 = "";
+    if (o.deps) {
+      const part = [{ label: "⌂ page", num: "P", uses: pageUses || new Set(), usedBy: new Set() }];
+      const idx = new Map();
+      for (const it of items) { const x = info.get(it); if (x.uses.size || x.usedBy.size) { idx.set(it, part.length); part.push({ label: it.path, num: numOf.get(it), it, uses: x.uses, usedBy: x.usedBy }); } }
+      if (part.length > 1) {
+        const R = 15, top2 = 30, axis = Math.min(420, 40 + Math.max(...part.map((p) => clip(p.num + "  " + p.label, 60).length)) * 5.6);
+        const H2 = top2 + part.length * R + 24;
+        let maxSpan = 0;
+        const arcs = [];
+        part.forEach((p, i) => { for (const to of p.uses) { const j = idx.get(to); if (j != null && arcs.length < 2500) { arcs.push([i, j]); maxSpan = Math.max(maxSpan, Math.abs(i - j)); } } });
+        const W2 = axis + 60 + Math.min(700, maxSpan * R * 0.55 + 40);
+        const G = ['<svg xmlns="http://www.w3.org/2000/svg" class="fig" viewBox="0 0 ' + W2 + " " + H2 + '" width="' + W2 + '" height="' + H2 + '" font-family="Helvetica Neue,Helvetica,Arial,sans-serif"><rect width="100%" height="100%" fill="#fff"/>',
+          '<defs><marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L6 3L0 6z" fill="#555"/></marker></defs>',
+          '<line x1="' + axis + '" y1="' + (top2 - 10) + '" x2="' + axis + '" y2="' + (H2 - 16) + '" stroke="#1d1d1d" stroke-width=".9"/>'];
+        part.forEach((p, i) => {
+          const y = top2 + i * R;
+          G.push('<text x="' + (axis - 10) + '" y="' + (y + 3) + '" font-size="9" text-anchor="end" fill="' + (p.it ? FORMAL_TYPE[p.it.type] || "#333" : "#111") + '">' + xesc(clip(p.num + "  " + p.label, 60)) + "</text>");
+          G.push('<circle cx="' + axis + '" cy="' + y + '" r="2.4" fill="' + (p.usedBy.size ? "#1d1d1d" : "#fff") + '" stroke="#1d1d1d" stroke-width=".8"/>');
+          G.push('<text x="' + (axis + 6) + '" y="' + (y + 3) + '" font-size="7" fill="#999">' + p.uses.size + "/" + p.usedBy.size + "</text>");
+        });
+        for (const [i, j] of arcs) {
+          const y1 = top2 + i * R, y2 = top2 + j * R, bulge = 24 + Math.abs(j - i) * R * 0.55;
+          G.push('<path d="M' + (axis + 3) + " " + y1 + "C" + (axis + bulge) + " " + y1 + " " + (axis + bulge) + " " + y2 + " " + (axis + 4) + " " + y2 + '" fill="none" stroke="' + (i === 0 ? "#3d6590" : "#555") + '" stroke-opacity=".55" stroke-width=".7" marker-end="url(#ah)"/>');
+        }
+        G.push("</svg>");
+        fig2 = G.join("");
+      }
+    }
+    // ── Figure 3: size map (nested rectangles, slice-and-dice by bytes) ──
+    const W3 = 1100, H3 = 620, T3 = [];
+    const weight = (nd) => nd.kind === "file" ? (nd.it.size || 0) + 64 : nd.children.reduce((s, c) => s + weight(c), 0) || 64;
+    const box3 = (nd, x, y, w, h, depth) => {
+      if (w < 2 || h < 2) return;
+      if (nd.kind === "file") {
+        T3.push('<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" fill="' + (FORMAL_TYPE[nd.it.type] || "#999") + '" fill-opacity=".22" stroke="#fff" stroke-width=".8"><title>' + xesc(nd.num + " " + nd.it.path + " · " + fmtBytes(nd.it.size)) + "</title></rect>");
+        if (w > 60 && h > 14) T3.push('<text x="' + (x + 3).toFixed(1) + '" y="' + (y + 10).toFixed(1) + '" font-size="8" fill="#222">' + xesc(clip(nd.label, Math.floor(w / 5))) + "</text>");
+        return;
+      }
+      const kids = nd.children.filter((c) => c.kind === "file" || c.kind === "dir");
+      const head = depth ? 13 : 0;
+      T3.push('<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" fill="none" stroke="#1d1d1d" stroke-width="' + Math.max(0.5, 1.6 - depth * 0.35) + '"/>');
+      if (depth && w > 40) T3.push('<text x="' + (x + 3).toFixed(1) + '" y="' + (y + 9.5).toFixed(1) + '" font-size="8.5" font-weight="700" fill="#111">' + xesc(clip(nd.num + " " + nd.label + "  " + fmtBytes(nd.n.bytes), Math.floor(w / 5.2))) + "</text>");
+      const tw = kids.reduce((s, c) => s + weight(c), 0) || 1;
+      let off = 0;
+      const horiz = depth % 2 === 0, iw = w - 2, ih = h - head - 2;
+      for (const c of kids) {
+        const f = weight(c) / tw;
+        if (horiz) box3(c, x + 1 + off * iw, y + head + 1, f * iw, ih, depth + 1);
+        else box3(c, x + 1, y + head + 1 + off * ih, iw, f * ih, depth + 1);
+        off += f;
+      }
+    };
+    box3(tree, 0, 0, W3, H3, 0);
+    const fig3 = '<svg xmlns="http://www.w3.org/2000/svg" class="fig" viewBox="0 0 ' + W3 + " " + H3 + '" width="' + W3 + '" height="' + H3 + '" font-family="Helvetica Neue,Helvetica,Arial,sans-serif"><rect width="100%" height="100%" fill="#fff"/>' + T3.join("") + "</svg>";
+    // ── Figure 4: composition (stacked bar + per level) ──
+    const byType = {}, bytesByType = {}, perLevel = [];
+    for (const it of items) { byType[it.type] = (byType[it.type] || 0) + 1; bytesByType[it.type] = (bytesByType[it.type] || 0) + (it.size || 0); }
+    for (const nd of all) { if (nd.kind !== "file" && nd.kind !== "dir") continue; const L = perLevel[nd.depth] || (perLevel[nd.depth] = { dirs: 0, files: 0, bytes: 0 }); if (nd.kind === "dir") L.dirs++; else { L.files++; L.bytes += nd.it.size || 0; } }
+    const types = Object.keys(bytesByType).sort((a, b) => bytesByType[b] - bytesByType[a]);
+    let acc = 0;
+    const W4 = 1000, S4 = ['<svg xmlns="http://www.w3.org/2000/svg" class="fig" viewBox="0 0 ' + W4 + ' 150" width="' + W4 + '" height="150" font-family="Helvetica Neue,Helvetica,Arial,sans-serif"><rect width="100%" height="100%" fill="#fff"/>'];
+    for (const ty of types) {
+      const w = (bytesByType[ty] / total) * (W4 - 40);
+      S4.push('<rect x="' + (20 + acc).toFixed(1) + '" y="20" width="' + Math.max(0.5, w).toFixed(1) + '" height="34" fill="' + FORMAL_TYPE[ty] + '" fill-opacity=".75" stroke="#fff"/>');
+      if (w > 46) S4.push('<text x="' + (24 + acc).toFixed(1) + '" y="41" font-size="9" fill="#fff" font-weight="700">' + xesc(clip(ty, Math.floor(w / 6))) + "</text>");
+      acc += w;
+    }
+    S4.push('<line x1="20" y1="62" x2="' + (W4 - 20) + '" y2="62" stroke="#1d1d1d" stroke-width=".7"/>');
+    for (let k = 0; k <= 10; k++) { const x = 20 + k * (W4 - 40) / 10; S4.push('<line x1="' + x + '" y1="62" x2="' + x + '" y2="' + (k % 5 ? 66 : 70) + '" stroke="#1d1d1d" stroke-width=".7"/><text x="' + x + '" y="80" font-size="8" text-anchor="middle" fill="#555">' + k * 10 + "%</text>"); }
+    types.forEach((ty, i) => { const x = 20 + (i % 5) * 196, y = 100 + Math.floor(i / 5) * 18; S4.push('<rect x="' + x + '" y="' + (y - 8) + '" width="9" height="9" fill="' + FORMAL_TYPE[ty] + '" fill-opacity=".75"/><text x="' + (x + 14) + '" y="' + y + '" font-size="9" fill="#222">' + xesc(ty + " — " + share(bytesByType[ty]) + " (" + byType[ty] + ")") + "</text>"); });
+    S4.push("</svg>");
+    const fig4 = S4.join("");
+    // ── tables ──
+    const tr = (cells, tag = "td") => "<tr>" + cells.map((c) => "<" + tag + ">" + c + "</" + tag + ">").join("") + "</tr>";
+    const files = all.filter((nd) => nd.kind === "file");
+    const dirs = all.filter((nd) => nd.kind === "dir" || nd.kind === "root");
+    const regRows = files.map((nd) => { const it = nd.it, x = nd.info; return tr([nd.num, "<code>" + xesc(it.path) + "</code>", xesc(it.type), xesc(it.ext), fmtBytes(it.size), share(it.size), xesc(it.source || "page"),
+      it.fcats ? '<span class="fl">' + it.fcats + "</span> " + it.score : "—", o.deps ? x.uses.size + " / " + x.usedBy.size : "—", "<code>" + (x.sha ? x.sha.slice(0, 16) : x.leaf.slice(0, 16)) + "</code>", it.checked ? "yes" : "no"]); }).join("");
+    const dirRows = dirs.map((nd) => tr([nd.num, "<code>" + xesc(nd.kind === "root" ? nd.n.name + "/" : nd.label) + "</code>", String(nd.depth), String(nd.n.dirs.size), String(nd.n.files.length), String(nd.n.count), fmtBytes(nd.n.bytes), share(nd.n.bytes), "<code>" + nd.n.hash.slice(0, 24) + "</code>"])).join("");
+    const bundleRows = files.filter((nd) => nd.info.inner && nd.info.inner.length).flatMap((nd) => nd.info.inner.slice(0, 500).map((e, i) => tr([nd.num + "." + (i + 1), "<code>" + xesc(nd.it.path) + "</code>", "<code>" + xesc(e.name) + "</code>", xesc(e.kind), e.size != null ? fmtBytes(e.size) : "—", xesc(e.note || "")]))).join("");
+    const flagRows = [...(state.flagPage ? [state.flagPage] : []), ...items.filter((it) => it.findings && it.findings.length)].flatMap((e) => e.findings.map((f) => tr([e.isPage ? "P" : numOf.get(e) || "—", "<code>" + xesc(e.path) + "</code>", FLAG_CATS[f.c][0], xesc(f.loc + (f.in ? " in " + f.in : "")), xesc(f.ctx || ""), xesc(String(f.s).slice(0, 160)), xesc(f.own || f.lib || f.note || "")]))).join("");
+    const levelRows = perLevel.map((L, d) => L ? tr([String(d), String(L.dirs), String(L.files), fmtBytes(L.bytes), share(L.bytes)]) : "").join("");
+    const typeRows = types.map((ty) => tr(['<span class="sw" style="background:' + FORMAL_TYPE[ty] + '"></span>' + xesc(ty), String(byType[ty]), fmtBytes(bytesByType[ty]), share(bytesByType[ty]), (byType[ty] ? fmtBytes(Math.round(bytesByType[ty] / byType[ty])) : "—")])).join("");
+    const unref = o.deps ? items.filter((it) => !info.get(it).usedBy.size).length : null;
+    const summary = [["Subject", "<code>" + xesc(pageUrl) + "</code>"], ["Document number", docNo], ["Generated", when.toUTCString()], ["Engine(s)", xesc(state.engines.join(", ") || "not detected")],
+      ["Files", items.length + " (" + Object.keys(byType).length + " types, " + new Set(items.map((x) => x.ext)).size + " extensions)"], ["Folders", String(dirs.length)], ["Levels", String(levels) + " (maximum path depth " + maxDepth + ")"],
+      ["Total size", fmtBytes(total) + " (" + total.toLocaleString() + " bytes)"], ["Bundle entries", String(files.reduce((s, nd) => s + (nd.info.inner ? nd.info.inner.length : 0), 0))],
+      ["Reference edges", o.deps ? edges + " (" + unref + " files not referenced by any other file)" : "not mapped"], ["Flag findings", fr ? fr.flagged + " flagged files · " + FLAG_ORDER.filter((c) => fr.totals[c]).map((c) => FLAG_CATS[c][0] + " " + fr.totals[c]).join(", ") : "no flag scan"],
+      ["Probable owner", fr && fr.owners.size ? xesc(topOwner(fr)) : "—"], ["Checksums", o.hashes ? "SHA-256 per file" : "path/size/type hash per file"], ["Merkle root", "<code>" + merkle + "</code>"]];
+    const css = "@page{size:A3 landscape;margin:14mm 12mm}*{box-sizing:border-box}body{margin:0;background:#e9e8e3;color:#111;font:12px/1.5 'Iowan Old Style','Palatino Linotype',Georgia,'Times New Roman',serif}" +
+      ".page{max-width:1500px;margin:24px auto;background:#fff;padding:42px 54px 60px;box-shadow:0 1px 6px rgba(0,0,0,.18)}" +
+      ".run{display:flex;justify-content:space-between;font:9px/1.4 Helvetica,Arial,sans-serif;letter-spacing:.6px;text-transform:uppercase;color:#666;border-bottom:.8px solid #111;padding-bottom:6px;margin-bottom:26px}" +
+      "h1{font-size:30px;font-weight:400;margin:0 0 4px;letter-spacing:.3px}.sub{font-style:italic;color:#444;margin:0 0 22px}h2{font-size:17px;font-weight:600;margin:34px 0 10px;padding-bottom:4px;border-bottom:.6px solid #999}" +
+      "h3{font:600 11px Helvetica,Arial,sans-serif;letter-spacing:.8px;text-transform:uppercase;color:#555;margin:18px 0 6px}p{margin:6px 0;max-width:110ch}" +
+      "table{border-collapse:collapse;width:100%;font:10.5px/1.4 Helvetica,Arial,sans-serif;margin:6px 0 4px}th{background:#f1f0eb;text-align:left;font-weight:600;border-top:1px solid #111;border-bottom:.8px solid #111;padding:4px 6px}" +
+      "td{border-bottom:.5px solid #d6d5d0;padding:3px 6px;vertical-align:top}tr:nth-child(even) td{background:#fafaf8}table.kv td:first-child{width:200px;color:#555}code{font:10px/1.3 Menlo,Consolas,monospace;word-break:break-all}" +
+      "figure{margin:10px 0 6px;border:.8px solid #111;padding:10px;overflow:auto;background:#fff}figure svg{display:block;max-width:none}figcaption{font-size:11px;color:#333;margin-top:8px;padding-top:6px;border-top:.5px solid #ccc}figcaption b{font-weight:600}" +
+      ".fl{font:700 9px Helvetica,Arial,sans-serif;color:#a3302f;letter-spacing:.5px}.sw{display:inline-block;width:9px;height:9px;margin-right:6px;vertical-align:-1px}.toc{columns:2;font-size:12px;margin:0;padding-left:18px}" +
+      ".note{font-size:10.5px;color:#555;border-left:2px solid #999;padding-left:10px}.end{margin-top:40px;font:9px Helvetica,Arial,sans-serif;color:#777;border-top:.8px solid #111;padding-top:6px;display:flex;justify-content:space-between}" +
+      "@media print{body{background:#fff}.page{box-shadow:none;margin:0;max-width:none;padding:0}figure{overflow:visible;page-break-inside:auto}figure svg{max-width:100%;height:auto}h2{page-break-after:avoid}}";
+    const sec = (n, t) => '<h2 id="s' + n + '">' + n + ". " + t + "</h2>";
+    const doc = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Asset Structure Map — ' + xesc(win.location.host) + "</title><style>" + css + "</style></head><body><div class=\"page\">" +
+      '<div class="run"><span>Asset Structure Map</span><span>' + docNo + "</span><span>" + xesc(win.location.host) + "</span><span>" + when.toISOString().slice(0, 10) + "</span></div>" +
+      "<h1>Asset Structure Map</h1><p class=\"sub\">Hierarchical, referential and compositional analysis of the files served by <code>" + xesc(pageUrl) + "</code></p>" +
+      '<table class="kv">' + summary.map(([k, v]) => tr([k, v])).join("") + "</table>" +
+      "<h3>Contents</h3><ol class=\"toc\"><li>Hierarchical structure (Figure 1)</li>" + (fig2 ? "<li>Reference graph (Figure 2)</li>" : "<li>Reference graph (not mapped)</li>") + "<li>Size distribution (Figure 3)</li><li>Composition (Figure 4, Tables 1–2)</li><li>File register (Table 3)</li><li>Folder register (Table 4)</li><li>Bundle register (Table 5)</li><li>Flag register (Table 6)</li><li>Appendix A — Method</li><li>Appendix B — Integrity</li></ol>" +
+      sec(1, "Hierarchical structure") + "<p>Every node of the rip is drawn as a branch of a single tree rooted at the site. Folders are shaded and carry their file count, size, share of the total, type mix and Merkle hash; files carry type, size, share, how they were discovered, a content or path hash, their reference degree (out / in) and flag categories. Dashed branches lead to entries inside bundles. Numbers are hierarchical: 2.3.1 is the first child of 2.3.</p>" +
+      "<figure>" + fig1 + "<figcaption><b>Figure 1.</b> Hierarchical structure of " + items.length + " files in " + dirs.length + " folders across " + levels + " levels. Solid branches: containment; dashed branches: bundle contents; ● branch point; ○ child junction; colour stripe: file type (see Figure 4).</figcaption></figure>" +
+      sec(2, "Reference graph") + (fig2 ? "<p>Arcs connect a file to every file it names (an arrow points at the file being referenced). Blue arcs start at the page itself. The numbers next to each node give its out-degree and in-degree; a filled node is referenced by at least one other file.</p><figure>" + fig2 + "<figcaption><b>Figure 2.</b> Reference graph: " + edges + " directed edges between " + (fig2.match(/<circle/g) || []).length + " nodes. Files without a single reference are omitted; " + unref + " files are not referenced by any other file (loaded at runtime or unused).</figcaption></figure>" : "<p class=\"note\">References were not mapped for this report (option “Reference graph” was off).</p>") +
+      sec(3, "Size distribution") + "<p>The rectangle represents the whole rip; each folder is subdivided in proportion to the bytes it contains, alternating horizontal and vertical cuts by level. Files are tinted by type.</p><figure>" + fig3 + "<figcaption><b>Figure 3.</b> Size map (slice-and-dice by bytes). Heavier outlines mark higher levels; hover for exact sizes.</figcaption></figure>" +
+      sec(4, "Composition") + "<figure>" + fig4 + "<figcaption><b>Figure 4.</b> Share of total bytes by file type.</figcaption></figure>" +
+      "<h3>Table 1 — Composition by type</h3><table><thead>" + tr(["Type", "Files", "Bytes", "Share", "Mean size"], "th") + "</thead><tbody>" + typeRows + "</tbody></table>" +
+      "<h3>Table 2 — Composition by level</h3><table><thead>" + tr(["Level", "Folders", "Files", "Bytes", "Share"], "th") + "</thead><tbody>" + levelRows + "</tbody></table>" +
+      sec(5, "File register") + "<h3>Table 3 — All files</h3><table><thead>" + tr(["No.", "Path", "Type", "Ext.", "Size", "Share", "Source", "Flags", "Refs out / in", o.hashes ? "SHA-256 (prefix)" : "Hash (prefix)", "Ticked"], "th") + "</thead><tbody>" + regRows + "</tbody></table>" +
+      sec(6, "Folder register") + "<h3>Table 4 — All folders</h3><table><thead>" + tr(["No.", "Folder", "Level", "Sub-folders", "Files here", "Files below", "Bytes", "Share", "Merkle hash (prefix)"], "th") + "</thead><tbody>" + dirRows + "</tbody></table>" +
+      sec(7, "Bundle register") + (bundleRows ? "<h3>Table 5 — Entries inside bundles</h3><table><thead>" + tr(["No.", "Bundle", "Entry", "Kind", "Size", "Note"], "th") + "</thead><tbody>" + bundleRows + "</tbody></table>" : '<p class="note">No bundle contents were recorded' + (o.bundles ? "." : " (option “Bundle contents” was off).") + "</p>") +
+      sec(8, "Flag register") + (flagRows ? "<h3>Table 6 — Flag findings</h3><table><thead>" + tr(["No.", "File", "Category", "Location", "Context", "Excerpt", "Owner / library / note"], "th") + "</thead><tbody>" + flagRows + "</tbody></table>" : '<p class="note">No flag scan has been run, or nothing was found.</p>') +
+      "<h2>Appendix A — Method</h2><p>Files were discovered by the asset-ripper scanner (sources: " + xesc([...new Set(items.map((x) => x.source || "page"))].join(", ")) + "). The hierarchy follows each file's save path. References are file names found inside text files (HTML, CSS, JavaScript, JSON and similar), matched against the names of the files in this rip; names built at runtime cannot be seen. Bundle contents are read from zip archives, Unity web data files and GLB models. Flag findings come from the flag engine (6:flags).</p>" +
+      "<h2>Appendix B — Integrity</h2><p>Each file is hashed (" + (o.hashes ? "SHA-256 of its bytes" : "hash of its path, size and type") + "); each folder's hash is the hash of its name and its children's hashes in order, so the root hash below changes if any file, name or position changes.</p><table class=\"kv\">" + tr(["Merkle root", "<code>" + merkle + "</code>"]) + tr(["Leaves", String(items.length)]) + tr(["Interior nodes", String(dirs.length)]) + tr(["Generated in", ((performance.now() - t0) / 1000).toFixed(2) + " s"]) + "</table>" +
+      '<div class="end"><span>' + docNo + "</span><span>asset-ripper v" + VERSION + "</span><span>" + when.toISOString() + "</span></div></div></body></html>";
+    triggerDownload(enc.encode(doc), name + ".html", "text/html");
+    log("Saved the formal structure report as " + name + ".html · " + all.length + " nodes, 4 figures, " + (bundleRows ? 6 : 5) + " tables · open it and print to PDF if you want a PDF", "ok");
+  }
+
   // ───────────────────────────── AI: Claude, with the user's own API key ─────────────────────────────
   // Uses Anthropic's official JS SDK, loaded from a CDN the first time the AI is used. The key lives in memory
   // (or this site's localStorage if the user ticks "remember"); it is never logged or put in the saved session.
@@ -6101,7 +6346,7 @@ if __name__ == "__main__":
     { name: "get_flags", description: "Flag scan results (run flag_files first). Without a path: totals, likely owners, names, domains, licenses, libraries and the highest-scoring files. With a path: every finding in that file (location, category, context, snippet).",
       input_schema: { type: "object", properties: { path: { type: "string" }, category: { type: "string", enum: Object.values(FLAG_CATS).map((x) => x[0]) } }, additionalProperties: false } },
     { name: "download_tree", description: "Download a detailed tree map of the ticked files (or all files): folders with size bars, type mix and Merkle hashes; every file with size, source, flags, checksum, references (uses / used by) and bundle contents. The user is asked first.",
-      input_schema: { type: "object", properties: { format: { type: "string", enum: ["html", "txt", "ansi"] }, references: { type: "boolean" }, bundles: { type: "boolean" }, checksums: { type: "boolean" } }, additionalProperties: false } },
+      input_schema: { type: "object", properties: { format: { type: "string", enum: ["formal", "svg", "html", "txt", "ansi"] }, references: { type: "boolean" }, bundles: { type: "boolean" }, checksums: { type: "boolean" } }, additionalProperties: false } },
     { name: "set_rename", description: "Set up renaming of the game's names in downloads: every spelling (PixelRacer, pixel-racer, PIXEL RACER…) becomes the new name in the same style. Copyright/trademark/license lines are never changed. everywhere=true also renames short strings in code (titles, ids, save keys); files=true also renames files whose path contains a name.",
       input_schema: { type: "object", properties: { names: { type: "string", description: "Comma-separated names to rename" }, to: { type: "string", description: "The new name" }, everywhere: { type: "boolean" }, files: { type: "boolean" } }, required: ["names", "to"], additionalProperties: false } },
     { name: "tag_files", description: "Label every file with a category (character, enemy, music, level-data, …) using a separate cheap AI request. Costs a little; the user is asked if it's over $0.10.",
