@@ -205,6 +205,15 @@
         return origFetch.call(this, blobUrl, opts);
       }
     }
+    // Proxy krillion.io API calls through the arcade Worker (CORS bypass)
+    if (urlStr.indexOf('krillion.io/') >= 0 && urlStr.indexOf('/_next/') < 0) {
+      try {
+        var ku = new URL(urlStr);
+        var proxyUrl = 'https://arcade-realtime.arcade-realtime.workers.dev/krn' + ku.pathname + ku.search;
+        if (typeof url === 'string') return origFetch.call(this, proxyUrl, opts);
+        return origFetch.call(this, new Request(proxyUrl, { method: url.method, headers: url.headers, body: url.body, mode: 'cors', credentials: 'omit' }), opts);
+      } catch(e) {}
+    }
     return origFetch.apply(this, arguments);
   };
 })();
