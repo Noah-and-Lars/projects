@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Asset Ripper
 // @namespace    asset-ripper.local
-// @version      3.6
+// @version      3.7
 // @description  Rip game assets, watch live network and player activity, export offline copies. Reopens after refreshes on tabs where it was open; Alt+Shift+R opens it anywhere.
 // @match        *://*/*
 // @run-at       document-start
@@ -33,6 +33,7 @@
 "use strict";
 
 const assetRipperMain = async (launch = {}) => {
+  const VERSION = "3.7";
   // ───────────────────────────── bootstrap ─────────────────────────────
   if (window.__assetRipper && typeof window.__assetRipper.destroy === "function") {
     try { window.__assetRipper.destroy(); } catch {}
@@ -4285,7 +4286,7 @@ if __name__ == "__main__":
   ui.close.classList.add("close");
   ui.hdr = el("div", { className: "hdr" }, [
     el("div", { className: "logo" }),
-    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v3.6" })]), ui.sub]),
+    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v" + VERSION })]), ui.sub]),
     ui.turboBadge, ui.engines, ui.max, ui.min, ui.close,
   ]);
 
@@ -4376,6 +4377,9 @@ if __name__ == "__main__":
   ui.shot = tool("camera", "Canvas PNG", "Screenshot of the game canvas");
   ui.stripFiles = tool("tool", "Strip files", "Pick local files or a .zip; replace links and listed names; download the result");
   ui.stripPicker = el("input", { type: "file", multiple: true, hidden: true });
+  ui.treeTool = tool("tool", "Tree map", "The whole rip as a detailed tree file: folders, sizes, hashes, references, bundles");
+  ui.treeFmt = el("select", { title: "Tree map format" }, [["html", "html · interactive"], ["txt", "txt · plain text"], ["ansi", "ans · terminal colour"]].map(([v, t]) => el("option", { value: v, textContent: t })));
+  ui.treeBtn = btn("download tree", null, "k k-acc", "Build the tree map of the ticked files (or all files) and download it");
   ui.forget = tool("tool", "Forget session", "Clear what is saved for this site: assets, feed, players, settings");
   ui.stripWith = el("input", { type: "text", className: "txt", value: "https://example.com/your-link", spellcheck: false, title: "What every stripped link becomes" });
   ui.stripKeep = el("input", { type: "text", className: "txt", value: "", placeholder: "e.g. cdn.mysite.com", spellcheck: false, title: "Links containing any of these (comma separated) are kept" });
@@ -4385,7 +4389,7 @@ if __name__ == "__main__":
     [["safe", "text & sentences (safe)"], ["everywhere", "everywhere in strings"]].map(([v, t]) => el("option", { value: v, textContent: t })));
   ui.stripScope = el("select", { title: "Which links to replace" }, [["all", "every url"], ["links", "clickable links only"]].map(([v, t]) => el("option", { value: v, textContent: t })));
   ui.panes.export = el("div", { className: "pane" }, [
-    el("div", { className: "group" }, [el("h5", { textContent: "quick tools" }), el("div", { className: "tools" }, [ui.copyUrls, ui.curl, ui.shot, ui.stripFiles, ui.forget, ui.stripPicker])]),
+    el("div", { className: "group" }, [el("h5", { textContent: "quick tools" }), el("div", { className: "tools" }, [ui.treeTool, ui.copyUrls, ui.curl, ui.shot, ui.stripFiles, ui.forget, ui.stripPicker])]),
     el("div", { className: "grid2" }, [
       el("div", { className: "pane" }, [
         group("Capture", [
@@ -4452,6 +4456,13 @@ if __name__ == "__main__":
         group("Exported game", [
           opt("fsBtn", "Fullscreen button", "adds a fullscreen button to exported games", true),
           optRow("Standalone packer", "Auto picks Unity or the universal VFS", ui.mode),
+        ]),
+        group("Tree map", [
+          optRow("Format", "html is collapsible and searchable", ui.treeFmt),
+          opt("treeDeps", "Reference graph", "which file uses which (reads text files)", true),
+          opt("treeBundles", "Bundle contents", "zip / Unity / GLB entries as sub-trees", true),
+          opt("treeHashes", "SHA-256 checksums", "per file + Merkle root (reads every file)", false),
+          optRow("Build it", "ticked files, or all if none", ui.treeBtn),
         ]),
       ]),
     ]),
@@ -5498,6 +5509,10 @@ if __name__ == "__main__":
     await exportZip(sel, opts(), ctx);
   });
   ui.html.onclick = () => run((ctx) => exportStandalone(selected(), opts(), ctx));
+  const treeOpts = () => ({ fmt: ui.treeFmt.value, deps: ui.treeDeps.checked, bundles: ui.treeBundles.checked, hashes: ui.treeHashes.checked });
+  const treeItems = () => (selected().length ? selected() : state.items);
+  ui.treeBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing to map yet — scan first", "warn"); return buildTreeMap(treeItems(), treeOpts(), ctx); });
+  ui.treeTool.onclick = () => ui.treeBtn.click();
   ui.copyUrls.onclick = () => copyText(selected().filter((x) => isHttp(x.url)).map((x) => x.url).join("\n"));
   ui.curl.onclick = () => {
     const sel = selected().filter((x) => isHttp(x.url));
@@ -5627,7 +5642,300 @@ if __name__ == "__main__":
     if (window.__assetRipper && window.__assetRipper.destroy === destroy) delete window.__assetRipper;
   }
   ui.close.onclick = destroy;
-  window.__assetRipper = { destroy, state, mon, throttle, version: "3.6", flagBytes, nameMatcher };
+  window.__assetRipper = { destroy, state, mon, throttle, version: VERSION, flagBytes, nameMatcher };
+
+  // ───────────────────────────── tree map: the whole rip as one heavily annotated tree ─────────────────────────────
+  // Every folder gets an id, file count, size share bar, type mix and a Merkle hash of everything below it; every file
+  // gets its type, size, how it was found, flags, AI tag, checksum, what it references and what references it, and
+  // the contents of bundles (zip / Unity / GLB) as sub-trees. Output: interactive HTML, plain text, or ANSI colour.
+  const TREE_ANSI = { "3D Model": 177, Texture: 113, Audio: 179, Video: 167, Font: 73, "Bundle / Binary": 173, Script: 110, "Page / Style": 252, Data: 80, Other: 244 };
+  const fnv64 = (s) => { let h = 0xcbf29ce484222325n; for (let i = 0; i < s.length; i++) { h ^= BigInt(s.charCodeAt(i) & 0xff); h = (h * 0x100000001b3n) & 0xffffffffffffffffn; } return h.toString(16).padStart(16, "0"); };
+  const hashText = async (s) => (await sha256(enc.encode(s))) || fnv64(s) + fnv64(s.split("").reverse().join(""));
+  const REF_EXT = "zip|png|jpe?g|webp|gif|svg|avif|ktx2?|basis|dds|mp3|ogg|oga|opus|wav|m4a|aac|flac|mp4|webm|woff2?|ttf|otf|fnt|glb|gltf|bin|fbx|obj|json|js|mjs|cjs|css|html?|wasm|data|unityweb|atlas|skel|xml|txt|csv|plist|pck|bundle|map";
+  const REF_RX = new RegExp("([\\w@~\\-.%]+\\.(?:" + REF_EXT + "))(?=[?#\"'`)\\s,;\\]}]|$)", "gi");
+
+  async function bundleEntries(it, data) {
+    try {
+      if (data[0] === 0x50 && data[1] === 0x4b && data[2] === 3 && data[3] === 4) return (await readZip(data)).filter((e) => !e.name.endsWith("/")).slice(0, 4000).map((e) => ({ name: e.name, size: e.data ? e.data.length : null, kind: "zip" }));
+      const d = COMPRESSED_SUFFIX.test(it.ext) || (data[0] === 0x1f && data[1] === 0x8b) ? await maybeDecompress(data, it.path) : data;
+      const u = unityWebData(d);
+      if (u) return u.slice(0, 4000).map((e) => ({ name: e.name, size: e.data.length, kind: "unity" }));
+      const g = parseGlb(d);
+      if (g) {
+        const j = g.json, out = [];
+        (j.meshes || []).forEach((m, i) => out.push({ name: "mesh/" + (m.name || "mesh_" + i), size: null, kind: "glb", note: (m.primitives || []).length + " primitive(s)" }));
+        (j.materials || []).forEach((m, i) => out.push({ name: "material/" + (m.name || "material_" + i), size: null, kind: "glb" }));
+        (j.animations || []).forEach((a, i) => out.push({ name: "animation/" + (a.name || "anim_" + i), size: null, kind: "glb", note: (a.channels || []).length + " channel(s)" }));
+        gltfImages(j, g.bin).forEach((im) => out.push({ name: "texture/" + im.name, size: im.data.length, kind: "glb" }));
+        if (j.skins) out.push({ name: "skins", size: null, kind: "glb", note: j.skins.length + " skin(s)" });
+        return out;
+      }
+    } catch {}
+    return null;
+  }
+
+  async function buildTreeMap(items, o, { log, progress, signal }) {
+    const t0 = performance.now(), win = state.win, pageUrl = win.location.href.split("#")[0];
+    const fmt = o.fmt || "html";
+    const total = items.reduce((x, it) => x + (it.size || 0), 0) || 1;
+    // ── 1. read files when needed: checksums, bundle contents, references ──
+    const info = new Map(items.map((it) => [it, {}]));
+    const isBundle = (it) => /^(zip|data|unityweb|glb|bundle)$/.test(it.inner) || /^(zip|data|unityweb|glb)$/.test(it.ext);
+    const texty = (it) => TEXT_EXT.test(it.inner) && (it.size == null || it.size < 12e6);
+    const todo = items.filter((it) => o.hashes || (o.bundles && isBundle(it)) || (o.deps && texty(it)));
+    let done = 0;
+    if (todo.length) {
+      log("Tree map: reading " + todo.length + " file(s)" + [o.hashes ? "checksums" : "", o.bundles ? "bundle contents" : "", o.deps ? "references" : ""].filter(Boolean).map((x, i) => (i ? ", " : " for ") + x).join(""));
+      await pool(todo, 4, async (it) => {
+        let data;
+        try { data = await getData(it, signal); } catch (e) { if (signal && signal.aborted) throw e; info.get(it).err = e.message; return; }
+        progress(++done, todo.length, 0, "mapping " + it.path);
+        const x = info.get(it);
+        if (it.size == null) it.size = data.length;
+        if (o.hashes) x.sha = await sha256(data);
+        if (o.bundles && isBundle(it)) x.inner = await bundleEntries(it, data);
+        if (o.deps && texty(it)) { const t = decodeUtf8(data.length > 12e6 ? data.subarray(0, 12e6) : data); if (t) x.text = t; }
+      }, signal);
+    }
+    // ── 2. reference graph: which file names each text file mentions ──
+    const byBase = new Map();
+    for (const it of items) { const b = baseName(it.path).toLowerCase(); if (!byBase.has(b)) byBase.set(b, []); byBase.get(b).push(it); }
+    let edges = 0;
+    if (o.deps) {
+      for (const it of items) { info.get(it).uses = new Set(); info.get(it).usedBy = new Set(); }
+      let pageText = "";
+      try { pageText = await getPageHtml(win, ui.original.checked); } catch {}
+      const scan = (from, txt) => {
+        for (const m of txt.matchAll(REF_RX)) {
+          let b = m[1];
+          try { b = decodeURIComponent(b); } catch {}
+          b = baseName(b).toLowerCase();
+          for (const to of byBase.get(b) || []) if (to !== from) {
+            const set = from ? info.get(from).uses : pageUses;
+            if (!set.has(to)) { set.add(to); if (info.get(to)) info.get(to).usedBy.add(from || "⌂ page"); edges++; }
+          }
+        }
+      };
+      var pageUses = new Set();
+      scan(null, pageText);
+      for (const it of items) { const t = info.get(it).text; if (t) { scan(it, t); info.get(it).text = null; } }
+    }
+    // ── 3. build the folder tree ──
+    const root = { name: win.location.host || "page", dirs: new Map(), files: [], count: 0, bytes: 0, types: {}, depth: 0 };
+    let nodeId = 0, maxDepth = 0;
+    root.id = nodeId++;
+    for (const it of items) {
+      const parts = it.path.split("/");
+      let node = root;
+      for (let k = 0; k < parts.length - 1; k++) {
+        if (!node.dirs.has(parts[k])) node.dirs.set(parts[k], { name: parts[k], dirs: new Map(), files: [], count: 0, bytes: 0, types: {}, depth: k + 1, id: nodeId++ });
+        node = node.dirs.get(parts[k]);
+      }
+      node.files.push(it);
+      maxDepth = Math.max(maxDepth, parts.length);
+    }
+    const agg = async (n) => {
+      const kids = [];
+      for (const d of [...n.dirs.values()].sort((a, b) => a.name.localeCompare(b.name))) {
+        await agg(d);
+        n.count += d.count; n.bytes += d.bytes;
+        for (const [t, c] of Object.entries(d.types)) n.types[t] = (n.types[t] || 0) + c;
+        kids.push(d.hash);
+      }
+      n.files.sort((a, b) => a.path.localeCompare(b.path));
+      for (const it of n.files) {
+        n.count++; n.bytes += it.size || 0; n.types[it.type] = (n.types[it.type] || 0) + 1;
+        const x = info.get(it);
+        x.id = nodeId++;
+        x.leaf = x.sha || (await hashText(it.path + "|" + (it.size || 0) + "|" + it.type));
+        kids.push(x.leaf);
+      }
+      n.hash = await hashText(n.name + ":" + kids.join(""));
+    };
+    await agg(root);
+    const merkle = root.hash;
+    // ── 4. render ──
+    const ansi = fmt === "ansi";
+    const C = (code, s) => (ansi ? "\x1b[38;5;" + code + "m" + s + "\x1b[0m" : s);
+    const B = (s) => (ansi ? "\x1b[1m" + s + "\x1b[0m" : s);
+    const D = (s) => C(240, s);
+    const hex = (n) => "0x" + n.toString(16).padStart(4, "0");
+    const bar = (frac, w = 12) => { const f = Math.max(0, Math.min(1, frac)), full = Math.round(f * w); return "▕" + "█".repeat(full) + "░".repeat(w - full) + "▏"; };
+    const pct = (b) => ((100 * b) / total).toFixed(1).padStart(5) + "%";
+    const typeMix = (types) => Object.entries(types).sort((a, b) => b[1] - a[1]).map(([t, c]) => C(TREE_ANSI[t] || 244, (TYPE_CODE[t] || "---") + ":" + c)).join(" ");
+    const W = 112;
+    const L = [];
+    const box = (title, rows) => {
+      L.push(C(113, "╔" + "═".repeat(3) + " " + title + " " + "═".repeat(Math.max(0, W - title.length - 6)) + "╗"));
+      for (const [k, v] of rows) { const line = " " + k.padEnd(14) + " " + v; L.push(C(113, "║") + line + " ".repeat(Math.max(1, W - 2 - [...line.replace(/\x1b\[[\d;]*m/g, "")].length)) + C(113, "║")); }
+      L.push(C(113, "╚" + "═".repeat(W - 2) + "╝"));
+    };
+    const fr = state.flagReport;
+    const srcCount = {}, extCount = {};
+    for (const it of items) { srcCount[it.source] = (srcCount[it.source] || 0) + 1; extCount[it.ext] = (extCount[it.ext] || 0) + 1; }
+    box("ASSET-RIPPER // TREE MAP v" + VERSION, [
+      ["target", pageUrl.slice(0, 90)],
+      ["generated", new Date().toISOString() + "  (" + Intl.DateTimeFormat().resolvedOptions().timeZone + ")"],
+      ["engine", state.engines.join(", ") || "not detected"],
+      ["nodes", items.length + " files · " + (nodeId - items.length) + " folders · depth " + maxDepth + (o.bundles ? " · " + [...info.values()].reduce((x, v) => x + (v.inner ? v.inner.length : 0), 0) + " inside bundles" : "")],
+      ["payload", fmtBytes(total) + " (" + total.toLocaleString() + " bytes) · " + Object.keys(extCount).length + " extensions · " + Object.keys(srcCount).length + " discovery sources"],
+      ["graph", o.deps ? edges + " reference edges · " + items.filter((it) => !info.get(it).usedBy.size).length + " unreferenced" : "references not mapped"],
+      ["flags", fr ? fr.flagged + " flagged · " + FLAG_ORDER.filter((c) => fr.totals[c]).map((c) => c + ":" + fr.totals[c]).join(" ") + (fr.owners.size ? " · owner " + topOwner(fr) : "") : "no flag scan"],
+      ["merkle root", (o.hashes ? "sha256 " : "path-hash ") + merkle.slice(0, 64)],
+    ]);
+    L.push("");
+    const fileLine = (it, prefix, last) => {
+      const x = info.get(it), branch = last ? "└── " : "├── ", tcol = TREE_ANSI[it.type] || 244;
+      const name = baseName(it.path) || it.path;
+      const left = prefix + branch + C(tcol, (TYPE_CODE[it.type] || "---").padEnd(4)) + D("[" + hex(x.id) + "] ") + B(name);
+      const plain = left.replace(/\x1b\[[\d;]*m/g, "");
+      const lead = D(" " + "·".repeat(Math.max(2, 64 - [...plain].length)) + " ");
+      const meta = [
+        (it.size != null ? fmtBytes(it.size) : "? B").padStart(9),
+        D(pct(it.size || 0)),
+        C(110, (it.source || "page").padEnd(8)),
+        it.fcats ? C(167, "[" + it.fcats + "]") + D(" s" + it.score) : D("[-]"),
+        it.aiTag ? C(177, "#" + it.aiTag) : "",
+        x.sha ? D("sha256:" + x.sha.slice(0, 12) + "…") : D("h:" + x.leaf.slice(0, 10)),
+        it.checked ? "" : C(167, "✗unticked"),
+      ].filter(Boolean).join("  ");
+      L.push(left + lead + meta);
+      const sub = prefix + (last ? "    " : "│   ");
+      const extra = [];
+      if (x.inner && x.inner.length) {
+        extra.push(sub + D("├─◇ ") + C(173, "bundle: " + x.inner.length + " entr" + (x.inner.length === 1 ? "y" : "ies") + " (" + x.inner[0].kind + ")"));
+        const shown = x.inner.slice(0, 40);
+        shown.forEach((e, i) => extra.push(sub + D("│  " + (i === shown.length - 1 && x.inner.length <= 40 ? "└╌ " : "├╌ ")) + e.name + (e.size != null ? D("  " + fmtBytes(e.size)) : "") + (e.note ? D("  " + e.note) : "")));
+        if (x.inner.length > 40) extra.push(sub + D("│  └╌ … +" + (x.inner.length - 40) + " more"));
+      }
+      if (o.deps) {
+        const uses = [...x.uses], by = [...x.usedBy];
+        if (uses.length) extra.push(sub + D("├─⇢ ") + C(110, "uses " + uses.length + ": ") + uses.slice(0, 5).map((u) => u.path).join(D(" · ")) + (uses.length > 5 ? D(" +" + (uses.length - 5)) : ""));
+        extra.push(sub + D("├─⇠ ") + (by.length ? C(80, "used by " + by.length + ": ") + by.slice(0, 4).map((u) => (typeof u === "string" ? u : u.path)).join(D(" · ")) + (by.length > 4 ? D(" +" + (by.length - 4)) : "") : C(179, "unreferenced (loaded at runtime, or orphaned)")));
+      }
+      if (it.findings && it.findings.length) for (const f of it.findings.slice(0, 2)) extra.push(sub + D("├─⚑ ") + C(167, f.c) + D(" " + f.loc + " ") + String(f.s).slice(0, 80));
+      if (extra.length) { extra[extra.length - 1] = extra[extra.length - 1].replace("├─", "└─"); L.push(...extra); }
+    };
+    const dirLine = (n, prefix, last, isRoot) => {
+      const head = isRoot ? "" : prefix + (last ? "└── " : "├── ");
+      L.push(head + C(222, B(n.name + "/")) + D("  [" + hex(n.id) + "] d" + n.depth + "  ") + C(113, bar(n.bytes / total)) + " " + pct(n.bytes) + D("  ⟨") + n.count + D(" files · ") + fmtBytes(n.bytes) + D("⟩  {") + typeMix(n.types) + D("}  #" + n.hash.slice(0, 8)));
+      const sub = isRoot ? "" : prefix + (last ? "    " : "│   ");
+      const dirs = [...n.dirs.values()].sort((a, b) => a.name.localeCompare(b.name));
+      const total2 = dirs.length + n.files.length;
+      dirs.forEach((d, i) => dirLine(d, sub, i === total2 - 1, false));
+      n.files.forEach((it, i) => fileLine(it, sub, dirs.length + i === total2 - 1));
+    };
+    dirLine(root, "", true, true);
+    L.push("");
+    // ── statistics ──
+    const section = (t) => { L.push(""); L.push(C(113, "┌─ " + t + " " + "─".repeat(Math.max(0, W - t.length - 4)))); };
+    const hist = (obj, colorOf) => {
+      const rows = Object.entries(obj).sort((a, b) => b[1] - a[1]), max = rows.length ? rows[0][1] : 1;
+      for (const [k, v] of rows.slice(0, 16)) L.push(C(113, "│ ") + String(k).padEnd(18) + C(colorOf ? colorOf(k) : 110, "█".repeat(Math.max(1, Math.round((v / max) * 40))).padEnd(40)) + " " + String(v).padStart(5));
+    };
+    section("TYPE DISTRIBUTION (files)");
+    const byType = {}, bytesByType = {};
+    for (const it of items) { byType[it.type] = (byType[it.type] || 0) + 1; bytesByType[it.type] = (bytesByType[it.type] || 0) + (it.size || 0); }
+    hist(byType, (k) => TREE_ANSI[k] || 244);
+    section("TYPE DISTRIBUTION (bytes)");
+    for (const [k, v] of Object.entries(bytesByType).sort((a, b) => b[1] - a[1])) L.push(C(113, "│ ") + k.padEnd(18) + C(TREE_ANSI[k] || 244, bar(v / total, 40)) + " " + fmtBytes(v).padStart(9) + D(" " + pct(v)));
+    section("DISCOVERY SOURCES");
+    hist(srcCount);
+    section("EXTENSIONS");
+    hist(extCount);
+    section("TOP 12 LARGEST");
+    items.slice().sort((a, b) => (b.size || 0) - (a.size || 0)).slice(0, 12).forEach((it, i) => L.push(C(113, "│ ") + String(i + 1).padStart(2) + ". " + fmtBytes(it.size).padStart(9) + "  " + C(TREE_ANSI[it.type] || 244, (TYPE_CODE[it.type] || "---").padEnd(4)) + it.path));
+    if (o.deps) {
+      section("REFERENCE GRAPH");
+      const hubs = items.slice().sort((a, b) => info.get(b).usedBy.size - info.get(a).usedBy.size).filter((it) => info.get(it).usedBy.size).slice(0, 8);
+      const fan = items.slice().sort((a, b) => info.get(b).uses.size - info.get(a).uses.size).filter((it) => info.get(it).uses.size).slice(0, 8);
+      L.push(C(113, "│ ") + "edges " + edges + " · page references " + pageUses.size + " · unreferenced " + items.filter((it) => !info.get(it).usedBy.size).length + " · density " + (edges / Math.max(1, items.length * (items.length - 1))).toExponential(2));
+      L.push(C(113, "│ ") + C(80, "most referenced:"));
+      hubs.forEach((it) => L.push(C(113, "│   ") + String(info.get(it).usedBy.size).padStart(4) + " ⇠ " + it.path));
+      L.push(C(113, "│ ") + C(110, "references the most:"));
+      fan.forEach((it) => L.push(C(113, "│   ") + String(info.get(it).uses.size).padStart(4) + " ⇢ " + it.path));
+    }
+    if (fr && fr.flagged) {
+      section("FLAGS");
+      L.push(C(113, "│ ") + FLAG_ORDER.map((c) => FLAG_CATS[c][0] + " " + (fr.totals[c] || 0)).join(" · "));
+      if (fr.owners.size) L.push(C(113, "│ ") + "owners: " + [...fr.owners.values()].sort((a, b) => b.n - a.n).slice(0, 6).map((x) => x.name + " (" + x.n + ")").join(", "));
+      if (fr.licenses.size) L.push(C(113, "│ ") + "licenses: " + [...fr.licenses].map(([k, v]) => k + "×" + v.n).join(", "));
+    }
+    section("LEGEND");
+    L.push(C(113, "│ ") + "[0x....] node id · d# depth · ▕██░░▏ share of total bytes · ⟨files · size⟩ · {type:count} · #hash = Merkle hash of the folder");
+    L.push(C(113, "│ ") + "⇢ files this one references · ⇠ files referencing it · ◇ bundle contents · ⚑ flag finding · [CTNOKLBUM] flag categories · s## score");
+    L.push(C(113, "│ ") + Object.entries(TYPE_CODE).map(([t, c]) => C(TREE_ANSI[t] || 244, c) + "=" + t).join("  "));
+    L.push(C(113, "└" + "─".repeat(W - 1)));
+    L.push(D("built in " + ((performance.now() - t0) / 1000).toFixed(2) + "s · " + L.length + " lines · merkle " + merkle.slice(0, 16)));
+    const text = L.join("\n");
+    const name = siteNameOf(win) + "-tree";
+    if (fmt !== "html") {
+      triggerDownload(enc.encode(text + "\n"), name + (ansi ? ".ans" : ".txt"), "text/plain");
+      log("Saved the tree map as " + name + (ansi ? ".ans  (view it in a terminal: cat " + name + ".ans)" : ".txt") + " · " + L.length + " lines", "ok");
+      return;
+    }
+    // ── interactive HTML: same data, collapsible, searchable, with the raw tree as a second view ──
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const tc = (t) => TYPE_COLORS[t] || "#7d848a";
+    const H = [];
+    const fileHtml = (it) => {
+      const x = info.get(it);
+      const meta = [it.source, it.fcats ? "flags " + it.fcats + " s" + it.score : "", it.aiTag ? "#" + it.aiTag : "", x.sha ? "sha256 " + x.sha : "hash " + x.leaf].filter(Boolean).join(" · ");
+      let kids = "";
+      if (x.inner && x.inner.length) kids += '<div class="sub b">◇ ' + x.inner.length + " inside (" + esc(x.inner[0].kind) + ")" + x.inner.slice(0, 200).map((e) => '<div class="in">╌ ' + esc(e.name) + (e.size != null ? " <i>" + fmtBytes(e.size) + "</i>" : "") + (e.note ? " <i>" + esc(e.note) + "</i>" : "") + "</div>").join("") + "</div>";
+      if (o.deps) {
+        const u = [...x.uses], by = [...x.usedBy];
+        if (u.length) kids += '<div class="sub u">⇢ uses ' + u.length + ": " + u.slice(0, 12).map((z) => "<a>" + esc(z.path) + "</a>").join(" ") + "</div>";
+        kids += by.length ? '<div class="sub r">⇠ used by ' + by.length + ": " + by.slice(0, 12).map((z) => "<a>" + esc(typeof z === "string" ? z : z.path) + "</a>").join(" ") + "</div>" : '<div class="sub o">⇠ unreferenced</div>';
+      }
+      for (const f of (it.findings || []).slice(0, 3)) kids += '<div class="sub f"><b style="background:' + FLAG_CATS[f.c][1] + '">' + f.c + "</b> " + esc(f.loc) + " " + esc(String(f.s).slice(0, 140)) + "</div>";
+      return '<details class="fi' + (it.checked ? "" : " off") + '" data-p="' + esc(it.path.toLowerCase()) + '"><summary><span class="t" style="color:' + tc(it.type) + '">' + (TYPE_CODE[it.type] || "---") + '</span><span class="id">' + hex(x.id) + '</span><span class="nm">' + esc(baseName(it.path)) + '</span><span class="lead"></span><span class="sz">' + fmtBytes(it.size) + '</span><span class="bar"><i style="width:' + Math.max(1, (100 * (it.size || 0)) / total).toFixed(2) + "%;background:" + tc(it.type) + '"></i></span>' +
+        (it.fcats ? '<span class="fl">' + [...it.fcats].map((c) => '<b style="background:' + FLAG_CATS[c][1] + '">' + c + "</b>").join("") + "</span>" : "") + '<span class="mt">' + esc(meta) + "</span></summary>" + kids + "</details>";
+    };
+    const dirHtml = (n, isRoot) => {
+      const dirs = [...n.dirs.values()].sort((a, b) => a.name.localeCompare(b.name));
+      const mix = Object.entries(n.types).sort((a, b) => b[1] - a[1]).map(([t, c]) => '<span style="color:' + tc(t) + '">' + (TYPE_CODE[t] || "---") + ":" + c + "</span>").join(" ");
+      H.push('<details class="di"' + (n.depth < 2 ? " open" : "") + "><summary><span class=\"dn\">" + esc(n.name) + '/</span><span class="id">' + hex(n.id) + " d" + n.depth + '</span><span class="bar big"><i style="width:' + ((100 * n.bytes) / total).toFixed(2) + '%"></i></span><span class="pc">' + pct(n.bytes) + '</span><span class="ct">⟨' + n.count + " · " + fmtBytes(n.bytes) + '⟩</span><span class="mx">' + mix + '</span><span class="hh">#' + n.hash.slice(0, 10) + "</span></summary><div class=\"ch\">");
+      dirs.forEach((d) => dirHtml(d, false));
+      n.files.forEach((it) => H.push(fileHtml(it)));
+      H.push("</div></details>");
+    };
+    dirHtml(root, true);
+    const typeBars = Object.entries(bytesByType).sort((a, b) => b[1] - a[1]).map(([t, v]) => '<div class="tb"><span style="color:' + tc(t) + '">' + esc(t) + '</span><span class="bar big"><i style="width:' + ((100 * v) / total).toFixed(2) + "%;background:" + tc(t) + '"></i></span><span>' + fmtBytes(v) + " · " + byType[t] + " files</span></div>").join("");
+    const stats = [["target", pageUrl], ["engine", state.engines.join(", ") || "not detected"], ["files", items.length + " · " + fmtBytes(total)], ["folders", String(nodeId - items.length)], ["max depth", String(maxDepth)],
+      ["reference edges", o.deps ? String(edges) : "not mapped"], ["flags", fr ? fr.flagged + " flagged" + (fr.owners.size ? " · owner " + topOwner(fr) : "") : "no scan"], ["merkle root", merkle]];
+    const doc = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(win.location.host) + " · tree map</title><style>" +
+      ":root{color-scheme:dark}body{margin:0;background:#0b0c0d;color:#c9cdd1;font:12px/1.55 'JetBrains Mono','Fira Code',ui-monospace,Menlo,Consolas,monospace}" +
+      "header{padding:14px 18px;border-bottom:1px solid #22262a;background:#111315;position:sticky;top:0;z-index:2}h1{margin:0 0 8px;font-size:14px;color:#8fcf6a}h1 em{color:#4e5459;font-style:normal;font-weight:400}" +
+      ".st{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:2px 18px}.st div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.st b{color:#7d848a;font-weight:400;margin-right:8px}" +
+      ".tools{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}input{background:#0b0c0d;border:1px solid #30353a;color:#c9cdd1;padding:4px 8px;font:inherit;min-width:260px;outline:none}input:focus{border-color:#8fcf6a}" +
+      "button{background:#111315;border:1px solid #30353a;color:#c9cdd1;padding:3px 10px;font:inherit;cursor:pointer}button:hover,button.on{border-color:#8fcf6a;color:#8fcf6a}" +
+      "main{padding:10px 18px 60px}.types{border:1px solid #22262a;padding:8px 10px;margin-bottom:12px}.tb{display:grid;grid-template-columns:160px 1fr 200px;gap:10px;align-items:center}" +
+      "details{margin-left:16px;border-left:1px dashed #22262a;padding-left:6px}main>details{margin-left:0;border:none}summary{cursor:pointer;list-style:none;display:flex;gap:10px;align-items:center;white-space:nowrap;padding:1px 0}summary::-webkit-details-marker{display:none}" +
+      "summary:hover{background:#181b1e}.di>summary::before{content:'▸';color:#4e5459}.di[open]>summary::before{content:'▾'}.dn{color:#e5c07b;font-weight:700}.id{color:#4e5459}.ct,.pc{color:#7d848a}.hh{color:#4e5459}.mx span{margin-right:6px}" +
+      ".bar{display:inline-block;width:80px;height:7px;background:#181b1e;flex-shrink:0}.bar.big{width:160px}.bar i{display:block;height:100%;background:#8fcf6a}" +
+      ".t{width:3ch;font-weight:700}.nm{color:#e6e9ec}.lead{flex:1;border-bottom:1px dotted #30353a;min-width:20px;align-self:flex-end;margin-bottom:5px}.sz{color:#c9cdd1;width:9ch;text-align:right}.mt{color:#4e5459;overflow:hidden;text-overflow:ellipsis;max-width:46ch}" +
+      ".fl b,.sub b{color:#0b0c0d;font-size:10px;padding:0 3px;margin-right:2px}.fi.off .nm{text-decoration:line-through;opacity:.5}.sub{margin:1px 0 1px 26px;color:#7d848a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".sub.u{color:#72a7d6}.sub.r{color:#6bc2c0}.sub.o{color:#d8b66a}.sub.b{color:#d6935a;white-space:normal}.sub a{color:inherit;border-bottom:1px dotted #30353a;margin-right:6px;cursor:pointer}.in{margin-left:14px;color:#7d848a}.in i,.sub i{color:#4e5459;font-style:normal}" +
+      "pre{white-space:pre;overflow:auto;color:#aab0b5}.hide{display:none!important}.hit>summary{background:#1a2316}" +
+      "</style></head><body><header><h1>ASSET-RIPPER // TREE MAP <em>v" + VERSION + " · " + new Date().toISOString() + "</em></h1><div class=\"st\">" + stats.map(([k, v]) => "<div><b>" + esc(k) + "</b>" + esc(v) + "</div>").join("") + "</div>" +
+      '<div class="tools"><input id="q" placeholder="filter paths…"><button id="ex">expand all</button><button id="co">collapse all</button><button id="vt" class="on">tree</button><button id="vr">raw</button></div></header>' +
+      '<main><div id="tree"><div class="types">' + typeBars + "</div>" + H.join("") + '</div><pre id="raw" class="hide">' + esc(text) + "</pre></main>" +
+      "<script>" + [
+        "const q=document.getElementById('q'),fis=[...document.querySelectorAll('.fi')];",
+        "q.oninput=()=>{const v=q.value.toLowerCase().trim();document.querySelectorAll('.hit').forEach(e=>e.classList.remove('hit'));",
+        "fis.forEach(f=>{const ok=!v||f.dataset.p.includes(v);f.classList.toggle('hide',!ok);if(v&&ok){f.classList.add('hit');let p=f.parentElement;while(p){if(p.tagName==='DETAILS')p.open=true;p=p.parentElement;}}});",
+        "document.querySelectorAll('.di').forEach(d=>{d.classList.toggle('hide',!!v&&!d.querySelector('.fi:not(.hide)'));});};",
+        "document.getElementById('ex').onclick=()=>document.querySelectorAll('details').forEach(d=>d.open=true);",
+        "document.getElementById('co').onclick=()=>document.querySelectorAll('details').forEach(d=>d.open=false);",
+        "const vt=document.getElementById('vt'),vr=document.getElementById('vr');",
+        "vt.onclick=()=>{tree.classList.remove('hide');raw.classList.add('hide');vt.classList.add('on');vr.classList.remove('on');};",
+        "vr.onclick=()=>{raw.classList.remove('hide');tree.classList.add('hide');vr.classList.add('on');vt.classList.remove('on');};",
+        "document.addEventListener('click',e=>{if(e.target.tagName==='A'){q.value=e.target.textContent;q.oninput();}});",
+      ].join("") + "</" + "script></body></html>";
+    triggerDownload(enc.encode(doc), name + ".html", "text/html");
+    log("Saved the tree map as " + name + ".html · " + items.length + " files · " + (nodeId - items.length) + " folders" + (o.deps ? " · " + edges + " references" : "") + " · open it in any browser", "ok");
+  }
 
   // ───────────────────────────── AI: Claude, with the user's own API key ─────────────────────────────
   // Uses Anthropic's official JS SDK, loaded from a CDN the first time the AI is used. The key lives in memory
@@ -5792,6 +6100,8 @@ if __name__ == "__main__":
       input_schema: { type: "object", properties: { names: { type: "string" } }, additionalProperties: false } },
     { name: "get_flags", description: "Flag scan results (run flag_files first). Without a path: totals, likely owners, names, domains, licenses, libraries and the highest-scoring files. With a path: every finding in that file (location, category, context, snippet).",
       input_schema: { type: "object", properties: { path: { type: "string" }, category: { type: "string", enum: Object.values(FLAG_CATS).map((x) => x[0]) } }, additionalProperties: false } },
+    { name: "download_tree", description: "Download a detailed tree map of the ticked files (or all files): folders with size bars, type mix and Merkle hashes; every file with size, source, flags, checksum, references (uses / used by) and bundle contents. The user is asked first.",
+      input_schema: { type: "object", properties: { format: { type: "string", enum: ["html", "txt", "ansi"] }, references: { type: "boolean" }, bundles: { type: "boolean" }, checksums: { type: "boolean" } }, additionalProperties: false } },
     { name: "set_rename", description: "Set up renaming of the game's names in downloads: every spelling (PixelRacer, pixel-racer, PIXEL RACER…) becomes the new name in the same style. Copyright/trademark/license lines are never changed. everywhere=true also renames short strings in code (titles, ids, save keys); files=true also renames files whose path contains a name.",
       input_schema: { type: "object", properties: { names: { type: "string", description: "Comma-separated names to rename" }, to: { type: "string", description: "The new name" }, everywhere: { type: "boolean" }, files: { type: "boolean" } }, required: ["names", "to"], additionalProperties: false } },
     { name: "tag_files", description: "Label every file with a category (character, enemy, music, level-data, …) using a separate cheap AI request. Costs a little; the user is asked if it's over $0.10.",
@@ -5960,6 +6270,12 @@ if __name__ == "__main__":
         return await panelTask((ctx) => flagFiles(state.win, ctx.signal));
       }
       case "tag_files": return await panelTask(aiTagAll);
+      case "download_tree": {
+        if (!state.items.length) return "Nothing scanned yet.";
+        const t = Object.assign(treeOpts(), input.format ? { fmt: input.format } : {}, input.references != null ? { deps: input.references } : {}, input.bundles != null ? { bundles: input.bundles } : {}, input.checksums != null ? { hashes: input.checksums } : {});
+        if (!(await aiConfirm("download a " + t.fmt + " tree map of " + treeItems().length + " file(s)"))) return "The user declined the download.";
+        return await panelTask((ctx) => buildTreeMap(treeItems(), t, ctx));
+      }
       case "set_rename": {
         ui.stripWords.value = input.names;
         ui.stripWordsWith.value = input.to.replace(/["'`<>\\]/g, "").trim();
@@ -6225,8 +6541,8 @@ if __name__ == "__main__":
     del(k) { try { window[area].removeItem(PKEY + "." + k); } catch {} },
   });
   const sess = store("sessionStorage"), local = store("localStorage");
-  const OPT_KEYS = ["live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains", "keepAlive", "turbo", "pressPlay", "stayFolder", "splitZip", "aiRemember", "aiAgent", "aiConfirm", "renameFiles"];
-  const FIELD_KEYS = ["conc", "agentsN", "exMax", "exPar", "exTime", "splitMB", "aiModel", "mode", "sort", "stripWith", "stripKeep", "stripScope", "stripWords", "stripWordsWith", "nameScope"];
+  const OPT_KEYS = ["live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains", "keepAlive", "turbo", "pressPlay", "stayFolder", "splitZip", "aiRemember", "aiAgent", "aiConfirm", "renameFiles", "treeDeps", "treeBundles", "treeHashes"];
+  const FIELD_KEYS = ["conc", "agentsN", "exMax", "exPar", "exTime", "splitMB", "aiModel", "mode", "sort", "stripWith", "stripKeep", "stripScope", "stripWords", "stripWordsWith", "nameScope", "treeFmt"];
 
   const saveSettings = () => local.set("settings", {
     opts: Object.fromEntries(OPT_KEYS.filter((k) => ui[k]).map((k) => [k, ui[k].checked])),

@@ -1,0 +1,178 @@
+╔═══ ASSET-RIPPER // TREE MAP v3.7 ═════════════════════════════════════════════════════════════════════════════╗
+║ target         http://localhost:8783/index.html                                                              ║
+║ generated      2026-11-28T10:37:56.418Z  (UTC)                                                               ║
+║ engine         not detected                                                                                  ║
+║ nodes          18 files · 11 folders · depth 3 · 3 inside bundles                                            ║
+║ payload        4.1 KB (4,180 bytes) · 14 extensions · 2 discovery sources                                    ║
+║ graph          18 reference edges · 1 unreferenced                                                           ║
+║ flags          17 flagged · C:14 T:3 N:20 O:3 K:15 L:4 B:1 U:7 M:10 · owner Starlight Games                  ║
+║ merkle root    sha256 917f54661b897d880c45786e02fb6d683ed4abc6636013c07c99acd16b370aff                       ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+
+localhost:8783/  [0x0000] d0  ▕████████████▏ 100.0%  ⟨18 files · 4.1 KB⟩  {tex:5 aud:3 dat:2 fnt:2 js:2 bin:1 web:1 ---:1 mdl:1}  #917f5466
+├── _external/  [0x0008] d1  ▕░░░░░░░░░░░░▏   0.0%  ⟨1 files · 0 B⟩  {bin:1}  #dde4bfcd
+│   └── api.starlightgames.io/  [0x0009] d2  ▕░░░░░░░░░░░░▏   0.0%  ⟨1 files · 0 B⟩  {bin:1}  #5da38567
+│       └── bin [0x000b] scores ·································       ? B    0.0%  page      [-]  h:0102f7a239
+│           └─⇠ unreferenced (loaded at runtime, or orphaned)
+├── audio/  [0x000a] d1  ▕██░░░░░░░░░░▏  12.6%  ⟨3 files · 528 B⟩  {aud:3}  #fab8c828
+│   ├── aud [0x000c] hit.mp3 ····································     171 B    4.1%  page      [COKM] s61  sha256:ae6aecc7a30b…
+│   │   ├─⇠ used by 1: ⌂ page
+│   │   ├─⚑ C meta Copyright: 2024 Starlight Games
+│   │   └─⚑ O meta Publisher: Starlight Games
+│   ├── aud [0x000d] sfx.wav ····································     136 B    3.3%  page      [COKM] s43  sha256:24fc98a20ed6…
+│   │   ├─⇠ used by 1: ⌂ page
+│   │   ├─⚑ C meta Copyright: Copyright 2024 Starlight Games
+│   │   └─⚑ K meta Artist: J. Rivera
+│   └── aud [0x000e] theme.ogg ··································     221 B    5.3%  page      [CNOKLM] s56  sha256:d8548715f9e3…
+│       ├─⇠ used by 1: ⌂ page
+│       ├─⚑ C meta COPYRIGHT: 2024 Starlight Games
+│       └─⚑ N meta TITLE: Pixel Racer Theme
+├── css/  [0x0001] d1  ▕█░░░░░░░░░░░▏   7.9%  ⟨1 files · 331 B⟩  {web:1}  #88ac955b
+│   └── web [0x000f] style.css ··································     331 B    7.9%  page      [KUM] s10  sha256:514d6528013f…
+│       ├─⇢ uses 2: fonts/racer.woff · fonts/racer.ttf
+│       ├─⇠ used by 1: ⌂ page
+│       ├─⚑ K meta Author: Studio Kite
+│       └─⚑ U 3:30 /* Theme by Studio Kite, see starlightgames.io/press */
+├── data/  [0x0004] d1  ▕█░░░░░░░░░░░▏  11.5%  ⟨2 files · 481 B⟩  {---:1 dat:1}  #0552ff4d
+│   ├── --- [0x0010] levels.zip ·································     315 B    7.5%  page      [NK] s16  sha256:4109fd4d3bbc…
+│   │   ├─◇ bundle: 2 entries (zip)
+│   │   │  ├╌ level1.json  53 B
+│   │   │  └╌ credits.txt  44 B
+│   │   ├─⇠ used by 1: ⌂ page
+│   │   ├─⚑ N 1:10 {"name":"Pixel Racer — Desert Run","tiles":[1,2,3]}
+│   │   └─⚑ K 1:7 Level art by Studio Kite
+│   └── dat [0x0011] strings_en.json ····························     166 B    4.0%  page      [NOKU] s36  sha256:50544d7ffd1c…
+│       ├─⇠ used by 1: ⌂ page
+│       ├─⚑ N 2:12 "title": "Pixel Racer",
+│       └─⚑ O 5:2 "company": "Starlight Games",
+├── fonts/  [0x0002] d1  ▕██░░░░░░░░░░▏  17.6%  ⟨2 files · 736 B⟩  {fnt:2}  #65536f4b
+│   ├── fnt [0x0012] racer.ttf ··································     450 B   10.8%  page      [CTNOKLM] s78  sha256:92fdc64b2f7d…
+│   │   ├─⇠ used by 2: ⌂ page · css/style.css
+│   │   ├─⚑ C meta Copyright: Copyright (c) 2024 Starlight Games
+│   │   └─⚑ T meta Trademark: Pixel Racer is a trademark of Starlight Games
+│   └── fnt [0x0013] racer.woff ·································     286 B    6.8%  dom       [CTNOKLM] s78  sha256:f199abca419f…
+│       ├─⇠ used by 1: css/style.css
+│       ├─⚑ C meta Copyright: Copyright (c) 2024 Starlight Games
+│       └─⚑ T meta Trademark: Pixel Racer is a trademark of Starlight Games
+├── img/  [0x0007] d1  ▕███░░░░░░░░░▏  21.7%  ⟨5 files · 905 B⟩  {tex:5}  #0619bfe3
+│   ├── tex [0x0014] anim.gif ···································      57 B    1.4%  page      [COM] s30  sha256:b87a3175127e…
+│   │   ├─⇠ used by 1: ⌂ page
+│   │   └─⚑ C meta Comment: Copyright Starlight Game
+│   ├── tex [0x0015] logo.png ···································     176 B    4.2%  page      [COKM] s43  sha256:8345bc9e2d26…
+│   │   ├─⇠ used by 1: ⌂ page
+│   │   ├─⚑ C meta Copyright: Starlight Games 2024
+│   │   └─⚑ K meta Author: J. Rivera
+│   ├── tex [0x0016] photo.jpg ··································     342 B    8.2%  page      [COKM] s48  sha256:c8483e1a1a3a…
+│   │   ├─⇠ used by 1: ⌂ page
+│   │   ├─⚑ C meta Copyright: Starlight Games
+│   │   └─⚑ C meta dc:rights: © 2024 Starlight Games
+│   ├── tex [0x0017] pixel-racer-logo.png ·······················      68 B    1.6%  page      [-]  sha256:43739c566e26…
+│   │   └─⇠ used by 1: ⌂ page
+│   └── tex [0x0018] secret.png ·································     262 B    6.3%  page      [CNOKM] s51  sha256:165c1556e499…
+│       ├─⇠ used by 1: ⌂ page
+│       ├─⚑ C meta appended text: Copyright 2023 Hidden Studio
+│       └─⚑ N 1:1 Pixel Racer prototype - made by Hidden Studio
+├── js/  [0x0005] d1  ▕██░░░░░░░░░░▏  17.0%  ⟨2 files · 712 B⟩  {js:2}  #2353d4fb
+│   ├── vendor/  [0x0006] d2  ▕░░░░░░░░░░░░▏   3.9%  ⟨1 files · 163 B⟩  {js:1}  #1a89976f
+│   │   └── js  [0x0019] howler.min.js ··························     163 B    3.9%  page      [LBU] s8  sha256:65b2ea23b2d4…
+│   │       ├─⇠ used by 1: ⌂ page
+│   │       ├─⚑ L 1:24 /*! howler.js v2.2.4 | (c) 2013-2020, James Simpson of GoldFire Studios | MIT Li
+│   │       └─⚑ B file js/vendor/howler.min.js
+│   └── js  [0x001a] game.min.js ································     549 B   13.1%  page      [CNOKU] s63  sha256:bf55f1c6e82c…
+│       ├─⇠ used by 1: ⌂ page
+│       ├─⚑ C 1:5 /*! © 2024 Starlight Games. All rights reserved. */
+│       └─⚑ N 2:28 !function(e){var t={title:"Pixel Racer",version:"2.1.0",saveKey:"pixelracer_save
+├── models/  [0x0003] d1  ▕█░░░░░░░░░░░▏   9.5%  ⟨1 files · 396 B⟩  {mdl:1}  #141b57de
+│   └── mdl [0x001b] car.glb ····································     396 B    9.5%  page      [COM] s36  sha256:655c5291c1c2…
+│       ├─◇ bundle: 1 entry (glb)
+│       │  └╌ texture/paint_image_0.png  110 B
+│       ├─⇠ used by 1: ⌂ page
+│       ├─⚑ C meta copyright: 2024 Starlight Games
+│       └─⚑ M meta Comment: texture by Studio Kite
+└── dat [0x001c] manifest.json ··································      91 B    2.2%  dom       [NK] s18  sha256:cd425398aa90…
+    ├─⇠ used by 1: ⌂ page
+    ├─⚑ N 1:10 {"name":"Pixel Racer","short_name":"PixelRacer","author":"Starlight Games","star
+    └─⚑ N 1:37 {"name":"Pixel Racer","short_name":"PixelRacer","author":"Starlight Games","star
+
+
+┌─ TYPE DISTRIBUTION (files) ───────────────────────────────────────────────────────────────────────────────────
+│ Texture           ████████████████████████████████████████     5
+│ Audio             ████████████████████████                     3
+│ Font              ████████████████                             2
+│ Data              ████████████████                             2
+│ Script            ████████████████                             2
+│ Page / Style      ████████                                     1
+│ 3D Model          ████████                                     1
+│ Other             ████████                                     1
+│ Bundle / Binary   ████████                                     1
+
+┌─ TYPE DISTRIBUTION (bytes) ───────────────────────────────────────────────────────────────────────────────────
+│ Texture           ▕█████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▏     905 B  21.7%
+│ Font              ▕███████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▏     736 B  17.6%
+│ Script            ▕███████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▏     712 B  17.0%
+│ Audio             ▕█████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▏     528 B  12.6%
+│ 3D Model          ▕████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▏     396 B   9.5%
+│ Page / Style      ▕███░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▏     331 B   7.9%
+│ Other             ▕███░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▏     315 B   7.5%
+│ Data              ▕██░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▏     257 B   6.1%
+│ Bundle / Binary   ▕░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▏       0 B   0.0%
+
+┌─ DISCOVERY SOURCES ───────────────────────────────────────────────────────────────────────────────────────────
+│ page              ████████████████████████████████████████    16
+│ dom               █████                                        2
+
+┌─ EXTENSIONS ──────────────────────────────────────────────────────────────────────────────────────────────────
+│ png               ████████████████████████████████████████     3
+│ json              ███████████████████████████                  2
+│ js                ███████████████████████████                  2
+│ css               █████████████                                1
+│ ttf               █████████████                                1
+│ glb               █████████████                                1
+│ zip               █████████████                                1
+│ jpg               █████████████                                1
+│ gif               █████████████                                1
+│ bin               █████████████                                1
+│ ogg               █████████████                                1
+│ mp3               █████████████                                1
+│ wav               █████████████                                1
+│ woff              █████████████                                1
+
+┌─ TOP 12 LARGEST ──────────────────────────────────────────────────────────────────────────────────────────────
+│  1.     549 B  js  js/game.min.js
+│  2.     450 B  fnt fonts/racer.ttf
+│  3.     396 B  mdl models/car.glb
+│  4.     342 B  tex img/photo.jpg
+│  5.     331 B  web css/style.css
+│  6.     315 B  --- data/levels.zip
+│  7.     286 B  fnt fonts/racer.woff
+│  8.     262 B  tex img/secret.png
+│  9.     221 B  aud audio/theme.ogg
+│ 10.     176 B  tex img/logo.png
+│ 11.     171 B  aud audio/hit.mp3
+│ 12.     166 B  dat data/strings_en.json
+
+┌─ REFERENCE GRAPH ─────────────────────────────────────────────────────────────────────────────────────────────
+│ edges 18 · page references 16 · unreferenced 1 · density 5.88e-2
+│ most referenced:
+│      2 ⇠ fonts/racer.ttf
+│      1 ⇠ css/style.css
+│      1 ⇠ models/car.glb
+│      1 ⇠ data/strings_en.json
+│      1 ⇠ data/levels.zip
+│      1 ⇠ js/vendor/howler.min.js
+│      1 ⇠ js/game.min.js
+│      1 ⇠ img/logo.png
+│ references the most:
+│      2 ⇢ css/style.css
+
+┌─ FLAGS ───────────────────────────────────────────────────────────────────────────────────────────────────────
+│ copyright 14 · trademark 3 · names 20 · owners 3 · credits 15 · licenses 4 · libraries 1 · links 7 · metadata 10
+│ owners: Starlight Games (15), Hidden Studio (1), Starlight Game (1)
+│ licenses: OFL×2, MIT×1, CC-BY-4.0×1
+
+┌─ LEGEND ──────────────────────────────────────────────────────────────────────────────────────────────────────
+│ [0x....] node id · d# depth · ▕██░░▏ share of total bytes · ⟨files · size⟩ · {type:count} · #hash = Merkle hash of the folder
+│ ⇢ files this one references · ⇠ files referencing it · ◇ bundle contents · ⚑ flag finding · [CTNOKLBUM] flag categories · s## score
+│ mdl=3D Model  tex=Texture  aud=Audio  vid=Video  fnt=Font  bin=Bundle / Binary  js=Script  web=Page / Style  dat=Data  ---=Other
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+built in 3.95s · 177 lines · merkle 917f54661b897d88
