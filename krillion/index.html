@@ -68,8 +68,13 @@
   var origDecodeURI = window.decodeURIComponent;
   window.decodeURIComponent = function(str) {
     var decoded = origDecodeURI(str);
-    if (typeof decoded === 'string' && decoded.indexOf('http://localhost') === 0 && decoded.indexOf('/_next/') > 0) {
-      try { var u = new URL(decoded); return u.pathname; } catch(e) {}
+    if (typeof decoded === 'string') {
+      // Normalize any absolute URL containing /_next/ back to a pathname
+      // so turbopack's registerChunk sees '/_next/...' not 'https://host/_next/...'
+      var nextIdx = decoded.indexOf('/_next/');
+      if (nextIdx > 0 && /^https?:\/\//.test(decoded)) {
+        return decoded.slice(nextIdx);
+      }
     }
     return decoded;
   };
