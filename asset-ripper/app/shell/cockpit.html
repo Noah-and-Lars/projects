@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Asset Ripper</title>
+<link rel="stylesheet" href="cockpit.css">
+</head>
+<body>
+<div id="G">
+  <div class="bar" id="top"></div>
+  <div class="bar fk" id="fk"></div>
+  <div class="main">
+    <div class="col left">
+      <div class="p" id="pAst" data-pane="ast"><div class="h"><span id="astH">AST</span><span id="astH2"></span></div><div class="in rows" id="ast"></div></div>
+      <div class="p" id="pHm" data-pane="hm"><div class="h"><span>Φ·HM <b>files×cat</b></span><span id="hmH"></span></div><div class="in" id="hm"></div></div>
+      <div class="p" id="pQ" data-pane="q"><div class="h"><span id="qH">Q <b>agents</b></span><span id="qH2"></span></div><pre class="in" id="q"></pre></div>
+    </div>
+    <div class="col mid">
+      <div class="p" id="pCtr" data-pane="ctr">
+        <div class="h"><span id="ctrH">OPS</span><span id="ctrH2"></span></div>
+        <div class="ctrb" id="ctrB">
+          <svg id="graph"></svg>
+          <div id="home" hidden></div>
+          <div id="viewSlot" hidden></div>
+          <div id="ovl" hidden><div class="oh"><span id="ovlT"></span><span class="d">esc ✕</span></div><pre id="ovlB"></pre></div>
+        </div>
+      </div>
+      <div class="col sub">
+        <div class="p" id="pHx" data-pane="hx"><div class="h"><span id="hxH">HX</span><span id="hxH2"></span></div><pre class="in" id="hx"></pre></div>
+        <div class="p" id="pEnt" data-pane="ent">
+          <div class="h"><span id="entH">H(x) <b>entropy</b></span><span id="entH2"></span></div><canvas id="ent"></canvas>
+          <div class="h"><span id="specH">SPEC</span><span id="specH2"></span></div><canvas id="spec"></canvas>
+        </div>
+        <div class="p" id="pDep" data-pane="dep"><div class="h"><span id="depH">DEP <b>⇢/⇠ radial</b></span><span id="depH2"></span></div><svg id="dep"></svg></div>
+      </div>
+    </div>
+    <div class="col right">
+      <div class="p" id="pWf" data-pane="net"><div class="h"><span id="wfH">NET <b>waterfall</b></span><span id="wfH2"></span></div><svg id="wf"></svg></div>
+      <div class="p" id="pPkt" data-pane="pkt"><div class="h"><span id="pktH">PKT</span><span id="pktH2"></span></div><pre class="in" id="pkt"></pre></div>
+      <div class="p" id="pReg" data-pane="reg"><div class="h"><span>REG <b>ρn · pk · Φ · @</b></span><span>"a "b "z "q</span></div><pre class="in" id="reg"></pre></div>
+      <div class="p" id="pMap" data-pane="map"><div class="h"><span id="mapH">MAP <b>tree</b></span><span id="mapH2"></span></div><svg id="map"></svg></div>
+    </div>
+  </div>
+  <div class="ml" id="ml"></div>
+  <div class="cl"><span id="pr"></span><input id="cmd" spellcheck="false" autocomplete="off" hidden><span id="msg"></span></div>
+</div>
+<script src="cockpit.js"></script>
+</body>
+</html>

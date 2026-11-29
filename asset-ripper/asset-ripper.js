@@ -4576,6 +4576,7 @@ if __name__ == "__main__":
   ui.panel = el("div", { className: "panel" }, [ui.hdr, ui.body, ui.toast]);
   root.append(ui.panel);
   document.documentElement.appendChild(host);
+  if (window.__arHidden) host.style.display = "none";
   showTab("assets");
 
   // Drag by the header.
@@ -4602,13 +4603,14 @@ if __name__ == "__main__":
   }
 
   const logHistory = [];
+  let logCount = 0;
   let logTap = null; // the AI agent collects a task's log lines here
   const logLine = (ts, msg, kind) => ui.log.appendChild(el("div", { className: "ln" + (kind ? " " + kind : "") }, [el("span", { className: "ts", textContent: ts }), el("span", { textContent: msg })]));
   function log(msg, kind) {
     const t = new Date();
     const ts = [t.getHours(), t.getMinutes(), t.getSeconds()].map((x) => String(x).padStart(2, "0")).join(":");
     logLine(ts, msg, kind);
-    logHistory.push({ ts, msg, kind });
+    logHistory.push({ ts, msg, kind, n: ++logCount });
     if (logTap) logTap.push(msg);
     if (logHistory.length > 300) logHistory.shift();
     while (ui.log.childNodes.length > 600) ui.log.firstChild.remove();
@@ -4869,6 +4871,7 @@ if __name__ == "__main__":
   // Live view of the crawler: one lane per agent, plus totals. Stays up for a few seconds after it finishes.
   let agentHideTimer = 0;
   function renderAgents({ stats, lanes, nReaders, queue, ms, active }) {
+    state.agentInfo = { kind: "crawl", stats: Object.assign({}, stats), lanes: lanes.slice(0, 64), queue, ms, active, at: Date.now() };
     clearTimeout(agentHideTimer);
     ui.agentBox.hidden = false;
     const head = el("div", { className: "ahead" }, [
@@ -4886,6 +4889,7 @@ if __name__ == "__main__":
   }
 
   function renderExplore({ stats, lanes, queue, maxPages, ms, active }) {
+    state.agentInfo = { kind: "explore", stats: Object.assign({}, stats), lanes: lanes.slice(0, 16), queue, maxPages, ms, active, at: Date.now() };
     clearTimeout(agentHideTimer);
     ui.agentBox.hidden = false;
     const head = el("div", { className: "ahead" }, [
@@ -5642,7 +5646,82 @@ if __name__ == "__main__":
     if (window.__assetRipper && window.__assetRipper.destroy === destroy) delete window.__assetRipper;
   }
   ui.close.onclick = destroy;
-  window.__assetRipper = { destroy, state, mon, throttle, version: VERSION, flagBytes, nameMatcher };
+  // ───────────────────────────── API: the desktop app's cockpit ─────────────────────────────
+  // snap(): everything the cockpit shows, incrementally; run(): every action the panel can do (the AI tools);
+  // bytes(): raw file bytes for the hex / entropy / spectrogram panes; refs(): the reference graph.
+  let apiDirect = false, refsCache = null;
+  const itemsSig = () => {
+    let sz = 0, ck = 0, fl = 0, tg = 0;
+    for (const it of state.items) { sz += it.size || 0; if (it.checked) ck++; if (it.fcats) fl += it.fcats.length + (it.score || 0); if (it.aiTag) tg++; }
+    return state.items.length + ":" + sz + ":" + ck + ":" + fl + ":" + tg;
+  };
+  const hexOf = (b, n = 48) => { if (!b) return ""; try { const u = b instanceof Uint8Array ? b : new Uint8Array(b.buffer ? b.buffer : b); return [...u.subarray(0, n)].map((x) => x.toString(16).padStart(2, "0")).join(""); } catch { return ""; } };
+  const b64 = (u) => { let s2 = ""; for (let i = 0; i < u.length; i += 0x8000) s2 += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s2); };
+  const api = {
+    snap(feedSince = 0, logSince = 0, sig = "") {
+      const now = Date.now(), cur = itemsSig(), fr = state.flagReport;
+      const out = {
+        v: VERSION, url: state.win.location.href.split("#")[0], title: state.win.document.title, host: state.win.location.host,
+        engines: state.engines, busy: !!state.busy, task: ui.status.textContent, progress: parseFloat(ui.fill.style.width) || 0,
+        sig: cur, feedSeq: mon.seq, logN: logCount, rate: mon.recent.filter((t) => now - t < 5000).length / 5,
+        agents: state.agentInfo || null, throttle: { limit: throttle.limit, inflight: throttle.inflight, gap: Math.round(throttle.gap || 0), paused: throttle.pauseUntil > now },
+        sel: state.items.filter((x) => x.checked).length, bytes: state.items.reduce((a, x) => a + (x.size || 0), 0), live: ui.live.checked,
+        conns: [...mon.conns.values()].slice(-12).map((c) => ({ id: c.id, label: c.label, url: c.url, kind: c.kind, open: c.open, sent: c.sent, recv: c.recv })),
+        players: [...mon.players.values()].sort((a, b) => b.last - a.last).slice(0, 12).map((q) => ({ id: q.id, name: q.name, place: fmtPlace(q.place), pos: q.pos ? fmtPos(q.pos) : "", count: q.count, left: q.left, last: q.last })),
+        flags: fr ? { flagged: fr.flagged, scanned: fr.scanned, totals: fr.totals, owners: [...fr.owners.values()].sort((a, b) => b.n - a.n).slice(0, 4).map((o) => [o.name, o.n]),
+          licenses: [...fr.licenses.keys()].slice(0, 8), suggest: fr.suggest.slice(0, 5) } : null,
+        set: { rn: ui.stripWords.value, rnTo: ui.stripWordsWith.value, rnScope: ui.nameScope.value, rnFiles: ui.renameFiles.checked, strip: ui.strip.checked,
+          split: ui.splitZip.checked, splitMB: +ui.splitMB.value || 30, offline: ui.offline.checked, unpack: ui.unpack.checked, manifest: ui.manifest.checked, fsBtn: ui.fsBtn.checked,
+          deep: ui.deep.checked, turbo: ui.turbo.checked, stealth: ui.stealth.checked, monitor: ui.monitor.checked, agents: +ui.agentsN.value || 24, exMax: +ui.exMax.value || 25,
+          model: ui.aiModel.value, key: !!ui.aiKey.value.trim(), flagNames: ui.flagNames.value, treeFmt: ui.treeFmt.value },
+        ai: { spent: aiState.spent, busy: aiState.busy },
+        feed: mon.entries.filter((e) => e.seq > feedSince).slice(-200).map((e) => ({ seq: e.seq, t: e.t, kind: e.kind, dir: e.dir, conn: connName(e), event: e.event, proto: e.proto,
+          summary: String(e.summary || "").slice(0, 220), size: e.size, repeat: e.repeat, level: e.level, json: small(e.json, 1500), text: e.text ? String(e.text).slice(0, 600) : undefined, hex: hexOf(e.bin) })),
+        log: logHistory.filter((l) => l.n > logSince).slice(-60),
+      };
+      if (sig !== cur) out.items = state.items.map((it) => [it.path, TYPE_CODE[it.type] || "---", it.size == null ? -1 : it.size, it.source || "page", it.fcats || "", it.score || 0, it.checked ? 1 : 0, it.aiTag || "", it.type]);
+      return out;
+    },
+    async run(name, input) { apiDirect = true; try { return await runAgentTool(name, input || {}); } catch (e) { return "error: " + ((e && e.message) || e); } finally { apiDirect = false; } },
+    async bytes(path, max = 4096) {
+      const it = state.items.find((x) => x.path === path);
+      if (!it) return null;
+      const d = await getData(it);
+      return { path, size: d.length, type: it.type, ext: it.ext, b64: b64(d.subarray(0, Math.min(max, 16e6))) };
+    },
+    async refs() {
+      const sig = itemsSig();
+      if (refsCache && refsCache.sig === sig) return refsCache.out;
+      const byBase = new Map();
+      for (const it of state.items) { const k = baseName(it.path).toLowerCase(); if (!byBase.has(k)) byBase.set(k, []); byBase.get(k).push(it.path); }
+      const edges = new Set();
+      const scan = (from, txt) => { for (const m of txt.matchAll(REF_RX)) { let k = m[1]; try { k = decodeURIComponent(k); } catch {} for (const to of byBase.get(baseName(k).toLowerCase()) || []) if (to !== from) edges.add(from + "\u0000" + to); } };
+      try { scan("⌂", await getPageHtml(state.win, ui.original.checked)); } catch {}
+      await pool(state.items.filter((it) => TEXT_EXT.test(it.inner) && (it.size == null || it.size < 8e6)), 4, async (it) => { try { const t = decodeUtf8(await getData(it)); if (t) scan(it.path, t); } catch {} });
+      const out = [...edges].map((e) => e.split("\u0000"));
+      refsCache = { sig, out };
+      return out;
+    },
+    cancel() { if (state.abort) state.abort.abort(); if (aiState.abort) aiState.abort.abort(); return "cancelled"; },
+    async ask(q) {
+      await aiAsk(String(q || ""));
+      const msgs = [...ui.aiLog.querySelectorAll(".aimsg.ai, .aimsg.err, .aitool")];
+      return msgs.slice(-6).map((m) => m.textContent).join("\n");
+    },
+    panel(show) { host.style.display = show === undefined ? (host.style.display === "none" ? "" : "none") : show ? "" : "none"; return host.style.display !== "none"; },
+    setField(name, value) {
+      const map = { flagNames: ui.flagNames, splitMB: ui.splitMB, agents: ui.agentsN, exMax: ui.exMax, model: ui.aiModel, treeFmt: ui.treeFmt, key: ui.aiKey, rnTo: ui.stripWordsWith, rn: ui.stripWords };
+      const el2 = map[name];
+      if (!el2) return "unknown field " + name;
+      el2.value = String(value);
+      el2.dispatchEvent(new Event("input", { bubbles: true }));
+      el2.dispatchEvent(new Event("change", { bubbles: true }));
+      if (name === "flagNames") flagNamesEdited = true;
+      return name + " = " + (name === "key" ? "(set)" : el2.value);
+    },
+  };
+
+  window.__assetRipper = { destroy, state, mon, throttle, version: VERSION, flagBytes, nameMatcher, api };
 
   // ───────────────────────────── tree map: the whole rip as one heavily annotated tree ─────────────────────────────
   // Every folder gets an id, file count, size share bar, type mix and a Merkle hash of everything below it; every file
@@ -6222,7 +6301,7 @@ if __name__ == "__main__":
   })());
   async function aiClient() {
     const key = ui.aiKey.value.trim();
-    if (!key) throw new Error("add your Anthropic API key under 3:tools → # ai first");
+    if (!key) throw new Error("add your Anthropic API key first (3:tools → # ai, or :set key=… in the cockpit)");
     const Anthropic = await loadSdk();
     aiState.Anthropic = Anthropic;
     if (!aiState.client || aiState.clientKey !== key) {
@@ -6380,7 +6459,7 @@ if __name__ == "__main__":
 
   // Approval card shown in the chat; resolves true/false. Stop counts as "no".
   function aiConfirm(text) {
-    if (!ui.aiConfirm.checked) return Promise.resolve(true);
+    if (!ui.aiConfirm.checked || apiDirect) return Promise.resolve(true);
     return new Promise((resolve) => {
       const done = (v) => { card.remove(); sig && sig.removeEventListener("abort", onAbort); resolve(v); };
       const onAbort = () => done(false);

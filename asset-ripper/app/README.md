@@ -29,7 +29,29 @@ npm run dist:mac
 
 The app isn't signed, so the first time right-click it in Finder → **Open**.
 
-## Using it
+## The cockpit (default UI)
+
+The app opens in the **cockpit**: a dense, keyboard-driven console. There are no buttons — you type commands
+(`:` opens the command line) and press keys. Press **F1** (or type `:h`) for the full list inside the app.
+
+| | |
+|---|---|
+| `:o <url>` / `:o 1` | open a site (or recent link #1) |
+| `v` / **F11** | centre pane: operator graph ⇄ the live site (play the game here) |
+| **Ctrl+`** or any F-key | from the live site back to the console |
+| `j` `k` `gg` `G` `/regex` | move / filter the file list · `⏎` loads a file into the hex, entropy, spectrogram and dependency panes |
+| `x` · `:sel png` · `:sel flag` | tick files |
+| **F4** `:Φ` · `:Φ?` | flag scan · show findings |
+| **F6** `:dp` · **F5** `:xpl p25` | deep scan · explore 25 pages |
+| **F7** `:ρn "Old">"New" str paths` | rename names (str = everywhere in code, paths = rename files) |
+| **F8** `:pk s30` · `:sa` · **F9** `:tr formal` | zip (split 30 MB) · standalone html · tree map |
+| **F10** `:ai <question>` | ask Claude (`:set key=sk-…` first) |
+| `qq` … `q` · `@q` | record commands into register q · replay them |
+| `:set deep on` · `:set split=30` | options and fields |
+| **F12** / `:c` | cancel |
+| `:panel` · `:ui classic` | the classic in-page panel · switch back to the classic UI |
+
+## Using it (classic UI)
 
 - Type or paste a link in the big box (or the address bar) and press **Enter** / **rip it**. `example.com` is fine — `https://` is added.
 - **panel** shows or hides the ripper panel (Ctrl/Cmd+Shift+P); if you closed the panel, this opens it again.

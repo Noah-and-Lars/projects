@@ -13,5 +13,10 @@ contextBridge.exposeInMainWorld("ar", {
   forget: (url) => ipcRenderer.send("ar:forget", String(url)),
   clear: () => ipcRenderer.send("ar:clear"),
   settings: () => ipcRenderer.invoke("ar:settings"),
+  call: (method, ...args) => ipcRenderer.invoke("ck:call", method, args),
+  bounds: (b) => ipcRenderer.send("ck:bounds", b),
+  focusSite: () => ipcRenderer.send("ck:focus-site"),
+  setUi: (mode) => ipcRenderer.send("ck:ui", mode),
+  onKey: on("ck:key"),
   onState: on("ar:state"), onRecent: on("ar:recent"), onToast: on("ar:toast"), onDownload: on("ar:download"), onFocusUrl: on("ar:focus-url"),
 });
