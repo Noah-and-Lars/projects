@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><title>WebGL capture fixture</title></head><body>
+<canvas id="c" width="64" height="64"></canvas>
+<script>
+// Runs during page load (before DOMContentLoaded): GPU capture has to be installed early to see these.
+const gl = document.getElementById('c').getContext('webgl');
+const src = document.createElement('canvas'); src.width = 8; src.height = 4;
+const g = src.getContext('2d'); g.fillStyle = '#ff00ff'; g.fillRect(0, 0, 8, 4); g.fillStyle = '#00ffff'; g.fillRect(0, 0, 4, 4);
+const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+// 1) image-like source (a canvas)
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+// 2) typed array, no flip: data row 0 red, row 1 green
+gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 2, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255]));
+// 3) typed array RGB with UNPACK_FLIP_Y: data row 0 blue, row 1 white
+gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 3, 2, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 255, 0, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255]));
+gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+// 4) compressed: one DXT1 block, both endpoints pure green (565 0x07E0)
+gl.getExtension('WEBGL_compressed_texture_s3tc');
+gl.compressedTexImage2D(gl.TEXTURE_2D, 0, 0x83F0, 4, 4, 0, new Uint8Array([0xE0, 0x07, 0xE0, 0x07, 0, 0, 0, 0]));
+// 5) shaders: program A twice (de-duplicated), program B
+const VS = 'attribute vec2 p;\nvoid main() { gl_Position = vec4(p, 0.0, 1.0); }\n';
+const FS_RED = 'precision mediump float;\nvoid main() { gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0); }\n';
+const FS_TEX = 'precision mediump float;\nuniform sampler2D t;\nvoid main() { gl_FragColor = texture2D(t, vec2(0.5)); }\n';
+const prog = (vs, fs) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); gl.attachShader(p, sh); } gl.linkProgram(p); return p; };
+prog(VS, FS_RED); prog(VS, FS_RED); prog(VS, FS_TEX);
+// 6) the game loop: re-uploads part of the texture every frame
+window.frames60 = 0;
+const loop = () => { g.fillStyle = 'rgb(' + (frames60 % 255) + ',0,0)'; g.fillRect(0, 0, 1, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); frames60++; requestAnimationFrame(loop); };
+requestAnimationFrame(loop);
+window.uploadMore = (n) => { for (let i = 0; i < n; i++) { const d = new Uint8Array(16 * 16 * 4); d.fill(i * 7 + 3); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 16, 16, 0, gl.RGBA, gl.UNSIGNED_BYTE, d); } };
+</script></body></html>

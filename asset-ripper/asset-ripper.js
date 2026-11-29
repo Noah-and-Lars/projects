@@ -4320,6 +4320,112 @@ while ($l.IsListening) {
 
 
 
+
+  // ───────────────────────────── GPU capture → virtual files ─────────────────────────────
+  // Jobs come from installGpuHooks (installed at document start when "Capture GPU" is on, or when it's switched on).
+  // Here, in idle time: decode / convert to RGBA, de-duplicate by content hash, encode PNG, store as _gpu/… files.
+  const GL_FMT = { 0x1908: "RGBA", 0x1907: "RGB", 0x1909: "LUMINANCE", 0x1906: "ALPHA", 0x190a: "LUMINANCE_ALPHA", 0x1903: "RED", 0x8227: "RG" };
+  const GL_CFMT = { 0x83f0: "DXT1", 0x83f1: "DXT1A", 0x83f2: "DXT3", 0x83f3: "DXT5", 0x8c4c: "DXT1_SRGB", 0x8c4d: "DXT1A_SRGB", 0x8c4e: "DXT3_SRGB", 0x8c4f: "DXT5_SRGB", 0x8d64: "ETC1", 0x9274: "ETC2_RGB8", 0x9275: "ETC2_SRGB8", 0x9278: "ETC2_RGBA8", 0x93b0: "ASTC_4x4", 0x8e8c: "BPTC_RGBA", 0x8c00: "PVRTC_RGB_4", 0x8c02: "PVRTC_RGBA_4" };
+  const gpu = { ctl: null, q: [], busy: false, hashes: new Set(), progs: 0, tex: 0, logged: false };
+  const fnv = (u8) => { let a = 0x811c9dc5, b = 0x01000193 ^ u8.length; for (let i = 0; i < u8.length; i++) { a = Math.imul(a ^ u8[i], 0x01000193); b = Math.imul(b ^ u8[i], 0x05bd1e95); } return (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0"); };
+  const idleRun = (fn) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 400 }) : setTimeout(fn, 20));
+  const gpuKick = () => { if (gpu.busy || !gpu.q.length) return; gpu.busy = true; idleRun(gpuWork); };
+  async function gpuWork() {
+    try {
+      const t0 = performance.now();
+      while (gpu.q.length && performance.now() - t0 < 10) {
+        const j = gpu.q.shift(), held = j.data ? j.data.byteLength : 0;
+        try { await gpuJob(j); } catch {}
+        if (gpu.ctl) gpu.ctl.bytes = Math.max(0, gpu.ctl.bytes - held);
+      }
+      if (gpu.ctl && gpu.ctl.overLimit && !gpu.logged) { gpu.logged = true; log("GPU capture: " + fmtBytes(gpu.ctl.max) + " limit reached — further textures are skipped", "warn"); }
+    } finally { gpu.busy = false; if (gpu.q.length) gpuKick(); }
+  }
+  const toRGBA = (j) => {
+    const n = j.w * j.h, d = j.data, out = new Uint8Array(n * 4), f = j.format, t = j.type;
+    for (let i = 0; i < n; i++) {
+      const q = i * 4;
+      if (t === 0x8363) { const v = d[i * 2] | (d[i * 2 + 1] << 8); out[q] = ((v >> 11) & 31) * 255 / 31; out[q + 1] = ((v >> 5) & 63) * 255 / 63; out[q + 2] = (v & 31) * 255 / 31; out[q + 3] = 255; continue; }
+      if (t === 0x8033) { const v = d[i * 2] | (d[i * 2 + 1] << 8); out[q] = ((v >> 12) & 15) * 17; out[q + 1] = ((v >> 8) & 15) * 17; out[q + 2] = ((v >> 4) & 15) * 17; out[q + 3] = (v & 15) * 17; continue; }
+      if (t === 0x8034) { const v = d[i * 2] | (d[i * 2 + 1] << 8); out[q] = ((v >> 11) & 31) * 255 / 31; out[q + 1] = ((v >> 6) & 31) * 255 / 31; out[q + 2] = ((v >> 1) & 31) * 255 / 31; out[q + 3] = v & 1 ? 255 : 0; continue; }
+      if (f === 0x1908) { out[q] = d[q]; out[q + 1] = d[q + 1]; out[q + 2] = d[q + 2]; out[q + 3] = d[q + 3]; }
+      else if (f === 0x1907) { out[q] = d[i * 3]; out[q + 1] = d[i * 3 + 1]; out[q + 2] = d[i * 3 + 2]; out[q + 3] = 255; }
+      else if (f === 0x1909) { out[q] = out[q + 1] = out[q + 2] = d[i]; out[q + 3] = 255; }
+      else if (f === 0x1906) { out[q] = out[q + 1] = out[q + 2] = 255; out[q + 3] = d[i]; }
+      else if (f === 0x190a) { out[q] = out[q + 1] = out[q + 2] = d[i * 2]; out[q + 3] = d[i * 2 + 1]; }
+      else if (f === 0x1903) { out[q] = d[i]; out[q + 3] = 255; }
+      else if (f === 0x8227) { out[q] = d[i * 2]; out[q + 1] = d[i * 2 + 1]; out[q + 3] = 255; }
+    }
+    return out;
+  };
+  // KTX 1 container for compressed uploads, so the raw bytes stay usable in texture tools
+  const ktx1 = (ifmt, w, h, data) => {
+    const hdr = new Uint8Array(64 + 4), dv = new DataView(hdr.buffer);
+    hdr.set([0xab, 0x4b, 0x54, 0x58, 0x20, 0x31, 0x31, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const base = /DXT1$|ETC1|ETC2_RGB8|ETC2_SRGB8|PVRTC_RGB/.test(GL_CFMT[ifmt] || "") ? 0x1907 : 0x1908;
+    [0x04030201, 0, 1, 0, ifmt, base, w, h, 0, 0, 1, 1, 0].forEach((v, i) => dv.setUint32(12 + i * 4, v, true));
+    dv.setUint32(64, data.length, true);
+    const out = new Uint8Array(hdr.length + data.length); out.set(hdr); out.set(data, hdr.length); return out;
+  };
+  async function gpuJob(j) {
+    const meta = (extra) => ({ gpu: Object.assign({ w: j.w, h: j.h, frame: j.frame, sub: !!j.sub }, extra) });
+    if (j.kind === "prog") {
+      const h = fnv(enc.encode(j.vert + "\u0000" + j.frag));
+      if (gpu.hashes.has(h)) return;
+      gpu.hashes.add(h);
+      const n = ++gpu.progs, base = "_gpu/shaders/prog-" + String(n).padStart(3, "0") + "-" + h.slice(0, 8);
+      if (j.vert) addVirtual(base + ".vert", enc.encode(j.vert), "gpu", { gpu: { prog: n, stage: "vertex", frame: j.frame } });
+      if (j.frag) addVirtual(base + ".frag", enc.encode(j.frag), "gpu", { gpu: { prog: n, stage: "fragment", frame: j.frame } });
+      return;
+    }
+    if (j.kind === "texref") { if (!state.byUrl.has(j.url) && !SKIP.test(j.url)) addItem({ url: j.url, source: "gpu" }); return; }
+    let rgba = null, w = j.w, h = j.h, fmt = "";
+    if (j.kind === "tex" && j.bitmap) {
+      const bm = await j.bitmap; w = bm.width; h = bm.height;
+      const c = new OffscreenCanvas(w, h), g = c.getContext("2d"); g.drawImage(bm, 0, 0); try { bm.close(); } catch {}
+      rgba = new Uint8Array(g.getImageData(0, 0, w, h).data.buffer); fmt = j.src || "image";
+    } else if (j.kind === "tex") {
+      rgba = j.rgba ? j.data : toRGBA(j); fmt = (GL_FMT[j.format] || "0x" + j.format.toString(16)) + (j.type === 0x1401 ? "" : "/0x" + j.type.toString(16)) + (j.layers ? " ×" + j.layers + " layers" : "");
+      // texture memory starts at the bottom row; UNPACK_FLIP_Y means the data was top-down already
+      if (!j.top && !j.flipY) rgba = flipRows(rgba, w, h);
+    } else if (j.kind === "ctex") {
+      const name = GL_CFMT[j.ifmt] || "0x" + j.ifmt.toString(16), h0 = fnv(j.data);
+      if (gpu.hashes.has(h0)) return;
+      gpu.hashes.add(h0);
+      const base = "_gpu/textures/" + w + "x" + h + "-" + name + "-" + h0.slice(0, 8);
+      addVirtual(base + ".ktx", ktx1(j.ifmt, w, h, j.data), "gpu", meta({ format: name, compressed: true }));
+      gpu.tex++;
+      let dec = null;
+      if (/^DXT1/.test(name)) dec = decodeDXT(j.data, w, h, false);
+      else if (/^DXT5/.test(name)) dec = decodeDXT(j.data, w, h, true);
+      else if (/^(ETC1|ETC2_RGB8|ETC2_SRGB8)$/.test(name)) dec = decodeETC1(j.data, w, h);
+      if (dec) addVirtual(base + ".png", await rgbaToPng(dec, w, h, true), "gpu", meta({ format: name, decoded: true }));
+      return;
+    }
+    if (!rgba || !w || !h) return;
+    const hh = fnv(rgba);
+    if (gpu.hashes.has(hh)) return;
+    gpu.hashes.add(hh);
+    gpu.tex++;
+    const png = await rgbaToPng(rgba, w, h, false);
+    addVirtual("_gpu/textures/" + w + "x" + h + "-" + hh.slice(0, 8) + ".png", png, "gpu", meta({ format: fmt }));
+    if (gpu.ctl) gpu.ctl.bytes += png.length;
+  }
+  const flipRows = (rgba, w, h) => { const out = new Uint8Array(rgba.length), rb = w * 4; for (let y = 0; y < h; y++) out.set(rgba.subarray((h - 1 - y) * rb, (h - y) * rb), y * rb); return out; };
+  const gpuStart = () => {
+    if (gpu.ctl) return true;
+    const w = state.win;
+    const ctl = w.__arGpu || installGpuHooks(w);
+    if (!ctl) { log("GPU capture: this page has no WebGL", "warn"); return false; }
+    gpu.ctl = ctl;
+    ctl.sink = (j) => { gpu.q.push(j); gpuKick(); };
+    for (const j of ctl.jobs.splice(0)) gpu.q.push(j);
+    gpuKick();
+    log("GPU capture on: WebGL textures + shaders → _gpu/" + (ctl.seen ? " (" + ctl.seen + " upload(s) recorded since page start)" : " · reload with it on to catch the loading screen"), "ok");
+    return true;
+  };
+  const gpuStop = () => { if (!gpu.ctl) return; gpu.ctl.stop(); gpu.ctl = null; log("GPU capture off"); };
+
   // ───────────────────────────── PlayCanvas projects ─────────────────────────────
   // A published PlayCanvas build has __settings__.js (ASSET_PREFIX, SCENE_PATH, CONFIG_FILENAME), config.json with
   // every asset (file urls + compressed-texture variants) and scene .json files. All assets are added — not just the
@@ -5878,6 +5984,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
         group("Capture", [
           opt("live", "Live capture", "Catch new requests and blob: URLs while you play", true),
           opt("capture", "Capture response bodies", "Keep fetch/XHR responses in memory (≤ 768 MB)", false),
+          opt("captureGpu", "Capture GPU textures + shaders", "WebGL uploads → _gpu/ (PNG, KTX, .vert/.frag) · ≤ 512 MB · saved on: starts at page load", false),
         ]),
         group("Scanning", [
           opt("deep", "Deep scan", "Read JS/JSON/CSS for files that haven't loaded yet", true),
@@ -7907,7 +8014,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
     flagged: { type: "boolean", description: "Only files flagged for copyright notices, licenses or official names" },
   };
   const OPTION_KEYS = { deep: "deep", stealth: "stealth", live: "live", capture: "capture", monitor: "monitor", offline: "offline", unpack: "unpack", manifest: "manifest",
-    strip_links: "strip", strip_domains: "stripDomains", split_zip: "splitZip", press_play: "pressPlay", stay_in_folder: "stayFolder", fullscreen_button: "fsBtn", turbo: "turbo", zip_src: "zipSrc" };
+    strip_links: "strip", strip_domains: "stripDomains", split_zip: "splitZip", press_play: "pressPlay", stay_in_folder: "stayFolder", fullscreen_button: "fsBtn", turbo: "turbo", zip_src: "zipSrc", capture_gpu: "captureGpu" };
   const AGENT_TOOLS = [
     { name: "get_status", description: "Current state of the panel: page, engine, file counts by type, how many are selected and flagged, whether a task is running, and the main settings.",
       input_schema: { type: "object", properties: {}, additionalProperties: false } },
@@ -8398,7 +8505,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
     del(k) { try { window[area].removeItem(PKEY + "." + k); } catch {} },
   });
   const sess = store("sessionStorage"), local = store("localStorage");
-  const OPT_KEYS = ["live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains", "keepAlive", "turbo", "pressPlay", "stayFolder", "splitZip", "aiRemember", "aiAgent", "aiConfirm", "renameFiles", "treeDeps", "treeBundles", "treeHashes"];
+  const OPT_KEYS = ["captureGpu", "zipSrc", "upUnity", "upRpg", "upAtlas", "upPck", "upC3", "live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains", "keepAlive", "turbo", "pressPlay", "stayFolder", "splitZip", "aiRemember", "aiAgent", "aiConfirm", "renameFiles", "treeDeps", "treeBundles", "treeHashes"];
   const FIELD_KEYS = ["conc", "agentsN", "exMax", "exPar", "exTime", "splitMB", "aiModel", "mode", "sort", "stripWith", "stripKeep", "stripScope", "stripWords", "stripWordsWith", "nameScope", "treeFmt"];
 
   const saveSettings = () => local.set("settings", {
@@ -8651,6 +8758,8 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
   const restored = restoreSession();
   if (!restored) log("Asset Ripper ready · keep live capture on and play to catch lazily loaded assets · 1-6 tabs, / search");
   if (launch.auto) log("Reopened automatically after page load (userscript)", "ok");
+  ui.captureGpu.addEventListener("change", () => { if (ui.captureGpu.checked) gpuStart(); else gpuStop(); });
+  if (ui.captureGpu.checked || (state.win && state.win.__arGpu)) { ui.captureGpu.checked = true; gpuStart(); }
   sess.set("armed", 1);
   if (shell) setupShell(shell); // scans each time the framed page loads
   else await run(doScan);
@@ -8735,10 +8844,108 @@ const lGet = (k) => { try { return localStorage.getItem(PKEY + "." + k); } catch
 // Inside the Asset Ripper desktop app the panel always opens, and the app handles reloads itself.
 const armed = () => window.__arApp === true || sGet("armed") === "1" || lGet("autoOpen") === "1";
 
+// ───────────────────────────── WebGL capture hooks (textures + shaders) ─────────────────────────────
+// Patches the WebGL1/2 prototypes (so contexts created before the ripper started are covered too). The hot path only
+// copies what's needed (typed-array slices, or an ImageBitmap snapshot of an image/canvas/video) and queues a job;
+// PNG encoding, hashing and de-duplication happen later, in idle time, in the ripper. A hook that throws is ignored.
+function installGpuHooks(win, limits) {
+  const W1 = win.WebGLRenderingContext, W2 = win.WebGL2RenderingContext;
+  if (!W1 || win.__arGpu) return win.__arGpu || null;
+  const ctl = { jobs: [], sink: null, frame: 0, bytes: 0, max: (limits && limits.maxBytes) || 512 * 1048576, skipped: 0, overLimit: false, restore: [], subAt: new Map(), seen: 0 };
+  Object.defineProperty(win, "__arGpu", { value: ctl, configurable: true, writable: true, enumerable: false });
+  const push = (job) => {
+    const size = job.data ? (job.data.byteLength || job.w * job.h * 4) : 0;
+    if (ctl.bytes + size > ctl.max) { ctl.skipped++; ctl.overLimit = true; if (job.data && job.data.close) try { job.data.close(); } catch {} return; }
+    ctl.bytes += size; ctl.seen++;
+    job.frame = ctl.frame; job.at = Date.now();
+    if (ctl.sink) { try { ctl.sink(job); } catch {} } else if (ctl.jobs.length < 5000) ctl.jobs.push(job);
+  };
+  // frame counter
+  try { const raf = win.requestAnimationFrame.bind(win); const tick = () => { ctl.frame++; raf(tick); }; raf(tick); } catch {}
+  const st = new WeakMap(); // context → { flipY, align }
+  const S = (gl) => { let s = st.get(gl); if (!s) st.set(gl, (s = { flipY: false, align: 4, shaders: new WeakMap() })); return s; };
+  const bppOf = (format, type) => {
+    if (type === 0x8363 || type === 0x8033 || type === 0x8034) return 2; // 565, 4444, 5551
+    if (type !== 0x1401) return 0; // only UNSIGNED_BYTE (and the packed types above)
+    return { 0x1908: 4, 0x1907: 3, 0x1909: 1, 0x1906: 1, 0x190a: 2, 0x1903: 1, 0x8227: 2 }[format] || 0; // RGBA RGB LUMINANCE ALPHA LUM_ALPHA RED RG
+  };
+  const isView = (x) => x && ArrayBuffer.isView(x);
+  const srcDims = (s) => {
+    if (!s || typeof s !== "object") return null;
+    const w = s.videoWidth || s.naturalWidth || s.displayWidth || s.width, h = s.videoHeight || s.naturalHeight || s.displayHeight || s.height;
+    return w > 0 && h > 0 ? [w, h] : null;
+  };
+  const fromSource = (gl, src, sub, fmt, type) => {
+    const d = srcDims(src); if (!d) return;
+    const [w, h] = d;
+    if (win.HTMLImageElement && src instanceof win.HTMLImageElement && /^https?:/i.test(src.currentSrc || src.src || "")) {
+      push({ kind: "texref", url: src.currentSrc || src.src, w, h, sub }); return; // a file: keep the file itself
+    }
+    if (typeof win.ImageData !== "undefined" && src instanceof win.ImageData) { push({ kind: "tex", w, h, format: 0x1908, type: 0x1401, data: new Uint8Array(src.data), rgba: true, sub, flipY: false, top: true }); return; }
+    let bmp; try { bmp = win.createImageBitmap(src); } catch { return; }
+    const job = { kind: "tex", w, h, format: fmt, type, bitmap: bmp, sub, top: true, src: (src.constructor && src.constructor.name) || "source" };
+    push(job);
+  };
+  const fromArray = (gl, w, h, format, type, view, off, sub, extra) => {
+    const bpp = bppOf(format, type); if (!bpp || !(w > 0 && h > 0)) return;
+    const s = S(gl), row = Math.ceil((w * bpp) / s.align) * s.align, need = row * (h - 1) + w * bpp;
+    const u8 = new Uint8Array(view.buffer, view.byteOffset + (off || 0) * (view.BYTES_PER_ELEMENT || 1), Math.min(need, view.byteLength - (off || 0) * (view.BYTES_PER_ELEMENT || 1)));
+    if (u8.length < need) return;
+    const copy = new Uint8Array(w * h * bpp);
+    for (let y = 0; y < h; y++) copy.set(u8.subarray(y * row, y * row + w * bpp), y * w * bpp);
+    push(Object.assign({ kind: "tex", w, h, format, type, bpp, data: copy, flipY: s.flipY, sub }, extra));
+  };
+  // sub-image uploads (video, atlases, every frame…): at most one capture per size every 2 s
+  const subOk = (w, h) => { const k = w + "x" + h, t = Date.now(), last = ctl.subAt.get(k) || 0; if (t - last < 2000) return false; ctl.subAt.set(k, t); return true; };
+  const wrap = (proto, name, fn) => {
+    const orig = proto[name];
+    if (typeof orig !== "function") return;
+    proto[name] = function () {
+      const r = orig.apply(this, arguments);
+      try { fn(this, arguments); } catch {}
+      return r;
+    };
+    ctl.restore.push(() => { proto[name] = orig; });
+  };
+  for (const P of [W1 && W1.prototype, W2 && W2.prototype].filter(Boolean)) {
+    wrap(P, "pixelStorei", (gl, a) => { const s = S(gl); if (a[0] === 0x9240) s.flipY = !!a[1]; if (a[0] === 0x0cf5) s.align = a[1]; });
+    wrap(P, "texImage2D", (gl, a) => {
+      if (a[1] !== 0) return; // level 0 only
+      if (a.length === 6) return fromSource(gl, a[5], false, a[3], a[4]);
+      if (a.length >= 9) { const p = a[8]; if (isView(p)) fromArray(gl, a[3], a[4], a[6], a[7], p, a.length >= 10 ? a[9] : 0, false); else if (p && typeof p === "object") fromSource(gl, p, false, a[6], a[7]); }
+    });
+    wrap(P, "texSubImage2D", (gl, a) => {
+      if (a[1] !== 0) return;
+      if (a.length === 7) { const d = srcDims(a[6]); if (d && subOk(d[0], d[1])) fromSource(gl, a[6], true, a[4], a[5]); return; }
+      if (a.length >= 9 && subOk(a[4], a[5])) { const p = a[8]; if (isView(p)) fromArray(gl, a[4], a[5], a[6], a[7], p, a.length >= 10 ? a[9] : 0, true); else if (p && typeof p === "object") fromSource(gl, p, true, a[6], a[7]); }
+    });
+    wrap(P, "texImage3D", (gl, a) => { // (target, level, ifmt, w, h, depth, border, format, type, pixels[, offset])
+      if (a[1] !== 0 || !isView(a[9])) return;
+      fromArray(gl, a[3], a[4] * a[5], a[7], a[8], a[9], a.length >= 11 ? a[10] : 0, false, { layers: a[5] });
+    });
+    wrap(P, "compressedTexImage2D", (gl, a) => { // (target, level, ifmt, w, h, border, data[, srcOffset, srcLength])
+      if (a[1] !== 0 || !isView(a[6])) return;
+      const v = a[6], off = a.length >= 8 ? a[7] || 0 : 0, len = a.length >= 9 && a[8] ? a[8] : v.byteLength - off;
+      push({ kind: "ctex", ifmt: a[2], w: a[3], h: a[4], data: new Uint8Array(v.buffer, v.byteOffset + off, len).slice() });
+    });
+    wrap(P, "shaderSource", (gl, a) => { if (a[0]) S(gl).shaders.set(a[0], String(a[1])); });
+    wrap(P, "linkProgram", (gl, a) => {
+      const prog = a[0], s = S(gl), sh = gl.getAttachedShaders(prog) || [];
+      let vert = "", frag = "";
+      for (const x of sh) { const src = s.shaders.get(x) || ""; if (gl.getShaderParameter(x, 0x8b4f) === 0x8b31) vert = src; else frag = src; }
+      if (vert || frag) push({ kind: "prog", vert, frag });
+    });
+  }
+  ctl.stop = () => { ctl.restore.forEach((f) => { try { f(); } catch {} }); ctl.restore = []; try { delete win.__arGpu; } catch {} };
+  return ctl;
+}
+
 function installPreHooks() {
   if (window.__arPre) return;
   const buf = { ws: [], http: [], console: [], restore: [] };
   Object.defineProperty(window, "__arPre", { value: buf, configurable: true, writable: true, enumerable: false });
+  // "Capture GPU textures + shaders" saved on: hook WebGL now, before the game creates its textures
+  try { const st = JSON.parse(lGet("settings") || "null"); if (st && st.opts && st.opts.captureGpu) installGpuHooks(window); } catch {}
   const str = (a) => { if (typeof a === "string") return a; try { const t = JSON.stringify(a); return t === undefined ? String(a) : t.slice(0, 300); } catch { return String(a); } };
   try {
     const WS = window.WebSocket, oSend = WS.prototype.send;
@@ -8822,6 +9029,8 @@ function installPreHooks() {
 // Userscript managers can inject into frames too (including their initial about:blank / about:srcdoc documents):
 // only the top page hosts the panel. Pasting into a real iframe's console context still works.
 if (window.top !== window && (document.readyState === "loading" || /^about:/.test(location.href))) return;
+// Nothing to rip on a blank page (a browser / app's first about:blank before the real page): don't start there.
+if (/^about:(blank|srcdoc)/.test(location.href)) return;
 if (document.readyState === "loading") {
   if (armed()) installPreHooks();
   const start = (auto) => { if (!window.__assetRipper) assetRipperMain({ auto }); };
