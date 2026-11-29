@@ -152,6 +152,15 @@ tried here: only their contents were checked (Mac program inside, all app files 
 Mac: see "macOS" in `app/README.md` for the steps. The app isn't signed by Apple, so on the first launch right-click
 it → **Open** (or run `xattr -dr com.apple.quarantine "Asset Ripper.app"`).
 
+## Added later
+
+- **No more getting stuck on one file.** If a site never finishes sending a file, the ripper gives up on it after
+  30 seconds, says so in the log ("timed out") and carries on with the scan or export.
+- **Anti-piracy warning.** Some games only run on their own website (a "site lock"). When the ripper finds such a check
+  in the game's scripts, a popup says the copy probably won't load and names the site and file. Before an export it
+  asks **Export anyway?**, and the standalone file shows a red note at the top. The ripper doesn't get around these
+  checks. It can only spot the common kinds written in the game's JavaScript, not ones hidden inside Unity/WebAssembly code.
+
 ---
 
 ## Decisions I made on my own

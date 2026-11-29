@@ -5845,6 +5845,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
     };
     const R = opts.replay ? replayRecording(items) : null;
     let boot = "(" + vfsBoot.toString() + ")(" + escJson(JSON.stringify(M)) + ");";
+    if (opts.siteLock) boot += lockBanner(opts.siteLock);
     if (R) {
       R.bodies.forEach((b, i) => blocks.push(dataBlock("r" + i, b64Sync(b))));
       boot += "(function(){var RB={};document.querySelectorAll('script[data-vfs^=\"r\"]').forEach(function(s){RB[s.getAttribute('data-vfs')]=s.textContent.trim()});" +
@@ -5994,7 +5995,73 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
     triggerDownload(["<!DOCTYPE html>\n", out], siteNameOf(win) + "-inline.html", "text/html");
   }
 
+  // ───────────────────────────── anti-piracy (site lock) warning ─────────────────────────────
+  // Some games check the address they run on and refuse to start anywhere but their own site. The ripper does NOT get
+  // around that: it only looks for such a check in the game's scripts and tells the user the copy probably won't load.
+  const LOCK_WORD_RX = /\b(site_?lock(?:ed)?|domain_?lock(?:ed)?|anti_?pira\w*|piracy|pirated|allowed_?domains|allowed_?hosts|whitelist(?:ed)?_?domains|valid_?domains|licensed_?domains|domain_?whitelist)\b/i;
+  const LOC = "(?:window\\.|self\\.|top\\.|document\\.)?(?:location|document)\\.(?:hostname|host|domain|origin|href|referrer)";
+  const DOM = "(?:https?:\\/\\/)?((?:[\\w-]+\\.)+[a-z]{2,})";
+  const LOCK_RXS = [
+    new RegExp(LOC + "\\s*(?:!==?|===?)\\s*([\"'`])" + DOM, "gi"),
+    new RegExp("([\"'`])" + DOM + "\\1\\s*(?:!==?|===?)\\s*" + LOC, "gi"),
+    new RegExp(LOC + "\\b[^;\\n]{0,30}?\\.(?:indexOf|includes|endsWith|startsWith|match|search)\\(\\s*([\"'`/])" + DOM, "gi"),
+  ];
+  function findLocks(txt) {
+    const out = { words: [], domains: new Set() };
+    if (!txt || txt.length > 30e6) return out;
+    const w = LOCK_WORD_RX.exec(txt);
+    if (w) out.words.push(w[1]);
+    for (const rx of LOCK_RXS) {
+      rx.lastIndex = 0;
+      for (let m, n = 0; (m = rx.exec(txt)) && n < 50; n++) { const d = m[2].toLowerCase(); if (!/^(?:\d+\.)+\d+$/.test(d) && !/^(?:example|localhost)\./.test(d)) out.domains.add(d.replace(/^www\./, "")); }
+    }
+    return out;
+  }
+  // → null, or { domains: [...], files: [...], words: [...] }. Cached until the file list changes.
+  async function detectSiteLock(items, signal) {
+    const key = items.length + ":" + items.reduce((a, it) => a + (it.size || 0), 0);
+    if (state.lockCheck && state.lockCheck.key === key) return state.lockCheck.res;
+    const scripts = items.filter((it) => /^(m?js|cjs|html?)$/.test(it.inner) && (it.size == null || it.size < 15e6)).slice(0, 60);
+    const domains = new Set(), files = [], words = new Set();
+    const note = (path, txt) => {
+      const f = findLocks(txt);
+      if (!f.domains.size && !f.words.length) return;
+      f.domains.forEach((d) => domains.add(d)); f.words.forEach((x) => words.add(x.toLowerCase()));
+      files.push(path);
+    };
+    try { note(pagePathOf(state.win) || "page", state.win.document.documentElement.outerHTML); } catch {}
+    await pool(scripts, 4, async (it) => {
+      try { const txt = decodeUtf8(await getData(it, signal)); if (txt) note(it.path, txt); }
+      catch (e) { if (signal && signal.aborted) throw e; }
+    }, signal);
+    // a domain check alone is a site lock only when it names a real site; a lock word alone counts too
+    const res = domains.size || words.size ? { domains: [...domains].slice(0, 6), files: [...new Set(files)].slice(0, 6), words: [...words].slice(0, 4) } : null;
+    state.lockCheck = { key, res };
+    return res;
+  }
+  const lockText = (r) => "This game probably won't load from your copy: it has an anti-piracy check (a \"site lock\") that only lets it run on " +
+    (r.domains.length ? r.domains.join(", ") : "its original website") + ".\n\nFound in: " + r.files.join(", ") +
+    "\n\nThe ripper doesn't get around anti-piracy checks. Every file is still saved.";
+  // Before an export from the panel: popup, export anyway or stop. From the cockpit / AI: a warning in the log.
+  async function lockGate(items, ctx) {
+    let r = null;
+    try { r = await detectSiteLock(items, ctx.signal); } catch (e) { if (ctx.signal && ctx.signal.aborted) throw e; }
+    if (!r) return null;
+    ctx.log("Anti-piracy check found (site lock" + (r.domains.length ? ": " + r.domains.join(", ") : "") + ") in " + r.files.join(", ") + "; the copy probably won't load", "warn");
+    if (!apiDirect && !window.confirm(lockText(r) + "\n\nExport anyway?")) { ctx.log("Export cancelled", "warn"); return false; }
+    return r;
+  }
+  // small banner in the standalone file, so whoever opens it knows why it may stay blank
+  const lockBanner = (r) => "setTimeout(function(){try{var d=document.createElement('div');d.textContent=" +
+    JSON.stringify("This game has an anti-piracy check (site lock" + (r.domains.length ? " for " + r.domains.join(", ") : "") + "), so it may not load from this copy.") +
+    ";d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#b33;color:#fff;font:14px system-ui,sans-serif;padding:8px 36px 8px 12px';" +
+    "var x=document.createElement('span');x.textContent='\\u00d7';x.style.cssText='position:absolute;right:12px;top:4px;cursor:pointer;font-size:20px';x.onclick=function(){d.remove()};" +
+    "d.appendChild(x);(document.body||document.documentElement).appendChild(d)}catch(e){}},1500);";
+
   async function exportStandalone(items, opts, ctx) {
+    const lock = await lockGate(items, ctx);
+    if (lock === false) return;
+    if (lock) opts = Object.assign({}, opts, { siteLock: lock });
     const mode = opts.standaloneMode;
     const isUnity = state.engines.some((e) => e.startsWith("Unity"));
     if (mode === "unity" || (mode === "auto" && isUnity)) {
@@ -7589,7 +7656,19 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
     state.flagPage = null;
     renderAll();
     log("Scan complete: " + state.items.length + " assets" + (state.engines.length ? " · engine: " + state.engines.join(", ") : ""), "ok");
-    if (!ui.stealth.checked) fillSizes(win, ctx.signal, ui.turbo.checked).then(updateCount, () => {}).then(() => flagFiles(win, null, { auto: true })).catch(() => {});
+    if (!ui.stealth.checked) fillSizes(win, ctx.signal, ui.turbo.checked).then(updateCount, () => {}).then(() => flagFiles(win, null, { auto: true })).catch(() => {}).then(() => warnSiteLock(win));
+  }
+  // once per page, after a scan: popup when the game has an anti-piracy site lock (the copy probably won't load)
+  const lockWarned = new Set();
+  async function warnSiteLock(win) {
+    const page = win.location.href.split("#")[0];
+    if (lockWarned.has(page) || win !== state.win) return;
+    let r = null;
+    try { r = await detectSiteLock(state.items.filter((it) => it.win === win), null); } catch {}
+    if (!r || lockWarned.has(page)) return;
+    lockWarned.add(page);
+    log("Anti-piracy check found (site lock" + (r.domains.length ? ": " + r.domains.join(", ") : "") + ") in " + r.files.join(", ") + "; a copy of this game probably won't load", "warn");
+    try { window.alert(lockText(r)); } catch {}
   }
 
   ui.flagBtn.onclick = () => run((ctx) => flagFiles(state.win, ctx.signal));
@@ -7666,6 +7745,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
   ui.zip.onclick = () => run(async (ctx) => {
     const sel = selected();
     if (!sel.length) return log("Nothing selected", "err");
+    if (await lockGate(sel, ctx) === false) return;
     await exportZip(sel, opts(), ctx);
   });
   ui.html.onclick = () => run((ctx) => exportStandalone(selected(), opts(), ctx));
