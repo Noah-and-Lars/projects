@@ -240,7 +240,7 @@
   <div class="boardHead"><h2>Versus</h2><button class="btn alt" id="lobbyBack">Back</button></div>
   <div class="vsCard panel" id="vsOut">
     <h3>Dive against your friends</h3>
-    <div class="vsNote" style="text-align:left">Everyone in a lobby gets the same seven random prompts. The deepest dive wins. Versus dives don't go on the daily leaderboard.</div>
+    <div class="vsNote" style="text-align:left">Up to 15 divers in a lobby get the same seven random prompts, and everyone answers each prompt before the next one starts. The deepest dive wins. Versus dives don't go on the daily leaderboard.</div>
     <button class="btn" id="vsCreate">Make a lobby</button>
     <div class="vsJoin"><input id="vsCodeIn" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false"><button class="btn alt" id="vsJoinBtn">Join</button></div>
     <h3 style="font-size:16px">Open lobbies</h3>
@@ -1581,7 +1581,7 @@ window.KD_DATA = (() => {
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const VERSION = '1.6';
+const VERSION = '1.7';
 const MAX_DEPTH = 7000, PER_POINT = 10, READ_S = 3, ANSWER_S = 25, ROUNDS = 7;
 const TIERS = [
   { name: 'Plankton', what: 'Common' }, { name: 'Shallows', what: 'Uncommon' }, { name: 'Reef', what: 'Rare' },
@@ -1848,14 +1848,39 @@ function lockIn(m) {
   $('verdict').innerHTML = `<div class="verdict vbg${sc.tier}"><span class="chip t${sc.tier}">${TIERS[sc.tier].name}</span><div><b>${esc(m.e.show)}</b><div style="font-size:13px;color:var(--muted)">${TIERS[sc.tier].what} · <span data-share></span></div></div><div class="pts">+${sc.pts}<small>+${sc.pts * PER_POINT} m</small></div></div>`;
   bindShares($('verdict'), [res]);
   Sound.tier(sc.tier); setTimeout(Sound.bubble, 250);
-  setTimeout(next, 2300);
+  afterAnswer();
 }
 function timeUp() {
   const R = RUN; if (R.phase !== 'answer') return; R.phase = 'done'; clearInterval(ticker);
   R.res.push({ q: R.P.q, a: null, tier: -1, pts: 0 }); if (R.vs) vsProgress();
   $('ans').disabled = true; $('goBtn').disabled = true; Sound.timeup();
   $('verdict').innerHTML = `<div class="verdict vbgx"><span class="chip" style="background:#55606b;color:#fff">Time's up</span><div><b>No answer</b><div style="font-size:13px;color:var(--muted)">No points for this one</div></div><div class="pts">+0</div></div>`;
-  setTimeout(next, 2300);
+  afterAnswer();
+}
+// 1.7: in versus nobody moves on alone. After answering (or running out of time) a diver waits until every diver
+// in the game has answered this prompt too, then everyone goes to the next one together. Divers who quit or drop
+// out of the lobby stop counting, and 45 s is the most anyone waits (a stale presence can't hold the lobby forever).
+function afterAnswer() {
+  const R = RUN; R.shownAt = performance.now();
+  if (!R.vs) { setTimeout(next, 2300); return; }
+  R.waiting = true; R.waitFrom = performance.now(); R.allAt = 0;
+  $('vsWaitMsg') || $('verdict').insertAdjacentHTML('beforeend', '<div class="vsNote" id="vsWaitMsg" style="margin-top:8px"></div>');
+  vsCheckNext();
+  clearInterval(R.waitT); R.waitT = setInterval(vsCheckNext, 250);
+}
+function vsBehind() {
+  const R = RUN; if (!R) return [];
+  return VS.people.filter(p => p.n !== VS.me && p.g === VS.g && p.st === 'diving' && p.i <= R.i);
+}
+function vsCheckNext() {
+  const R = RUN; if (!R || !R.vs || !R.waiting) return;
+  const behind = VS.ch ? vsBehind() : [], now = performance.now();
+  const el = $('vsWaitMsg');
+  if (el) el.textContent = behind.length ? `Waiting for ${behind.length > 3 ? behind.length + ' divers' : behind.map(p => p.n).join(', ')} to answer…` : 'Everyone has answered!';
+  if (behind.length && now - R.waitFrom < 45000) { R.allAt = 0; return; }
+  if (!R.allAt) R.allAt = now; // everyone goes on 2.3 s after the last answer, so the next prompt starts together
+  if (now - Math.max(R.shownAt, R.allAt) < 2300) return;
+  R.waiting = false; clearInterval(R.waitT); next();
 }
 function bindShares(box, rs) { box.querySelectorAll('[data-share]').forEach((el, k) => { el.kdRes = rs[k]; el.textContent = rs[k].share; }); }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1998,7 +2023,7 @@ setInterval(() => { const c = $('miniClock'); if (c && $('home').classList.conta
 // 'start' { g, ids }; every diver then dives the same prompts at their own pace and the presence shows how deep
 // everyone is. Hosts list their open lobby in 'kd-lobbies' (presence keyed by code) for the open-lobbies list.
 // The host is whoever has the host flag, or the earliest diver left when the host goes.
-const RT_SRC = window.KD_RT_SRC || 'https://noah-and-lars.github.io/projects/rt.js?v=3', VS_MAX = 8;
+const RT_SRC = window.KD_RT_SRC || 'https://noah-and-lars.github.io/projects/rt.js?v=3', VS_MAX = 15;
 const VS = { code: '', ch: null, list: null, me: '', t: 0, host: false, g: '', state: 'lobby', pts: 0, i: 0, people: [], listed: '' };
 let rtClient = null;
 function rtc() {
@@ -2025,7 +2050,7 @@ function vsSync() {
   if (host === VS.me && !VS.host) { VS.host = true; vsTrack(); } // the host left: the earliest diver takes over
   // too many divers: the newest one steps out
   if (VS.people.length > VS_MAX && VS.people.findIndex(p => p.n === VS.me) >= VS_MAX) { vsLeave(); toast('That lobby is full.'); return; }
-  vsListOpen(); vsDraw();
+  vsListOpen(); vsDraw(); vsCheckNext();
 }
 // the standings for the current game, deepest first
 function vsStandings() {
@@ -2143,7 +2168,7 @@ $('howBtn').onclick = () => show('how'); $('howBack').onclick = () => show('home
 $('muteBtn').onclick = () => { save.mute = !save.mute; persist(); refreshHome(); };
 $('goBtn').onclick = submit;
 $('ans').addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
-$('quitBtn').onclick = () => { if (!RUN) return; if ((RUN.daily || RUN.vs) && !confirm(RUN.vs ? 'Stop diving? Your depth so far counts in the lobby.' : 'Quit today\'s dive? It will count with the answers you have so far.')) return; if (RUN.daily || RUN.vs) { while (RUN.res.length < RUN.ids.length) RUN.res.push({ q: KD_DATA.prompts[RUN.ids[RUN.res.length]].q, a: null, tier: -1, pts: 0 }); RUN.i = RUN.ids.length; finish(); } else { clearInterval(ticker); RUN = null; refreshHome(); show('home'); } };
+$('quitBtn').onclick = () => { if (!RUN) return; clearInterval(RUN.waitT); if ((RUN.daily || RUN.vs) && !confirm(RUN.vs ? 'Stop diving? Your depth so far counts in the lobby.' : 'Quit today\'s dive? It will count with the answers you have so far.')) return; if (RUN.daily || RUN.vs) { while (RUN.res.length < RUN.ids.length) RUN.res.push({ q: KD_DATA.prompts[RUN.ids[RUN.res.length]].q, a: null, tier: -1, pts: 0 }); RUN.i = RUN.ids.length; finish(); } else { clearInterval(ticker); RUN = null; refreshHome(); show('home'); } };
 refreshHome(); drawMini();
 postScore(today()).then(loadToday);
 if (/[?&]debug/.test(location.search)) window.__kd = { match, score, cutFor, answersFor, pickPrompts, rng, hash, LISTS, save };

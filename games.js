@@ -221,7 +221,7 @@ window.GAMES = [
     path: 'krill-dive/index.html',
     thumb: 'krill-dive/thumb.svg',
     added: '2026-11-07T08:00:00+11:00',
-    updated: '2026-11-19T12:00:00+11:00',
+    updated: '2026-11-30T11:00:00+11:00',
     stat() { const s = readSave('krilldive', true); return s && s.played ? 'Best ' + ((s.best || 0) * 10).toLocaleString() + ' m' : null; },
   },
   {
@@ -515,6 +515,9 @@ window.COMING_SOON = [
 ];
 
 window.NEWS = [
+  { date: '2026-11-30', game: 'krill-dive', imgs: ['krill-dive/thumb.svg'], headline: 'Krill Dive versus: everyone answers together', text: 'Krill Dive 1.7: in versus lobbies nobody races ahead any more. After you answer, you wait until every diver has answered that prompt (or run out of time), then the next prompt starts for everyone at once. Lobbies now hold up to 15 divers, up from 8.',
+    post: "🦐 KRILL DIVE 1.7: VERSUS, TOGETHER!\n\n⏳ Everyone answers each prompt before the next one starts\n🏁 The next prompt starts for the whole lobby at the same time\n👥 Lobbies now hold up to 15 divers (up from 8)\n\nMake a lobby, share the code and dive!",
+  },
   { date: '2026-11-29', game: 'mud-rider', headline: 'New: MudRider World', text: "New game: MudRider World. Ride a dirt bike through muddy trails and obstacle courses, pull stunts, unlock new bikes and gear in a fully 3D world.",
     post: "🏍️ NEW GAME: MUDRIDER WORLD!\n\nDirt bike stunts and muddy trails in a fully 3D world\n🤸 Pull wheelies, jumps and tricks\n🔓 Unlock new bikes and gear\n▶️ Play free — no download needed!",
     imgs: ['mud-rider/thumb.jpg'],
