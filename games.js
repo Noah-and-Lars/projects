@@ -491,6 +491,20 @@ window.GAMES = [
     updated: '2026-11-28T12:00:00+11:00',
     stat() { return null; },
   },
+  {
+    id: 'mud-rider',
+    title: 'MudRider World',
+    category: 'Sports',
+    tagline: 'Dirt bike tricks and mud on a fully 3D course — pull off stunts or eat dirt.',
+    description: 'Take your dirt bike through muddy trails and obstacle courses. Pull wheelies, jumps and stunts in a detailed 3D world. Unlock new bikes and gear as you ride.',
+    controls: 'Keyboard',
+    keys: [['Arrow keys / WASD', 'Steer and lean'], ['Space', 'Brake'], ['1–6', 'Tricks']],
+    path: 'mud-rider/index.html',
+    thumb: 'mud-rider/thumb.jpg',
+    added: '2026-11-29T12:00:00+11:00',
+    updated: '2026-11-29T12:00:00+11:00',
+    stat() { return null; },
+  },
 ];
 
 // What's new on the home page, newest first
@@ -501,6 +515,9 @@ window.COMING_SOON = [
 ];
 
 window.NEWS = [
+  { date: '2026-11-29', game: 'mud-rider', headline: 'New: MudRider World', text: "New game: MudRider World. Ride a dirt bike through muddy trails and obstacle courses, pull stunts, unlock new bikes and gear in a fully 3D world.",
+    post: "🏍️ NEW GAME: MUDRIDER WORLD!\n\nDirt bike stunts and muddy trails in a fully 3D world\n🤸 Pull wheelies, jumps and tricks\n🔓 Unlock new bikes and gear\n▶️ Play free — no download needed!",
+  },
   { date: '2026-11-28', game: 'eaglercraft', headline: 'New: Minecraft Java Edition in your browser', text: "New game: Minecraft Java Edition. Play the full Minecraft 1.12.2 in a browser tab with no install – mine, build and survive in a block world with redstone, the Nether and the End, all vanilla mobs, and join live multiplayer servers.",
     post: "⛏️ NEW GAME: MINECRAFT JAVA EDITION!\n\nThe full Minecraft 1.12.2 experience in your browser with no download\n🏔️ Mine, build and survive in a block world\n🔴 Redstone, the Nether, the End and all vanilla mobs\n🌐 Live multiplayer servers built in\n\nOpen it on The Arcade now 👇\n\n#Minecraft #TheArcade #NewGame" },
   { date: '2026-11-28', href: 'index.html', imgs: ['news/min-specs.jpg'], headline: 'New: minimum specs for every game', text: "Home: every game's Details now has a Minimum specs section, so you can see if your computer, phone or Chromebook will run it before you start: the device, memory, processor and graphics it needs, plus the browser and internet speed for online play. The games are in four groups, from 2D games that run on almost anything to big 3D games like Storm Drop, Havoc Bay, Mile Zero and Poly Racer that need a stronger computer.",
