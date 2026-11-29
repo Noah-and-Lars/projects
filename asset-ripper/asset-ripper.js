@@ -761,6 +761,7 @@ const assetRipperMain = async (launch = {}) => {
       }
       for (const m of txt.matchAll(absRx)) enqueueProbe(m[0]);
       for (const m of txt.matchAll(mapRx)) { try { enqueueProbe(new URL(m[1], fileUrl).href); } catch {} }
+      if (/\.(m?js|css)(\?|$)/i.test(fileUrl) && !/sourceMappingURL=/.test(txt)) enqueueProbe(fileUrl.split(/[?#]/)[0] + ".map"); // maps often sit next to the file without a comment
       for (const m of txt.matchAll(relRx)) {
         const raw = m[1];
         if (raw.length > 240 || raw.startsWith("//") || /^[a-z]+:/i.test(raw)) continue;
@@ -4180,6 +4181,7 @@ while ($l.IsListening) {
     const pageUrl = win.location.href.split("#")[0];
     const pagePath = pagePathOf(win);
     const origin = win.location.origin;
+    if (!opts.zipSrc) items = items.filter((it) => it.source !== "srcmap");
     items = renameItemPaths(items, opts, log);
     const baseRewrite = opts.offline ? makeRewriter([...items, { url: pageUrl, path: pagePath }], origin) : null;
     const rewrite = baseRewrite && items.refRename ? (t) => items.refRename(baseRewrite(t)) : baseRewrite;
@@ -4314,6 +4316,102 @@ while ($l.IsListening) {
     if (stripper) log("Stripper: " + stripper.summary(), stripper.count ? "ok" : "");
   }
 
+
+
+  // ───────────────────────────── source maps → original source tree ─────────────────────────────
+  // For every script / stylesheet: find its map (//# sourceMappingURL=… comment, inline data: map, SourceMap /
+  // X-SourceMap header, or <file>.map next to it), then rebuild the original files from sourcesContent (or fetch the
+  // listed sources next to the map). Results are virtual files under _src/<bundle>/<original path>.
+  const SRCMAP_RX = /(?:\/\/|\/\*)[#@]\s*sourceMappingURL=([^\s*'"]+)\s*(?:\*\/)?\s*$/;
+  const srcPath = (s) => {
+    let p = String(s || "").replace(/\\/g, "/");
+    p = p.replace(/^[a-z][a-z0-9+.-]*:\/\/\/?/i, "");     // webpack://, file:///, vite://, ng:// …
+    p = p.replace(/^[a-z]+:(?!\/)/i, "");                  // webpack:src/x.js
+    p = p.replace(/^~\//, "").replace(/^\/+/, "");
+    p = p.replace(/\?.*$/, "");
+    return cleanRel(p);                                     // drops "." / ".." segments: nothing escapes _src/
+  };
+  async function findSourceMap(it, txt, signal) {
+    const tail = txt.slice(-4096).trimEnd();
+    const m = SRCMAP_RX.exec(tail);
+    if (m) {
+      const ref = m[1];
+      if (/^data:/i.test(ref)) {
+        const comma = ref.indexOf(","), meta = ref.slice(5, comma), body = ref.slice(comma + 1);
+        const json = /;base64/i.test(meta) ? new TextDecoder().decode(Uint8Array.from(atob(body), (c) => c.charCodeAt(0))) : decodeURIComponent(body);
+        return { url: it.url, inline: true, json };
+      }
+      try { return { url: new URL(ref, it.url).href }; } catch {}
+    }
+    if (!isHttp(it.url)) return null;
+    try { // header
+      const r = await realFetch(it.win || state.win, it.url, { method: "HEAD", cache: "force-cache", signal });
+      const h = r.headers.get("SourceMap") || r.headers.get("X-SourceMap");
+      if (h) return { url: new URL(h, it.url).href };
+    } catch (e) { if (signal && signal.aborted) throw e; }
+    const guess = it.url.split(/[?#]/)[0] + ".map";
+    const known = state.byUrl.get(guess);
+    if (known) return { url: guess };
+    try { const r = await realFetch(it.win || state.win, guess, { method: "GET", cache: "force-cache", signal }); if (r.ok && /^\s*\{/.test((await r.clone().text()).slice(0, 50))) return { url: guess, text: await r.text() }; } catch (e) { if (signal && signal.aborted) throw e; }
+    return null;
+  }
+  async function rebuildSources(items, { log, progress, signal }) {
+    const cand = items.filter((it) => !isVirtual(it) && (/^(m?js|cjs|css)$/.test(it.inner) || /\.map$/i.test(it.path)));
+    const seenMaps = new Set(), usedPaths = new Set();
+    let done = 0, maps = 0, files = 0, fetched = 0, missing = 0;
+    log("Source maps: checking " + cand.length + " script(s) / stylesheet(s)…");
+    await pool(cand, 3, async (it) => {
+      try {
+        let map;
+        if (/\.map$/i.test(it.path)) map = { url: it.url, text: decodeUtf8(await getData(it, signal)) };
+        else {
+          const txt = decodeUtf8(await getData(it, signal));
+          if (!txt) return;
+          map = await findSourceMap(it, txt, signal);
+        }
+        if (!map) return;
+        const key = map.inline ? it.url + "#inline" : map.url;
+        if (seenMaps.has(key)) return;
+        seenMaps.add(key);
+        let text = map.json || map.text;
+        if (text == null) {
+          const known = state.byUrl.get(map.url);
+          if (known) text = decodeUtf8(await getData(known, signal));
+          else { const r = await realFetch(it.win || state.win, map.url, { cache: "force-cache", signal }); if (!r.ok) return; text = await r.text(); if (!map.inline) addItem({ url: map.url, source: "deep" }); }
+        }
+        let j; try { j = JSON.parse(String(text).replace(/^\)\]\}'[^\n]*\n/, "")); } catch { return; }
+        const parts = Array.isArray(j.sections) ? j.sections.map((s) => s.map).filter(Boolean) : [j];
+        const bundle = cleanRel(baseName(it.path).replace(/\.map$/i, "")).replace(/\//g, "_");
+        maps++;
+        for (const pm of parts) {
+          const root = pm.sourceRoot || "";
+          for (let i = 0; i < (pm.sources || []).length; i++) {
+            const s = pm.sources[i];
+            if (s == null) continue;
+            let body = pm.sourcesContent && pm.sourcesContent[i];
+            if (body == null) { // fetch the listed source next to the map
+              try {
+                const u = new URL(root + s, map.url).href;
+                if (!isHttp(u)) { missing++; continue; }
+                const r = await realFetch(it.win || state.win, u, { cache: "force-cache", signal });
+                if (!r.ok) { missing++; continue; }
+                body = await r.text(); fetched++;
+              } catch (e) { if (signal && signal.aborted) throw e; missing++; continue; }
+            }
+            let p = "_src/" + bundle + "/" + srcPath(root ? root.replace(/\/?$/, "/") + s : s);
+            if (usedPaths.has(p)) continue; // the same original file from another map
+            usedPaths.add(p);
+            if (addVirtual(p, enc.encode(body), "srcmap", { parentPath: it.path })) files++;
+          }
+        }
+      } catch (e) { if (signal && signal.aborted) throw e; log("Source map for " + it.path + ": " + e.message, "warn"); }
+      finally { progress(++done, cand.length, 0, it.path); }
+    }, signal);
+    const msg = "Source maps: " + maps + " map(s) → " + files + " original file(s)" + (fetched ? " (" + fetched + " fetched next to the map)" : "") + (missing ? ", " + missing + " source(s) missing" : "");
+    log(msg, files ? "ok" : "");
+    scheduleRender();
+    return msg;
+  }
 
   // ───────────────────────────── asset gallery export ─────────────────────────────
   // One self-contained HTML page (or, for huge rips, a zip with index.html + files/ loaded lazily): thumbnail grid,
@@ -5536,6 +5634,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
   ui.treeBtn = btn("download tree", null, "k k-acc", "Build the tree map of the ticked files (or all files) and download it");
   ui.galBtn = btn("gallery", null, "k k-cya", "One offline HTML page showing every ticked file (or all): thumbnails, audio, fonts, 3D models, filters");
   ui.galMode = el("select", { title: "Gallery format" }, [["auto", "auto · one file, folder if > 300 MB"], ["single", "one html file"], ["folder", "folder · zip, lazy"]].map(([v, t]) => el("option", { value: v, textContent: t })));
+  ui.srcBtn = btn("rebuild sources", null, "k k-blu", "Find source maps for the scripts/stylesheets and rebuild the original files under _src/");
   ui.unpackBtn = btn("unpack now", null, "k k-mag", "Unpack bundles in the ticked files (or all files) into virtual files you can preview, flag and download");
   ui.forget = tool("tool", "Forget session", "Clear what is saved for this site: assets, feed, players, settings");
   ui.stripWith = el("input", { type: "text", className: "txt", value: "https://example.com/your-link", spellcheck: false, title: "What every stripped link becomes" });
@@ -5595,6 +5694,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
           opt("original", "Original HTML source", "Use the page as served, not the live DOM", true),
           opt("unpack", "Unpack bundles", "Unity .data, Emscripten packages, GLB textures", true),
           opt("manifest", "Manifest + SHA-256", "Adds _ripper/manifest.json", true),
+          opt("zipSrc", "Include original sources", "rebuilt source-map files (_src/) go into the zip too", false),
           opt("stream", "Stream to disk", "Write directly to a file — for huge games", false),
           opt("splitZip", "Split into parts", "several smaller zips instead of one big one; files are not changed", false),
           optRow("Part size", "MB per zip", ui.splitMB),
@@ -5621,6 +5721,9 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
           opt("upPck", "Godot .pck", "list + extract the pack", true),
           opt("upC3", "Construct 3", "data.json → object types + asset references (and fetch those files)", true),
           optRow("Unpack now", "ticked files, or all if none → <file>_unpacked/", ui.unpackBtn),
+        ]),
+        group("Source maps", [
+          optRow("Original sources", "maps → _src/<bundle>/… (zip: Include original sources)", ui.srcBtn),
         ]),
         group("Gallery", [
           optRow("Format", "one self-contained file, or a folder for huge rips", ui.galMode),
@@ -6466,7 +6569,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
 
   const opts = () => ({
     stealth: ui.stealth.checked, deep: ui.deep.checked, offline: ui.offline.checked, originalHtml: ui.original.checked,
-    unpack: ui.unpack.checked, manifest: ui.manifest.checked, stream: ui.stream.checked && !ui.stream.disabled,
+    unpack: ui.unpack.checked, manifest: ui.manifest.checked, zipSrc: ui.zipSrc.checked, stream: ui.stream.checked && !ui.stream.disabled,
     concurrency: ui.turbo.checked ? 24 : Math.max(1, Math.min(16, +ui.conc.value || 6)), standaloneMode: ui.mode.value, fsButton: ui.fsBtn.checked,
     strip: ui.strip.checked, ...stripSettings(),
     splitBytes: ui.splitZip.checked ? Math.max(1, Math.min(4000, +ui.splitMB.value || 30)) * 1048576 : 0,
@@ -6687,6 +6790,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
   ui.treeBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing to map yet — scan first", "warn"); return buildTreeMap(treeItems(), treeOpts(), ctx); });
   ui.treeTool.onclick = () => ui.treeBtn.click();
   const unpackKinds = () => [["unity", ui.upUnity], ["rpgmaker", ui.upRpg], ["atlas", ui.upAtlas], ["pck", ui.upPck], ["construct", ui.upC3]].filter(([, c]) => c.checked).map(([k]) => k);
+  ui.srcBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing scanned yet", "warn"); return rebuildSources(treeItems(), ctx); });
   ui.galBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing to show yet — scan first", "warn"); return buildGallery(treeItems(), Object.assign(opts(), { galMode: ui.galMode.value }), ctx); });
   ui.unpackBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing to unpack yet — scan first", "warn"); return runUnpack(treeItems(), ctx, unpackKinds()); });
   ui.copyUrls.onclick = () => copyText(selected().filter((x) => isHttp(x.url)).map((x) => x.url).join("\n"));
@@ -7572,7 +7676,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
     flagged: { type: "boolean", description: "Only files flagged for copyright notices, licenses or official names" },
   };
   const OPTION_KEYS = { deep: "deep", stealth: "stealth", live: "live", capture: "capture", monitor: "monitor", offline: "offline", unpack: "unpack", manifest: "manifest",
-    strip_links: "strip", strip_domains: "stripDomains", split_zip: "splitZip", press_play: "pressPlay", stay_in_folder: "stayFolder", fullscreen_button: "fsBtn", turbo: "turbo" };
+    strip_links: "strip", strip_domains: "stripDomains", split_zip: "splitZip", press_play: "pressPlay", stay_in_folder: "stayFolder", fullscreen_button: "fsBtn", turbo: "turbo", zip_src: "zipSrc" };
   const AGENT_TOOLS = [
     { name: "get_status", description: "Current state of the panel: page, engine, file counts by type, how many are selected and flagged, whether a task is running, and the main settings.",
       input_schema: { type: "object", properties: {}, additionalProperties: false } },
@@ -7596,6 +7700,8 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
       input_schema: { type: "object", properties: { names: { type: "string" } }, additionalProperties: false } },
     { name: "get_flags", description: "Flag scan results (run flag_files first). Without a path: totals, likely owners, names, domains, licenses, libraries and the highest-scoring files. With a path: every finding in that file (location, category, context, snippet).",
       input_schema: { type: "object", properties: { path: { type: "string" }, category: { type: "string", enum: Object.values(FLAG_CATS).map((x) => x[0]) } }, additionalProperties: false } },
+    { name: "rebuild_sources", description: "Find source maps for the scripts and stylesheets (sourceMappingURL comments, inline maps, SourceMap headers, <file>.map) and rebuild the original source files as virtual files under _src/<bundle>/… (from sourcesContent, or fetched next to the map). Uses the ticked files (all if none).",
+      input_schema: { type: "object", properties: {}, additionalProperties: false } },
     { name: "download_gallery", description: "Download an asset gallery: one offline HTML page with a thumbnail grid of every image, audio players, font previews, a 3D viewer for glb/gltf, search and filters (type, folder, flag, tag) and a detail view. Uses the ticked files (all if none). format=folder makes a zip with the files beside the page (for huge rips). The user is asked first.",
       input_schema: { type: "object", properties: { format: { type: "string", enum: ["auto", "single", "folder"] } }, additionalProperties: false } },
     { name: "unpack_files", description: "Unpack / decode files into virtual files under <file>_unpacked/ that can be previewed, flagged and downloaded: Unity asset bundles (.data, .unity3d, SerializedFiles → textures, audio, text), RPG Maker MV/MZ encrypted images/audio, sprite sheets cut into frames (TexturePacker, Phaser, Spine, Cocos), Godot .pck, Construct 3 data.json. Uses the given paths, or the ticked files (all files if none are ticked); kinds limits which helpers run (default: those enabled in tools).",
@@ -7770,6 +7876,10 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
         return await panelTask((ctx) => flagFiles(state.win, ctx.signal));
       }
       case "tag_files": return await panelTask(aiTagAll);
+      case "rebuild_sources": {
+        if (!state.items.length) return "Nothing scanned yet.";
+        return await panelTask((ctx) => rebuildSources(treeItems(), ctx));
+      }
       case "download_gallery": {
         if (!state.items.length) return "Nothing scanned yet.";
         if (!(await aiConfirm("download an asset gallery of " + treeItems().length + " file(s)"))) return "The user declined the download.";
