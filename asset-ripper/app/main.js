@@ -2,7 +2,7 @@
 // A window with an address bar: enter a link, the site opens in the view below with the asset-ripper panel
 // injected at page start (so live capture sees everything from the first request). Downloads are saved to
 // ~/Downloads/Asset Ripper/<site>/ without a dialog.
-const { app, BrowserWindow, WebContentsView, ipcMain, session, shell, Menu, nativeImage } = require("electron");
+const { app, BrowserWindow, WebContentsView, ipcMain, session, shell, Menu, nativeImage, webFrameMain } = require("electron");
 const path = require("path");
 const fs = require("fs");
 
@@ -83,6 +83,7 @@ function state() {
   send("ar:state", {
     url: showingSite ? wc.getURL() : "", title: showingSite ? wc.getTitle() : "", loading: wc.isLoading(),
     back: showingSite && nh.canGoBack(), forward: showingSite && nh.canGoForward(), rip: store.rip, site: showingSite,
+    frames: [...frames.values()].map((f) => ({ n: f.n, origin: f.origin, url: f.url, count: f.count })),
     mobile: mobileOn ? { device: mobileOn.device, orient: mobileOn.orient, name: DEVICES[mobileOn.device].name } : null,
   });
 }
@@ -140,7 +141,7 @@ function createWindow() {
 
   siteSession = session.fromPartition("persist:sites");
   view = new WebContentsView({
-    webPreferences: { preload: path.join(__dirname, "preload-site.js"), contextIsolation: true, sandbox: true, nodeIntegration: false, session: siteSession, backgroundThrottling: false },
+    webPreferences: { preload: path.join(__dirname, "preload-site.js"), contextIsolation: true, sandbox: true, nodeIntegration: false, nodeIntegrationInSubFrames: true, session: siteSession, backgroundThrottling: false },
   });
   view.setBackgroundColor("#ffffff");
   win.contentView.addChildView(view);
@@ -151,6 +152,7 @@ function createWindow() {
 
   const wc = view.webContents;
   for (const ev of ["did-start-loading", "did-stop-loading", "did-navigate", "did-navigate-in-page", "page-title-updated"]) wc.on(ev, state);
+  wc.on("did-navigate", () => { frames.clear(); frameSeq = 0; framesSig = ""; });
   wc.on("did-start-navigation", (d) => { if (!d.isMainFrame || d.isSameDocument) return; const m = mobileFor(d.url); if (JSON.stringify(m) !== JSON.stringify(mobileOn)) applyMobile(m); });
   wc.on("page-title-updated", (e, title) => win.setTitle((title ? title + " — " : "") + "Asset Ripper"));
   wc.on("did-fail-load", (e, code, desc, url, isMain) => { if (isMain && code !== -3) send("ar:toast", { kind: "err", text: "Couldn't load " + url + " (" + desc + ")" }); });
@@ -185,6 +187,48 @@ function createWindow() {
   });
   win.webContents.on("did-finish-load", () => { send("ar:recent", store.recent); state(); });
 }
+
+// ── cross-origin frames: poll each frame's agent, relay its files to the page's ripper ──
+const frames = new Map(); // "processId:routingId" → { key, n, origin, url, title, w, h, count, since, doc }
+let frameSeq = 0, framesSig = "";
+async function pollFrames() {
+  if (!showingSite || !view) return;
+  const top = view.webContents.mainFrame;
+  let list = [];
+  try { list = top.framesInSubtree; } catch { return; }
+  const alive = new Set();
+  for (const f of list) {
+    if (f === top) continue;
+    let origin = "";
+    try { origin = f.origin; } catch { continue; }
+    if (!origin || origin === "null" || origin === top.origin) continue;
+    const key = f.processId + ":" + f.routingId;
+    alive.add(key);
+    let rec = frames.get(key);
+    if (!rec) { rec = { key, n: ++frameSeq, origin, since: 0, count: 0, doc: "" }; frames.set(key, rec); }
+    let r = null;
+    try { r = await f.executeJavaScript("window.__arAgent ? window.__arAgent.list(" + rec.since + ") : null"); } catch {}
+    if (!r) continue;
+    if (r.doc !== rec.doc) { // a new document in that frame: start its list over
+      if (rec.doc) { try { r = await f.executeJavaScript("window.__arAgent.list(0)"); } catch { continue; } }
+      rec.doc = r.doc; rec.count = 0;
+    }
+    Object.assign(rec, { origin: r.origin, url: r.url, title: r.title, w: r.w, h: r.h, since: r.n, count: r.n });
+    if (r.items.length) top.executeJavaScript("window.__assetRipper && window.__assetRipper.api && window.__assetRipper.api.frameItems(" + JSON.stringify({ key, origin: r.origin, url: r.url, items: r.items }) + ")").catch(() => {});
+  }
+  for (const k of [...frames.keys()]) if (!alive.has(k)) frames.delete(k);
+  const sig = [...frames.values()].map((f) => f.key + f.count).join();
+  if (sig !== framesSig) { framesSig = sig; state(); }
+}
+setInterval(() => { pollFrames().catch(() => {}); }, 1000);
+const frameByKey = (key) => { const [p, r] = String(key).split(":").map(Number); try { return webFrameMain.fromId(p, r) || null; } catch { return null; } };
+ipcMain.handle("ar:frame-fetch", async (e, key, url, max) => {
+  if (!view || e.sender !== view.webContents) return { error: "not allowed" };
+  const f = frameByKey(key);
+  if (!f) return { error: "frame gone" };
+  try { return await f.executeJavaScript("window.__arAgent ? window.__arAgent.fetchB64(" + JSON.stringify(url) + "," + (max || 0) + ") : { error: 'no agent' }"); } catch (err) { return { error: String(err && err.message || err) }; }
+});
+ipcMain.handle("ck:frames", () => [...frames.values()].map((f) => ({ n: f.n, origin: f.origin, url: f.url, title: f.title, w: f.w, h: f.h, count: f.count })));
 
 // ── IPC ──
 ipcMain.on("ar:src", (e) => { e.returnValue = store.rip ? { src: RIPPER, hidden: cockpit() } : { src: "" }; }); // the site preload asks once per page

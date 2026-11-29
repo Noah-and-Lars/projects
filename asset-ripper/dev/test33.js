@@ -15,10 +15,11 @@ async function attach(match, tries = 60) {
       const ws = new WebSocket(t.webSocketDebuggerUrl); let id = 0; const pending = new Map();
       await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
       ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } };
-      const send = (method, params = {}) => new Promise((res) => { const k = ++id; pending.set(k, res); ws.send(JSON.stringify({ id: k, method, params })); });
+      const send = (method, params = {}) => new Promise((res) => { const k = ++id; pending.set(k, res); ws.send(JSON.stringify({ id: k, method, params })); setTimeout(() => { if (pending.has(k)) { pending.delete(k); res({ timeout: method }); } }, 8000); });
       const ev = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); return r.result && r.result.result ? r.result.result.value : 'EXC ' + JSON.stringify(r.result && r.result.exceptionDetails || r).slice(0, 300); };
       const key = async (k) => { await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, text: k.length === 1 ? k : undefined, windowsVirtualKeyCode: k === 'Enter' ? 13 : undefined }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k }); };
       const cmd = async (line) => { await key(line[0]); await sleep(60); await send('Input.insertText', { text: line.slice(1) }); await sleep(60); await key('Enter'); await sleep(200); };
+      if (/cockpit/.test(t.url)) await send('Page.bringToFront');
       return { ev, cmd, close: () => ws.close() };
     }
     await sleep(500);
@@ -55,10 +56,12 @@ const launch = () => spawn(APP + '/node_modules/electron/dist/electron', [APP, '
     await ck.cmd(':mobile on ipad'); await sleep(2000);
     const st = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
     check('remembered per site in the settings', st.mobile && st.mobile.localhost_8787 && st.mobile.localhost_8787.device === 'ipad', JSON.stringify(st.mobile));
-    ck.close(); proc.kill(); await new Promise((r) => proc.once('exit', r)); await sleep(1000);
-    await ck.cmd(':o localhost:8787'); await sleep(2500);
-    e = await siteEnv();
-    check('after a restart the site opens as an iPad again', e && /iPad/.test(e.ua) && e.w === 820, e && e.ua.slice(0, 40) + ' ' + e.w);
+    ck.close(); await new Promise((r) => { proc.once('exit', r); proc.kill(); setTimeout(() => { try { proc.kill('SIGKILL'); } catch {} r(); }, 8000); }); await sleep(1000);
+    for (let i = 0; i < 40; i++) { const up = await fetch('http://127.0.0.1:' + PORT + '/json/version').then(() => true, () => false); if (!up) break; await sleep(250); } // old app fully gone
+    proc = launch(); ck = await attach(/cockpit\.html/); await sleep(1500);
+    await ck.cmd(':o localhost:8787');
+    const okRestart = await waitFor(ck, 'S.site === true && /localhost:8787/.test(S.url) && !!S.mobile && S.mobile.device === "ipad" && /iPad Air/.test(document.getElementById("top").textContent)', 20000);
+    check('after a restart the site opens as an iPad again', okRestart, await ck.ev('JSON.stringify({ url: S.url, mob: S.mobile })'));
     await ck.cmd(':mobile off'); await sleep(800); ck.close();
   } finally { proc.kill(); srv.close(); }
   process.exit(0);

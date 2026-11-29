@@ -10,7 +10,7 @@ const pad = (s, n) => { s = String(s); return s.length >= n ? s.slice(0, n) : s 
 const lpad = (s, n) => { s = String(s); return s.length >= n ? s.slice(-n) : " ".repeat(n - s.length) + s; };
 // sources of virtual files (unpacked / decoded / captured: not plain downloads)
 const VIRT = new Set(["aa", "unity", "unpack", "rpgm", "frame", "pck", "c3", "srcmap", "gpu", "runtime", "wayback"]);
-const SRC = { pc: "pc", aa: "aa", unity: "un", unpack: "up", rpgm: "rp", frame: "fr", pck: "gd", c3: "c3", srcmap: "sm", gpu: "gp", runtime: "rt", wayback: "wb", page: "pg", dom: "dm", live: "lv", blob: "bl", cache: "ch", deep: "dp", manifest: "mf", chunk: "ck", rpgmaker: "rp", spine: "sp", atlas: "at", variant: "vr", guess: "gs", sw: "sw", idb: "db", listing: "ls", explore: "ex" };
+const SRC = { xframe: "xf", pc: "pc", aa: "aa", unity: "un", unpack: "up", rpgm: "rp", frame: "fr", pck: "gd", c3: "c3", srcmap: "sm", gpu: "gp", runtime: "rt", wayback: "wb", page: "pg", dom: "dm", live: "lv", blob: "bl", cache: "ch", deep: "dp", manifest: "mf", chunk: "ck", rpgmaker: "rp", spine: "sp", atlas: "at", variant: "vr", guess: "gs", sw: "sw", idb: "db", listing: "ls", explore: "ex" };
 const CATS = "CTNOKLBUM", CATC = ["#e0605f", "#d6895a", "#d7af5f", "#b38fd6", "#5fc4c0", "#5f9fd7", "#596168", "#7fbf5f", "#a89a6a"];
 const TCOL = { mdl: "#b38fd6", tex: "#7fbf5f", aud: "#d7af5f", vid: "#e0605f", fnt: "#5fc4c0", bin: "#d6895a", js: "#5f9fd7", web: "#c9cdd1", dat: "#5fc4c0", "---": "#596168" };
 const S = {
@@ -499,6 +499,8 @@ COMMANDS
   :xpl [pN] [noplay] explore N pages                 :Φ [names…]  flag scan (names: comma list)
   :ρn "A">"B" [str] [paths]   rename names (str = everywhere in code, paths = rename files)
   :ρn off            stop renaming                    :pk [sN|s0]  zip (sN = split N MB)
+  :frames            cross-origin frames (origin, size, files) · their files are in the list (src xf)
+  :o frame <n>       open frame n's page as the target
   :mobile on|off [iphone|pixel|ipad] [portrait|landscape]   load this site as a phone/tablet (UA, touch, viewport; per site)
   :gpu on|off        capture WebGL textures + shaders → _gpu/ (saved: on from page start next load)
   :pc                PlayCanvas: config.json + scenes → every asset, labelled type:name
@@ -539,7 +541,13 @@ async function exec(line) {
   if (line.startsWith("/")) return setFilter(line.slice(1));
   const body = line.replace(/^:/, ""), sp = body.indexOf(" "), cmd = (sp < 0 ? body : body.slice(0, sp)).toLowerCase(), rest = sp < 0 ? "" : body.slice(sp + 1).trim(), a = parseArgs(rest);
   switch (cmd) {
-    case "o": case "open": { const n = +rest; const url = Number.isInteger(n) && n > 0 && S.recent[n - 1] ? S.recent[n - 1].url : rest; if (!url) return say(":o <url|n>", "err"); AR.go(url); say("» open " + url); return; }
+    case "frames": case "fr": {
+      const list = await AR.frames();
+      if (!list || !list.length) return say("no cross-origin frames on this page", "err");
+      return overlay("FRAMES · " + list.length + " cross-origin", list.map((f) => lpad(f.n, 2) + "  " + pad(f.origin, 34) + lpad((f.w || 0) + "×" + (f.h || 0), 10) + lpad(f.count, 6) + " files  " + (f.title || "") + "\n    " + f.url).join("\n") + "\n\n:o frame <n>  opens that frame's page as the target");
+    }
+    case "o": case "open": {
+      if (a[0] === "frame") { const list = await AR.frames(); const f = (list || []).find((x) => x.n === +a[1]); if (!f) return say(":o frame <n> · see :frames", "err"); AR.go(f.url); return say("» open frame " + f.n + " · " + f.url); } const n = +rest; const url = Number.isInteger(n) && n > 0 && S.recent[n - 1] ? S.recent[n - 1].url : rest; if (!url) return say(":o <url|n>", "err"); AR.go(url); say("» open " + url); return; }
     case "r": case "reload": return AR.nav("reload");
     case "b": case "back": return AR.nav("back");
     case "f": case "fwd": return AR.nav("forward");
@@ -650,7 +658,7 @@ $("cmd").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); const line = $("pr").textContent + inp.value; closeCmd(); exec(line); return; }
   if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); S.histI = Math.max(0, Math.min(S.hist.length, S.histI + (e.key === "ArrowUp" ? -1 : 1))); const h = S.hist[S.histI]; inp.value = h ? h.replace(/^[:/]/, "") : ""; return; }
   if (e.key === "Backspace" && !inp.value) { e.preventDefault(); closeCmd(); return; }
-  if (e.key === "Tab") { e.preventDefault(); const w = inp.value; const all = ["open", "reload", "scan", "dp", "xpl", "phi", "ρn", "pk", "sa", "tr", "sel", "sort", "set", "ai", "log", "ls", "panel", "help", "cancel", "ui", "pane", "layout", "au", "mdl", "img", "fnt", "unpack", "gal", "src", "aa", "pc", "gpu", "mobile"]; const m = all.find((c) => c.startsWith(w)); if (m) inp.value = m + " "; return; }
+  if (e.key === "Tab") { e.preventDefault(); const w = inp.value; const all = ["open", "reload", "scan", "dp", "xpl", "phi", "ρn", "pk", "sa", "tr", "sel", "sort", "set", "ai", "log", "ls", "panel", "help", "cancel", "ui", "pane", "layout", "au", "mdl", "img", "fnt", "unpack", "gal", "src", "aa", "pc", "gpu", "mobile", "frames"]; const m = all.find((c) => c.startsWith(w)); if (m) inp.value = m + " "; return; }
 });
 // ── keys ──
 function fkey(k) {

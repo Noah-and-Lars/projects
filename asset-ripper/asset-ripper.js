@@ -355,6 +355,11 @@ const assetRipperMain = async (launch = {}) => {
     if (it.blob) return new Uint8Array(await it.blob.arrayBuffer());
     const c = captured.get(it.url);
     if (c) return new Uint8Array(await c.arrayBuffer());
+    if (it.frameKey && typeof window.__arFrameFetch === "function") {
+      const r = await window.__arFrameFetch(it.frameKey, it.url);
+      if (r && r.b64) { const b = atob(r.b64), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); it.size = u.length; return u; }
+      if (r && r.error && !/frame gone/.test(r.error)) throw new Error(r.error);
+    }
     let lastErr;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
@@ -4284,6 +4289,11 @@ while ($l.IsListening) {
           if (/^(m?js|cjs)$/.test(it.inner) && txt.includes("loadPackage({")) emPkgs.push(...findEmscriptenPackages(txt));
           let t = txt;
           if (stripper) t = stripper.strip(t, { html: /^html?$/.test(it.inner), base: it.url, ext: it.inner });
+          if (rewrite && /^_external\/[^/]+\//.test(it.path) && /^(html?|css)$/.test(it.inner)) {
+            const pre = "/" + it.path.split("/").slice(0, 2).join("/");
+            t = /^html?$/.test(it.inner) ? t.replace(/(\s(?:src|href|poster|data)\s*=\s*["'])\/(?!\/)/gi, "$1" + pre + "/") : t;
+            t = t.replace(/(url\(\s*["']?)\/(?!\/)/gi, "$1" + pre + "/");
+          }
           if (rewrite) {
             t = rewrite(t);
             if (/^html?$/.test(it.inner)) t = t.replace(/\s(integrity|nonce)=("[^"]*"|'[^']*')/gi, "");
@@ -7297,6 +7307,21 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
       return out;
     },
     async run(name, input) { apiDirect = true; try { return await runAgentTool(name, input || {}); } catch (e) { return "error: " + ((e && e.message) || e); } finally { apiDirect = false; } },
+    // desktop app: the files a cross-origin frame's agent saw (the main process relays them)
+    frameItems({ key, origin, url, items }) {
+      let added = 0;
+      state.frames = state.frames || new Map();
+      for (const e of items || []) {
+        if (!e || !isHttp(e.url) || SKIP.test(e.url)) continue;
+        const it = addItem({ url: e.url, source: "xframe", size: e.size || null });
+        if (it) { it.frameKey = key; it.frameOrigin = origin; added++; }
+        else { const ex = state.byUrl.get(e.url); if (ex && !ex.frameKey) { ex.frameKey = key; ex.frameOrigin = origin; } }
+      }
+      const fr = state.frames.get(key) || { origin, url, count: 0 };
+      fr.url = url; fr.count += added; state.frames.set(key, fr);
+      if (added) { log("Frame " + origin + ": +" + added + " file(s)", "ok"); scheduleRender(); }
+      return added;
+    },
     async bytes(path, max = 4096) {
       const it = state.items.find((x) => x.path === path);
       if (!it) return null;
@@ -8940,6 +8965,45 @@ function installGpuHooks(win, limits) {
   return ctl;
 }
 
+// ───────────────────────────── frame agent (desktop app, cross-origin frames) ─────────────────────────────
+// Injected into every frame of the site view. In a frame from another origin the page's ripper can't see anything,
+// so this small agent records what the frame loads (resource timing + DOM references) and fetches files from inside
+// the frame when asked. The app's main process polls it and hands the list to the page's ripper.
+function frameAgent() {
+  if (window.__arAgent) return;
+  const seen = new Map(), list = [], doc = Math.random().toString(36).slice(2);
+  const add = (u, size, how) => {
+    try { u = new URL(u, location.href).href.split("#")[0]; } catch { return; }
+    if (!/^https?:/i.test(u)) return;
+    const e = seen.get(u);
+    if (e) { if (size && !e.size) e.size = size; return; }
+    const n = { url: u, size: size || null, how }; seen.set(u, n); list.push(n);
+  };
+  add(location.href, null, "page");
+  const scanDom = () => {
+    try {
+      for (const el of document.querySelectorAll("[src],[href],[poster],[data-src]")) {
+        if (el.tagName === "A" || el.tagName === "BASE") continue;
+        for (const a of ["src", "href", "poster", "data-src"]) { const v = el.getAttribute(a); if (v && !/^(javascript:|data:|blob:|#|mailto:|about:)/i.test(v)) add(v, null, "dom"); }
+      }
+    } catch {}
+  };
+  const okEntry = (e) => !(e.responseStatus >= 400) && !(e.transferSize === 0 && e.decodedBodySize === 0 && e.responseStatus === 0 && e.duration === 0);
+  try { performance.setResourceTimingBufferSize(100000); } catch {}
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (okEntry(e)) add(e.name, e.decodedBodySize, "live"); }).observe({ type: "resource", buffered: true }); } catch {}
+  document.addEventListener("DOMContentLoaded", scanDom);
+  addEventListener("load", scanDom);
+  const nativeFetch = window.fetch.bind(window);
+  const b64 = (u) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  Object.defineProperty(window, "__arAgent", { configurable: true, enumerable: false, value: {
+    list(since) { scanDom(); return { doc, url: location.href, origin: location.origin, title: document.title, w: innerWidth, h: innerHeight, n: list.length, items: list.slice(since || 0) }; },
+    async fetchB64(u, max) {
+      try { const r = await nativeFetch(u, { cache: "force-cache" }); if (!r.ok) return { error: "HTTP " + r.status }; let d = new Uint8Array(await r.arrayBuffer()); const size = d.length; if (max) d = d.subarray(0, max); return { b64: b64(d), size, type: r.headers.get("content-type") || "" }; }
+      catch (e) { return { error: String((e && e.message) || e) }; }
+    },
+  } });
+}
+
 function installPreHooks() {
   if (window.__arPre) return;
   const buf = { ws: [], http: [], console: [], restore: [] };
@@ -9026,6 +9090,8 @@ function installPreHooks() {
   } catch {}
 }
 
+// Desktop app, inside a frame: the small frame agent only (the page's ripper shows everything in one list).
+if (window.__arFrameAgent) { frameAgent(); return; }
 // Userscript managers can inject into frames too (including their initial about:blank / about:srcdoc documents):
 // only the top page hosts the panel. Pasting into a real iframe's console context still works.
 if (window.top !== window && (document.readyState === "loading" || /^about:/.test(location.href))) return;

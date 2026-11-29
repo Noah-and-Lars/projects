@@ -22,7 +22,11 @@ url.addEventListener("focus", () => url.select());
 url.addEventListener("keydown", (e) => { if (e.key === "Escape") { url.value = lastState.url || ""; url.blur(); } });
 
 $("mobile").onchange = (e) => { const [device, orient] = e.target.value.split(":"); window.ar.mobile(device ? { on: true, device, orient: orient || "portrait" } : { on: false }); };
+$("frames").onchange = (e) => { if (e.target.value) window.ar.go(e.target.value); e.target.value = ""; };
 window.ar.onState((s) => {
+  const fr = s.frames || [], sel = $("frames");
+  sel.hidden = !fr.length;
+  if (document.activeElement !== sel) sel.replaceChildren(new Option("frames (" + fr.length + ")", ""), ...fr.map((f) => new Option("#" + f.n + " " + f.origin + " · " + f.count + " files", f.url)));
   if (document.activeElement !== $("mobile")) $("mobile").value = s.mobile ? s.mobile.device + (s.mobile.orient === "landscape" ? ":landscape" : "") : "";
   lastState = s;
   if (document.activeElement !== url) url.value = s.url || "";

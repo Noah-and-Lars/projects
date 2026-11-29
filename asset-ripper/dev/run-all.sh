@@ -34,4 +34,6 @@ if [ -d ../app/node_modules/electron/dist ] && command -v xvfb-run >/dev/null; t
   (cd ../app && npm run sync >/dev/null && timeout 300 xvfb-run -a -s "-screen 0 1700x1060x24" node "$D/test24.js" "$D" 2>&1 | grep -cE '^PASS')
   echo "-- desktop app mobile mode [11]"
   (cd ../app && timeout 300 xvfb-run -a -s "-screen 0 1700x1060x24" node "$D/test33.js" "$D" 2>&1 | grep -cE '^PASS')
+  echo "-- desktop app cross-origin frames [8]"
+  (cd ../app && timeout 300 xvfb-run -a -s "-screen 0 1700x1060x24" node "$D/test34.js" "$D" 2>&1 | grep -cE '^PASS')
 fi
