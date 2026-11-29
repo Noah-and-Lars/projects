@@ -176,6 +176,17 @@ if (!game) {
     if (document.fullscreenElement) document.exitFullscreen();
     else (stage.requestFullscreen || stage.webkitRequestFullscreen).call(stage);
   };
+  // When fullscreen is exited via ESC the browser consumes that key and returns focus
+  // to the outer page, so the first click on a game button focuses the iframe rather
+  // than clicking it.  Re-focus the game immediately on fullscreen exit.
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) try { frame.contentWindow.focus(); } catch(e) {}
+  });
+  // Same issue after pointer-lock is released (game restart, world change, etc.):
+  // clicking in the stage area should always land on the game, not just focus it.
+  stage.addEventListener('mousedown', () => {
+    try { frame.contentWindow.focus(); } catch(e) {}
+  }, true);
 
   for (const g of GAMES.filter(g => g.id !== id)) {
     const a = document.createElement('a');

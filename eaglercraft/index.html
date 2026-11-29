@@ -48875,6 +48875,26 @@ c.PT;})();
 
 <script src="../moving.js?v=4"></script>
 <script src="../cursors.js?v=2"></script>
+<script>
+(function() {
+  // Cursor fix: Eaglercraft sets body.style.cursor='default' as an inline style on startup
+  // and in menus, which overrides the low-priority :where() rule from cursors.js.
+  // Intercept setProperty on body.style so 'default' becomes the arcade custom cursor.
+  var orig = CSSStyleDeclaration.prototype.setProperty;
+  CSSStyleDeclaration.prototype.setProperty = function(p, v, prio) {
+    if (p === 'cursor' && this === document.body.style && v === 'default') {
+      var cv = document.documentElement.style.getPropertyValue('--own-cursor');
+      if (cv) return orig.call(this, p, 'var(--own-cursor)', prio);
+    }
+    return orig.call(this, p, v, prio);
+  };
+  // Focus fix: when pointer lock is released (ESC in-game or after a world restart),
+  // refocus this window so the first click on a menu button actually fires as a click.
+  document.addEventListener('pointerlockchange', function() {
+    if (!document.pointerLockElement) window.focus();
+  });
+})();
+</script>
 <script src="../outage.js?v=2"></script>
 </body>
 </html>
