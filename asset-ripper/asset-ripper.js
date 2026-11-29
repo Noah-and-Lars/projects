@@ -4319,6 +4319,86 @@ while ($l.IsListening) {
 
 
 
+
+  // ───────────────────────────── PlayCanvas projects ─────────────────────────────
+  // A published PlayCanvas build has __settings__.js (ASSET_PREFIX, SCENE_PATH, CONFIG_FILENAME), config.json with
+  // every asset (file urls + compressed-texture variants) and scene .json files. All assets are added — not just the
+  // ones the game loaded — and labelled with their PlayCanvas type and name.
+  let pcLast = null;
+  async function runPlayCanvas(ctx) {
+    const { log, signal } = ctx, win = state.win;
+    const pageDir = win.location.href.replace(/[^/]*([?#].*)?$/, "");
+    const text = async (it) => decodeUtf8(await getData(it, signal)) || "";
+    const fetchText = async (u) => { try { const r = await realFetch(win, u, { cache: "force-cache", signal }); return r.ok ? await r.text() : null; } catch (e) { if (signal && signal.aborted) throw e; return null; } };
+    // settings
+    let settings = {};
+    let setIt = state.items.find((it) => /(^|\/)__settings__\.js$/.test(it.path));
+    if (!setIt) { const u = pageDir + "__settings__.js"; const t = await fetchText(u); if (t && /CONFIG_FILENAME|ASSET_PREFIX/.test(t)) setIt = addItem({ url: u, source: "pc" }) || state.byUrl.get(u); }
+    if (setIt) {
+      const t = await text(setIt);
+      for (const k of ["ASSET_PREFIX", "SCRIPT_PREFIX", "SCENE_PATH", "CONFIG_FILENAME"]) { const m = new RegExp("\\b" + k + "\\s*=\\s*([\"'])(.*?)\\1").exec(t); if (m) settings[k] = m[2]; }
+    }
+    try { if (win.pc && win.pc.Application) settings.live = true; } catch {}
+    const cfgUrl = new URL(settings.CONFIG_FILENAME || "config.json", pageDir).href;
+    let cfgIt = state.byUrl.get(cfgUrl) || state.items.find((it) => /(^|\/)config\.json$/.test(it.path));
+    let cfg = null;
+    if (cfgIt) { try { cfg = JSON.parse(await text(cfgIt)); } catch {} }
+    if (!cfg) { const t = await fetchText(cfgUrl); try { cfg = JSON.parse(t); cfgIt = addItem({ url: cfgUrl, source: "pc" }) || state.byUrl.get(cfgUrl); } catch {} }
+    if (!cfg || !cfg.assets || !cfg.application_properties && !cfg.scenes) { const m = "PlayCanvas: no config.json with assets found"; log(m, "warn"); return m; }
+    const base = cfgIt ? cfgIt.url : cfgUrl, prefix = settings.ASSET_PREFIX || "";
+    const abs = (u) => { try { return new URL(/^(https?:|\/)/.test(u) ? u : prefix + u, base).href; } catch { return null; } };
+    const label = (a) => (a.type || "asset") + ":" + String(a.name || a.id || "").slice(0, 40);
+    let added = 0, files = 0;
+    const byType = {}, lines = [];
+    const addUrl = (u, a, variant) => {
+      if (!u || !isHttp(u)) return;
+      files++;
+      let it = state.byUrl.get(u);
+      if (!it) { it = addItem({ url: u, source: "pc" }); if (it) added++; }
+      if (it) { it.aiTag = it.aiTag || label(a) + (variant ? "·" + variant : ""); it.pcName = a.name; it.pcType = a.type; }
+    };
+    for (const [id, a] of Object.entries(cfg.assets)) {
+      a.id = a.id || id;
+      (byType[a.type || "?"] = byType[a.type || "?"] || []).push(a);
+      if (a.file && a.file.url) addUrl(abs(a.file.url), a);
+      if (a.file && a.file.variants) for (const [vn, v] of Object.entries(a.file.variants)) if (v && v.url) addUrl(abs(v.url), a, vn);
+      for (const ex of a.data && Array.isArray(a.data.files) ? a.data.files : []) if (ex && ex.url) addUrl(abs(ex.url), a); // e.g. bundles / cubemap faces
+    }
+    // scenes
+    const scenes = (cfg.scenes || []).map((s) => ({ name: s.name, url: abs(s.url) })).filter((s) => s.url);
+    if (settings.SCENE_PATH) { const u = abs(settings.SCENE_PATH); if (u && !scenes.some((s) => s.url === u)) scenes.push({ name: "start", url: u }); }
+    const sceneInfo = [];
+    for (const s of scenes) {
+      if (!state.byUrl.has(s.url)) { if (addItem({ url: s.url, source: "pc" })) added++; }
+      const it = state.byUrl.get(s.url);
+      let ents = 0, refs = new Set();
+      try {
+        const j = JSON.parse(await text(it));
+        const walk = (v, k) => { if (Array.isArray(v)) v.forEach((x) => walk(x, k)); else if (v && typeof v === "object") { for (const [kk, vv] of Object.entries(v)) walk(vv, kk); } else if ((typeof v === "number" || typeof v === "string") && /asset/i.test(k || "") && cfg.assets[v]) refs.add(String(v)); };
+        ents = j.entities ? Object.keys(j.entities).length : 0; walk(j.entities || j, "");
+        if (it) it.aiTag = it.aiTag || "scene:" + (j.name || s.name || "");
+      } catch {}
+      sceneInfo.push(s.name + " · " + baseName(s.url) + " · " + ents + " entities · " + refs.size + " asset reference(s)");
+    }
+    // engine + start files
+    for (const f of ["__start__.js", "__loading__.js", "__modules__.js", "manifest.json"]) { const u = pageDir + f; if (!state.byUrl.has(u)) { const t = await fetchText(u); if (t != null) { if (addItem({ url: u, source: "pc" })) added++; } } }
+    const engine = state.items.find((it) => /playcanvas[^/]*\.js$/i.test(it.path));
+    lines.push("PlayCanvas project" + (cfg.application_properties && cfg.application_properties.name ? " · " + cfg.application_properties.name : "") + " · " + Object.keys(cfg.assets).length + " asset(s) · " + files + " file(s)" + (engine ? " · engine " + engine.path : ""));
+    if (Object.keys(settings).length) lines.push("settings: " + Object.entries(settings).map(([k, v]) => k + "=" + v).join("  "));
+    lines.push("", "scenes:", ...sceneInfo.map((s) => "  " + s), "");
+    for (const [t, list] of Object.entries(byType).sort()) {
+      lines.push(t + " (" + list.length + ")");
+      for (const a of list) lines.push("  #" + a.id + "  " + (a.name || "") + (a.file && a.file.url ? "  " + a.file.url : "  (no file)") + (a.file && a.file.variants ? "  variants: " + Object.keys(a.file.variants).join(",") : "") + (a.tags && a.tags.length ? "  [" + a.tags.join(", ") + "]" : ""));
+    }
+    const at = (cfgIt ? cfgIt.path : "config.json") + "_unpacked/";
+    await addVirtual(at + "playcanvas.txt", enc.encode(lines.join("\n") + "\n"), "pc", { parentPath: cfgIt && cfgIt.path });
+    pcLast = lines.join("\n");
+    const msg = "PlayCanvas: " + Object.keys(cfg.assets).length + " asset(s), " + scenes.length + " scene(s), " + added + " new file(s) added";
+    log(msg, "ok");
+    scheduleRender();
+    return msg + "\n" + pcLast;
+  }
+
   // ───────────────────────────── Unity Addressables ─────────────────────────────
   // StreamingAssets/aa/settings.json → catalog.json (m_InternalIds + base64 key / bucket / entry tables) → every bundle
   // and asset key, including bundles the game never loaded. Bundles are fetched (throttled) and fed to the Unity
@@ -5779,6 +5859,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
   ui.treeBtn = btn("download tree", null, "k k-acc", "Build the tree map of the ticked files (or all files) and download it");
   ui.galBtn = btn("gallery", null, "k k-cya", "One offline HTML page showing every ticked file (or all): thumbnails, audio, fonts, 3D models, filters");
   ui.galMode = el("select", { title: "Gallery format" }, [["auto", "auto · one file, folder if > 300 MB"], ["single", "one html file"], ["folder", "folder · zip, lazy"]].map(([v, t]) => el("option", { value: v, textContent: t })));
+  ui.pcBtn = btn("playcanvas", null, "k k-org", "Read the PlayCanvas config.json + scenes and add every asset (with variants), labelled with its type and name");
   ui.aaBtn = btn("addressables", null, "k k-mag", "Read Unity Addressables catalogs: list every bundle and key, fetch the bundles the game hasn't loaded and unpack them");
   ui.srcBtn = btn("rebuild sources", null, "k k-blu", "Find source maps for the scripts/stylesheets and rebuild the original files under _src/");
   ui.unpackBtn = btn("unpack now", null, "k k-mag", "Unpack bundles in the ticked files (or all files) into virtual files you can preview, flag and download");
@@ -5868,6 +5949,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
           opt("upC3", "Construct 3", "data.json → object types + asset references (and fetch those files)", true),
           optRow("Unpack now", "ticked files, or all if none → <file>_unpacked/", ui.unpackBtn),
           optRow("Unity Addressables", "catalog.json → every bundle + key, fetched + unpacked", ui.aaBtn),
+          optRow("PlayCanvas project", "config.json + scenes → every asset, labelled type:name", ui.pcBtn),
         ]),
         group("Source maps", [
           optRow("Original sources", "maps → _src/<bundle>/… (zip: Include original sources)", ui.srcBtn),
@@ -6937,6 +7019,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
   ui.treeBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing to map yet — scan first", "warn"); return buildTreeMap(treeItems(), treeOpts(), ctx); });
   ui.treeTool.onclick = () => ui.treeBtn.click();
   const unpackKinds = () => [["unity", ui.upUnity], ["rpgmaker", ui.upRpg], ["atlas", ui.upAtlas], ["pck", ui.upPck], ["construct", ui.upC3]].filter(([, c]) => c.checked).map(([k]) => k);
+  ui.pcBtn.onclick = () => run((ctx) => runPlayCanvas(ctx));
   ui.aaBtn.onclick = () => run((ctx) => runAddressables(ctx));
   ui.srcBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing scanned yet", "warn"); return rebuildSources(treeItems(), ctx); });
   ui.galBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing to show yet — scan first", "warn"); return buildGallery(treeItems(), Object.assign(opts(), { galMode: ui.galMode.value }), ctx); });
@@ -7848,6 +7931,8 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
       input_schema: { type: "object", properties: { names: { type: "string" } }, additionalProperties: false } },
     { name: "get_flags", description: "Flag scan results (run flag_files first). Without a path: totals, likely owners, names, domains, licenses, libraries and the highest-scoring files. With a path: every finding in that file (location, category, context, snippet).",
       input_schema: { type: "object", properties: { path: { type: "string" }, category: { type: "string", enum: Object.values(FLAG_CATS).map((x) => x[0]) } }, additionalProperties: false } },
+    { name: "playcanvas_project", description: "For PlayCanvas games: read __settings__.js, config.json and the scene files, add every asset file (textures with their compressed variants, models, audio, json, scripts, templates) even if the game hasn't loaded it, label each with its PlayCanvas type and name, and write a summary. Returns the summary.",
+      input_schema: { type: "object", properties: {}, additionalProperties: false } },
     { name: "unity_addressables", description: "Read the Unity Addressables catalog (StreamingAssets/aa/settings.json + catalog.json, found by probing if the game hasn't loaded it): lists every group, bundle and asset key (addresses, labels, types), adds the bundles the game never loaded and unpacks them. Returns the listing.",
       input_schema: { type: "object", properties: { fetch_bundles: { type: "boolean" }, unpack: { type: "boolean" } }, additionalProperties: false } },
     { name: "rebuild_sources", description: "Find source maps for the scripts and stylesheets (sourceMappingURL comments, inline maps, SourceMap headers, <file>.map) and rebuild the original source files as virtual files under _src/<bundle>/… (from sourcesContent, or fetched next to the map). Uses the ticked files (all if none).",
@@ -8026,6 +8111,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
         return await panelTask((ctx) => flagFiles(state.win, ctx.signal));
       }
       case "tag_files": return await panelTask(aiTagAll);
+      case "playcanvas_project": return await panelTask((ctx) => runPlayCanvas(ctx));
       case "unity_addressables": return await panelTask((ctx) => runAddressables(ctx, { fetchBundles: input.fetch_bundles !== false, unpack: input.unpack !== false }));
       case "rebuild_sources": {
         if (!state.items.length) return "Nothing scanned yet.";

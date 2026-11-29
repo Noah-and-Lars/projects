@@ -1,0 +1,1 @@
+{"name": "Main", "entities": {"e1": {"name": "Root", "components": {}}, "e2": {"name": "Car", "components": {"model": {"asset": 102}, "sound": {"slots": {"1": {"asset": 103}}}, "script": {"scripts": {"player": {"attributes": {"levelsAsset": 104}}}}}}}}
