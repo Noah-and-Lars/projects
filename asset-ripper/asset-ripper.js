@@ -303,6 +303,43 @@ const assetRipperMain = async (launch = {}) => {
     throttle.gap = throttle.gap > 5 ? throttle.gap * 0.85 : 0;
     if (Date.now() - throttle.lastHit > 60000) throttle.strikes = 0;
   }
+  // Every request the ripper makes goes through here, and none can hang: it gives up when the server sends nothing for
+  // FETCH_STALL_MS (no answer, or a body that stops arriving). Slow but moving downloads are never cut off.
+  const FETCH_STALL_MS = (typeof window.__arStallMs === "number" && window.__arStallMs) || 30000; // tests set __arStallMs
+  const stallError = () => { const e = new Error("timed out: the server stopped sending"); e.stalled = true; return e; };
+  const fetchOnce = async (win, url, init) => {
+    const outer = init && init.signal, ac = new AbortController();
+    let timer = 0, stalled = false;
+    const arm = () => { clearTimeout(timer); timer = setTimeout(() => { stalled = true; ac.abort(); }, FETCH_STALL_MS); };
+    const onAbort = () => { clearTimeout(timer); ac.abort(); };
+    if (outer) { if (outer.aborted) ac.abort(); else outer.addEventListener("abort", onAbort, { once: true }); }
+    const done = () => { clearTimeout(timer); if (outer) outer.removeEventListener("abort", onAbort); };
+    arm();
+    let r;
+    try { r = await (nativeFetchOf.get(win) || win.fetch).call(win, url, Object.assign({}, init, { signal: ac.signal, __arOwn: true })); }
+    catch (e) { done(); throw stalled && !(outer && outer.aborted) ? stallError() : e; }
+    clearTimeout(timer);
+    if (!r.body || !r.body.getReader || typeof ReadableStream !== "function") { done(); return r; }
+    // same response, but its body is watched: each wait for the next piece gets the stall limit
+    const reader = r.body.getReader();
+    const body = new ReadableStream({
+      async pull(c) {
+        arm();
+        try {
+          const { done: end, value } = await reader.read();
+          clearTimeout(timer);
+          if (end) { done(); c.close(); } else c.enqueue(value);
+        } catch (e) { done(); c.error(stalled && !(outer && outer.aborted) ? stallError() : e); }
+      },
+      cancel(why) { done(); return reader.cancel(why); },
+    });
+    let w;
+    try { w = new Response(body, { status: r.status, statusText: r.statusText, headers: r.headers }); }
+    catch { reader.releaseLock(); done(); return r; }
+    for (const k of ["url", "redirected", "type"]) try { Object.defineProperty(w, k, { value: r[k] }); } catch {}
+    w.__arStalled = () => stalled; // the browser turns a stream error into a plain "Failed to fetch"
+    return w;
+  };
   const realFetch = async (win, url, init) => {
     try { ownUrls.add(new URL(String(url), win.location.href).href.split("#")[0]); } catch {}
     const signal = init && init.signal;
@@ -315,7 +352,7 @@ const assetRipperMain = async (launch = {}) => {
       if (throttle.gap) throttle.nextAt = Date.now() + throttle.gap;
       throttle.inflight++;
       let r;
-      try { r = await (nativeFetchOf.get(win) || win.fetch).call(win, url, Object.assign({}, init, { __arOwn: true })); } finally { throttle.inflight--; }
+      try { r = await fetchOnce(win, url, init); } finally { throttle.inflight--; }
       if ((r.status === 429 || r.status === 503) && attempt < 10) {
         throttleHit(r);
         // Retry fresh: with cache:"force-cache" the browser would keep handing back the stored 429 forever.
@@ -357,20 +394,21 @@ const assetRipperMain = async (launch = {}) => {
     const c = captured.get(it.url);
     if (c) return new Uint8Array(await c.arrayBuffer());
     if (it.frameKey && typeof window.__arFrameFetch === "function") {
-      const r = await window.__arFrameFetch(it.frameKey, it.url);
+      const r = await Promise.race([window.__arFrameFetch(it.frameKey, it.url), sleep(FETCH_STALL_MS * 2).then(() => ({ error: "frame did not answer" }))]);
       if (r && r.b64) { const b = atob(r.b64), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); it.size = u.length; return u; }
-      if (r && r.error && !/frame gone/.test(r.error)) throw new Error(r.error);
+      if (r && r.error && !/frame gone|did not answer/.test(r.error)) throw new Error(r.error); // no answer: try the network
     }
     let lastErr;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const r = await realFetch(it.win, it.url, { signal, cache: "force-cache" });
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        const data = new Uint8Array(await r.arrayBuffer());
+        if (!r.ok) { try { r.body && r.body.cancel(); } catch {} throw new Error("HTTP " + r.status); }
+        const data = new Uint8Array(await r.arrayBuffer().catch((e) => { throw r.__arStalled && r.__arStalled() ? stallError() : e; }));
         it.size = data.length;
         return data;
       } catch (e) {
         if (signal && signal.aborted) throw e;
+        if (e.stalled) { lastErr = e; break; } // a server that stops sending won't do better on a retry
         lastErr = e;
         if (/HTTP 4\d\d/.test(e.message)) break;
         await sleep(400 * 2 ** attempt);
