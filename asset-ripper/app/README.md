@@ -123,4 +123,33 @@ npm run dist:win
 npm run dist:linux
 ```
 
+### macOS
+
+You're on Windows, so this is for a Mac you (or someone else) have. On the Mac, in Terminal:
+
+```bash
+cd asset-ripper/app
+```
+
+```bash
+npm install
+```
+
+```bash
+npm run dist:mac
+```
+
+That makes `dist/Asset-Ripper-3.7.0-mac-x64.dmg` (Intel Macs) and `dist/Asset-Ripper-3.7.0-mac-arm64.dmg` (Apple
+Silicon: M1 and later), plus `.zip` versions of each.
+
+The app isn't signed by Apple, so macOS blocks the first launch. Either right-click **Asset Ripper** in Finder →
+**Open** → **Open**, or run this once in Terminal (in the folder with the app):
+
+```bash
+xattr -dr com.apple.quarantine "Asset Ripper.app"
+```
+
+Without a Mac: `npm run dist:mac-zip` also works on Linux / Windows and makes the two `.zip` files (the `.dmg` step
+needs macOS). Unzip on the Mac, drag **Asset Ripper.app** to Applications, then open it as above.
+
 `npm run sync` copies `../asset-ripper.js` into the app (the build and start scripts do this automatically).

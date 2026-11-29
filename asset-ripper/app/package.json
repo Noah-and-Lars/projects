@@ -12,8 +12,9 @@
     "predist": "npm run sync",
     "dist": "electron-builder",
     "dist:win": "npm run sync && electron-builder --win zip --x64",
-    "dist:mac": "npm run sync && electron-builder --mac dmg zip",
-    "dist:linux": "npm run sync && electron-builder --linux AppImage"
+    "dist:mac": "npm run sync && electron-builder --mac dmg zip --x64 --arm64",
+    "dist:linux": "npm run sync && electron-builder --linux AppImage",
+    "dist:mac-zip": "npm run sync && electron-builder --mac zip --x64 --arm64"
   },
   "devDependencies": {
     "electron": "45.3.2",
@@ -53,7 +54,10 @@
         "zip"
       ],
       "icon": "build/icon.png",
-      "category": "public.app-category.developer-tools"
+      "category": "public.app-category.developer-tools",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
     },
     "linux": {
       "target": [

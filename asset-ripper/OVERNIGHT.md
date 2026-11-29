@@ -144,6 +144,14 @@ Tick **Publish-ready** (or `:pk pub`). The zip then works from any folder on any
 sub-folder of your site. It includes `index.html`, `404.html` and a `PUBLISH.txt` with upload steps, and service
 workers are switched off.
 
+## Mac version (added after the queue)
+
+Mac zips are built: `Asset-Ripper-3.7.0-mac-arm64.zip` (Apple Silicon, M1 and later) and
+`Asset-Ripper-3.7.0-mac-x64.zip` (Intel Macs). They were made on this Linux machine, so they couldn't be opened or
+tried here: only their contents were checked (Mac program inside, all app files present). A `.dmg` installer needs a
+Mac: see "macOS" in `app/README.md` for the steps. The app isn't signed by Apple, so on the first launch right-click
+it → **Open** (or run `xattr -dr com.apple.quarantine "Asset Ripper.app"`).
+
 ---
 
 ## Decisions I made on my own
