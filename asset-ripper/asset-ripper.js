@@ -4314,6 +4314,328 @@ while ($l.IsListening) {
     if (stripper) log("Stripper: " + stripper.summary(), stripper.count ? "ok" : "");
   }
 
+
+  // ───────────────────────────── asset gallery export ─────────────────────────────
+  // One self-contained HTML page (or, for huge rips, a zip with index.html + files/ loaded lazily): thumbnail grid,
+  // audio players, font previews, a small built-in glb/gltf viewer (WebGL, no libraries), search + filters by
+  // type / folder / flag / tag, sizes, and a detail view. Works offline.
+  const GAL_EMBED = { image: 25e6, audio: 40e6, font: 10e6, model: 60e6, text: 512e3 };
+  const galKind = (it) => {
+    const e = it.inner;
+    if (/^(png|jpe?g|gif|webp|avif|bmp|ico|svg)$/.test(e)) return "image";
+    if (/^(mp3|ogg|oga|opus|wav|m4a|aac|flac|weba)$/.test(e)) return "audio";
+    if (/^(ttf|otf|woff2?)$/.test(e)) return "font";
+    if (/^(glb|gltf)$/.test(e)) return "model";
+    if (/^(json|txt|xml|csv|md|atlas|plist|ini|cfg|ya?ml|js|css|html?|frag|vert|glsl|tscn|tres)$/.test(e)) return "text";
+    if (/^(mp4|webm|mov)$/.test(e)) return "video";
+    return "other";
+  };
+
+  async function buildGallery(items, opts, { log, progress, signal }) {
+    const win = state.win, name = siteNameOf(win);
+    const list = items.filter((it) => !(it.isPage));
+    const total = list.reduce((s, x) => s + (x.size || 0), 0);
+    const folder = opts.galMode === "folder" || (opts.galMode !== "single" && total > 300e6);
+    log("Gallery: " + list.length + " file(s), " + fmtBytes(total) + (folder ? " → folder version (zip, files load lazily)" : " → one HTML file") + "…");
+    const files = [], blocks = [];
+    const zip = folder ? new ZipWriter(memorySink()) : null;
+    let done = 0, embedded = 0;
+    await pool(list, opts.stealth ? 1 : Math.min(6, opts.concurrency || 6), async (it, i) => {
+      const kind = galKind(it);
+      const rec = { i, p: it.path, k: kind, e: it.inner, s: it.size || 0, src: it.source || "page", f: it.fcats || "", sc: it.score || 0, tag: it.aiTag || "", m: MIME[it.inner] || (kind === "font" ? "font/" + it.inner : "application/octet-stream") };
+      files[i] = rec;
+      try {
+        const lim = GAL_EMBED[kind];
+        if (lim && (it.size == null || it.size <= lim || folder)) {
+          let data = await getData(it, signal);
+          if (COMPRESSED_SUFFIX.test(it.ext)) data = await maybeDecompress(data, it.path, null);
+          rec.s = data.length;
+          if (kind === "model" && it.inner === "gltf") data = await galInlineGltf(data, it);
+          if (folder) { const fp = "files/" + it.path; await zip.add(fp, data); rec.u = fp.split("/").map(encodeURIComponent).join("/"); }
+          else if (data.length <= (lim || 0)) { blocks.push("<" + 'script type="application/octet-stream" data-g="' + i + '">' + await toB64(data) + "</" + "script>"); rec.d = 1; }
+          embedded++;
+        }
+      } catch (e) { if (signal && signal.aborted) throw e; rec.err = e.message; }
+      finally { progress(++done, list.length, 0, it.path); }
+    }, signal);
+    const M = { title: name, page: win.location.href.split("#")[0], created: new Date().toISOString(), folder, files: files.filter(Boolean) };
+    const html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + xesc(name) + " · asset gallery</title>" +
+      "<style>" + GALLERY_CSS + "</style></head><body>" + blocks.join("") +
+      "<" + "script>(" + escScript(galleryBoot.toString()) + ")(" + escJson(JSON.stringify(M)) + ");</" + "script></body></html>";
+    if (folder) {
+      await zip.add("index.html", enc.encode(html));
+      triggerDownload(await zip.finish(), name + "-gallery.zip", "application/zip");
+    } else triggerDownload([html], name + "-gallery.html", "text/html");
+    const msg = "Gallery saved: " + M.files.length + " file(s), " + embedded + " with previews";
+    log(msg, "ok");
+    return msg;
+  }
+  // .gltf with external buffers / images: inline them as data: URIs so the viewer has everything
+  async function galInlineGltf(data, it) {
+    try {
+      const j = JSON.parse(decodeUtf8(data));
+      for (const x of [...(j.buffers || []), ...(j.images || [])]) {
+        if (!x.uri || /^data:/.test(x.uri)) continue;
+        let u; try { u = new URL(x.uri, it.url).href; } catch { continue; }
+        const ref = state.byUrl.get(u) || state.items.find((y) => y.url.split("?")[0] === u.split("?")[0]);
+        if (!ref) continue;
+        x.uri = "data:" + (x.mimeType || "application/octet-stream") + ";base64," + await toB64(await getData(ref));
+      }
+      return enc.encode(JSON.stringify(j));
+    } catch { return data; }
+  }
+
+  const GALLERY_CSS = `
+:root{--bg:#0b0c0d;--bg1:#121416;--bg2:#1a1d20;--line:#262a2e;--fg:#d0d4d8;--dim:#7d848a;--acc:#8fcf6a;--red:#e0686a;--yel:#d8b66a;--blu:#72a7d6;--mag:#bf8ad4;--cya:#6bc2c0;
+  --mono:"JetBrains Mono","Fira Code","SF Mono","Cascadia Mono",ui-monospace,Menlo,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:5;background:rgba(11,12,13,.96);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+header h1{font:600 15px var(--mono);margin:0 8px 0 0;color:#fff}header h1 small{color:var(--dim);font-weight:400}
+input,select{background:var(--bg2);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:5px 8px;font:12px var(--mono)}
+input[type=search]{min-width:min(260px,100%)}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chip{background:var(--bg2);border:1px solid var(--line);color:var(--dim);border-radius:999px;padding:3px 10px;font:12px var(--mono);cursor:pointer}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#000}
+.count{color:var(--dim);font:12px var(--mono);margin-left:auto}
+main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.card{background:var(--bg1);border:1px solid var(--line);border-radius:6px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;min-width:0}
+.card:hover,.card:focus-visible{border-color:var(--blu);outline:none}
+.th{height:120px;display:grid;place-items:center;background:repeating-conic-gradient(#15181b 0 25%,#0f1113 0 50%) 0 0/16px 16px;position:relative;overflow:hidden}
+.th img{width:100%;height:100%;object-fit:contain}.th img.px{image-rendering:pixelated}.th .ic{font:600 28px var(--mono);color:var(--dim)}.th .aa{font-size:40px;color:#fff}
+.th audio{position:absolute;left:6px;right:6px;bottom:6px;width:calc(100% - 12px);height:28px}
+.meta{padding:6px 8px;font:11px var(--mono);min-width:0}.nm{color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sub{color:var(--dim);display:flex;gap:6px;flex-wrap:wrap}
+.b{border-radius:3px;padding:0 4px}.b.fl{background:#3a1d1e;color:var(--red)}.b.tg{background:#1d2a3a;color:var(--blu)}.b.vs{background:#2a1d33;color:var(--mag)}
+#det{position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:10;display:flex;align-items:center;justify-content:center;padding:16px}
+#det[hidden]{display:none}
+.dbox{background:var(--bg1);border:1px solid var(--line);border-radius:8px;width:min(1100px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden}
+.dh{display:flex;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);font:12px var(--mono)}.dh b{color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dh .x{margin-left:auto;background:none;border:1px solid var(--line);color:var(--fg);border-radius:4px;cursor:pointer;padding:2px 10px}
+.dv{flex:1;min-height:240px;display:grid;place-items:center;overflow:auto;background:repeating-conic-gradient(#15181b 0 25%,#0f1113 0 50%) 0 0/16px 16px;position:relative}
+.dv img{max-width:100%;max-height:70vh;image-rendering:pixelated}.dv canvas{width:100%;height:min(70vh,560px);display:block}
+.dv pre{margin:0;padding:12px;width:100%;max-height:70vh;overflow:auto;background:var(--bg);font:12px/1.4 var(--mono);white-space:pre-wrap;word-break:break-all;align-self:start}
+.dv .fs{padding:20px;width:100%;background:var(--bg);color:#fff;align-self:start}.dv .fs div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dm{padding:8px 12px;border-top:1px solid var(--line);font:12px var(--mono);color:var(--dim);display:flex;flex-wrap:wrap;gap:4px 18px}.dm b{color:var(--fg);font-weight:400}
+.empty{grid-column:1/-1;color:var(--dim);text-align:center;padding:60px 0;font:13px var(--mono)}
+@media (max-width:560px){main{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}.th{height:96px}}
+`;
+
+  // Runs inside the exported gallery. Must not reference anything outside itself.
+  function galleryBoot(M) {
+    "use strict";
+    const $ = (s, r = document) => r.querySelector(s);
+    const h = (tag, props, kids) => { const n = document.createElement(tag); for (const k in props || {}) { if (k === "text") n.textContent = props[k]; else if (k.startsWith("on")) n[k] = props[k]; else n.setAttribute(k, props[k]); } for (const c of [].concat(kids || [])) if (c != null) n.append(c); return n; };
+    const fmt = (b) => b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : (b / 1048576).toFixed(1) + " MB";
+    const raw = {}; for (const s of document.querySelectorAll("script[data-g]")) raw[s.getAttribute("data-g")] = s;
+    const urls = new Map();
+    const decode = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+    const bytesOf = async (f) => { if (f.u) return new Uint8Array(await (await fetch(f.u)).arrayBuffer()); const s = raw[f.i]; return s ? decode(s.textContent.trim()) : null; };
+    const urlOf = (f) => { if (f.u) return f.u; if (urls.has(f.i)) return urls.get(f.i); const s = raw[f.i]; if (!s) return null; const u = URL.createObjectURL(new Blob([decode(s.textContent.trim())], { type: f.m })); urls.set(f.i, u); return u; };
+    const has = (f) => !!(f.u || f.d);
+    const KINDS = ["image", "audio", "model", "font", "text", "video", "other"];
+    const ICON = { image: "IMG", audio: "♪", model: "3D", font: "Aa", text: "TXT", video: "VID", other: "BIN" };
+    const folderOf = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "/");
+    const st = { q: "", kinds: new Set(), folder: "", flag: "", tag: "", sort: "path" };
+    const files = M.files;
+
+    // header
+    const cnt = {}; for (const f of files) cnt[f.k] = (cnt[f.k] || 0) + 1;
+    const q = h("input", { type: "search", placeholder: "search names, folders, tags…", "aria-label": "Search" });
+    const chips = h("div", { class: "chips" }, KINDS.filter((k) => cnt[k]).map((k) => h("button", { class: "chip", "data-k": k, text: k + " " + cnt[k] })));
+    const folders = [...new Set(files.map((f) => folderOf(f.p)))].sort();
+    const fsel = h("select", { "aria-label": "Folder" }, [h("option", { value: "", text: "all folders" }), ...folders.map((d) => h("option", { value: d, text: d }))]);
+    const flagSel = h("select", { "aria-label": "Flags" }, [["", "any flags"], ["*", "flagged"], ["-", "not flagged"], ["C", "© copyright"], ["T", "™ trademark"], ["N", "official name"], ["O", "owner"], ["K", "credits"], ["L", "license"], ["M", "metadata"]].map(([v, t]) => h("option", { value: v, text: t })));
+    const tags = [...new Set(files.map((f) => f.tag).filter(Boolean))].sort();
+    const tagSel = h("select", { "aria-label": "Tag" }, [h("option", { value: "", text: "any tag" }), ...tags.map((t) => h("option", { value: t, text: "#" + t }))]);
+    const sortSel = h("select", { "aria-label": "Sort" }, [["path", "sort: path"], ["size", "sort: size"], ["type", "sort: type"], ["flags", "sort: flags"]].map(([v, t]) => h("option", { value: v, text: t })));
+    const count = h("span", { class: "count" });
+    document.body.append(h("header", {}, [h("h1", {}, [M.title + " ", h("small", { text: "asset gallery" })]), q, chips, fsel, flagSel, tags.length ? tagSel : null, sortSel, count]));
+    const grid = h("main", { "aria-live": "polite" });
+    document.body.append(grid);
+
+    // lazy thumbnails
+    const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); fillThumb(e.target); } }, { rootMargin: "300px" });
+    let fontN = 0;
+    const loadFont = async (f) => { if (f.fam) return f.fam; const b = await bytesOf(f); const fam = "gf" + (++fontN); const ff = new FontFace(fam, b.buffer); await ff.load(); document.fonts.add(ff); return (f.fam = fam); };
+    function fillThumb(card) {
+      const f = files[+card.dataset.n], th = card.firstChild;
+      if (!has(f)) return;
+      if (f.k === "image") { const im = h("img", { alt: f.p, loading: "lazy" }); im.src = urlOf(f); im.onload = () => { if (im.naturalWidth < 100 && im.naturalHeight < 100) im.classList.add("px"); f.wh = im.naturalWidth + "×" + im.naturalHeight; card.querySelector(".dim").textContent = f.wh; }; th.replaceChildren(im); }
+      else if (f.k === "audio") { const a = h("audio", { controls: "", preload: "metadata" }); a.src = urlOf(f); a.onclick = (e) => e.stopPropagation(); th.append(a); }
+      else if (f.k === "font") loadFont(f).then((fam) => { const s = th.querySelector(".ic"); s.style.fontFamily = "'" + fam + "'"; s.classList.add("aa"); }).catch(() => {});
+    }
+    const card = (f, n) => {
+      const c = h("div", { class: "card", tabindex: "0", role: "button", "data-n": n, "aria-label": f.p }, [
+        h("div", { class: "th" }, h("span", { class: "ic", text: ICON[f.k] })),
+        h("div", { class: "meta" }, [h("div", { class: "nm", text: f.p.split("/").pop(), title: f.p }),
+          h("div", { class: "sub" }, [h("span", { text: fmt(f.s) }), h("span", { class: "dim", text: f.e }), f.f ? h("span", { class: "b fl", text: "Φ " + f.f }) : null, f.tag ? h("span", { class: "b tg", text: "#" + f.tag }) : null, /^(unity|rpgm|frame|pck|c3|srcmap|gpu|runtime|wayback)$/.test(f.src) ? h("span", { class: "b vs", text: f.src }) : null])]),
+      ]);
+      c.onclick = () => openDetail(f);
+      c.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDetail(f); } };
+      return c;
+    };
+    function render() {
+      const qq = st.q.toLowerCase();
+      let v = files.filter((f) => (!st.kinds.size || st.kinds.has(f.k)) && (!st.folder || folderOf(f.p) === st.folder) &&
+        (!st.flag || (st.flag === "*" ? !!f.f : st.flag === "-" ? !f.f : f.f.includes(st.flag))) && (!st.tag || f.tag === st.tag) &&
+        (!qq || (f.p + " " + f.tag + " " + f.e + " " + f.src).toLowerCase().includes(qq)));
+      const by = { path: (a, b) => a.p.localeCompare(b.p), size: (a, b) => b.s - a.s, type: (a, b) => a.k.localeCompare(b.k) || a.p.localeCompare(b.p), flags: (a, b) => b.sc - a.sc || a.p.localeCompare(b.p) };
+      v = v.slice().sort(by[st.sort]);
+      grid.replaceChildren(...(v.length ? v.map((f) => card(f, files.indexOf(f))) : [h("div", { class: "empty", text: "nothing matches" })]));
+      for (const c of grid.querySelectorAll(".card")) io.observe(c);
+      count.textContent = v.length + " / " + files.length + " files · " + fmt(v.reduce((s, f) => s + f.s, 0));
+    }
+    q.oninput = () => { st.q = q.value; render(); };
+    chips.onclick = (e) => { const b = e.target.closest(".chip"); if (!b) return; const k = b.dataset.k; if (st.kinds.has(k)) st.kinds.delete(k); else st.kinds.add(k); b.classList.toggle("on"); render(); };
+    fsel.onchange = () => { st.folder = fsel.value; render(); };
+    flagSel.onchange = () => { st.flag = flagSel.value; render(); };
+    tagSel.onchange = () => { st.tag = tagSel.value; render(); };
+    sortSel.onchange = () => { st.sort = sortSel.value; render(); };
+
+    // detail view
+    const det = h("div", { id: "det", hidden: "", role: "dialog", "aria-modal": "true" });
+    document.body.append(det);
+    let stopViewer = null;
+    const closeDetail = () => { det.hidden = true; if (stopViewer) { stopViewer(); stopViewer = null; } det.replaceChildren(); };
+    det.onclick = (e) => { if (e.target === det) closeDetail(); };
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !det.hidden) closeDetail(); });
+    async function openDetail(f) {
+      const view = h("div", { class: "dv" }, h("span", { class: "ic", text: has(f) ? "…" : "no preview (not embedded)" }));
+      const x = h("button", { class: "x", text: "close ✕" }); x.onclick = closeDetail;
+      det.replaceChildren(h("div", { class: "dbox" }, [
+        h("div", { class: "dh" }, [h("b", { text: f.p }), h("span", { text: f.k + " · " + fmt(f.s) }), x]), view,
+        h("div", { class: "dm" }, [h("span", {}, ["source ", h("b", { text: f.src })]), h("span", {}, ["type ", h("b", { text: f.e })]), f.wh ? h("span", {}, ["size ", h("b", { text: f.wh })]) : null,
+          f.f ? h("span", {}, ["flags ", h("b", { text: f.f + " (score " + f.sc + ")" })]) : null, f.tag ? h("span", {}, ["tag ", h("b", { text: "#" + f.tag })]) : null, has(f) ? h("a", { href: urlOf(f), download: f.p.split("/").pop(), text: "download ⇣", style: "color:var(--blu)" }) : null]),
+      ]));
+      det.hidden = false; x.focus();
+      if (!has(f)) return;
+      try {
+        if (f.k === "image") { const im = h("img", { alt: f.p }); im.src = urlOf(f); view.replaceChildren(im); }
+        else if (f.k === "audio") { const a = h("audio", { controls: "", autoplay: "" }); a.src = urlOf(f); view.replaceChildren(h("div", { style: "padding:40px;width:100%" }, a)); }
+        else if (f.k === "video") { const v = h("video", { controls: "", style: "max-width:100%;max-height:70vh" }); v.src = urlOf(f); view.replaceChildren(v); }
+        else if (f.k === "font") { const fam = await loadFont(f); const s = "The quick brown fox jumps over the lazy dog 0123456789"; view.replaceChildren(h("div", { class: "fs", style: "font-family:'" + fam + "'" }, [12, 18, 28, 44, 64].map((px) => h("div", { style: "font-size:" + px + "px", text: s })).concat(h("div", { style: "font-size:22px", text: "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz !?&@" })))); }
+        else if (f.k === "text") { const b = await bytesOf(f); let t = new TextDecoder().decode(b); if (f.e === "json") try { t = JSON.stringify(JSON.parse(t), null, 2); } catch {} view.replaceChildren(h("pre", { text: t.slice(0, 400000) })); }
+        else if (f.k === "model") { const cv = h("canvas", {}); view.replaceChildren(cv); const info = h("span", { class: "minfo" }); det.querySelector(".dm").prepend(info); const r = await glbView(cv, await bytesOf(f)); stopViewer = r.stop; info.append("▲ ", h("b", { text: r.tris + " tris · " + r.meshes + " mesh(es)" })); window.__galModel = r; }
+        else view.replaceChildren(h("span", { class: "ic", text: "binary file — use download" }));
+      } catch (e) { view.replaceChildren(h("span", { class: "ic", text: "can't preview: " + e.message })); }
+    }
+
+    // ── tiny glTF / glb viewer (WebGL 1, triangles, base colour + texture, orbit) ──
+    async function glbView(canvas, bytes) {
+      let json, bin = null;
+      const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      if (dv.getUint32(0, true) === 0x46546c67) {
+        let o = 12;
+        while (o < bytes.length) { const len = dv.getUint32(o, true), t = dv.getUint32(o + 4, true), d = bytes.subarray(o + 8, o + 8 + len); if (t === 0x4e4f534a) json = JSON.parse(new TextDecoder().decode(d)); else if (t === 0x004e4942) bin = d; o += 8 + len; }
+      } else json = JSON.parse(new TextDecoder().decode(bytes));
+      const bufs = (json.buffers || []).map((b, i) => (b.uri ? (/^data:/.test(b.uri) ? decode(b.uri.split(",")[1]) : null) : i === 0 ? bin : null));
+      const view = (bvi) => { const bv = json.bufferViews[bvi], b = bufs[bv.buffer || 0]; return { b, off: bv.byteOffset || 0, len: bv.byteLength, stride: bv.byteStride || 0 }; };
+      const SZ = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+      const acc = (ai) => {
+        const a = json.accessors[ai], n = SZ[a.type], out = new Float32Array(a.count * n);
+        if (a.bufferView == null) return { n, a: out };
+        const v = view(a.bufferView), ct = a.componentType, cs = ct === 5126 || ct === 5125 ? 4 : ct === 5123 || ct === 5122 ? 2 : 1;
+        const d = new DataView(v.b.buffer, v.b.byteOffset + v.off + (a.byteOffset || 0)), stride = v.stride || cs * n;
+        const rd = { 5126: (o) => d.getFloat32(o, true), 5125: (o) => d.getUint32(o, true), 5123: (o) => d.getUint16(o, true), 5122: (o) => d.getInt16(o, true), 5121: (o) => d.getUint8(o), 5120: (o) => d.getInt8(o) }[ct];
+        const norm = a.normalized ? { 5123: 65535, 5122: 32767, 5121: 255, 5120: 127 }[ct] || 1 : 1;
+        for (let i = 0; i < a.count; i++) for (let k = 0; k < n; k++) out[i * n + k] = rd(i * stride + k * cs) / norm;
+        return { n, a: out };
+      };
+      const mul = (A, B) => { const r = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += A[k * 4 + j] * B[i * 4 + k]; r[i * 4 + j] = s; } return r; };
+      const trs = (nd) => {
+        if (nd.matrix) return new Float32Array(nd.matrix);
+        const [tx, ty, tz] = nd.translation || [0, 0, 0], [x, y, z, w] = nd.rotation || [0, 0, 0, 1], [sx, sy, sz] = nd.scale || [1, 1, 1];
+        return new Float32Array([(1 - 2 * (y * y + z * z)) * sx, 2 * (x * y + z * w) * sx, 2 * (x * z - y * w) * sx, 0, 2 * (x * y - z * w) * sy, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z + x * w) * sy, 0, 2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz, 0, tx, ty, tz, 1]);
+      };
+      const draws = []; let tris = 0, meshes = 0;
+      const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+      const visit = (ni, parent) => {
+        const nd = json.nodes[ni], m = mul(parent, trs(nd));
+        if (nd.mesh != null) {
+          meshes++;
+          for (const pr of json.meshes[nd.mesh].primitives) {
+            if ((pr.mode != null && pr.mode !== 4) || pr.attributes.POSITION == null) continue;
+            const P = acc(pr.attributes.POSITION).a, Nn = pr.attributes.NORMAL != null ? acc(pr.attributes.NORMAL).a : null, T = pr.attributes.TEXCOORD_0 != null ? acc(pr.attributes.TEXCOORD_0).a : null;
+            const I = pr.indices != null ? acc(pr.indices).a : null, cnt = I ? I.length : P.length / 3;
+            const pos = new Float32Array(cnt * 3), nor = new Float32Array(cnt * 3), uv = new Float32Array(cnt * 2);
+            for (let k = 0; k < cnt; k++) {
+              const vi = I ? I[k] : k, x = P[vi * 3], y = P[vi * 3 + 1], z = P[vi * 3 + 2];
+              const wx = m[0] * x + m[4] * y + m[8] * z + m[12], wy = m[1] * x + m[5] * y + m[9] * z + m[13], wz = m[2] * x + m[6] * y + m[10] * z + m[14];
+              pos[k * 3] = wx; pos[k * 3 + 1] = wy; pos[k * 3 + 2] = wz;
+              mn[0] = Math.min(mn[0], wx); mn[1] = Math.min(mn[1], wy); mn[2] = Math.min(mn[2], wz); mx[0] = Math.max(mx[0], wx); mx[1] = Math.max(mx[1], wy); mx[2] = Math.max(mx[2], wz);
+              if (Nn) { const a = Nn[vi * 3], b = Nn[vi * 3 + 1], c = Nn[vi * 3 + 2]; nor[k * 3] = m[0] * a + m[4] * b + m[8] * c; nor[k * 3 + 1] = m[1] * a + m[5] * b + m[9] * c; nor[k * 3 + 2] = m[2] * a + m[6] * b + m[10] * c; }
+              if (T) { uv[k * 2] = T[vi * 2]; uv[k * 2 + 1] = T[vi * 2 + 1]; }
+            }
+            if (!Nn) for (let k = 0; k + 2 < cnt; k += 3) { // flat normals
+              const a = k * 3, b = a + 3, c = a + 6, ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+              const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; for (const o of [a, b, c]) { nor[o] = nx; nor[o + 1] = ny; nor[o + 2] = nz; }
+            }
+            const mat = pr.material != null ? json.materials[pr.material] : {}, pbr = mat.pbrMetallicRoughness || {};
+            draws.push({ pos, nor, uv, cnt, color: pbr.baseColorFactor || [0.8, 0.8, 0.8, 1], tex: pbr.baseColorTexture ? pbr.baseColorTexture.index : null, hasUv: !!T });
+            tris += Math.floor(cnt / 3);
+          }
+        }
+        for (const c of nd.children || []) visit(c, m);
+      };
+      const sc = json.scenes ? json.scenes[json.scene || 0] : { nodes: json.nodes.map((_, i) => i) };
+      const I4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+      for (const n of sc.nodes || []) visit(n, I4);
+      const gl = canvas.getContext("webgl", { antialias: true, preserveDrawingBuffer: true });
+      if (!gl) throw new Error("WebGL is not available");
+      const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+      const prog = gl.createProgram();
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, "attribute vec3 p;attribute vec3 n;attribute vec2 t;uniform mat4 M;varying vec3 vn;varying vec2 vt;void main(){vn=n;vt=t;gl_Position=M*vec4(p,1.0);}"));
+      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, "precision mediump float;varying vec3 vn;varying vec2 vt;uniform vec4 C;uniform sampler2D S;uniform float U;void main(){vec4 c=C*mix(vec4(1.0),texture2D(S,vt),U);float l=0.35+0.65*abs(dot(normalize(vn+vec3(0.0,0.0,1e-6)),normalize(vec3(0.4,0.8,0.5))));gl_FragColor=vec4(c.rgb*l,c.a);}"));
+      gl.linkProgram(prog); gl.useProgram(prog);
+      const loc = { p: gl.getAttribLocation(prog, "p"), n: gl.getAttribLocation(prog, "n"), t: gl.getAttribLocation(prog, "t"), M: gl.getUniformLocation(prog, "M"), C: gl.getUniformLocation(prog, "C"), U: gl.getUniformLocation(prog, "U") };
+      const buf = (a) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); return b; };
+      const texCache = {};
+      const texture = async (ti) => {
+        if (ti in texCache) return texCache[ti];
+        texCache[ti] = null;
+        const src = json.images[json.textures[ti].source]; let data;
+        if (src.bufferView != null) { const v = view(src.bufferView); data = v.b.subarray(v.off, v.off + v.len); } else if (/^data:/.test(src.uri || "")) data = decode(src.uri.split(",")[1]);
+        if (!data) return null;
+        const bm = await createImageBitmap(new Blob([data]));
+        const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bm);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        return (texCache[ti] = t);
+      };
+      for (const d of draws) { d.bp = buf(d.pos); d.bn = buf(d.nor); d.bt = buf(d.uv); d.t = d.tex != null && d.hasUv ? await texture(d.tex).catch(() => null) : null; }
+      const ctr = mn.map((v, i) => (v + mx[i]) / 2), rad = Math.max(1e-3, Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) / 2);
+      let yaw = 0.7, pitch = 0.45, dist = rad * 2.6, raf = 0, dirty = true;
+      const draw = () => {
+        raf = requestAnimationFrame(draw);
+        const w = canvas.clientWidth, hh = canvas.clientHeight, dpr = devicePixelRatio || 1;
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(hh * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(hh * dpr); dirty = true; }
+        if (!dirty) return; dirty = false;
+        gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.043, 0.047, 0.051, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+        const asp = canvas.width / Math.max(1, canvas.height), f = 1 / Math.tan(0.4), nr = dist / 100, fr = dist * 10;
+        const Pm = new Float32Array([f / asp, 0, 0, 0, 0, f, 0, 0, 0, 0, (fr + nr) / (nr - fr), -1, 0, 0, 2 * fr * nr / (nr - fr), 0]);
+        const ex = ctr[0] + dist * Math.cos(pitch) * Math.sin(yaw), ey = ctr[1] + dist * Math.sin(pitch), ez = ctr[2] + dist * Math.cos(pitch) * Math.cos(yaw);
+        let zx = ex - ctr[0], zy = ey - ctr[1], zz = ez - ctr[2]; const zl = Math.hypot(zx, zy, zz); zx /= zl; zy /= zl; zz /= zl;
+        let xx = zz, xy = 0, xz = -zx; const xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xz /= xl;
+        const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+        const V = new Float32Array([xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0, -(xx * ex + xy * ey + xz * ez), -(yx * ex + yy * ey + yz * ez), -(zx * ex + zy * ey + zz * ez), 1]);
+        gl.uniformMatrix4fv(loc.M, false, mul(Pm, V));
+        for (const d of draws) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, d.bp); gl.enableVertexAttribArray(loc.p); gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 0, 0);
+          gl.bindBuffer(gl.ARRAY_BUFFER, d.bn); gl.enableVertexAttribArray(loc.n); gl.vertexAttribPointer(loc.n, 3, gl.FLOAT, false, 0, 0);
+          if (loc.t >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, d.bt); gl.enableVertexAttribArray(loc.t); gl.vertexAttribPointer(loc.t, 2, gl.FLOAT, false, 0, 0); }
+          gl.uniform4fv(loc.C, d.color); gl.uniform1f(loc.U, d.t ? 1 : 0); if (d.t) gl.bindTexture(gl.TEXTURE_2D, d.t);
+          gl.drawArrays(gl.TRIANGLES, 0, d.cnt);
+        }
+      };
+      let drag = null;
+      canvas.onpointerdown = (e) => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); };
+      canvas.onpointermove = (e) => { if (!drag) return; yaw -= (e.clientX - drag[0]) * 0.01; pitch = Math.max(-1.5, Math.min(1.5, pitch + (e.clientY - drag[1]) * 0.01)); drag = [e.clientX, e.clientY]; dirty = true; };
+      canvas.onpointerup = () => { drag = null; };
+      canvas.onwheel = (e) => { e.preventDefault(); dist *= e.deltaY > 0 ? 1.15 : 0.87; dirty = true; };
+      draw();
+      return { tris, meshes, draws: draws.length, stop: () => cancelAnimationFrame(raf), gl };
+    }
+    render();
+    window.__gallery = { files: files.length, render, openDetail: (p) => openDetail(files.find((f) => f.p === p)) };
+  }
+
   // ───────────────────────────── standalone HTML ─────────────────────────────
   const dataBlock = (id, b64) => "<" + 'script type="application/octet-stream" data-vfs="' + id + '">' + b64 + "</" + "script>";
   const blobRuntime =
@@ -5212,6 +5534,8 @@ while ($l.IsListening) {
   ui.treeTool = tool("tool", "Tree map", "The whole rip as a detailed tree file: folders, sizes, hashes, references, bundles");
   ui.treeFmt = el("select", { title: "Tree map format" }, [["formal", "formal report · html / pdf"], ["svg", "tree diagram · svg"], ["html", "interactive · html"], ["txt", "plain text · txt"], ["ansi", "terminal colour · ans"]].map(([v, t]) => el("option", { value: v, textContent: t })));
   ui.treeBtn = btn("download tree", null, "k k-acc", "Build the tree map of the ticked files (or all files) and download it");
+  ui.galBtn = btn("gallery", null, "k k-cya", "One offline HTML page showing every ticked file (or all): thumbnails, audio, fonts, 3D models, filters");
+  ui.galMode = el("select", { title: "Gallery format" }, [["auto", "auto · one file, folder if > 300 MB"], ["single", "one html file"], ["folder", "folder · zip, lazy"]].map(([v, t]) => el("option", { value: v, textContent: t })));
   ui.unpackBtn = btn("unpack now", null, "k k-mag", "Unpack bundles in the ticked files (or all files) into virtual files you can preview, flag and download");
   ui.forget = tool("tool", "Forget session", "Clear what is saved for this site: assets, feed, players, settings");
   ui.stripWith = el("input", { type: "text", className: "txt", value: "https://example.com/your-link", spellcheck: false, title: "What every stripped link becomes" });
@@ -5297,6 +5621,10 @@ while ($l.IsListening) {
           opt("upPck", "Godot .pck", "list + extract the pack", true),
           opt("upC3", "Construct 3", "data.json → object types + asset references (and fetch those files)", true),
           optRow("Unpack now", "ticked files, or all if none → <file>_unpacked/", ui.unpackBtn),
+        ]),
+        group("Gallery", [
+          optRow("Format", "one self-contained file, or a folder for huge rips", ui.galMode),
+          optRow("Build it", "ticked files, or all if none", ui.galBtn),
         ]),
         group("Tree map", [
           optRow("Format", "formal: drawn tree, figures and registers", ui.treeFmt),
@@ -6359,6 +6687,7 @@ while ($l.IsListening) {
   ui.treeBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing to map yet — scan first", "warn"); return buildTreeMap(treeItems(), treeOpts(), ctx); });
   ui.treeTool.onclick = () => ui.treeBtn.click();
   const unpackKinds = () => [["unity", ui.upUnity], ["rpgmaker", ui.upRpg], ["atlas", ui.upAtlas], ["pck", ui.upPck], ["construct", ui.upC3]].filter(([, c]) => c.checked).map(([k]) => k);
+  ui.galBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing to show yet — scan first", "warn"); return buildGallery(treeItems(), Object.assign(opts(), { galMode: ui.galMode.value }), ctx); });
   ui.unpackBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing to unpack yet — scan first", "warn"); return runUnpack(treeItems(), ctx, unpackKinds()); });
   ui.copyUrls.onclick = () => copyText(selected().filter((x) => isHttp(x.url)).map((x) => x.url).join("\n"));
   ui.curl.onclick = () => {
@@ -7267,6 +7596,8 @@ while ($l.IsListening) {
       input_schema: { type: "object", properties: { names: { type: "string" } }, additionalProperties: false } },
     { name: "get_flags", description: "Flag scan results (run flag_files first). Without a path: totals, likely owners, names, domains, licenses, libraries and the highest-scoring files. With a path: every finding in that file (location, category, context, snippet).",
       input_schema: { type: "object", properties: { path: { type: "string" }, category: { type: "string", enum: Object.values(FLAG_CATS).map((x) => x[0]) } }, additionalProperties: false } },
+    { name: "download_gallery", description: "Download an asset gallery: one offline HTML page with a thumbnail grid of every image, audio players, font previews, a 3D viewer for glb/gltf, search and filters (type, folder, flag, tag) and a detail view. Uses the ticked files (all if none). format=folder makes a zip with the files beside the page (for huge rips). The user is asked first.",
+      input_schema: { type: "object", properties: { format: { type: "string", enum: ["auto", "single", "folder"] } }, additionalProperties: false } },
     { name: "unpack_files", description: "Unpack / decode files into virtual files under <file>_unpacked/ that can be previewed, flagged and downloaded: Unity asset bundles (.data, .unity3d, SerializedFiles → textures, audio, text), RPG Maker MV/MZ encrypted images/audio, sprite sheets cut into frames (TexturePacker, Phaser, Spine, Cocos), Godot .pck, Construct 3 data.json. Uses the given paths, or the ticked files (all files if none are ticked); kinds limits which helpers run (default: those enabled in tools).",
       input_schema: { type: "object", properties: { paths: { type: "array", items: { type: "string" } }, kinds: { type: "array", items: { type: "string", enum: ["unity", "rpgmaker", "atlas", "pck", "construct"] } } }, additionalProperties: false } },
     { name: "download_tree", description: "Download a detailed tree map of the ticked files (or all files): folders with size bars, type mix and Merkle hashes; every file with size, source, flags, checksum, references (uses / used by) and bundle contents. The user is asked first.",
@@ -7439,6 +7770,11 @@ while ($l.IsListening) {
         return await panelTask((ctx) => flagFiles(state.win, ctx.signal));
       }
       case "tag_files": return await panelTask(aiTagAll);
+      case "download_gallery": {
+        if (!state.items.length) return "Nothing scanned yet.";
+        if (!(await aiConfirm("download an asset gallery of " + treeItems().length + " file(s)"))) return "The user declined the download.";
+        return await panelTask((ctx) => buildGallery(treeItems(), Object.assign(opts(), { galMode: input.format || ui.galMode.value }), ctx));
+      }
       case "unpack_files": {
         if (!state.items.length) return "Nothing scanned yet.";
         const list = input.paths && input.paths.length ? state.items.filter((it) => input.paths.includes(it.path)) : treeItems();

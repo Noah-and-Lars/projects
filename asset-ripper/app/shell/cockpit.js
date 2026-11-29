@@ -499,6 +499,7 @@ COMMANDS
   :xpl [pN] [noplay] explore N pages                 :Φ [names…]  flag scan (names: comma list)
   :ρn "A">"B" [str] [paths]   rename names (str = everywhere in code, paths = rename files)
   :ρn off            stop renaming                    :pk [sN|s0]  zip (sN = split N MB)
+  :gal [single|folder]  asset gallery (offline html: thumbnails, audio, fonts, 3D, filters)
   :unpack [rx]       unpack bundles → virtual files (Unity · ticked, or files matching rx)
   :sa                standalone html                  :tr [formal|svg|html|txt|ansi]  tree map
   :sel <q|all|none|flag|tN>   tick files (only matches)     :x  tick / untick current
@@ -551,6 +552,7 @@ async function exec(line) {
     }
     case "pk": case "zip": case "w": { const sN = a.find((x) => /^s\d+$/.test(x)); return run("download_zip", sN ? { split_mb: +sN.slice(1) } : {}); }
     case "sa": return run("download_standalone", {});
+    case "gal": case "gallery": return run("download_gallery", a[0] ? { format: a[0] } : {});
     case "unpack": case "up": return run("unpack_files", rest ? { paths: S.items.filter((x) => new RegExp(rest, "i").test(x.path)).map((x) => x.path) } : {});
     case "tr": case "tree": return run("download_tree", a[0] ? { format: a[0] } : {});
     case "sel": case "select": {
@@ -633,7 +635,7 @@ $("cmd").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); const line = $("pr").textContent + inp.value; closeCmd(); exec(line); return; }
   if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); S.histI = Math.max(0, Math.min(S.hist.length, S.histI + (e.key === "ArrowUp" ? -1 : 1))); const h = S.hist[S.histI]; inp.value = h ? h.replace(/^[:/]/, "") : ""; return; }
   if (e.key === "Backspace" && !inp.value) { e.preventDefault(); closeCmd(); return; }
-  if (e.key === "Tab") { e.preventDefault(); const w = inp.value; const all = ["open", "reload", "scan", "dp", "xpl", "phi", "ρn", "pk", "sa", "tr", "sel", "sort", "set", "ai", "log", "ls", "panel", "help", "cancel", "ui", "pane", "layout", "au", "mdl", "img", "fnt", "unpack"]; const m = all.find((c) => c.startsWith(w)); if (m) inp.value = m + " "; return; }
+  if (e.key === "Tab") { e.preventDefault(); const w = inp.value; const all = ["open", "reload", "scan", "dp", "xpl", "phi", "ρn", "pk", "sa", "tr", "sel", "sort", "set", "ai", "log", "ls", "panel", "help", "cancel", "ui", "pane", "layout", "au", "mdl", "img", "fnt", "unpack", "gal"]; const m = all.find((c) => c.startsWith(w)); if (m) inp.value = m + " "; return; }
 });
 // ── keys ──
 function fkey(k) {
