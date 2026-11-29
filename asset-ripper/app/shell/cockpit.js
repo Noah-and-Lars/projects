@@ -8,7 +8,9 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>]/g, (c) => ({ "&": "
 const fmtB = (b) => b == null || b < 0 ? "?" : b < 1024 ? b + "B" : b < 1048576 ? (b / 1024).toFixed(b < 10240 ? 1 : 0) + "K" : b < 1073741824 ? (b / 1048576).toFixed(1) + "M" : (b / 1073741824).toFixed(2) + "G";
 const pad = (s, n) => { s = String(s); return s.length >= n ? s.slice(0, n) : s + " ".repeat(n - s.length); };
 const lpad = (s, n) => { s = String(s); return s.length >= n ? s.slice(-n) : " ".repeat(n - s.length) + s; };
-const SRC = { page: "pg", dom: "dm", live: "lv", blob: "bl", cache: "ch", deep: "dp", manifest: "mf", chunk: "ck", rpgmaker: "rp", spine: "sp", atlas: "at", variant: "vr", guess: "gs", sw: "sw", idb: "db", listing: "ls", explore: "ex" };
+// sources of virtual files (unpacked / decoded / captured: not plain downloads)
+const VIRT = new Set(["unity", "unpack", "rpgm", "frame", "pck", "c3", "srcmap", "gpu", "runtime", "wayback"]);
+const SRC = { unity: "un", unpack: "up", rpgm: "rp", frame: "fr", pck: "gd", c3: "c3", srcmap: "sm", gpu: "gp", runtime: "rt", wayback: "wb", page: "pg", dom: "dm", live: "lv", blob: "bl", cache: "ch", deep: "dp", manifest: "mf", chunk: "ck", rpgmaker: "rp", spine: "sp", atlas: "at", variant: "vr", guess: "gs", sw: "sw", idb: "db", listing: "ls", explore: "ex" };
 const CATS = "CTNOKLBUM", CATC = ["#e0605f", "#d6895a", "#d7af5f", "#b38fd6", "#5fc4c0", "#5f9fd7", "#596168", "#7fbf5f", "#a89a6a"];
 const TCOL = { mdl: "#b38fd6", tex: "#7fbf5f", aud: "#d7af5f", vid: "#e0605f", fnt: "#5fc4c0", bin: "#d6895a", js: "#5f9fd7", web: "#c9cdd1", dat: "#5fc4c0", "---": "#596168" };
 const S = {
@@ -196,7 +198,7 @@ const NODES = [
   ["xpl", 0.68, 0.36, "XPLR x1", () => "p" + (S.snap ? S.snap.set.exMax : 25) + " ▶play", (c) => c.explore, ":xpl"],
   ["var", 0.84, 0.36, "VAR vr1", () => "fmt learn", (c) => c.variant, null],
   ["mrg", 0.38, 0.52, "MERGE m1", () => S.items.length + " pts", () => S.items.length, ":ls"],
-  ["unp", 0.58, 0.52, "UNPK u1", () => "unity·zip·glb", () => S.items.filter((x) => /^(bin|mdl)$/.test(x.t)).length, null],
+  ["unp", 0.58, 0.52, "UNPK u1", () => "unity·rpgm·atlas·pck", () => S.items.filter((x) => VIRT.has(x.src)).length, ":unpack"],
   ["dd", 0.78, 0.52, "DEDUP dd1", () => "sha·url", () => S.items.length, null],
   ["phi", 0.38, 0.68, "Φ phi1", () => CATS, () => (S.snap && S.snap.flags ? S.snap.flags.flagged : 0), ":Φ"],
   ["meta", 0.58, 0.68, "META mt1", () => "png·id3·ttf", () => S.items.filter((x) => x.fc.includes("M")).length, null],
@@ -497,6 +499,7 @@ COMMANDS
   :xpl [pN] [noplay] explore N pages                 :Φ [names…]  flag scan (names: comma list)
   :ρn "A">"B" [str] [paths]   rename names (str = everywhere in code, paths = rename files)
   :ρn off            stop renaming                    :pk [sN|s0]  zip (sN = split N MB)
+  :unpack [rx]       unpack bundles → virtual files (Unity · ticked, or files matching rx)
   :sa                standalone html                  :tr [formal|svg|html|txt|ansi]  tree map
   :sel <q|all|none|flag|tN>   tick files (only matches)     :x  tick / untick current
   :sort scr|path|size|type|src       :rx <regex>  same as /
@@ -548,6 +551,7 @@ async function exec(line) {
     }
     case "pk": case "zip": case "w": { const sN = a.find((x) => /^s\d+$/.test(x)); return run("download_zip", sN ? { split_mb: +sN.slice(1) } : {}); }
     case "sa": return run("download_standalone", {});
+    case "unpack": case "up": return run("unpack_files", rest ? { paths: S.items.filter((x) => new RegExp(rest, "i").test(x.path)).map((x) => x.path) } : {});
     case "tr": case "tree": return run("download_tree", a[0] ? { format: a[0] } : {});
     case "sel": case "select": {
       if (!rest || rest === "all") return run("select_files", { action: "select" });
@@ -629,7 +633,7 @@ $("cmd").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); const line = $("pr").textContent + inp.value; closeCmd(); exec(line); return; }
   if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); S.histI = Math.max(0, Math.min(S.hist.length, S.histI + (e.key === "ArrowUp" ? -1 : 1))); const h = S.hist[S.histI]; inp.value = h ? h.replace(/^[:/]/, "") : ""; return; }
   if (e.key === "Backspace" && !inp.value) { e.preventDefault(); closeCmd(); return; }
-  if (e.key === "Tab") { e.preventDefault(); const w = inp.value; const all = ["open", "reload", "scan", "dp", "xpl", "phi", "ρn", "pk", "sa", "tr", "sel", "sort", "set", "ai", "log", "ls", "panel", "help", "cancel", "ui", "pane", "layout", "au", "mdl", "img", "fnt"]; const m = all.find((c) => c.startsWith(w)); if (m) inp.value = m + " "; return; }
+  if (e.key === "Tab") { e.preventDefault(); const w = inp.value; const all = ["open", "reload", "scan", "dp", "xpl", "phi", "ρn", "pk", "sa", "tr", "sel", "sort", "set", "ai", "log", "ls", "panel", "help", "cancel", "ui", "pane", "layout", "au", "mdl", "img", "fnt", "unpack"]; const m = all.find((c) => c.startsWith(w)); if (m) inp.value = m + " "; return; }
 });
 // ── keys ──
 function fkey(k) {

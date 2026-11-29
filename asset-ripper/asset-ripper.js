@@ -1940,6 +1940,503 @@ const assetRipperMain = async (launch = {}) => {
     return out;
   };
 
+
+  // ───────────────────────────── Unity asset bundles (UnityFS) ─────────────────────────────
+  // UnityFS container → blocks (none / LZMA / LZ4 / LZ4HC) → nodes (SerializedFiles, .resS, .resource).
+  // SerializedFile objects are read through their type tree; Texture2D → PNG, AudioClip → WAV / MP3 / raw FSB,
+  // TextAsset → file. Everything else is listed in the bundle's index.
+  const lz4Block = (src, outSize) => {
+    const out = new Uint8Array(outSize);
+    let i = 0, o = 0;
+    while (i < src.length && o < outSize) {
+      const t = src[i++];
+      let lit = t >> 4;
+      if (lit === 15) { let b; do { b = src[i++]; lit += b; } while (b === 255 && i < src.length); }
+      out.set(src.subarray(i, i + lit), o); i += lit; o += lit;
+      if (i >= src.length || o >= outSize) break;
+      const off = src[i] | (src[i + 1] << 8); i += 2;
+      if (!off || off > o) throw new Error("bad LZ4 offset");
+      let ml = t & 15;
+      if (ml === 15) { let b; do { b = src[i++]; ml += b; } while (b === 255 && i < src.length); }
+      ml += 4;
+      for (let k = 0; k < ml && o < outSize; k++, o++) out[o] = out[o - off];
+    }
+    return out;
+  };
+
+  // LZMA ("LZMA1", 5-byte properties header, no size field), after the reference decoder (LzmaSpec).
+  const lzmaDecode = (src, outSize) => {
+    const d = src[0], lc = d % 9, lp = ((d / 9) | 0) % 5, pb = ((d / 45) | 0);
+    const out = new Uint8Array(outSize);
+    let ip = 5, range = 0xffffffff, code = 0, op = 0;
+    ip++; for (let k = 0; k < 4; k++) code = ((code << 8) | src[ip++]) >>> 0;
+    const P = (n) => new Uint16Array(n).fill(1024);
+    const isMatch = P(192), isRep = P(12), isRepG0 = P(12), isRepG1 = P(12), isRepG2 = P(12), isRep0Long = P(192);
+    const lit = P(0x300 << (lc + lp)), posSlot = P(256), posDec = P(115), align = P(16);
+    const lenDec = () => ({ choice: P(2), low: P(16 * 8), mid: P(16 * 8), high: P(256) });
+    const L = lenDec(), RL = lenDec();
+    const norm = () => { if (range < 0x1000000) { range = (range << 8) >>> 0; code = ((code << 8) | src[ip++]) >>> 0; } };
+    const bit = (p, i) => {
+      const bound = (range >>> 11) * p[i];
+      let b;
+      if (code < bound) { range = bound; p[i] += (2048 - p[i]) >> 5; b = 0; }
+      else { range -= bound; code -= bound; p[i] -= p[i] >> 5; b = 1; }
+      norm(); return b;
+    };
+    const direct = (n) => { let r = 0; for (let k = 0; k < n; k++) { range >>>= 1; let b = 0; if (code >= range) { code -= range; b = 1; } r = r * 2 + b; norm(); } return r; };
+    const tree = (p, off, n) => { let m = 1; for (let k = 0; k < n; k++) m = (m << 1) + bit(p, off + m); return m - (1 << n); };
+    const rtree = (p, off, n) => { let m = 1, s = 0; for (let k = 0; k < n; k++) { const b = bit(p, off + m); m = (m << 1) + b; s |= b << k; } return s; };
+    const len = (D, ps) => !bit(D.choice, 0) ? tree(D.low, ps * 8, 3) : !bit(D.choice, 1) ? 8 + tree(D.mid, ps * 8, 3) : 16 + tree(D.high, 0, 8);
+    let state = 0, rep0 = 0, rep1 = 0, rep2 = 0, rep3 = 0;
+    const pbMask = (1 << pb) - 1, lpMask = (1 << lp) - 1;
+    while (op < outSize) {
+      const ps = op & pbMask;
+      if (!bit(isMatch, (state << 4) + ps)) {
+        const prev = op ? out[op - 1] : 0, base = 0x300 * (((op & lpMask) << lc) + (prev >> (8 - lc)));
+        let sym = 1;
+        if (state >= 7) {
+          let mb = out[op - rep0 - 1];
+          do { const m = (mb >> 7) & 1; mb <<= 1; const b = bit(lit, base + ((1 + m) << 8) + sym); sym = (sym << 1) | b; if (m !== b) break; } while (sym < 0x100);
+        }
+        while (sym < 0x100) sym = (sym << 1) | bit(lit, base + sym);
+        out[op++] = sym & 0xff;
+        state = state < 4 ? 0 : state < 10 ? state - 3 : state - 6;
+        continue;
+      }
+      let n;
+      if (bit(isRep, state)) {
+        if (!op) throw new Error("bad LZMA stream");
+        if (!bit(isRepG0, state)) {
+          if (!bit(isRep0Long, (state << 4) + ps)) { state = state < 7 ? 9 : 11; out[op] = out[op - rep0 - 1]; op++; continue; }
+        } else {
+          let dist;
+          if (!bit(isRepG1, state)) dist = rep1;
+          else { if (!bit(isRepG2, state)) dist = rep2; else { dist = rep3; rep3 = rep2; } rep2 = rep1; }
+          rep1 = rep0; rep0 = dist;
+        }
+        n = len(RL, ps); state = state < 7 ? 8 : 11;
+      } else {
+        rep3 = rep2; rep2 = rep1; rep1 = rep0;
+        n = len(L, ps); state = state < 7 ? 7 : 10;
+        const slot = tree(posSlot, Math.min(n, 3) * 64, 6);
+        if (slot < 4) rep0 = slot;
+        else {
+          const nd = (slot >> 1) - 1;
+          let dist = (2 | (slot & 1)) * 2 ** nd;
+          if (slot < 14) dist += rtree(posDec, dist - slot, nd);
+          else { dist += direct(nd - 4) * 16; dist += rtree(align, 0, 4); }
+          if (dist === 0xffffffff) break; // end marker
+          rep0 = dist;
+        }
+        if (rep0 >= op) throw new Error("bad LZMA distance");
+      }
+      n += 2;
+      for (let k = 0; k < n && op < outSize; k++, op++) out[op] = out[op - rep0 - 1];
+    }
+    return out;
+  };
+  const unityBlock = (src, comp, outSize) => comp === 0 ? src : comp === 1 ? lzmaDecode(src, outSize) : comp === 2 || comp === 3 ? lz4Block(src, outSize) : null;
+
+  // Reader with big/little endian and 64-bit support.
+  const Rd = (b, off = 0, le = false) => {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    const r = {
+      b, p: off, le,
+      u8: () => b[r.p++], bool: () => b[r.p++] !== 0,
+      i16: () => { const v = dv.getInt16(r.p, r.le); r.p += 2; return v; }, u16: () => { const v = dv.getUint16(r.p, r.le); r.p += 2; return v; },
+      i32: () => { const v = dv.getInt32(r.p, r.le); r.p += 4; return v; }, u32: () => { const v = dv.getUint32(r.p, r.le); r.p += 4; return v; },
+      i64: () => { const v = Number(dv.getBigInt64(r.p, r.le)); r.p += 8; return v; }, u64: () => { const v = Number(dv.getBigUint64(r.p, r.le)); r.p += 8; return v; },
+      f32: () => { const v = dv.getFloat32(r.p, r.le); r.p += 4; return v; }, f64: () => { const v = dv.getFloat64(r.p, r.le); r.p += 8; return v; },
+      cstr: () => { let e = r.p; while (e < b.length && b[e]) e++; const s = new TextDecoder().decode(b.subarray(r.p, e)); r.p = e + 1; return s; },
+      bytes: (n) => { const v = b.subarray(r.p, r.p + n); r.p += n; return v; },
+      align: (n = 4, base = 0) => { const m = (r.p - base) % n; if (m) r.p += n - m; },
+    };
+    return r;
+  };
+
+  const isUnityFS = (b) => b && b.length > 16 && String.fromCharCode(...b.subarray(0, 7)) === "UnityFS";
+  // Returns [{ path, data }] for every node in the bundle.
+  const readUnityFS = (b) => {
+    const r = Rd(b, 0, false);
+    r.cstr(); // "UnityFS"
+    const ver = r.u32(), unityVer = r.cstr(), rev = r.cstr();
+    r.i64(); // total size
+    const cSize = r.u32(), uSize = r.u32(), flags = r.u32();
+    if (ver >= 7) r.align(16);
+    let info;
+    if (flags & 0x80) info = b.subarray(b.length - cSize);
+    else { info = b.subarray(r.p, r.p + cSize); r.p += cSize; }
+    info = unityBlock(info, flags & 0x3f, uSize);
+    if (!info) throw new Error("unsupported block-info compression " + (flags & 0x3f));
+    const ir = Rd(info, 16, false);
+    const blocks = [], nb = ir.i32();
+    for (let i = 0; i < nb; i++) blocks.push({ u: ir.u32(), c: ir.u32(), f: ir.u16() });
+    const nodes = [], nn = ir.i32();
+    for (let i = 0; i < nn; i++) nodes.push({ off: ir.i64(), size: ir.i64(), flags: ir.u32(), path: ir.cstr() });
+    if (flags & 0x200) r.align(16);
+    const total = blocks.reduce((s, x) => s + x.u, 0), data = new Uint8Array(total);
+    let o = 0;
+    for (const bl of blocks) {
+      const raw = b.subarray(r.p, r.p + bl.c); r.p += bl.c;
+      const out = unityBlock(raw, bl.f & 0x3f, bl.u);
+      if (!out) throw new Error("unsupported block compression " + (bl.f & 0x3f));
+      data.set(out.subarray(0, bl.u), o); o += bl.u;
+    }
+    return { version: ver, unity: unityVer, revision: rev, nodes: nodes.map((n) => ({ path: n.path, data: data.subarray(n.off, n.off + n.size), flags: n.flags })) };
+  };
+
+  // Unity's built-in type-tree strings (offsets with the high bit set point here).
+  const UNITY_COMMON = (() => {
+    const list = ["AABB", "AnimationClip", "AnimationCurve", "AnimationState", "Array", "Base", "BitField", "bitset", "bool", "char", "ColorRGBA", "Component", "data", "deque", "double", "dynamic_array", "FastPropertyName", "first", "float", "Font", "GameObject", "Generic Mono", "GradientNEW", "GUID", "GUIStyle", "int", "list", "long long", "map", "Matrix4x4f", "MdFour", "MonoBehaviour", "MonoScript", "m_ByteSize", "m_Curve", "m_EditorClassIdentifier", "m_EditorHideFlags", "m_Enabled", "m_ExtensionPtr", "m_GameObject", "m_Index", "m_IsArray", "m_IsStatic", "m_MetaFlag", "m_Name", "m_ObjectHideFlags", "m_PrefabInternal", "m_PrefabParentObject", "m_Script", "m_StaticEditorFlags", "m_Type", "m_Version", "Object", "pair", "PPtr<Component>", "PPtr<GameObject>", "PPtr<Material>", "PPtr<MonoBehaviour>", "PPtr<MonoScript>", "PPtr<Object>", "PPtr<Prefab>", "PPtr<Sprite>", "PPtr<TextAsset>", "PPtr<Texture>", "PPtr<Texture2D>", "PPtr<Transform>", "Prefab", "Quaternionf", "Rectf", "RectInt", "RectOffset", "second", "set", "short", "size", "SInt16", "SInt32", "SInt64", "SInt8", "staticvector", "string", "TextAsset", "TextMesh", "Texture", "Texture2D", "Transform", "TypelessData", "UInt16", "UInt32", "UInt64", "UInt8", "unsigned int", "unsigned long long", "unsigned short", "vector", "Vector2f", "Vector3f", "Vector4f", "m_ScriptingClassIdentifier", "Gradient", "Type*", "int2_storage", "int3_storage", "BoundsInt", "m_CorrespondingSourceObject", "m_PrefabInstance", "m_PrefabAsset", "FileSize", "Hash128"];
+    const m = new Map(); let o = 0;
+    for (const s of list) { m.set(o, s); o += s.length + 1; }
+    return m;
+  })();
+  const UNITY_CLASS = { 1: "GameObject", 4: "Transform", 21: "Material", 28: "Texture2D", 43: "Mesh", 48: "Shader", 49: "TextAsset", 74: "AnimationClip", 83: "AudioClip", 89: "Cubemap", 90: "Avatar", 91: "AnimatorController", 114: "MonoBehaviour", 115: "MonoScript", 128: "Font", 142: "AssetBundle", 152: "MovieClip", 213: "Sprite", 687078895: "SpriteAtlas" };
+
+  const looksSerialized = (b) => {
+    if (!b || b.length < 48) return false;
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), ver = dv.getUint32(8, false);
+    if (ver < 9 || ver > 40) return false;
+    if (ver >= 22) return dv.getUint32(20, false) <= b.length || Number(dv.getBigUint64(24, false)) === b.length;
+    const fileSize = dv.getUint32(4, false), dataOff = dv.getUint32(12, false);
+    return fileSize === b.length && dataOff < b.length;
+  };
+
+  // SerializedFile → { version, unity, objects: [{ pathID, classID, type, read() }] }
+  const readSerialized = (b) => {
+    const h = Rd(b, 0, false);
+    let metaSize = h.u32(), fileSize = h.u32();
+    const ver = h.u32();
+    let dataOff = h.u32(), le = true;
+    if (ver >= 9) { le = h.u8() === 0; h.p += 3; }
+    if (ver >= 22) { metaSize = h.u32(); fileSize = h.i64(); dataOff = h.i64(); h.i64(); }
+    const r = Rd(b, h.p, le);
+    const unity = ver >= 7 ? r.cstr() : "";
+    if (ver >= 8) r.i32(); // platform
+    const hasTree = ver >= 13 ? r.bool() : true;
+    if (ver < 12 && ver !== 10) throw new Error("SerializedFile v" + ver + " (old type trees) not supported");
+    const types = [], nt = r.i32();
+    for (let i = 0; i < nt; i++) {
+      const classID = r.i32();
+      if (ver >= 16) r.u8();
+      const scriptIdx = ver >= 17 ? r.i16() : -1;
+      if (ver >= 13) { if ((ver < 16 && classID < 0) || (ver >= 16 && classID === 114)) r.bytes(16); r.bytes(16); }
+      let nodes = null;
+      if (hasTree) {
+        const nn = r.i32(), sbuf = r.i32(), raw = [];
+        for (let k = 0; k < nn; k++) {
+          raw.push({ ver: r.u16(), level: r.u8(), flags: r.u8(), tOff: r.u32(), nOff: r.u32(), size: r.i32(), index: r.i32(), meta: r.i32() });
+          if (ver >= 19) r.u64();
+        }
+        const sb = r.bytes(sbuf);
+        const str = (o) => { if (o & 0x80000000) return UNITY_COMMON.get(o & 0x7fffffff) || "?"; let e = o; while (e < sb.length && sb[e]) e++; return new TextDecoder().decode(sb.subarray(o, e)); };
+        nodes = raw.map((n) => ({ type: str(n.tOff), name: str(n.nOff), level: n.level, flags: n.flags, size: n.size, meta: n.meta }));
+        for (let k = 0; k < nodes.length; k++) { nodes[k].kids = []; for (let j = k + 1; j < nodes.length && nodes[j].level > nodes[k].level; j++) if (nodes[j].level === nodes[k].level + 1) nodes[k].kids.push(j); }
+        if (ver >= 21) { const nd = r.i32(); r.p += nd * 4; }
+      }
+      types.push({ classID, scriptIdx, nodes });
+    }
+    if (ver >= 7 && ver < 14) r.i32();
+    const objects = [], no = r.i32();
+    for (let i = 0; i < no; i++) {
+      if (ver >= 14) r.align(4);
+      const pathID = ver >= 14 ? r.i64() : r.i32();
+      const start = ver >= 22 ? r.i64() : r.u32(), size = r.u32(), typeID = r.i32();
+      let classID = ver < 16 ? r.u16() : types[typeID] ? types[typeID].classID : -1;
+      if (ver < 11) r.u16();
+      if (ver >= 11 && ver < 17) r.i16();
+      if (ver === 15 || ver === 16) r.u8();
+      const t = ver < 16 ? types.find((x) => x.classID === typeID) || types.find((x) => x.classID === classID) : types[typeID];
+      const at = dataOff + start;
+      objects.push({ pathID, classID, type: UNITY_CLASS[classID] || "Class" + classID, size,
+        read: () => (t && t.nodes ? readTree(t.nodes, Rd(b, at, le), at) : null), raw: () => b.subarray(at, at + size) });
+    }
+    return { version: ver, unity, hasTree, objects };
+  };
+
+  const readTree = (nodes, r, base) => {
+    const prim = { bool: "bool", SInt8: "i8", UInt8: "u8", char: "u8", SInt16: "i16", short: "i16", UInt16: "u16", "unsigned short": "u16", SInt32: "i32", int: "i32", UInt32: "u32", "unsigned int": "u32", "Type*": "u32",
+      SInt64: "i64", "long long": "i64", UInt64: "u64", "unsigned long long": "u64", FileSize: "u64", float: "f32", double: "f64" };
+    const read = (i) => {
+      const n = nodes[i];
+      let v;
+      const pk = prim[n.type];
+      if (pk) v = pk === "i8" ? (r.u8() << 24) >> 24 : r[pk]();
+      else if (n.type === "string") { const len = r.i32(); v = new TextDecoder().decode(r.bytes(len)); const arr = n.kids[0] != null ? nodes[n.kids[0]] : null; if (arr && arr.meta & 0x4000) r.align(4, base); }
+      else if (n.type === "TypelessData") { const len = r.i32(); v = r.bytes(len); }
+      else if ((n.flags & 1) || n.type === "Array") {
+        const count = r.i32(), dataNode = n.kids[1], dn = nodes[dataNode];
+        if (dn && (dn.type === "UInt8" || dn.type === "char" || dn.type === "SInt8")) v = r.bytes(count);
+        else { v = []; for (let k = 0; k < count; k++) v.push(read(dataNode)); }
+      } else if (n.kids.length === 1 && ((nodes[n.kids[0]].flags & 1) || nodes[n.kids[0]].type === "Array")) v = read(n.kids[0]); // vector / map / set wrap one Array
+      else { v = {}; for (const k of n.kids) v[nodes[k].name] = read(k); }
+      if (n.meta & 0x4000) r.align(4, base);
+      return v;
+    };
+    return read(0);
+  };
+
+  // ── Texture2D → RGBA ──
+  const TEX_FMT = { 1: "Alpha8", 2: "ARGB4444", 3: "RGB24", 4: "RGBA32", 5: "ARGB32", 7: "RGB565", 9: "R16", 10: "DXT1", 12: "DXT5", 13: "RGBA4444", 14: "BGRA32", 28: "DXT1Crunched", 29: "DXT5Crunched", 34: "ETC_RGB4", 45: "ETC2_RGB", 47: "ETC2_RGBA8", 48: "ASTC_4x4", 62: "RG16", 63: "R8" };
+  const rgb565 = (v) => [((v >> 11) & 31) * 255 / 31 | 0, ((v >> 5) & 63) * 255 / 63 | 0, (v & 31) * 255 / 31 | 0];
+  const dxtColorBlock = (src, o, out, w, h, bx, by, alphaFn) => {
+    const c0 = src[o] | (src[o + 1] << 8), c1 = src[o + 2] | (src[o + 3] << 8), a = rgb565(c0), b = rgb565(c1);
+    const pal = [a, b, c0 > c1 || alphaFn ? a.map((x, i) => (2 * x + b[i]) / 3 | 0) : a.map((x, i) => (x + b[i]) / 2 | 0), c0 > c1 || alphaFn ? a.map((x, i) => (x + 2 * b[i]) / 3 | 0) : [0, 0, 0]];
+    const bits = src[o + 4] | (src[o + 5] << 8) | (src[o + 6] << 16) | (src[o + 7] << 24);
+    for (let p = 0; p < 16; p++) {
+      const x = bx + (p & 3), y = by + (p >> 2); if (x >= w || y >= h) continue;
+      const idx = (bits >>> (p * 2)) & 3, q = (y * w + x) * 4, c = pal[idx];
+      out[q] = c[0]; out[q + 1] = c[1]; out[q + 2] = c[2]; out[q + 3] = alphaFn ? alphaFn(p) : (!(c0 > c1) && idx === 3 ? 0 : 255);
+    }
+  };
+  const decodeDXT = (src, w, h, dxt5) => {
+    const out = new Uint8Array(w * h * 4), bs = dxt5 ? 16 : 8;
+    let o = 0;
+    for (let by = 0; by < h; by += 4) for (let bx = 0; bx < w; bx += 4, o += bs) {
+      if (!dxt5) { dxtColorBlock(src, o, out, w, h, bx, by, null); continue; }
+      const a0 = src[o], a1 = src[o + 1], al = [a0, a1];
+      for (let k = 1; k < (a0 > a1 ? 7 : 5); k++) al.push(a0 > a1 ? ((7 - k) * a0 + k * a1) / 7 | 0 : ((5 - k) * a0 + k * a1) / 5 | 0);
+      if (a0 <= a1) al.push(0, 255);
+      let ab = 0n; for (let k = 0; k < 6; k++) ab |= BigInt(src[o + 2 + k]) << BigInt(8 * k);
+      dxtColorBlock(src, o + 8, out, w, h, bx, by, (p) => al[Number((ab >> BigInt(3 * p)) & 7n)]);
+    }
+    return out;
+  };
+  const ETC_MOD = [[2, 8], [5, 17], [9, 29], [13, 42], [18, 60], [24, 80], [33, 106], [47, 183]];
+  const decodeETC1 = (src, w, h) => { // ETC1 / ETC2 RGB (individual + differential modes; ETC2-only T/H/planar modes come out approximate)
+    const out = new Uint8Array(w * h * 4), cl = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+    let o = 0;
+    for (let by = 0; by < h; by += 4) for (let bx = 0; bx < w; bx += 4, o += 8) {
+      const hi = (src[o] << 24 | src[o + 1] << 16 | src[o + 2] << 8 | src[o + 3]) >>> 0, lo = (src[o + 4] << 24 | src[o + 5] << 16 | src[o + 6] << 8 | src[o + 7]) >>> 0;
+      const diff = (hi >> 1) & 1, flip = hi & 1, t1 = (hi >> 5) & 7, t2 = (hi >> 2) & 7;
+      let c1, c2;
+      if (diff) {
+        const ex5 = (v) => (v << 3) | (v >> 2), sd = (v) => (v & 4 ? v - 8 : v);
+        const r = (hi >>> 27) & 31, g = (hi >>> 19) & 31, b = (hi >>> 11) & 31;
+        c1 = [ex5(r), ex5(g), ex5(b)];
+        c2 = [ex5((r + sd((hi >>> 24) & 7)) & 31), ex5((g + sd((hi >>> 16) & 7)) & 31), ex5((b + sd((hi >>> 8) & 7)) & 31)];
+      } else {
+        const ex4 = (v) => (v << 4) | v;
+        c1 = [ex4((hi >>> 28) & 15), ex4((hi >>> 20) & 15), ex4((hi >>> 12) & 15)];
+        c2 = [ex4((hi >>> 24) & 15), ex4((hi >>> 16) & 15), ex4((hi >>> 8) & 15)];
+      }
+      for (let p = 0; p < 16; p++) {
+        const x = p >> 2, y = p & 3; // ETC pixel order is column-major
+        if (bx + x >= w || by + y >= h) continue;
+        const second = flip ? y >= 2 : x >= 2, base = second ? c2 : c1, tb = ETC_MOD[second ? t2 : t1];
+        const msb = (lo >>> (16 + p)) & 1, lsb = (lo >>> p) & 1;
+        const m = msb ? -tb[lsb] : tb[lsb];
+        const q = ((by + y) * w + bx + x) * 4;
+        out[q] = cl(base[0] + m); out[q + 1] = cl(base[1] + m); out[q + 2] = cl(base[2] + m); out[q + 3] = 255;
+      }
+    }
+    return out;
+  };
+  const texToRGBA = (fmt, d, w, h) => {
+    const n = w * h, out = new Uint8Array(n * 4);
+    const px = (fn) => { for (let i = 0; i < n; i++) fn(i, i * 4); return out; };
+    switch (fmt) {
+      case 1: return px((i, q) => { out[q] = out[q + 1] = out[q + 2] = 255; out[q + 3] = d[i]; });
+      case 63: return px((i, q) => { out[q] = out[q + 1] = out[q + 2] = d[i]; out[q + 3] = 255; });
+      case 62: return px((i, q) => { out[q] = d[i * 2]; out[q + 1] = d[i * 2 + 1]; out[q + 3] = 255; });
+      case 3: return px((i, q) => { out[q] = d[i * 3]; out[q + 1] = d[i * 3 + 1]; out[q + 2] = d[i * 3 + 2]; out[q + 3] = 255; });
+      case 4: out.set(d.subarray(0, n * 4)); return out;
+      case 5: return px((i, q) => { out[q] = d[q + 1]; out[q + 1] = d[q + 2]; out[q + 2] = d[q + 3]; out[q + 3] = d[q]; });
+      case 14: return px((i, q) => { out[q] = d[q + 2]; out[q + 1] = d[q + 1]; out[q + 2] = d[q]; out[q + 3] = d[q + 3]; });
+      case 7: return px((i, q) => { const c = rgb565(d[i * 2] | (d[i * 2 + 1] << 8)); out[q] = c[0]; out[q + 1] = c[1]; out[q + 2] = c[2]; out[q + 3] = 255; });
+      case 2: return px((i, q) => { const v = d[i * 2] | (d[i * 2 + 1] << 8); out[q + 3] = ((v >> 12) & 15) * 17; out[q] = ((v >> 8) & 15) * 17; out[q + 1] = ((v >> 4) & 15) * 17; out[q + 2] = (v & 15) * 17; });
+      case 13: return px((i, q) => { const v = d[i * 2] | (d[i * 2 + 1] << 8); out[q] = ((v >> 12) & 15) * 17; out[q + 1] = ((v >> 8) & 15) * 17; out[q + 2] = ((v >> 4) & 15) * 17; out[q + 3] = (v & 15) * 17; });
+      case 9: return px((i, q) => { out[q] = out[q + 1] = out[q + 2] = d[i * 2 + 1]; out[q + 3] = 255; });
+      case 10: return decodeDXT(d, w, h, false);
+      case 12: return decodeDXT(d, w, h, true);
+      case 34: case 45: return decodeETC1(d, w, h);
+    }
+    return null;
+  };
+  const rgbaToPng = async (rgba, w, h, flipY) => {
+    const img = new ImageData(w, h);
+    if (flipY) for (let y = 0; y < h; y++) img.data.set(rgba.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+    else img.data.set(rgba.subarray(0, w * h * 4));
+    const c = new OffscreenCanvas(w, h); c.getContext("2d").putImageData(img, 0, 0);
+    return new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer());
+  };
+
+  // ── FSB5 (AudioClip data) → WAV for PCM, MP3 frames for MPEG, raw .fsb otherwise ──
+  const fsb5 = (b) => {
+    if (String.fromCharCode(...b.subarray(0, 4)) !== "FSB5") return null;
+    const r = Rd(b, 4, true), ver = r.u32(), num = r.u32(), shSize = r.u32(), ntSize = r.u32(), dataSize = r.u32(), mode = r.u32();
+    const hdr = ver === 0 ? 64 : 60, out = [];
+    let p = hdr;
+    for (let i = 0; i < num; i++) {
+      const lo = r.b[p] | (r.b[p + 1] << 8) | (r.b[p + 2] << 16) | (r.b[p + 3] << 24), hi = r.b[p + 4] | (r.b[p + 5] << 8) | (r.b[p + 6] << 16) | (r.b[p + 7] << 24);
+      const v = BigInt(lo >>> 0) | (BigInt(hi >>> 0) << 32n);
+      let next = Number(v & 1n);
+      const freq = [4000, 8000, 11000, 11025, 16000, 22050, 24000, 32000, 44100, 48000, 96000][Number((v >> 1n) & 15n)] || 44100;
+      const ch = Number((v >> 5n) & 1n) + 1, dataOff = Number((v >> 6n) & 0xfffffffn) * 16, samples = Number((v >> 34n) & 0x3fffffffn);
+      p += 8;
+      let chans = ch, rate = freq;
+      while (next) { // extra chunks: channels / frequency overrides …
+        const c = r.b[p] | (r.b[p + 1] << 8) | (r.b[p + 2] << 16) | (r.b[p + 3] << 24); next = c & 1; const len = (c >>> 1) & 0xffffff, type = (c >>> 25) & 0x7f; p += 4;
+        if (type === 1) chans = r.b[p]; if (type === 2) rate = r.b[p] | (r.b[p + 1] << 8) | (r.b[p + 2] << 16) | (r.b[p + 3] << 24);
+        p += len;
+      }
+      out.push({ chans, rate, dataOff, samples });
+    }
+    const dataStart = hdr + shSize + ntSize;
+    out.forEach((s, i) => { s.data = b.subarray(dataStart + s.dataOff, dataStart + (i + 1 < out.length ? out[i + 1].dataOff : dataSize)); });
+    return { mode, samples: out };
+  };
+  const wavFile = (pcm, chans, rate, bits) => {
+    const h = new Uint8Array(44 + pcm.length), dv = new DataView(h.buffer);
+    h.set([82, 73, 70, 70]); dv.setUint32(4, 36 + pcm.length, true); h.set([87, 65, 86, 69, 102, 109, 116, 32], 8);
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, chans, true); dv.setUint32(24, rate, true);
+    dv.setUint32(28, rate * chans * bits / 8, true); dv.setUint16(32, chans * bits / 8, true); dv.setUint16(34, bits, true);
+    h.set([100, 97, 116, 97], 36); dv.setUint32(40, pcm.length, true); h.set(pcm, 44);
+    return h;
+  };
+  const audioFromFsb = (b) => {
+    const f = fsb5(b);
+    if (!f || !f.samples.length) return { ext: "fsb", data: b };
+    const s = f.samples[0];
+    if (f.mode === 2) return { ext: "wav", data: wavFile(s.data, s.chans, s.rate, 16) };
+    if (f.mode === 1) { const u = new Uint8Array(s.data.length); for (let i = 0; i < u.length; i++) u[i] = s.data[i] ^ 0x80; return { ext: "wav", data: wavFile(u, s.chans, s.rate, 8) }; }
+    if (f.mode === 11) return { ext: "mp3", data: s.data };
+    return { ext: "fsb", data: b, note: f.mode === 15 ? "vorbis (raw FSB kept)" : "codec " + f.mode + " (raw FSB kept)" };
+  };
+
+  // Unpacks one Unity file (UnityFS bundle, UnityWebData .data, or a bare SerializedFile). add(rel, bytes) stores a file.
+  async function unpackUnity(name, data, add, log, siblings = null) {
+    const safeName = (s) => cleanRel(String(s || "unnamed").replace(/[\\/:*?"<>|]+/g, "_")).replace(/\//g, "_") || "unnamed";
+    const used = new Set(), uniq = (p) => { let q = p, k = 1; while (used.has(q)) q = p.replace(/(\.[^./]+)?$/, "_" + (++k) + "$1"); used.add(q); return q; };
+    let count = 0, raw = 0;
+    const index = [];
+    const doSerialized = async (sfName, sf, nodes) => {
+      let file;
+      try { file = readSerialized(sf); } catch (e) { index.push(sfName + ": " + e.message); return; }
+      const res = (path) => { const nm = String(path || "").split("/").pop(); const n = nodes.find((x) => x.path === nm || x.path.split("/").pop() === nm); return n ? n.data : null; };
+      const byType = {};
+      for (const o of file.objects) {
+        byType[o.type] = (byType[o.type] || 0) + 1;
+        if (!/^(Texture2D|AudioClip|TextAsset)$/.test(o.type)) continue;
+        let v;
+        try { v = o.read(); } catch (e) { index.push(o.type + " #" + o.pathID + ": unreadable (" + e.message + ")"); continue; }
+        if (!v) { await add(uniq(o.type + "/" + o.pathID + ".raw"), o.raw()); raw++; continue; }
+        const nm = safeName(v.m_Name || o.type + "_" + o.pathID);
+        try {
+          if (o.type === "TextAsset") {
+            const s = v.m_Script, bytes = typeof s === "string" ? enc.encode(s) : s;
+            const ext = /\.[a-z0-9]{1,6}$/i.test(nm) ? "" : decodeUtf8(bytes) != null ? ".txt" : ".bytes";
+            await add(uniq("TextAsset/" + nm + ext), bytes); count++;
+          } else if (o.type === "Texture2D") {
+            let img = v["image data"];
+            const sd = v.m_StreamData;
+            if ((!img || !img.length) && sd && sd.size) { const r = res(sd.path); img = r ? r.subarray(sd.offset, sd.offset + sd.size) : null; }
+            const w = v.m_Width, h = v.m_Height, fmt = v.m_TextureFormat;
+            if (!img || !img.length) { index.push("Texture2D " + nm + ": no pixel data"); continue; }
+            const rgba = w && h ? texToRGBA(fmt, img, w, h) : null;
+            if (rgba) { await add(uniq("Texture2D/" + nm + ".png"), await rgbaToPng(rgba, w, h, true)); count++; }
+            else { await add(uniq("Texture2D/" + nm + "." + (TEX_FMT[fmt] || "fmt" + fmt) + ".raw"), img); raw++; index.push("Texture2D " + nm + ": " + (TEX_FMT[fmt] || "format " + fmt) + " " + w + "×" + h + " kept raw"); }
+          } else if (o.type === "AudioClip") {
+            const rs = v.m_Resource;
+            let a = rs && rs.m_Size ? res(rs.m_Source) : null;
+            a = a ? a.subarray(rs.m_Offset, rs.m_Offset + rs.m_Size) : v.m_AudioData;
+            if (!a || !a.length) { index.push("AudioClip " + nm + ": no data"); continue; }
+            const out = audioFromFsb(a);
+            await add(uniq("AudioClip/" + nm + "." + out.ext), out.data); count++;
+            if (out.note) index.push("AudioClip " + nm + ": " + out.note);
+          }
+        } catch (e) { index.push(o.type + " " + nm + ": " + e.message); }
+      }
+      index.unshift(sfName + " · SerializedFile v" + file.version + " · Unity " + file.unity + (file.hasTree ? "" : " · no type tree") + " · " + Object.entries(byType).map(([k, n]) => k + "×" + n).join(" "));
+    };
+    const doNodes = async (nodes, label) => {
+      for (const n of nodes) {
+        if (isUnityFS(n.data)) { await doBundle(n.path, n.data); continue; }
+        if (looksSerialized(n.data)) await doSerialized(label + n.path, n.data, nodes);
+      }
+    };
+    const doBundle = async (bName, b) => {
+      const fs = readUnityFS(b);
+      index.push(bName + " · UnityFS v" + fs.version + " · " + fs.unity + " · " + fs.nodes.length + " node(s): " + fs.nodes.map((n) => n.path + " (" + n.data.length + "B)").join(", "));
+      await doNodes(fs.nodes, "");
+    };
+    if (isUnityFS(data)) await doBundle(name, data);
+    else {
+      const entries = unityWebData(data);
+      if (entries && entries.length) {
+        const nodes = entries.map((e) => ({ path: e.name, data: e.data }));
+        index.push(name + " · UnityWebData · " + nodes.length + " file(s)");
+        for (const e of entries) { await add(uniq("files/" + cleanRel(e.name)), e.data); }
+        await doNodes(nodes, "files/");
+      } else if (looksSerialized(data)) await doSerialized(name, data, siblings || []);
+      else return null;
+    }
+    await add("_index.txt", enc.encode(index.join("\n") + "\n"));
+    if (log) log("Unity " + baseName(name) + ": " + count + " asset(s) exported" + (raw ? ", " + raw + " kept raw" : ""), count ? "ok" : "");
+    return { count, raw, index };
+  }
+
+  // ───────────────────────────── virtual files ─────────────────────────────
+  // Files that don't exist on the site as such: unpacked from bundles, decrypted, cut from atlases, captured at
+  // runtime … They live in memory (a Blob), have an "ar:<source>/<path>" address and show up like any other file:
+  // preview, flags, tree map and zip all work; the standalone HTML leaves them out (the game doesn't need them).
+  const addVirtual = (path, data, source, extra) => {
+    const p = cleanRel(path), url = "ar:" + source + "/" + p.split("/").map(encodeURIComponent).join("/");
+    const blob = data instanceof Blob ? data : new Blob([data]);
+    const ext = ((p.match(/\.([a-z0-9]{1,10})$/i) || [])[1] || "bin").toLowerCase();
+    let it = state.byUrl.get(url);
+    if (it) { it.blob = blob; it.size = blob.size; }
+    else {
+      it = addItem({ url, source, size: blob.size, blob, ext, path: p });
+      if (!it) return null;
+      it.virtual = true;
+    }
+    if (extra) Object.assign(it, extra);
+    scheduleRender();
+    return it;
+  };
+  const isVirtual = (it) => /^ar:/.test(it.url);
+
+  // Unpackers: each says which files it wants (by name, then by the first bytes) and turns one file into virtual files.
+  // run(it, data, add, log) → truthy when it handled the file. add(rel, bytes) stores <file>_unpacked/<rel>.
+  const UNPACKERS = [];
+  const UNPACK_NAME = /\.(data|unityweb|unity3d|bundle|assets|ab|assetbundle|resS?|resource)(\.(gz|br))?$|\/[^/.]+$/i;
+  UNPACKERS.push({
+    name: "unity", source: "unity",
+    wants: (it) => UNPACK_NAME.test(it.path) || /^(data|unityweb|unity3d|bundle|assets|bin)$/.test(it.inner),
+    test: (head) => String.fromCharCode(...head.subarray(0, 7)) === "UnityFS" || String.fromCharCode(...head.subarray(0, 15)) === "UnityWebData1.0" || looksSerializedHead(head),
+    run: (it, data, add, log) => unpackUnity(it.path, data, add, log),
+  });
+  const looksSerializedHead = (h) => { if (h.length < 20) return false; const dv = new DataView(h.buffer, h.byteOffset, h.byteLength), v = dv.getUint32(8, false); return v >= 9 && v <= 40 && (h[16] === 0 || h[16] === 1) && h[17] === 0 && h[18] === 0 && h[19] === 0; };
+
+  // Unpacks the given files (all of them when none are given); returns a summary line.
+  async function runUnpack(items, { log, progress, signal }, only) {
+    const unp = only ? UNPACKERS.filter((u) => only.includes(u.name)) : UNPACKERS;
+    const cand = items.filter((it) => !isVirtual(it) && unp.some((u) => u.wants(it)));
+    let done = 0, files = 0, handled = 0;
+    log("Unpacking: checking " + cand.length + " candidate file(s) (" + unp.map((u) => u.name).join(", ") + ")…");
+    await pool(cand, 3, async (it) => {
+      try {
+        let data = await getData(it, signal);
+        if (COMPRESSED_SUFFIX.test(it.ext)) data = await maybeDecompress(data, it.path, null);
+        const head = data.subarray(0, 64);
+        for (const u of unp) {
+          if (!u.wants(it) || (u.test && !u.test(head, it, data))) continue;
+          let n = 0;
+          const add = async (rel, bytes) => { if (addVirtual(it.path + "_unpacked/" + rel, bytes, u.source, { parentPath: it.path })) n++; };
+          const r = await u.run(it, data, add, log);
+          if (r) { handled++; files += n; break; }
+        }
+      } catch (e) { if (signal && signal.aborted) throw e; log("Unpack " + it.path + ": " + e.message, "warn"); }
+      finally { progress(++done, cand.length, 0, it.path); }
+    }, signal);
+    const msg = "Unpacked " + handled + " file(s) into " + files + " virtual file(s)";
+    log(msg, files ? "ok" : "");
+    scheduleRender();
+    return msg;
+  }
+
   const parseGlb = (b) => {
     if (b.length < 20) return null;
     const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
@@ -4506,6 +5003,7 @@ while ($l.IsListening) {
   ui.treeTool = tool("tool", "Tree map", "The whole rip as a detailed tree file: folders, sizes, hashes, references, bundles");
   ui.treeFmt = el("select", { title: "Tree map format" }, [["formal", "formal report · html / pdf"], ["svg", "tree diagram · svg"], ["html", "interactive · html"], ["txt", "plain text · txt"], ["ansi", "terminal colour · ans"]].map(([v, t]) => el("option", { value: v, textContent: t })));
   ui.treeBtn = btn("download tree", null, "k k-acc", "Build the tree map of the ticked files (or all files) and download it");
+  ui.unpackBtn = btn("unpack now", null, "k k-mag", "Unpack bundles in the ticked files (or all files) into virtual files you can preview, flag and download");
   ui.forget = tool("tool", "Forget session", "Clear what is saved for this site: assets, feed, players, settings");
   ui.stripWith = el("input", { type: "text", className: "txt", value: "https://example.com/your-link", spellcheck: false, title: "What every stripped link becomes" });
   ui.stripKeep = el("input", { type: "text", className: "txt", value: "", placeholder: "e.g. cdn.mysite.com", spellcheck: false, title: "Links containing any of these (comma separated) are kept" });
@@ -4582,6 +5080,9 @@ while ($l.IsListening) {
         group("Exported game", [
           opt("fsBtn", "Fullscreen button", "adds a fullscreen button to exported games", true),
           optRow("Standalone packer", "Auto picks Unity or the universal VFS", ui.mode),
+        ]),
+        group("Unpack", [
+          optRow("Unpack now", "Unity bundles · ticked files, or all if none", ui.unpackBtn),
         ]),
         group("Tree map", [
           optRow("Format", "formal: drawn tree, figures and registers", ui.treeFmt),
@@ -5643,6 +6144,7 @@ while ($l.IsListening) {
   const treeItems = () => (selected().length ? selected() : state.items);
   ui.treeBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing to map yet — scan first", "warn"); return buildTreeMap(treeItems(), treeOpts(), ctx); });
   ui.treeTool.onclick = () => ui.treeBtn.click();
+  ui.unpackBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing to unpack yet — scan first", "warn"); return runUnpack(treeItems(), ctx); });
   ui.copyUrls.onclick = () => copyText(selected().filter((x) => isHttp(x.url)).map((x) => x.url).join("\n"));
   ui.curl.onclick = () => {
     const sel = selected().filter((x) => isHttp(x.url));
@@ -6550,6 +7052,8 @@ while ($l.IsListening) {
       input_schema: { type: "object", properties: { names: { type: "string" } }, additionalProperties: false } },
     { name: "get_flags", description: "Flag scan results (run flag_files first). Without a path: totals, likely owners, names, domains, licenses, libraries and the highest-scoring files. With a path: every finding in that file (location, category, context, snippet).",
       input_schema: { type: "object", properties: { path: { type: "string" }, category: { type: "string", enum: Object.values(FLAG_CATS).map((x) => x[0]) } }, additionalProperties: false } },
+    { name: "unpack_files", description: "Unpack bundles (Unity asset bundles / .data / SerializedFiles, and any other supported containers) into virtual files under <file>_unpacked/ that can be previewed, flagged and downloaded. Uses the given paths, or the ticked files (all files if none are ticked).",
+      input_schema: { type: "object", properties: { paths: { type: "array", items: { type: "string" } } }, additionalProperties: false } },
     { name: "download_tree", description: "Download a detailed tree map of the ticked files (or all files): folders with size bars, type mix and Merkle hashes; every file with size, source, flags, checksum, references (uses / used by) and bundle contents. The user is asked first.",
       input_schema: { type: "object", properties: { format: { type: "string", enum: ["formal", "svg", "html", "txt", "ansi"] }, references: { type: "boolean" }, bundles: { type: "boolean" }, checksums: { type: "boolean" } }, additionalProperties: false } },
     { name: "set_rename", description: "Set up renaming of the game's names in downloads: every spelling (PixelRacer, pixel-racer, PIXEL RACER…) becomes the new name in the same style. Copyright/trademark/license lines are never changed. everywhere=true also renames short strings in code (titles, ids, save keys); files=true also renames files whose path contains a name.",
@@ -6720,6 +7224,11 @@ while ($l.IsListening) {
         return await panelTask((ctx) => flagFiles(state.win, ctx.signal));
       }
       case "tag_files": return await panelTask(aiTagAll);
+      case "unpack_files": {
+        if (!state.items.length) return "Nothing scanned yet.";
+        const list = input.paths && input.paths.length ? state.items.filter((it) => input.paths.includes(it.path)) : treeItems();
+        return await panelTask((ctx) => runUnpack(list, ctx));
+      }
       case "download_tree": {
         if (!state.items.length) return "Nothing scanned yet.";
         const t = Object.assign(treeOpts(), input.format ? { fmt: input.format } : {}, input.references != null ? { deps: input.references } : {}, input.bundles != null ? { bundles: input.bundles } : {}, input.checksums != null ? { hashes: input.checksums } : {});
