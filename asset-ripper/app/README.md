@@ -72,6 +72,21 @@ plus four viewers for the selected file:
 
 Slots, saved layouts and the `"q "w "e` macro registers are kept in the app's settings and come back after a restart.
 
+### More commands (F1 lists them all)
+
+| | |
+|---|---|
+| `:unpack` | unpack bundles into files you can preview: Unity bundles, RPG Maker images/sounds, sprite-sheet frames, Godot `.pck`, Construct 3 |
+| `:aa` · `:pc` | Unity Addressables catalog (every bundle + name, fetches the missing ones) · PlayCanvas project (every asset) |
+| `:src` | rebuild the original source files from source maps (`_src/`) |
+| `:gal` | asset gallery: one offline page with thumbnails, audio, fonts, 3D models and filters |
+| `:gpu on` | capture WebGL textures + shaders (`_gpu/`) |
+| `:memdump heap` | Unity / Emscripten games: files in the game's memory (`_runtime/`) |
+| `:bot 5m` · `:bot ai 5m` · `:bot stop` | play the game for a while to catch files that load later (AI mode shows the cost first) |
+| `:wb missing` · `:wb 2023-05` | restore files the site lost from the Wayback Machine · rip the page as it was on a date |
+| `:frames` · `:o frame 1` | games inside frames from other sites: list them / open one |
+| `:pk replay` · `:pk pub` | zip that answers the game's server calls offline (after `:set record_replay on`) · zip that works from any folder / host |
+
 ### Mobile mode (phones and tablets)
 
 Many games load different files on phones. `:mobile on iphone` (or `pixel`, `ipad`, add `landscape`) reloads the

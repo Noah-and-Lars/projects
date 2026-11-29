@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Publish fixture</title><link rel="stylesheet" href="http://127.0.0.1:8808/css/s.css"></head><body>
+<img id="a" src="/img/a.png"><div id="bg"></div><p id="st">loading</p>
+<script>
+const id = new URLSearchParams(location.search).get('game');
+fetch('/data/level.json').then((r) => r.json()).then((j) => { window.level = j.level; document.getElementById('st').textContent = id + ': ' + j.level; });
+if (navigator.serviceWorker) navigator.serviceWorker.register('/sw.js').then(() => { window.swOn = true; }, () => { window.swOn = false; });
+</script></body></html>
