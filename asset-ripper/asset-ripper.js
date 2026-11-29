@@ -2413,6 +2413,7 @@ const assetRipperMain = async (launch = {}) => {
   // Unpacks the given files (all of them when none are given); returns a summary line.
   async function runUnpack(items, { log, progress, signal }, only) {
     const unp = only ? UNPACKERS.filter((u) => only.includes(u.name)) : UNPACKERS;
+    rpgKeyCache = null;
     const cand = items.filter((it) => !isVirtual(it) && unp.some((u) => u.wants(it)));
     let done = 0, files = 0, handled = 0;
     log("Unpacking: checking " + cand.length + " candidate file(s) (" + unp.map((u) => u.name).join(", ") + ")…");
@@ -2436,6 +2437,214 @@ const assetRipperMain = async (launch = {}) => {
     scheduleRender();
     return msg;
   }
+
+
+  // ───────────────────────────── engine helpers (unpackers) ─────────────────────────────
+  const findItem = (rel, fromPath) => {
+    // a file referenced from another file's folder: by resolved path, then by name
+    const dir = fromPath.includes("/") ? fromPath.slice(0, fromPath.lastIndexOf("/") + 1) : "";
+    let want = rel.replace(/^\.\//, "");
+    try { want = new URL(rel, "http://x/" + dir).pathname.slice(1); } catch {}
+    want = decodeURIComponent(want.split("?")[0]);
+    return state.items.find((x) => !isVirtual(x) && x.path === want) || state.items.find((x) => !isVirtual(x) && baseName(x.path) === baseName(want)) || null;
+  };
+  const decodeImage = async (data) => createImageBitmap(new Blob([data]));
+  const canvasPng = async (c) => new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer());
+
+  // ── RPG Maker MV / MZ: .rpgmvp/.png_ → PNG, .rpgmvo/.ogg_ → OGG, .rpgmvm/.m4a_ → M4A ──
+  // File = 16-byte "RPGMV" header + data whose first 16 bytes are XORed with the key from data/System.json
+  // ("encryptionKey"). Without System.json the key comes from any encrypted PNG (a PNG's first 16 bytes are fixed).
+  const RPG_EXT = { rpgmvp: "png", png_: "png", rpgmvo: "ogg", ogg_: "ogg", rpgmvm: "m4a", m4a_: "m4a" };
+  const PNG_HEAD = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52];
+  let rpgKeyCache = null;
+  const rpgKey = async (signal) => {
+    if (rpgKeyCache) return rpgKeyCache;
+    const sys = state.items.find((x) => /(^|\/)data\/System\.json$/i.test(x.path));
+    if (sys) {
+      try { const k = JSON.parse(decodeUtf8(await getData(sys, signal)) || "{}").encryptionKey; if (/^[0-9a-f]{32}$/i.test(k || "")) return (rpgKeyCache = { key: k.match(/../g).map((h) => parseInt(h, 16)), from: "System.json" }); } catch {}
+    }
+    const img = state.items.find((x) => /\.(rpgmvp|png_)$/i.test(x.path));
+    if (img) { const d = await getData(img, signal); if (d.length > 32) return (rpgKeyCache = { key: PNG_HEAD.map((v, i) => v ^ d[16 + i]), from: "PNG header of " + baseName(img.path) }); }
+    return null;
+  };
+  UNPACKERS.push({
+    name: "rpgmaker", source: "rpgm",
+    wants: (it) => /\.(rpgmv[pom]|png_|ogg_|m4a_)$/i.test(it.path),
+    test: (head) => String.fromCharCode(...head.subarray(0, 5)) === "RPGMV",
+    run: async (it, data, add, log) => {
+      const k = await rpgKey();
+      if (!k) { log("RPG Maker: no key (no data/System.json and no encrypted PNG)", "warn"); return false; }
+      const out = data.slice(16);
+      for (let i = 0; i < 16 && i < out.length; i++) out[i] ^= k.key[i];
+      const ext = RPG_EXT[(it.path.match(/\.([a-z0-9_]+)$/i) || [])[1].toLowerCase()] || "bin";
+      await add(baseName(it.path).replace(/\.[^.]+$/, "") + "." + ext, out);
+      return true;
+    },
+  });
+
+  // ── sprite sheets: TexturePacker JSON (hash + array), Phaser atlas / multiatlas, Spine .atlas, Cocos .plist ──
+  // Every frame is cut out as its own PNG (rotated frames turned back, trimmed frames put back on their full size).
+  const parseAtlasJson = (j) => {
+    const pages = [];
+    const frameList = (frames) => Array.isArray(frames) ? frames.map((f) => [f.filename || f.name, f]) : Object.entries(frames || {});
+    const norm = ([name, f]) => f && f.frame ? { name, x: f.frame.x, y: f.frame.y, w: f.frame.w, h: f.frame.h, rot: !!f.rotated, trim: f.trimmed ? { x: f.spriteSourceSize.x, y: f.spriteSourceSize.y, w: f.sourceSize.w, h: f.sourceSize.h } : null } : null;
+    if (Array.isArray(j.textures)) for (const t of j.textures) pages.push({ image: t.image, frames: frameList(t.frames).map(norm).filter(Boolean) }); // Phaser multiatlas
+    else if (j.frames && j.meta && j.meta.image) pages.push({ image: j.meta.image, frames: frameList(j.frames).map(norm).filter(Boolean) });
+    return pages.filter((p) => p.frames.length);
+  };
+  const parseSpineAtlas = (txt) => {
+    // page image line, unindented page settings (size: …), then regions: a name line + indented settings
+    const pages = []; let page = null, reg = null;
+    const nums = (v) => v.split(",").map((x) => +x.trim());
+    for (const raw of txt.replace(/\r/g, "").split("\n")) {
+      if (!raw.trim()) { page = null; reg = null; continue; }
+      if (!page) { page = { image: raw.trim(), frames: [] }; pages.push(page); continue; }
+      const kv = /^(\s*)([a-z]+)\s*:\s*(.*)$/i.exec(raw);
+      if (kv && !kv[1] && !reg) continue; // page setting
+      if (kv && (kv[1] || reg)) {
+        if (!reg) continue;
+        const k = kv[2], v = kv[3];
+        if (k === "rotate") reg.rot = v === "true" || v === "90";
+        else if (k === "xy") [reg.x, reg.y] = nums(v);
+        else if (k === "size") [reg.w, reg.h] = nums(v);
+        else if (k === "bounds") [reg.x, reg.y, reg.w, reg.h] = nums(v);
+        else if (k === "orig") reg.ow = nums(v);
+        else if (k === "offset") reg.off = nums(v);
+        else if (k === "offsets") { const o = nums(v); reg.off = [o[0], o[1]]; reg.ow = [o[2], o[3]]; }
+        continue;
+      }
+      reg = { name: raw.trim(), x: 0, y: 0, w: 0, h: 0, rot: false, spine: true }; page.frames.push(reg);
+    }
+    for (const p of pages) for (const r of p.frames) {
+      // libGDX/Spine: xy/size are the unrotated size; a rotated region sits 90° counter-clockwise on the page.
+      // offset is measured from the bottom-left of the original image.
+      if (r.ow && r.off && (r.ow[0] !== r.w || r.ow[1] !== r.h)) r.trim = { x: r.off[0], y: r.ow[1] - r.h - r.off[1], w: r.ow[0], h: r.ow[1] };
+    }
+    return pages.filter((p) => p.frames.length && /\.(png|jpe?g|webp)$/i.test(p.image));
+  };
+  const parsePlist = (txt) => {
+    const doc = new DOMParser().parseFromString(txt, "application/xml");
+    const val = (n) => n.tagName === "dict" ? dict(n) : n.tagName === "array" ? [...n.children].map(val) : n.tagName === "true" ? true : n.tagName === "false" ? false : n.tagName === "integer" || n.tagName === "real" ? +n.textContent : n.textContent;
+    const dict = (d) => { const o = {}; const ch = [...d.children]; for (let i = 0; i + 1 < ch.length; i += 2) o[ch[i].textContent] = val(ch[i + 1]); return o; };
+    const root = doc.querySelector("plist > dict");
+    if (!root) return [];
+    const j = dict(root), frames = j.frames, meta = j.metadata || {};
+    if (!frames) return [];
+    const nn = (s) => String(s || "").match(/-?\d+(\.\d+)?/g)?.map(Number) || [];
+    const out = [];
+    for (const [name, f] of Object.entries(frames)) {
+      let x, y, w, h, rot = false, trim = null;
+      if (f.frame || f.textureRect) { [x, y, w, h] = nn(f.frame || f.textureRect); rot = !!(f.rotated || f.textureRotated); const ss = nn(f.sourceSize || f.spriteSourceSize), so = nn(f.offset || f.spriteOffset); if (ss.length === 2 && (ss[0] !== w || ss[1] !== h)) trim = { x: Math.round((ss[0] - w) / 2 + (so[0] || 0)), y: Math.round((ss[1] - h) / 2 - (so[1] || 0)), w: ss[0], h: ss[1] }; }
+      else { x = f.x; y = f.y; w = f.width; h = f.height; }
+      if (w > 0 && h > 0) out.push({ name, x, y, w, h, rot, trim });
+    }
+    return [{ image: meta.realTextureFileName || meta.textureFileName || "", frames: out }];
+  };
+  const cutFrames = async (bmp, frames, add) => {
+    let n = 0; const used = new Set();
+    for (const f of frames) {
+      const fw = f.w, fh = f.h, sw = f.rot ? fh : fw, sh = f.rot ? fw : fh; // the sheet holds a rotated frame as h×w
+      if (f.x < 0 || f.y < 0 || f.x + sw > bmp.width + 0.5 || f.y + sh > bmp.height + 0.5) continue;
+      const W = f.trim ? f.trim.w : fw, H = f.trim ? f.trim.h : fh, ox = f.trim ? f.trim.x : 0, oy = f.trim ? f.trim.y : 0;
+      const c = new OffscreenCanvas(Math.max(1, W), Math.max(1, H)), g = c.getContext("2d");
+      g.save(); g.translate(ox, oy);
+      if (f.rot) {
+        // TexturePacker / Cocos: stored 90° clockwise. Spine: stored 90° counter-clockwise.
+        if (f.spine) { g.translate(fw, 0); g.rotate(Math.PI / 2); } else { g.translate(0, fh); g.rotate(-Math.PI / 2); }
+      }
+      g.drawImage(bmp, f.x, f.y, sw, sh, 0, 0, sw, sh);
+      g.restore();
+      let nm = cleanRel(String(f.name).replace(/\\/g, "/")); if (!/\.(png)$/i.test(nm)) nm = nm.replace(/\.(jpe?g|webp|gif)$/i, "") + ".png";
+      while (used.has(nm)) nm = nm.replace(/(_\d+)?\.png$/, "_" + (used.size + 1) + ".png");
+      used.add(nm);
+      await add("frames/" + nm, await canvasPng(c)); n++;
+    }
+    return n;
+  };
+  UNPACKERS.push({
+    name: "atlas", source: "frame",
+    wants: (it) => /\.(json|atlas|plist|txt)$/i.test(it.path) && (it.size == null || it.size < 8e6),
+    test: (head) => /^\s*[[{<]|^[\s\S]*\.(png|jpe?g|webp)/i.test(new TextDecoder().decode(head)),
+    run: async (it, data, add, log) => {
+      const txt = decodeUtf8(data); if (!txt) return false;
+      let pages = [];
+      if (/\.plist$/i.test(it.path) || /^\s*<\?xml|<plist/i.test(txt)) { try { pages = parsePlist(txt); } catch {} }
+      else if (/^\s*[{[]/.test(txt)) { try { pages = parseAtlasJson(JSON.parse(txt)); } catch {} }
+      else pages = parseSpineAtlas(txt);
+      if (!pages.length) return false;
+      let total = 0;
+      for (const p of pages) {
+        const img = p.image ? findItem(p.image, it.path) : findItem(baseName(it.path).replace(/\.[^.]+$/, ".png"), it.path);
+        if (!img) { log("Sprite sheet " + baseName(it.path) + ": image " + (p.image || "?") + " not in the list", "warn"); continue; }
+        const bmp = await decodeImage(await getData(img));
+        total += await cutFrames(bmp, p.frames, add);
+      }
+      if (!total) return false;
+      log("Sprite sheet " + baseName(it.path) + ": " + total + " frame(s)", "ok");
+      return true;
+    },
+  });
+
+  // ── Godot .pck ──
+  UNPACKERS.push({
+    name: "pck", source: "pck",
+    wants: (it) => /\.pck$/i.test(it.path),
+    test: (head) => String.fromCharCode(...head.subarray(0, 4)) === "GDPC",
+    run: async (it, data, add, log) => {
+      const r = Rd(data, 4, true), fmt = r.u32(), maj = r.u32(), min = r.u32(), pat = r.u32();
+      let flags = 0, base = 0;
+      if (fmt >= 2) { flags = r.u32(); base = r.u64(); }
+      if (flags & 1) { log("Godot " + baseName(it.path) + ": the pack is encrypted; not unpacked", "warn"); return false; }
+      r.p += 16 * 4;
+      const n = r.u32(), list = [];
+      for (let i = 0; i < n && r.p < data.length; i++) {
+        const len = r.u32(); const name = new TextDecoder().decode(data.subarray(r.p, r.p + len)).replace(/\0+$/, ""); r.p += len;
+        const off = r.u64(), size = r.u64(); r.p += 16;
+        const ef = fmt >= 2 ? r.u32() : 0;
+        list.push({ name, off: off + base, size, enc: ef & 1 });
+      }
+      let ok = 0;
+      for (const f of list) { if (f.enc || f.off + f.size > data.length) continue; await add(cleanRel(f.name.replace(/^res:\/\//, "")), data.subarray(f.off, f.off + f.size)); ok++; }
+      await add("_index.txt", enc.encode("Godot " + maj + "." + min + "." + pat + " · pack format " + fmt + " · " + list.length + " file(s)\n" + list.map((f) => f.name + "  " + f.size + "B" + (f.enc ? "  (encrypted)" : "")).join("\n") + "\n"));
+      log("Godot " + baseName(it.path) + ": " + ok + " of " + list.length + " file(s)", "ok");
+      return true;
+    },
+  });
+
+  // ── Construct 3 data.json: project name, object types and their asset references ──
+  // (The format is undocumented: object types are found as arrays that start with a name and hold image paths.)
+  const C3_ASSET = /^(images|media|icons|fonts|scripts)\/[^"]+\.[a-z0-9]{2,5}$|^[^"/]+\.(png|webp|jpe?g|ogg|m4a|webm|mp3|wav|json|woff2?|ttf)$/i;
+  UNPACKERS.push({
+    name: "construct", source: "c3",
+    wants: (it) => /(^|\/)data\.json$/i.test(it.path),
+    test: (head) => /^\s*\{\s*"project"\s*:/.test(new TextDecoder().decode(head)),
+    run: async (it, data, add, log) => {
+      let j; try { j = JSON.parse(decodeUtf8(data)); } catch { return false; }
+      if (!j || !Array.isArray(j.project)) return false;
+      const refs = new Set(), types = [];
+      const isName = (s) => typeof s === "string" && /^[A-Za-z_][\w]*$/.test(s) && s.length <= 64;
+      const walk = (v, inType) => {
+        if (typeof v === "string") { if (C3_ASSET.test(v)) { refs.add(v); if (inType) inType.refs.add(v); } return; }
+        if (!Array.isArray(v)) { if (v && typeof v === "object") for (const x of Object.values(v)) walk(x, inType); return; }
+        let t = inType;
+        if (!inType && v !== j.project && isName(v[0]) && JSON.stringify(v).match(/"(images|media)\//)) { t = { name: v[0], refs: new Set() }; types.push(t); }
+        for (const x of v) walk(x, t);
+      };
+      walk(j.project, null);
+      const name = j.project.find((x) => typeof x === "string") || "?";
+      const lines = ["Construct 3 project: " + name, "", "object types (" + types.length + "):"];
+      for (const t of types) lines.push("  " + t.name + (t.refs.size ? "  →  " + [...t.refs].join(", ") : ""));
+      lines.push("", "asset references (" + refs.size + "):", ...[...refs].sort().map((r) => "  " + r));
+      await add("construct-project.txt", enc.encode(lines.join("\n") + "\n"));
+      await add("construct-project.json", enc.encode(JSON.stringify({ project: name, objectTypes: types.map((t) => ({ name: t.name, assets: [...t.refs] })), assets: [...refs].sort() }, null, 2)));
+      // queue the referenced files themselves (the page may not have loaded them yet)
+      const dir = it.url.replace(/[^/]*([?#].*)?$/, "");
+      let queued = 0;
+      for (const r of refs) { try { const u = new URL(r, dir).href; if (addItem({ url: u, source: "c3" })) queued++; } catch {} }
+      log("Construct 3 " + name + ": " + types.length + " object type(s), " + refs.size + " asset reference(s)" + (queued ? ", " + queued + " new file(s) added" : ""), "ok");
+      return true;
+    },
+  });
 
   const parseGlb = (b) => {
     if (b.length < 20) return null;
@@ -5082,7 +5291,12 @@ while ($l.IsListening) {
           optRow("Standalone packer", "Auto picks Unity or the universal VFS", ui.mode),
         ]),
         group("Unpack", [
-          optRow("Unpack now", "Unity bundles · ticked files, or all if none", ui.unpackBtn),
+          opt("upUnity", "Unity bundles", "UnityFS / .data / SerializedFile → textures, audio, text", true),
+          opt("upRpg", "RPG Maker", "decrypt .rpgmvp/.png_ → PNG, .rpgmvo/.ogg_ → OGG (key from data/System.json)", true),
+          opt("upAtlas", "Sprite sheets", "cut atlases into frames (TexturePacker, Phaser, Spine, Cocos plist)", true),
+          opt("upPck", "Godot .pck", "list + extract the pack", true),
+          opt("upC3", "Construct 3", "data.json → object types + asset references (and fetch those files)", true),
+          optRow("Unpack now", "ticked files, or all if none → <file>_unpacked/", ui.unpackBtn),
         ]),
         group("Tree map", [
           optRow("Format", "formal: drawn tree, figures and registers", ui.treeFmt),
@@ -6144,7 +6358,8 @@ while ($l.IsListening) {
   const treeItems = () => (selected().length ? selected() : state.items);
   ui.treeBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing to map yet — scan first", "warn"); return buildTreeMap(treeItems(), treeOpts(), ctx); });
   ui.treeTool.onclick = () => ui.treeBtn.click();
-  ui.unpackBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing to unpack yet — scan first", "warn"); return runUnpack(treeItems(), ctx); });
+  const unpackKinds = () => [["unity", ui.upUnity], ["rpgmaker", ui.upRpg], ["atlas", ui.upAtlas], ["pck", ui.upPck], ["construct", ui.upC3]].filter(([, c]) => c.checked).map(([k]) => k);
+  ui.unpackBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing to unpack yet — scan first", "warn"); return runUnpack(treeItems(), ctx, unpackKinds()); });
   ui.copyUrls.onclick = () => copyText(selected().filter((x) => isHttp(x.url)).map((x) => x.url).join("\n"));
   ui.curl.onclick = () => {
     const sel = selected().filter((x) => isHttp(x.url));
@@ -7052,8 +7267,8 @@ while ($l.IsListening) {
       input_schema: { type: "object", properties: { names: { type: "string" } }, additionalProperties: false } },
     { name: "get_flags", description: "Flag scan results (run flag_files first). Without a path: totals, likely owners, names, domains, licenses, libraries and the highest-scoring files. With a path: every finding in that file (location, category, context, snippet).",
       input_schema: { type: "object", properties: { path: { type: "string" }, category: { type: "string", enum: Object.values(FLAG_CATS).map((x) => x[0]) } }, additionalProperties: false } },
-    { name: "unpack_files", description: "Unpack bundles (Unity asset bundles / .data / SerializedFiles, and any other supported containers) into virtual files under <file>_unpacked/ that can be previewed, flagged and downloaded. Uses the given paths, or the ticked files (all files if none are ticked).",
-      input_schema: { type: "object", properties: { paths: { type: "array", items: { type: "string" } } }, additionalProperties: false } },
+    { name: "unpack_files", description: "Unpack / decode files into virtual files under <file>_unpacked/ that can be previewed, flagged and downloaded: Unity asset bundles (.data, .unity3d, SerializedFiles → textures, audio, text), RPG Maker MV/MZ encrypted images/audio, sprite sheets cut into frames (TexturePacker, Phaser, Spine, Cocos), Godot .pck, Construct 3 data.json. Uses the given paths, or the ticked files (all files if none are ticked); kinds limits which helpers run (default: those enabled in tools).",
+      input_schema: { type: "object", properties: { paths: { type: "array", items: { type: "string" } }, kinds: { type: "array", items: { type: "string", enum: ["unity", "rpgmaker", "atlas", "pck", "construct"] } } }, additionalProperties: false } },
     { name: "download_tree", description: "Download a detailed tree map of the ticked files (or all files): folders with size bars, type mix and Merkle hashes; every file with size, source, flags, checksum, references (uses / used by) and bundle contents. The user is asked first.",
       input_schema: { type: "object", properties: { format: { type: "string", enum: ["formal", "svg", "html", "txt", "ansi"] }, references: { type: "boolean" }, bundles: { type: "boolean" }, checksums: { type: "boolean" } }, additionalProperties: false } },
     { name: "set_rename", description: "Set up renaming of the game's names in downloads: every spelling (PixelRacer, pixel-racer, PIXEL RACER…) becomes the new name in the same style. Copyright/trademark/license lines are never changed. everywhere=true also renames short strings in code (titles, ids, save keys); files=true also renames files whose path contains a name.",
@@ -7227,7 +7442,7 @@ while ($l.IsListening) {
       case "unpack_files": {
         if (!state.items.length) return "Nothing scanned yet.";
         const list = input.paths && input.paths.length ? state.items.filter((it) => input.paths.includes(it.path)) : treeItems();
-        return await panelTask((ctx) => runUnpack(list, ctx));
+        return await panelTask((ctx) => runUnpack(list, ctx, input.kinds && input.kinds.length ? input.kinds : unpackKinds()));
       }
       case "download_tree": {
         if (!state.items.length) return "Nothing scanned yet.";
