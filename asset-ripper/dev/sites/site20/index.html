@@ -1,0 +1,26 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Runtime FS fixture</title></head><body><p>runtime</p>
+<script>
+// A tiny in-memory file system with Emscripten's FS API, plus a "WASM heap" holding copies of a few files.
+function makeFS() {
+  const root = { kids: {} };
+  const node = (p, mk) => { let n = root; for (const s of p.split('/').filter(Boolean)) { if (!n.kids || !n.kids[s]) { if (!mk) throw new Error('ENOENT ' + p); n.kids[s] = { kids: {} }; } n = n.kids[s]; } return n; };
+  return {
+    mkdir: (p) => node(p, true),
+    writeFile(p, d) { const parts = p.split('/'), name = parts.pop(), dir = node(parts.join('/'), true); dir.kids[name] = { data: typeof d === 'string' ? new TextEncoder().encode(d) : d }; },
+    readdir(p) { const n = node(p); if (!n.kids) throw new Error('ENOTDIR'); return ['.', '..', ...Object.keys(n.kids)]; },
+    stat(p) { const n = node(p); return n.data ? { mode: 0o100644, size: n.data.length } : { mode: 0o040755, size: 4096 }; },
+    isFile: (m) => (m & 0o170000) === 0o100000, isDir: (m) => (m & 0o170000) === 0o040000,
+    readFile: (p) => node(p).data,
+  };
+}
+const FS = makeFS();
+FS.writeFile('/data/config.json', '{"difficulty":"hard"}');
+FS.writeFile('/idbfs/save/slot1.dat', new Uint8Array([1, 2, 3, 4, 5]));
+FS.writeFile('/dev/null', '');
+const heap = new Uint8Array(1 << 20);
+for (let i = 0; i < heap.length; i++) heap[i] = (i * 2654435761 >>> 24) & 0x3f; // noise without signature bytes
+const put = async (u, off) => { const d = new Uint8Array(await (await fetch(u)).arrayBuffer()); heap.set(d, off); };
+window.unityInstance = { Module: { FS, HEAPU8: heap } };
+window.ready = Promise.all([put('assets/sprite.png', 0x1000), put('assets/tone.wav', 0x4000), put('assets/box.glb', 0x30000), put('assets/beep.ogg', 0x50000), put('assets/pack.zip', 0x70000)])
+  .then(() => { FS.writeFile('/tmp/unpacked/level2.json', '{"level":2,"unpacked":true}'); window.done = true; }); // made at runtime
+</script></body></html>
