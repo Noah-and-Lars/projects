@@ -19,6 +19,10 @@
     </form>
     <button id="goBtn" class="btn primary" title="Open the link with the ripper (Enter)">rip it</button>
     <label class="sw" title="Inject the ripper panel into pages (turning it off reloads the page without it)"><input id="rip" type="checkbox" checked><span>rip</span></label>
+    <select id="mobile" class="btn q" title="Load this site as a phone or tablet (remembered per site; reloads the page)">
+      <option value="">desktop</option><option value="iphone">iPhone</option><option value="iphone:landscape">iPhone ⟲</option>
+      <option value="pixel">Pixel</option><option value="pixel:landscape">Pixel ⟲</option><option value="ipad">iPad</option><option value="ipad:landscape">iPad ⟲</option>
+    </select>
     <button id="panel" class="btn k" title="Show / hide the ripper panel (Ctrl+Shift+P)">panel</button>
     <button id="dl" class="btn q" title="Open the downloads folder (Ctrl+Shift+D)">downloads</button>
     <span id="toast" class="toast" hidden></span>

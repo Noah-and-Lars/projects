@@ -1,0 +1,8 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mobile fixture</title></head><body>
+<p id="o">mobile fixture</p>
+<script>
+window.env = () => ({ ua: navigator.userAgent, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, touch: navigator.maxTouchPoints, coarse: matchMedia('(pointer: coarse)').matches,
+  ontouch: 'ontouchstart' in window, orient: screen.orientation && screen.orientation.type, uaMobile: navigator.userAgentData ? navigator.userAgentData.mobile : null });
+// like many games: the phone version loads different files
+const im = new Image(); im.src = navigator.maxTouchPoints > 0 ? 'img/mobile-only.png' : 'img/desktop.png'; document.body.appendChild(im);
+</script></body></html>

@@ -133,7 +133,7 @@ function renderTop() {
   const tabs = ["0:" + (s ? (s.host || "site").split(".")[0].slice(0, 8) : "∅") + "*", "1:ops", "2:net", "3:Φ", "4:hx", "5:ai", "6:pk", "7:tr"];
   $("top").innerHTML = "<b>AR</b>" + tabs.map((x, i) => "<span" + (i === 0 ? ' class="y"' : "") + ">" + esc(x) + "</span>").join("") +
     '<span class="d">│</span><span>⌂ ' + esc(host) + "</span>" + (s && s.engines.length ? '<span class="c">' + esc(s.engines.join(" · ")) + "</span>" : "") +
-    (S.loading ? '<span class="y">⟳ loading</span>' : "") + '<span class="sp"></span>' +
+    (S.loading ? '<span class="y">⟳ loading</span>' : "") + (S.mobile ? '<span class="m">📱 ' + esc(S.mobile.name) + (S.mobile.orient === "landscape" ? " ⟲" : "") + "</span>" : "") + '<span class="sp"></span>' +
     (s ? (s.live ? '<span class="g">● LV</span>' : '<span class="d">○ LV</span>') + "<span>⇅ " + s.rate.toFixed(1) + "/s</span><span>q " + (s.agents && s.agents.active ? s.agents.lanes.filter(Boolean).length : 0) + "/" + (s.agents ? s.agents.lanes.length : s.set.agents) + "</span>" +
       "<span>θ " + s.throttle.limit + "·" + s.throttle.gap + "ms" + (s.throttle.paused ? ' <i class="r">⏸</i>' : "") + "</span><span>Σ " + S.items.length + "·" + fmtB(s.bytes) + "</span>" +
       (s.flags ? '<span class="r">Φ ' + s.flags.flagged + "</span>" : '<span class="d">Φ –</span>') + "<span>$ " + (s.ai.spent || 0).toFixed(3) + "</span>" : "") + "<span>" + clock + "</span>";
@@ -499,6 +499,8 @@ COMMANDS
   :xpl [pN] [noplay] explore N pages                 :Φ [names…]  flag scan (names: comma list)
   :ρn "A">"B" [str] [paths]   rename names (str = everywhere in code, paths = rename files)
   :ρn off            stop renaming                    :pk [sN|s0]  zip (sN = split N MB)
+  :mobile on|off [iphone|pixel|ipad] [portrait|landscape]   load this site as a phone/tablet (UA, touch, viewport; per site)
+  :gpu on|off        capture WebGL textures + shaders → _gpu/ (saved: on from page start next load)
   :pc                PlayCanvas: config.json + scenes → every asset, labelled type:name
   :aa                Unity Addressables: catalog groups + keys, fetch + unpack every bundle
   :src               source maps → original files under _src/ (zip: :set zip_src on)
@@ -555,6 +557,13 @@ async function exec(line) {
     }
     case "pk": case "zip": case "w": { const sN = a.find((x) => /^s\d+$/.test(x)); return run("download_zip", sN ? { split_mb: +sN.slice(1) } : {}); }
     case "sa": return run("download_standalone", {});
+    case "mobile": case "mob": {
+      if (!/^(on|off)$/.test(a[0] || "")) return say(":mobile on|off [iphone|pixel|ipad] [portrait|landscape]", "err");
+      const r = await AR.mobile({ on: a[0] === "on", device: a.find((x) => /^(iphone|pixel|ipad)$/.test(x)), orient: a.find((x) => /^(portrait|landscape)$/.test(x)) });
+      if (!r || r.error) return say("mobile: " + ((r && r.error) || "failed"), "err");
+      return say(r.off ? "▭ desktop · " + r.host : "📱 " + r.name + " " + r.orient + " " + r.w + "×" + r.h + " · " + r.host + " (remembered)", "ok");
+    }
+    case "gpu": if (!/^(on|off)$/.test(a[0] || "")) return say(":gpu on|off", "err"); return run("set_option", { name: "capture_gpu", on: a[0] === "on" });
     case "pc": case "playcanvas": { const t = await run("playcanvas_project", {}); if (t) overlay("PC · PlayCanvas project", t.replace(/^log: .*\n/gm, "")); return; }
     case "aa": { const t = await run("unity_addressables", {}); if (t) overlay("AA · Unity Addressables", t.replace(/^log: .*\n/gm, "")); return; }
     case "src": case "srcmap": return run("rebuild_sources", {});
@@ -641,7 +650,7 @@ $("cmd").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); const line = $("pr").textContent + inp.value; closeCmd(); exec(line); return; }
   if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); S.histI = Math.max(0, Math.min(S.hist.length, S.histI + (e.key === "ArrowUp" ? -1 : 1))); const h = S.hist[S.histI]; inp.value = h ? h.replace(/^[:/]/, "") : ""; return; }
   if (e.key === "Backspace" && !inp.value) { e.preventDefault(); closeCmd(); return; }
-  if (e.key === "Tab") { e.preventDefault(); const w = inp.value; const all = ["open", "reload", "scan", "dp", "xpl", "phi", "ρn", "pk", "sa", "tr", "sel", "sort", "set", "ai", "log", "ls", "panel", "help", "cancel", "ui", "pane", "layout", "au", "mdl", "img", "fnt", "unpack", "gal", "src", "aa", "pc"]; const m = all.find((c) => c.startsWith(w)); if (m) inp.value = m + " "; return; }
+  if (e.key === "Tab") { e.preventDefault(); const w = inp.value; const all = ["open", "reload", "scan", "dp", "xpl", "phi", "ρn", "pk", "sa", "tr", "sel", "sort", "set", "ai", "log", "ls", "panel", "help", "cancel", "ui", "pane", "layout", "au", "mdl", "img", "fnt", "unpack", "gal", "src", "aa", "pc", "gpu", "mobile"]; const m = all.find((c) => c.startsWith(w)); if (m) inp.value = m + " "; return; }
 });
 // ── keys ──
 function fkey(k) {
@@ -709,7 +718,7 @@ document.querySelectorAll(".p").forEach((p) => p.addEventListener("mousedown", (
 // ── app events ──
 AR.onState((st) => {
   const was = S.site;
-  S.site = !!st.site; S.url = st.url || ""; S.loading = !!st.loading;
+  S.site = !!st.site; S.url = st.url || ""; S.loading = !!st.loading; S.mobile = st.mobile || null;
   if (S.site && !was) { S.feed = []; S.feedSeq = 0; S.logs = []; S.logN = 0; S.sig = ""; S.refs = null; S.refsSig = ""; S.bytes = null; S.spec = null; S.center = S.center || "ops"; }
   if (!S.site) { S.snap = null; S.items = []; S.view = []; }
   renderAll();

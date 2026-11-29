@@ -21,7 +21,9 @@ $("cspOpt").onchange = (e) => window.ar.csp(e.target.checked);
 url.addEventListener("focus", () => url.select());
 url.addEventListener("keydown", (e) => { if (e.key === "Escape") { url.value = lastState.url || ""; url.blur(); } });
 
+$("mobile").onchange = (e) => { const [device, orient] = e.target.value.split(":"); window.ar.mobile(device ? { on: true, device, orient: orient || "portrait" } : { on: false }); };
 window.ar.onState((s) => {
+  if (document.activeElement !== $("mobile")) $("mobile").value = s.mobile ? s.mobile.device + (s.mobile.orient === "landscape" ? ":landscape" : "") : "";
   lastState = s;
   if (document.activeElement !== url) url.value = s.url || "";
   $("back").disabled = !s.back;

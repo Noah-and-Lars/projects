@@ -15,6 +15,50 @@ let win = null, view = null, siteSession = null, showingSite = false;
 let store = { recent: [], rip: true, bypassCsp: true, ui: "cockpit" };
 const cockpit = () => store.ui !== "classic";
 let viewBox = { x: 0, y: 0, width: 0, height: 0, visible: false }; // cockpit: where the VIEW pane is
+
+// ── mobile mode: load a site as a phone / tablet (UA + client hints, touch, viewport, DPR, orientation), per site ──
+const DEVICES = {
+  iphone: { name: "iPhone 15", w: 393, h: 852, dpr: 3, platform: "iPhone", ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1", ch: null },
+  pixel: { name: "Pixel 8", w: 412, h: 915, dpr: 2.625, platform: "Linux armv81", ua: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36", ch: { platform: "Android", platformVersion: "14.0.0", model: "Pixel 8", mobile: true } },
+  ipad: { name: "iPad Air", w: 820, h: 1180, dpr: 2, platform: "iPad", ua: "Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1", ch: null },
+};
+let mobileOn = null; // what's applied to the view right now: { device, orient } or null
+const mobileFor = (url) => { const m = store.mobile && store.mobile[hostOf(url)]; return m && DEVICES[m.device] ? m : null; };
+const devSize = (m) => { const d = DEVICES[m.device]; return m.orient === "landscape" ? { w: d.h, h: d.w } : { w: d.w, h: d.h }; };
+async function cdp(method, params) {
+  const dbg = view.webContents.debugger;
+  if (!dbg.isAttached()) dbg.attach("1.3");
+  return Promise.race([dbg.sendCommand(method, params || {}), new Promise((_, rej) => setTimeout(() => rej(new Error(method + " timed out")), 3000))]);
+}
+async function applyMobile(m) {
+  const wc = view.webContents;
+  try {
+    if (m) {
+      const d = DEVICES[m.device], sz = devSize(m), box = mobileBox(m);
+      wc.setUserAgent(d.ua);
+      await cdp("Emulation.setUserAgentOverride", { userAgent: d.ua, platform: d.platform, userAgentMetadata: d.ch ? { brands: [{ brand: "Chromium", version: "126" }, { brand: "Google Chrome", version: "126" }], fullVersion: "126.0.0.0", architecture: "", ...d.ch } : undefined });
+      await cdp("Emulation.setDeviceMetricsOverride", { width: sz.w, height: sz.h, deviceScaleFactor: d.dpr, mobile: true, scale: box.scale,
+        screenWidth: sz.w, screenHeight: sz.h, screenOrientation: m.orient === "landscape" ? { type: "landscapePrimary", angle: 90 } : { type: "portraitPrimary", angle: 0 } });
+      await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+      await cdp("Emulation.setEmitTouchEventsForMouse", { enabled: true, configuration: "mobile" });
+    } else if (mobileOn) {
+      wc.setUserAgent(app.userAgentFallback);
+      await cdp("Emulation.setUserAgentOverride", { userAgent: app.userAgentFallback });
+      await cdp("Emulation.clearDeviceMetricsOverride");
+      await cdp("Emulation.setTouchEmulationEnabled", { enabled: false });
+      await cdp("Emulation.setEmitTouchEventsForMouse", { enabled: false });
+    }
+    mobileOn = m;
+  } catch (e) { send("ar:toast", { kind: "err", text: "Mobile mode: " + e.message + " (close the site's dev tools and try again)" }); mobileOn = null; }
+  layout();
+}
+// the device fitted into the space the view has, centred (scale ≤ 1)
+function mobileBox(m) {
+  const sz = devSize(m), area = viewArea();
+  const scale = Math.min(1, area.width / sz.w, area.height / sz.h) || 1;
+  const w = Math.round(sz.w * scale), h = Math.round(sz.h * scale);
+  return { x: Math.round(area.x + (area.width - w) / 2), y: Math.round(area.y + (area.height - h) / 2), width: w, height: h, scale };
+}
 const storePath = () => path.join(app.getPath("userData"), "settings.json");
 const loadStore = () => { try { store = Object.assign(store, JSON.parse(fs.readFileSync(storePath(), "utf8"))); } catch {} };
 const saveStore = () => { try { fs.mkdirSync(path.dirname(storePath()), { recursive: true }); fs.writeFileSync(storePath(), JSON.stringify(store, null, 1)); } catch {} };
@@ -39,17 +83,23 @@ function state() {
   send("ar:state", {
     url: showingSite ? wc.getURL() : "", title: showingSite ? wc.getTitle() : "", loading: wc.isLoading(),
     back: showingSite && nh.canGoBack(), forward: showingSite && nh.canGoForward(), rip: store.rip, site: showingSite,
+    mobile: mobileOn ? { device: mobileOn.device, orient: mobileOn.orient, name: DEVICES[mobileOn.device].name } : null,
   });
 }
+function viewArea() {
+  if (cockpit()) return { x: Math.round(viewBox.x), y: Math.round(viewBox.y), width: Math.max(0, Math.round(viewBox.width)), height: Math.max(0, Math.round(viewBox.height)) };
+  const [w, h] = win.getContentSize();
+  return { x: 0, y: TOOLBAR, width: w, height: Math.max(0, h - TOOLBAR) };
+}
+let lastScale = 1;
 function layout() {
   if (!win || !view) return;
-  if (cockpit()) {
-    view.setBounds({ x: Math.round(viewBox.x), y: Math.round(viewBox.y), width: Math.max(0, Math.round(viewBox.width)), height: Math.max(0, Math.round(viewBox.height)) });
-    view.setVisible(showingSite && viewBox.visible);
-    return;
-  }
-  const [w, h] = win.getContentSize();
-  view.setBounds({ x: 0, y: TOOLBAR, width: w, height: Math.max(0, h - TOOLBAR) });
+  if (mobileOn) {
+    const b = mobileBox(mobileOn);
+    view.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height });
+    if (Math.abs(b.scale - lastScale) > 0.001) { lastScale = b.scale; const sz = devSize(mobileOn), d = DEVICES[mobileOn.device]; cdp("Emulation.setDeviceMetricsOverride", { width: sz.w, height: sz.h, deviceScaleFactor: d.dpr, mobile: true, scale: b.scale, screenWidth: sz.w, screenHeight: sz.h, screenOrientation: mobileOn.orient === "landscape" ? { type: "landscapePrimary", angle: 90 } : { type: "portraitPrimary", angle: 0 } }).catch(() => {}); }
+  } else view.setBounds(viewArea());
+  if (cockpit()) view.setVisible(showingSite && viewBox.visible);
 }
 function showSite(on) {
   showingSite = on;
@@ -57,10 +107,15 @@ function showSite(on) {
   if (on && (!cockpit() || viewBox.visible)) view.webContents.focus();
   state();
 }
-function go(input) {
+async function go(input) {
   const url = normalizeUrl(input);
   if (!url) return;
   showSite(true);
+  const m = mobileFor(url);
+  if (JSON.stringify(m) !== JSON.stringify(mobileOn)) {
+    if (m && !view.webContents.getURL()) await view.webContents.loadURL("about:blank").catch(() => {}); // emulation needs a page to attach to
+    await applyMobile(m);
+  }
   view.webContents.loadURL(url).catch(() => {});
   store.recent = [{ url, at: Date.now() }, ...store.recent.filter((r) => r.url !== url)].slice(0, 12);
   saveStore();
@@ -96,6 +151,7 @@ function createWindow() {
 
   const wc = view.webContents;
   for (const ev of ["did-start-loading", "did-stop-loading", "did-navigate", "did-navigate-in-page", "page-title-updated"]) wc.on(ev, state);
+  wc.on("did-start-navigation", (d) => { if (!d.isMainFrame || d.isSameDocument) return; const m = mobileFor(d.url); if (JSON.stringify(m) !== JSON.stringify(mobileOn)) applyMobile(m); });
   wc.on("page-title-updated", (e, title) => win.setTitle((title ? title + " — " : "") + "Asset Ripper"));
   wc.on("did-fail-load", (e, code, desc, url, isMain) => { if (isMain && code !== -3) send("ar:toast", { kind: "err", text: "Couldn't load " + url + " (" + desc + ")" }); });
   // Links that open new windows load in the same view.
@@ -164,7 +220,22 @@ ipcMain.handle("ck:store", (e, patch) => {
   if (patch && typeof patch === "object") { for (const k of ["slots", "layouts", "regs"]) if (k in patch) store.ck[k] = patch[k]; saveStore(); }
   return store.ck;
 });
-ipcMain.handle("ar:settings", () => ({ rip: store.rip, bypassCsp: store.bypassCsp, version: app.getVersion(), ui: store.ui, recent: store.recent, downloads: rootDir() }));
+// :mobile on|off [iphone|pixel|ipad] [portrait|landscape] — for the current site, remembered per site; reloads it
+ipcMain.handle("ck:mobile", async (e, cfg) => {
+  if (!showingSite) return { error: "no site open" };
+  const url = view.webContents.getURL(), host = hostOf(url);
+  store.mobile = store.mobile || {};
+  if (cfg && cfg.on) {
+    const prev = store.mobile[host] || {};
+    store.mobile[host] = { device: DEVICES[cfg.device] ? cfg.device : prev.device || "iphone", orient: cfg.orient === "landscape" || cfg.orient === "portrait" ? cfg.orient : prev.orient || "portrait" };
+  } else if (cfg && cfg.on === false) delete store.mobile[host];
+  saveStore();
+  const m = mobileFor(url);
+  await applyMobile(m);
+  view.webContents.reload();
+  return m ? Object.assign({ host, name: DEVICES[m.device].name }, m, devSize(m)) : { host, off: true };
+});
+ipcMain.handle("ar:settings", () => ({ mobile: showingSite ? mobileFor(view.webContents.getURL()) : null, devices: Object.fromEntries(Object.entries(DEVICES).map(([k, d]) => [k, d.name])), rip: store.rip, bypassCsp: store.bypassCsp, version: app.getVersion(), ui: store.ui, recent: store.recent, downloads: rootDir() }));
 ipcMain.on("ar:clear", async () => { await siteSession.clearStorageData(); await siteSession.clearCache(); send("ar:toast", { kind: "info", text: "Cleared cookies, storage and cache for all sites" }); });
 
 function buildMenu() {

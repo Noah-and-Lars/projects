@@ -72,6 +72,15 @@ plus four viewers for the selected file:
 
 Slots, saved layouts and the `"q "w "e` macro registers are kept in the app's settings and come back after a restart.
 
+### Mobile mode (phones and tablets)
+
+Many games load different files on phones. `:mobile on iphone` (or `pixel`, `ipad`, add `landscape`) reloads the
+current site as that device: phone user agent (and the browser's "mobile" hints), touch instead of mouse
+(`navigator.maxTouchPoints`, coarse pointer, touch events from the mouse), the device's screen size, pixel ratio and
+orientation. The site is shown at the device's size, centred in the view. The ripper then sees what the mobile version
+loads. The setting is remembered **per site** (also after a restart); `:mobile off` goes back to desktop. In the classic
+UI it's the *desktop / iPhone / Pixel / iPad* menu in the toolbar.
+
 ## Using it (classic UI)
 
 - Type or paste a link in the big box (or the address bar) and press **Enter** / **rip it**. `example.com` is fine — `https://` is added.
