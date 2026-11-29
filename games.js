@@ -491,20 +491,6 @@ window.GAMES = [
     updated: '2026-11-28T12:00:00+11:00',
     stat() { return null; },
   },
-  {
-    id: 'krillion',
-    title: 'Krillion',
-    category: 'Word',
-    tagline: 'Name as many things as you can before the category closes — the rare answers score highest.',
-    description: 'A daily word game where every prompt asks you to name as many things as you can in a category — foods, cities, movies, sports and more. Rarer answers score more points than obvious ones, so think outside the box. Play the daily challenge, then try Unlimited, Lexicon, Movies, Sports or Geography for more prompts whenever you like.',
-    controls: 'Keyboard',
-    keys: [['Type', 'Enter an answer'], ['Enter', 'Submit']],
-    path: 'krillion/index.html',
-    thumb: 'krillion/thumb.svg',
-    added: '2026-11-28T23:00:00+11:00',
-    updated: '2026-11-28T23:00:00+11:00',
-    stat() { return null; },
-  },
 ];
 
 // What's new on the home page, newest first
@@ -515,7 +501,6 @@ window.COMING_SOON = [
 ];
 
 window.NEWS = [
-  { date: '2026-11-28', game: 'krillion', headline: 'Krillion is out', imgs: ['krillion/news/1.0-word-game.jpg', 'krillion/news/1.0-gameplay.jpg'], text: 'New game: Krillion. A daily word game where you name as many things as you can in a category — the rarer your answer, the higher it scores. Play the daily challenge, then try Unlimited, Lexicon, Movies, Sports or Geography for more prompts.', post: '🔤 NEW GAME: KRILLION!\n\nName as many things as you can in a category — rarer answers score higher\n📅 Daily challenge + Unlimited, Movies, Sports, Geography and Lexicon packs\n\n#Krillion #TheArcade #WordGame' },
   { date: '2026-11-28', game: 'eaglercraft', headline: 'New: Minecraft Java Edition in your browser', text: "New game: Minecraft Java Edition. Play the full Minecraft 1.12.2 in a browser tab with no install – mine, build and survive in a block world with redstone, the Nether and the End, all vanilla mobs, and join live multiplayer servers.",
     post: "⛏️ NEW GAME: MINECRAFT JAVA EDITION!\n\nThe full Minecraft 1.12.2 experience in your browser with no download\n🏔️ Mine, build and survive in a block world\n🔴 Redstone, the Nether, the End and all vanilla mobs\n🌐 Live multiplayer servers built in\n\nOpen it on The Arcade now 👇\n\n#Minecraft #TheArcade #NewGame" },
   { date: '2026-11-28', href: 'index.html', imgs: ['news/min-specs.jpg'], headline: 'New: minimum specs for every game', text: "Home: every game's Details now has a Minimum specs section, so you can see if your computer, phone or Chromebook will run it before you start: the device, memory, processor and graphics it needs, plus the browser and internet speed for online play. The games are in four groups, from 2D games that run on almost anything to big 3D games like Storm Drop, Havoc Bay, Mile Zero and Poly Racer that need a stronger computer.",
