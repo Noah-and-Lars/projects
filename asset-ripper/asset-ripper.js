@@ -72,6 +72,7 @@ const assetRipperMain = async (launch = {}) => {
   const fmtBytes = (b) => b == null ? "?" : b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : b < 1073741824 ? (b / 1048576).toFixed(1) + " MB" : (b / 1073741824).toFixed(2) + " GB";
   const escScript = (code) => String(code).replace(/<\/(script)/gi, "<\\/$1");
   const escJson = (json) => json.replace(/</g, "\\u003c");
+  const b64Sync = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
   const shQuote = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
   const isHttp = (u) => /^https?:/i.test(u);
   const baseName = (u) => { const p = String(u).split(/[?#]/)[0]; return p.slice(p.lastIndexOf("/") + 1); };
@@ -314,7 +315,7 @@ const assetRipperMain = async (launch = {}) => {
       if (throttle.gap) throttle.nextAt = Date.now() + throttle.gap;
       throttle.inflight++;
       let r;
-      try { r = await (nativeFetchOf.get(win) || win.fetch).call(win, url, init); } finally { throttle.inflight--; }
+      try { r = await (nativeFetchOf.get(win) || win.fetch).call(win, url, Object.assign({}, init, { __arOwn: true })); } finally { throttle.inflight--; }
       if ((r.status === 429 || r.status === 503) && attempt < 10) {
         throttleHit(r);
         // Retry fresh: with cache:"force-cache" the browser would keep handing back the stored 429 forever.
@@ -374,6 +375,9 @@ const assetRipperMain = async (launch = {}) => {
         if (/HTTP 4\d\d/.test(e.message)) break;
         await sleep(400 * 2 ** attempt);
       }
+    }
+    if (lastErr && /HTTP 4(04|10)/.test(lastErr.message) && ui.wayback && ui.wayback.checked) { // gone from the site: try archive.org
+      try { const d = await wbFallback(it, signal); if (d) return d; } catch (e) { if (signal && signal.aborted) throw e; }
     }
     throw lastErr && lastErr.message === "Failed to fetch" ? new Error("blocked (CORS/network)") : lastErr;
   };
@@ -3962,24 +3966,39 @@ const assetRipperMain = async (launch = {}) => {
     return out;
   }
 
-  function makeRewriter(entries, origin) {
-    const map = new Map();
+  // relative path from one file in the rip to another ("games/a/index.html" → "img/x.png" = "../../img/x.png")
+  const relFrom = (fromPath, toPath) => {
+    const a = String(fromPath || "").split("/").slice(0, -1), b = String(toPath).replace(/^\//, "").split("/");
+    let i = 0; while (i < a.length && i < b.length - 1 && a[i] === b[i]) i++;
+    return "../".repeat(a.length - i) + b.slice(i).join("/");
+  };
+  // relative: links point from each file to the other (publish-ready: works in any folder), else root-relative (/…)
+  function makeRewriter(entries, origin, relative) {
+    const map = new Map(), known = new Set();
     for (const { url, path } of entries) {
       if (!isHttp(url)) continue;
       const p = "/" + path;
+      known.add(path.split("?")[0]);
       if (!map.has(url)) map.set(url, p);
       const nq = url.split("?")[0];
       if (!map.has(nq)) map.set(nq, p);
     }
     const rx = /https?:(?:\\?\/){2}(?:[^\s"'`()<>\\]|\\\/)+/g;
-    return (txt) => txt.replace(rx, (m) => {
-      const escd = m.includes("\\/");
-      const norm = m.replace(/\\\//g, "/").split("#")[0];
-      let hit = map.get(norm) || map.get(norm.split("?")[0]);
-      if (!hit && (norm === origin || norm.startsWith(origin + "/"))) hit = norm.slice(origin.length) || "/";
-      if (!hit) return m;
-      return escd ? hit.replace(/\//g, "\\/") : hit;
-    });
+    const out = (hit, from) => (relative && from ? relFrom(from, hit) || "./" : hit);
+    return (txt, from) => {
+      txt = txt.replace(rx, (m) => {
+        const escd = m.includes("\\/");
+        const norm = m.replace(/\\\//g, "/").split("#")[0];
+        let hit = map.get(norm) || map.get(norm.split("?")[0]);
+        if (!hit && (norm === origin || norm.startsWith(origin + "/"))) hit = norm.slice(origin.length) || "/";
+        if (!hit) return m;
+        hit = out(hit, from);
+        return escd ? hit.replace(/\//g, "\\/") : hit;
+      });
+      // publish-ready: root-relative links ("/img/a.png", url(/x), "/data/level.json") to files in the rip become relative too
+      if (relative && from) txt = txt.replace(/(["'(=]\s*)\/(?!\/)([^"'()\s?#<>]+)((?:[?#][^"'()\s<>]*)?)(?=["')\s>])/g, (m, pre, p, q) => (known.has(p) || known.has(decodeURIComponent(p)) ? pre + relFrom(from, p) + q : m));
+      return txt;
+    };
   }
 
   // Injected into exported games: a fullscreen button that appears when the mouse moves.
@@ -4019,6 +4038,10 @@ const assetRipperMain = async (launch = {}) => {
     show();
   }
   const FS_SNIPPET = "(" + fsButton.toString() + ")();";
+  const injectAfterHead = (html, tag) => (/<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + tag) : tag + html);
+  // publish-ready copies: no service worker (it would cache an old version / intercept the host's pages)
+  const NO_SW_SNIPPET = "(function(){try{var s=navigator.serviceWorker;if(!s)return;s.getRegistrations&&s.getRegistrations().then(function(r){r.forEach(function(x){x.unregister()})});" +
+    "s.register=function(){return Promise.reject(new Error('service worker disabled in this copy'))};window.__arNoSW=true}catch(e){}})();";
   const injectBeforeBodyEnd = (html, tag) => {
     const i = html.toLowerCase().lastIndexOf("</body>");
     return i >= 0 ? html.slice(0, i) + tag + html.slice(i) : html + tag;
@@ -4026,12 +4049,25 @@ const assetRipperMain = async (launch = {}) => {
 
   const SERVE_PY = String.raw`#!/usr/bin/env python3
 """Local server for this rip. Usage: python3 serve.py [port]"""
-import http.server, os, sys, webbrowser, functools
+import http.server, os, sys, webbrowser, functools, json, urllib.parse
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
 START = ""  # the ripped page (with its ?query), opened in the browser
 ROOT = os.path.dirname(os.path.abspath(__file__))
 COMPRESSED = (".gz", ".br", ".unityweb")
+# Recorded server answers (Asset Ripper "Record for replay"): requests that match are answered from _replay/.
+REPLAY = None
+try:
+    with open(os.path.join(ROOT, "_replay", "manifest.json"), encoding="utf-8") as f:
+        REPLAY = json.load(f)
+except Exception:
+    pass
+
+def fnv(b):
+    h = 0x811c9dc5
+    for x in b:
+        h = ((h ^ x) * 0x01000193) & 0xffffffff
+    return "%08x:%d" % (h, len(b))
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
@@ -4063,6 +4099,41 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             elif b"UnityWeb Compressed Content (brotli)" in head:
                 self._enc = "br"
         return super().send_head()
+
+    def replay(self, method, body=b""):
+        if not REPLAY:
+            return False
+        u = urllib.parse.urlsplit(self.path)
+        same = [e for e in REPLAY.get("http", []) if e.get("method") == method and urllib.parse.urlsplit(e.get("url", "")).path == u.path]
+        if not same:
+            return False
+        h = fnv(body) if body else ""
+        exact = [e for e in same if urllib.parse.urlsplit(e["url"]).query == u.query and (e.get("reqHash") or "") == h]
+        e = (exact or [e for e in same if h and e.get("reqHash") == h] or same)[0]
+        data = b""
+        if e.get("bodyFile"):
+            with open(os.path.join(ROOT, *e["bodyFile"].split("/")), "rb") as f:
+                data = f.read()
+        self.send_response(int(e.get("status") or 200))
+        for k, v in (e.get("headers") or {}).items():
+            if k.lower() not in ("content-length", "content-encoding", "transfer-encoding", "connection", "set-cookie"):
+                self.send_header(k, v)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if method != "HEAD":
+            self.wfile.write(data)
+        return True
+
+    def do_GET(self):
+        if REPLAY and not os.path.exists(self.translate_path(self.path)) and self.replay("GET"):
+            return
+        super().do_GET()
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(n) if n else b""
+        if not self.replay("POST", body):
+            self.send_error(404)
 
     def end_headers(self):
         if getattr(self, "_enc", None):
@@ -4131,6 +4202,28 @@ while ($l.IsListening) {
     'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0start-server.ps1" %*\r\n' +
     ':end\r\npause\r\n';
 
+  const PUBLISH_TXT = [
+    "PUBLISHING THIS COPY",
+    "",
+    "Every link in this copy is relative, so it runs from any folder on any web host (no server setup).",
+    "Only publish games and assets you have the right to share.",
+    "",
+    "GitHub Pages",
+    "  1. Create a repository on github.com (or use an existing one).",
+    "  2. Upload everything in this folder (keep the folders) — the repository root, or a sub-folder like games/mygame/.",
+    "  3. Settings → Pages → Source: deploy from a branch → main / (root) → Save.",
+    "  4. After a minute it's at https://<you>.github.io/<repo>/ (add the sub-folder if you used one).",
+    "  .nojekyll is included so files and folders starting with _ are served too.",
+    "",
+    "itch.io",
+    "  1. Zip the contents of this folder (index.html must be at the top level of the zip, not inside a folder).",
+    "  2. itch.io → Upload new project → Kind of project: HTML → upload the zip → tick \"This file will be played in the browser\".",
+    "  3. Set the embed size to the game's size and save.",
+    "",
+    "Any other host: upload the folder and open index.html through the host's address (not as a file:// page).",
+    "",
+  ].join("\n");
+
   // "Rename files too": a renamed view of each matching item (the original entry is untouched).
   function renameItemPaths(items, opts, log) {
     if (!opts.renameFiles) return items;
@@ -4188,17 +4281,38 @@ while ($l.IsListening) {
     const origin = win.location.origin;
     if (!opts.zipSrc) items = items.filter((it) => it.source !== "srcmap");
     items = renameItemPaths(items, opts, log);
-    const baseRewrite = opts.offline ? makeRewriter([...items, { url: pageUrl, path: pagePath }], origin) : null;
-    const rewrite = baseRewrite && items.refRename ? (t) => items.refRename(baseRewrite(t)) : baseRewrite;
+    const baseRewrite = opts.offline || opts.publish ? makeRewriter([...items, { url: pageUrl, path: pagePath }], origin, !!opts.publish) : null;
+    const rewrite = baseRewrite && items.refRename ? (t, from) => items.refRename(baseRewrite(t, from)) : baseRewrite;
     const stripper = wantStrip(opts) ? stripperFor(opts, ripProtector([...items.map((x) => x.url), pageUrl], pageUrl)) : null;
 
     let html = await getPageHtml(win, opts.originalHtml);
     if (stripper) html = stripper.strip(html, { html: true, base: pageUrl });
-    if (rewrite) html = rewrite(html).replace(/\s(integrity|nonce)=("[^"]*"|'[^']*')/gi, "");
+    const R = opts.replay ? replayRecording(items) : null;
+    if (R) {
+      for (let i = 0; i < R.bodies.length; i++) await zip.add("_replay/bodies/" + String(i).padStart(6, "0") + ".bin", R.bodies[i]);
+      const man = { http: R.http.map((e) => Object.assign({}, e, e.body != null ? { bodyFile: "_replay/bodies/" + String(e.body).padStart(6, "0") + ".bin" } : {})), ws: R.ws };
+      await zip.add("_replay/manifest.json", enc.encode(JSON.stringify(man, null, 1)));
+      await zip.add("_replay/replay.js", enc.encode(replayJs({ http: R.http, ws: R.ws, origin: R.origin })));
+      const up = "../".repeat(pagePath.split("/").length - 1), tag = "<" + 'script src="' + up + '_replay/replay.js"></' + "script>";
+      html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + tag) : tag + html;
+      log("Replay: " + R.http.length + " recorded response(s) + " + R.ws.length + " socket stream(s) included" + (R.dropped ? " (" + R.dropped + " too big to keep)" : ""), "ok");
+    }
+    if (rewrite) html = rewrite(html, pagePath).replace(/\s(integrity|nonce)=("[^"]*"|'[^']*')/gi, "");
+    if (opts.publish) html = injectAfterHead(html, "<" + "script>" + escScript(NO_SW_SNIPPET) + "</" + "script>");
     if (opts.fsButton) html = injectBeforeBodyEnd(html, "<" + "script>" + escScript(FS_SNIPPET) + "</" + "script>");
     await zip.add(pagePath, enc.encode(html));
     // The page may need its query (play.html?game=x): the server opens it with it, and the README says it.
     const startPath = (pagePath === "index.html" ? "" : pagePath) + new URL(pageUrl).search;
+    if (opts.publish) {
+      if (pagePath !== "index.html") {
+        const target = pagePath + new URL(pageUrl).search;
+        await zip.add("index.html", enc.encode('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + xesc(win.document.title || siteNameOf(win)) + '</title><meta http-equiv="refresh" content="0;url=' + xesc(target) + '"><' + 'script>location.replace(' + JSON.stringify(target) + ' + location.hash)</' + 'script></head><body><a href="' + xesc(target) + '">Start</a></body></html>'));
+      }
+      await zip.add("404.html", enc.encode('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Not found</title></head><body style="font:16px system-ui;padding:40px;background:#111;color:#ddd"><h1>Not found</h1><p><a href="./" style="color:#8fcf6a">Back to the game</a></p></body></html>'));
+      await zip.add(".nojekyll", new Uint8Array(0));
+      await zip.add("PUBLISH.txt", enc.encode(PUBLISH_TXT));
+      log("Publish-ready: links are relative (works in any folder), index.html + 404.html + .nojekyll + PUBLISH.txt added, service worker off", "ok");
+    }
     await zip.add("serve.py", enc.encode(SERVE_PY.replace('START = ""', "START = " + JSON.stringify(startPath).replace(/[^\x20-\x7e]/g, ""))), { mode: 0o755 });
     await zip.add("start-server.bat", enc.encode(START_BAT));
     await zip.add("start-server.ps1", enc.encode(SERVE_PS1.replace("__START__", startPath.replace(/'/g, "''")).replace(/\n/g, "\r\n")));
@@ -4295,7 +4409,7 @@ while ($l.IsListening) {
             t = t.replace(/(url\(\s*["']?)\/(?!\/)/gi, "$1" + pre + "/");
           }
           if (rewrite) {
-            t = rewrite(t);
+            t = rewrite(t, it.path);
             if (/^html?$/.test(it.inner)) t = t.replace(/\s(integrity|nonce)=("[^"]*"|'[^']*')/gi, "");
           }
           if (t !== txt) out = enc.encode(t);
@@ -4332,6 +4446,110 @@ while ($l.IsListening) {
 
 
 
+
+
+  // ───────────────────────────── Wayback Machine ─────────────────────────────
+  // Missing files (404 / 410) can come from archive.org: the CDX index finds the latest good capture and the raw copy
+  // is fetched (…/web/<timestamp>id_/<url>). "Rip a version from a date" loads the archived page and pulls its assets.
+  // Requests go through the throttle (429 / 503 back off). In the desktop app, archive.org is fetched by the app
+  // itself if the page's browser blocks it (CORS).
+  const WB = "https://web.archive.org";
+  async function wbGet(u, signal) {
+    try {
+      const r = await realFetch(state.win, u, { signal, credentials: "omit", cache: "force-cache" });
+      return { ok: r.ok, status: r.status, url: r.url || u, bytes: r.ok ? new Uint8Array(await r.arrayBuffer()) : null };
+    } catch (e) {
+      if (signal && signal.aborted) throw e;
+      if (typeof window.__arNetFetch === "function") { // desktop app: fetched by the app (no CORS), archive.org only
+        const r = await window.__arNetFetch(u);
+        if (r && r.b64 != null) { const b = atob(r.b64), out = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i); return { ok: r.status >= 200 && r.status < 300, status: r.status, url: r.url || u, bytes: out }; }
+      }
+      throw e;
+    }
+  }
+  const wbTsOf = (u) => (/\/web\/(\d{4,14})(?:id_|im_|js_|cs_)?\//.exec(u) || [])[1] || "";
+  // latest (or closest to a date) capture with status 200 → { ts, url }
+  async function wbLookup(url, signal, date) {
+    const q = WB + "/cdx/search/cdx?url=" + encodeURIComponent(url.split("#")[0]) + "&output=json&fl=timestamp,original,statuscode,mimetype&filter=statuscode:200" + (date ? "&closest=" + date + "&sort=closest&limit=1" : "&limit=-1");
+    const r = await wbGet(q, signal);
+    if (!r.ok || !r.bytes) return null;
+    let rows; try { rows = JSON.parse(new TextDecoder().decode(r.bytes)); } catch { return null; }
+    if (!Array.isArray(rows) || rows.length < 2) return null;
+    const row = rows[rows.length - 1];
+    return { ts: row[0], url: row[1] || url };
+  }
+  async function wbFetchFile(url, signal, date) {
+    const cap = await wbLookup(url, signal, date);
+    if (!cap) return null;
+    const r = await wbGet(WB + "/web/" + cap.ts + "id_/" + cap.url, signal);
+    if (!r.ok || !r.bytes) return null;
+    return { data: r.bytes, ts: wbTsOf(r.url) || cap.ts };
+  }
+  // called by getData when a file 404s and the Wayback option is on
+  async function wbFallback(it, signal) {
+    if (!isHttp(it.url) || /web\.archive\.org/.test(it.url)) return null;
+    const got = await wbFetchFile(it.url, signal);
+    if (!got) return null;
+    it.source = "wayback"; it.wbTs = got.ts; it.size = got.data.length;
+    log("Wayback: " + it.path + " restored from the " + got.ts.slice(0, 4) + "-" + got.ts.slice(4, 6) + "-" + got.ts.slice(6, 8) + " capture", "ok");
+    scheduleRender();
+    return got.data;
+  }
+  // every ticked http file that the site no longer serves → try the archive
+  async function wbFillMissing(items, { log, progress, signal }) {
+    const list = items.filter((it) => isHttp(it.url) && !it.blob && !captured.has(it.url) && it.source !== "wayback");
+    let done = 0, missing = 0, restored = 0;
+    log("Wayback: checking " + list.length + " file(s) for ones the site no longer has…");
+    await pool(list, 3, async (it) => {
+      try {
+        const r = await realFetch(it.win || state.win, it.url, { method: "HEAD", cache: "no-store", signal });
+        if (r.status === 404 || r.status === 410) { missing++; const got = await wbFetchFile(it.url, signal); if (got) { it.source = "wayback"; it.wbTs = got.ts; it.size = got.data.length; it.blob = new Blob([got.data]); restored++; } }
+      } catch (e) { if (signal && signal.aborted) throw e; }
+      finally { progress(++done, list.length, 0, it.path); }
+    }, signal);
+    const msg = "Wayback: " + missing + " missing file(s), " + restored + " restored from archive.org";
+    log(msg, restored ? "ok" : "");
+    scheduleRender();
+    return msg;
+  }
+  // "rip a version from a date": the archived page + the assets it references (and files its CSS references)
+  async function wbVersion(date, { log, progress, signal }) {
+    const d = String(date || "").replace(/\D/g, "").slice(0, 14);
+    if (d.length < 4) { const m = "Wayback: give a date like 2023 or 2023-05 or 2023-05-12"; log(m, "warn"); return m; }
+    const page = state.win.location.href.split("#")[0], origin = new URL(page).origin;
+    log("Wayback: loading the " + date + " version of " + page + "…");
+    const cap = await wbLookup(page, signal, d); // the capture closest to that date (no redirect needed)
+    const pr = await wbGet(WB + "/web/" + (cap ? cap.ts : d) + "id_/" + (cap ? cap.url : page), signal);
+    if (!pr.ok || !pr.bytes) { const m = "Wayback: no capture of this page near " + date + " (HTTP " + pr.status + ")"; log(m, "warn"); return m; }
+    const ts = (cap && cap.ts) || wbTsOf(pr.url) || d, day = ts.slice(0, 8), base = "_wayback/" + day + "/";
+    const html = new TextDecoder().decode(pr.bytes);
+    addVirtual(base + (pagePathOf(state.win) || "index.html"), pr.bytes, "wayback", { wbTs: ts, wbUrl: page });
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const refs = new Set();
+    const add = (v, from) => { if (!v || /^(data:|blob:|javascript:|#|mailto:|about:)/i.test(v)) return; try { const u = new URL(v, from).href.split("#")[0]; if (isHttp(u) && !/web\.archive\.org/.test(u)) refs.add(u); } catch {} };
+    doc.querySelectorAll("script[src],img[src],audio[src],video[src],source[src],embed[src],track[src],iframe[src]").forEach((n) => add(n.getAttribute("src"), page));
+    doc.querySelectorAll("link[href]").forEach((n) => { if (/stylesheet|icon|preload|modulepreload|manifest/i.test(n.rel)) add(n.getAttribute("href"), page); });
+    doc.querySelectorAll("[style]").forEach((n) => { for (const m of n.getAttribute("style").matchAll(/url\(\s*['"]?([^'")]+)/g)) add(m[1], page); });
+    for (const s of doc.querySelectorAll("script:not([src]),style")) for (const m of s.textContent.matchAll(new RegExp("[\"'`(]([\\w\\-./@%~+]+\\.(?:" + ASSET_EXT + "))(?:\\?[^\"'`)\\s]*)?[\"'`)]", "gi"))) add(m[1], page);
+    let done = 0, got = 0, total = refs.size;
+    const queue = [...refs].slice(0, 400), seen = new Set(queue);
+    const one = async (u) => {
+      try {
+        const r = await wbGet(WB + "/web/" + ts + "id_/" + u, signal);
+        if (!r.ok || !r.bytes) return;
+        const t = wbTsOf(r.url) || ts, uo = new URL(u);
+        const p = base + (uo.origin === origin ? "" : "_external/" + uo.host.replace(/[^\w.\-]/g, "_") + "/") + (uo.pathname.replace(/^\/+/, "") || "index.html");
+        if (addVirtual(p, r.bytes, "wayback", { wbTs: t, wbUrl: u })) got++;
+        if (/\.css(\?|$)/i.test(u)) { const css = new TextDecoder().decode(r.bytes); for (const m of css.matchAll(/url\(\s*['"]?([^'")]+)/g)) { try { const v = new URL(m[1], u).href; if (isHttp(v) && !seen.has(v) && seen.size < 600) { seen.add(v); queue.push(v); total++; } } catch {} } }
+      } catch (e) { if (signal && signal.aborted) throw e; }
+      finally { progress(++done, total, 0, u); }
+    };
+    for (let i = 0; i < queue.length; i += 3) await Promise.all(queue.slice(i, i + 3).map(one));
+    const msg = "Wayback: the " + day.slice(0, 4) + "-" + day.slice(4, 6) + "-" + day.slice(6, 8) + " version → page + " + got + " file(s) under " + base;
+    log(msg, got ? "ok" : "");
+    scheduleRender();
+    return msg;
+  }
 
   // ───────────────────────────── runtime memory / file-system dump ─────────────────────────────
   // Emscripten / Unity games keep a file system in memory (Module.FS, FS, unityInstance.Module.FS, IDBFS mounts) with
@@ -5305,6 +5523,25 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
     window.__gallery = { files: files.length, render, openDetail: (p) => openDetail(files.find((f) => f.p === p)) };
   }
 
+  // ───────────────────────────── offline replay (recorded responses) ─────────────────────────────
+  function replayRecording(items) {
+    const rec = state.win.__arRec;
+    if (!rec || (!rec.http.length && !rec.ws.length)) return null;
+    const inRip = new Set(items.map((it) => it.url.split("#")[0]));
+    const http = [], bodies = [];
+    for (const e of rec.http) {
+      // a same-origin file without a query is served from the rip itself; everything else (APIs, other origins) is answered from the recording
+      if (e.method === "GET" && e.status === 200 && inRip.has(e.url.split("#")[0]) && !e.url.includes("?") && e.url.startsWith(state.win.location.origin + "/")) continue;
+      const o = { method: e.method, url: e.url, reqHash: e.reqHash || "", status: e.status, statusText: e.statusText || "", headers: e.headers || {}, t: e.t };
+      if (e.body) { o.body = bodies.length; bodies.push(e.body); }
+      http.push(o);
+    }
+    const ws = rec.ws.map((x) => ({ url: x.url, protocols: x.protocols, protocol: x.protocol || "", msgs: x.msgs.map((m) => ({ dir: m.dir, t: m.t, text: m.text, b64: m.b64 })) }));
+    return http.length || ws.length ? { http, ws, bodies, dropped: rec.dropped, origin: state.win.location.origin } : null;
+  }
+  const replayJs = (R) => "(function(){var NF=window.fetch.bind(window),base=(document.currentScript&&document.currentScript.src||'').replace(/replay\\.js([?#].*)?$/,'');" +
+    "var R=" + escJson(JSON.stringify(R)) + ";(" + escScript(replayRuntime.toString()) + ")(R,function(e){return NF(base+'bodies/'+String(e.body).padStart(6,'0')+'.bin').then(function(r){return r.arrayBuffer()}).then(function(b){return new Uint8Array(b)})});})();\n";
+
   // ───────────────────────────── standalone HTML ─────────────────────────────
   const dataBlock = (id, b64) => "<" + 'script type="application/octet-stream" data-vfs="' + id + '">' + b64 + "</" + "script>";
   const blobRuntime =
@@ -5568,7 +5805,15 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
       files: files.filter(Boolean),
       fs: opts.fsButton ? FS_SNIPPET : null,
     };
-    const boot = "(" + vfsBoot.toString() + ")(" + escJson(JSON.stringify(M)) + ");";
+    const R = opts.replay ? replayRecording(items) : null;
+    let boot = "(" + vfsBoot.toString() + ")(" + escJson(JSON.stringify(M)) + ");";
+    if (R) {
+      R.bodies.forEach((b, i) => blocks.push(dataBlock("r" + i, b64Sync(b))));
+      boot += "(function(){var RB={};document.querySelectorAll('script[data-vfs^=\"r\"]').forEach(function(s){RB[s.getAttribute('data-vfs')]=s.textContent.trim()});" +
+        "var dec=function(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};" +
+        "(" + replayRuntime.toString() + ")(" + escJson(JSON.stringify({ http: R.http, ws: R.ws, origin: R.origin })) + ",function(e){return Promise.resolve(dec(RB['r'+e.body]||''))});})();";
+      log("Replay: " + R.http.length + " recorded response(s) + " + R.ws.length + " socket stream(s) included", "ok");
+    }
     const name = siteNameOf(win);
     triggerDownload([
       '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + name + '</title></head><body style="background:#000">',
@@ -6211,6 +6456,9 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
   ui.botMin = el("input", { type: "number", min: "0.1", max: "120", step: "0.5", value: "5", className: "num", "aria-label": "Bot minutes", title: "How long the bot plays (minutes)" });
   ui.botIdle = el("input", { type: "number", min: "0.1", max: "60", step: "0.5", value: "2", className: "num", "aria-label": "Bot idle stop", title: "Stop early after this many minutes without new files" });
   ui.botBtn = btn("start bot", null, "k k-yel", "Play the game for a while (press Play, click the canvas, walk with the keys, open menus) to catch files that load later");
+  ui.wbBtn = btn("fill missing", null, "k k-cya", "Find files the site no longer serves (404) and restore them from the Wayback Machine");
+  ui.wbDate = el("input", { type: "text", placeholder: "2023-05", className: "num", "aria-label": "Wayback date", title: "Year, year-month or year-month-day", spellcheck: false });
+  ui.wbVerBtn = btn("rip version", null, "k k-cya", "Load the archived page from that date and pull its files (→ _wayback/<date>/)");
   ui.memBtn = btn("dump memory", null, "k k-org", "Emscripten / Unity games: read every file in the game's in-memory file system (and optionally carve the WASM heap) → _runtime/");
   ui.unpackBtn = btn("unpack now", null, "k k-mag", "Unpack bundles in the ticked files (or all files) into virtual files you can preview, flag and download");
   ui.forget = tool("tool", "Forget session", "Clear what is saved for this site: assets, feed, players, settings");
@@ -6228,6 +6476,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
         group("Capture", [
           opt("live", "Live capture", "Catch new requests and blob: URLs while you play", true),
           opt("capture", "Capture response bodies", "Keep fetch/XHR responses in memory (≤ 768 MB)", false),
+          opt("recReplay", "Record for replay", "keep API / XHR responses + WebSocket streams so offline copies answer like the server (≤ 256 MB) · saved on: from page load", false),
           opt("captureGpu", "Capture GPU textures + shaders", "WebGL uploads → _gpu/ (PNG, KTX, .vert/.frag) · ≤ 512 MB · saved on: starts at page load", false),
         ]),
         group("Scanning", [
@@ -6272,6 +6521,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
           opt("original", "Original HTML source", "Use the page as served, not the live DOM", true),
           opt("unpack", "Unpack bundles", "Unity .data, Emscripten packages, GLB textures", true),
           opt("manifest", "Manifest + SHA-256", "Adds _ripper/manifest.json", true),
+          opt("publish", "Publish-ready", "relative links (runs from any folder / host), index.html + 404.html + .nojekyll + PUBLISH.txt, no service worker", false),
           opt("zipSrc", "Include original sources", "rebuilt source-map files (_src/) go into the zip too", false),
           opt("stream", "Stream to disk", "Write directly to a file — for huge games", false),
           opt("splitZip", "Split into parts", "several smaller zips instead of one big one; files are not changed", false),
@@ -6307,6 +6557,12 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
           optRow("Stop early", "minutes with nothing new", ui.botIdle),
           opt("botAi", "AI picks the moves", "screenshots go to Claude (your key) — shows the cost first", false),
           optRow("Start", "stop with the cancel button", ui.botBtn),
+        ]),
+        group("Wayback Machine", [
+          opt("wayback", "Fall back to archive.org", "a file that 404s is fetched from its latest Wayback capture (marked wayback + date)", false),
+          optRow("Missing files", "check the ticked files (or all) and restore 404s", ui.wbBtn),
+          optRow("Version from", "date", ui.wbDate),
+          optRow("Rip that version", "archived page + its files → _wayback/<date>/", ui.wbVerBtn),
         ]),
         group("Runtime memory", [
           opt("memHeap", "Carve the heap", "also scan the WASM heap for PNG / OGG / WAV / GLB / ZIP (slower)", false),
@@ -7159,7 +7415,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
 
   const opts = () => ({
     stealth: ui.stealth.checked, deep: ui.deep.checked, offline: ui.offline.checked, originalHtml: ui.original.checked,
-    unpack: ui.unpack.checked, manifest: ui.manifest.checked, zipSrc: ui.zipSrc.checked, stream: ui.stream.checked && !ui.stream.disabled,
+    unpack: ui.unpack.checked, manifest: ui.manifest.checked, zipSrc: ui.zipSrc.checked, replay: ui.recReplay.checked, publish: ui.publish.checked, stream: ui.stream.checked && !ui.stream.disabled,
     concurrency: ui.turbo.checked ? 24 : Math.max(1, Math.min(16, +ui.conc.value || 6)), standaloneMode: ui.mode.value, fsButton: ui.fsBtn.checked,
     strip: ui.strip.checked, ...stripSettings(),
     splitBytes: ui.splitZip.checked ? Math.max(1, Math.min(4000, +ui.splitMB.value || 30)) * 1048576 : 0,
@@ -7382,6 +7638,8 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
   const unpackKinds = () => [["unity", ui.upUnity], ["rpgmaker", ui.upRpg], ["atlas", ui.upAtlas], ["pck", ui.upPck], ["construct", ui.upC3]].filter(([, c]) => c.checked).map(([k]) => k);
   ui.pcBtn.onclick = () => run((ctx) => runPlayCanvas(ctx));
   ui.aaBtn.onclick = () => run((ctx) => runAddressables(ctx));
+  ui.wbBtn.onclick = () => run((ctx) => wbFillMissing(treeItems(), ctx));
+  ui.wbVerBtn.onclick = () => run((ctx) => wbVersion(ui.wbDate.value, ctx));
   ui.memBtn.onclick = () => run((ctx) => memoryDump(ctx, { heap: ui.memHeap.checked }));
   ui.botBtn.onclick = () => run(async (ctx) => {
     const minutes = Math.max(0.05, +ui.botMin.value || 5), idleStop = Math.max(0.05, +ui.botIdle.value || 2), ai = ui.botAi.checked;
@@ -8289,7 +8547,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
     flagged: { type: "boolean", description: "Only files flagged for copyright notices, licenses or official names" },
   };
   const OPTION_KEYS = { deep: "deep", stealth: "stealth", live: "live", capture: "capture", monitor: "monitor", offline: "offline", unpack: "unpack", manifest: "manifest",
-    strip_links: "strip", strip_domains: "stripDomains", split_zip: "splitZip", press_play: "pressPlay", stay_in_folder: "stayFolder", fullscreen_button: "fsBtn", turbo: "turbo", zip_src: "zipSrc", capture_gpu: "captureGpu" };
+    strip_links: "strip", strip_domains: "stripDomains", split_zip: "splitZip", press_play: "pressPlay", stay_in_folder: "stayFolder", fullscreen_button: "fsBtn", turbo: "turbo", publish: "publish", zip_src: "zipSrc", capture_gpu: "captureGpu", wayback: "wayback", record_replay: "recReplay" };
   const AGENT_TOOLS = [
     { name: "get_status", description: "Current state of the panel: page, engine, file counts by type, how many are selected and flagged, whether a task is running, and the main settings.",
       input_schema: { type: "object", properties: {}, additionalProperties: false } },
@@ -8317,6 +8575,8 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
       input_schema: { type: "object", properties: {}, additionalProperties: false } },
     { name: "unity_addressables", description: "Read the Unity Addressables catalog (StreamingAssets/aa/settings.json + catalog.json, found by probing if the game hasn't loaded it): lists every group, bundle and asset key (addresses, labels, types), adds the bundles the game never loaded and unpacks them. Returns the listing.",
       input_schema: { type: "object", properties: { fetch_bundles: { type: "boolean" }, unpack: { type: "boolean" } }, additionalProperties: false } },
+    { name: "wayback", description: "Wayback Machine (archive.org): action=missing restores files the site no longer serves (404) from their latest capture; action=version with date (2023, 2023-05, 2023-05-12) loads the archived page from that date and pulls its files into _wayback/<date>/. Requests are throttled.",
+      input_schema: { type: "object", properties: { action: { type: "string", enum: ["missing", "version"] }, date: { type: "string" } }, required: ["action"], additionalProperties: false } },
     { name: "memory_dump", description: "For Emscripten / Unity WebGL games that are running: read every file in the game's in-memory file system (Module.FS / FS / unityInstance.Module.FS, including IDBFS mounts and files unpacked at runtime) into _runtime/fs/…, and with heap=true carve PNG / OGG / WAV / GLB / ZIP data out of the WASM heap into _runtime/heap/….",
       input_schema: { type: "object", properties: { heap: { type: "boolean" } }, additionalProperties: false } },
     { name: "auto_play", description: "Play the game for a while so files that only load later (levels, menus, sounds) get captured: presses Play/Start, clicks a grid over the game canvas, walks with WASD/arrows/space/enter, opens menus; never clicks logout/delete/buy-style things and stops if the page leaves the site. ai=true sends screenshots to Claude to pick the moves (costs money: the user is asked first, with an estimate). Returns a summary.",
@@ -8337,9 +8597,11 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
       input_schema: { type: "object", properties: { name: { type: "string", enum: Object.keys(OPTION_KEYS) }, on: { type: "boolean" } }, required: ["name", "on"], additionalProperties: false } },
     { name: "download_zip", description: "Download the ticked files as a zip (with the page, so it runs offline). The user is asked first.",
       input_schema: { type: "object", properties: {
-        split_mb: { type: "integer", minimum: 0, maximum: 4000, description: "Split into parts of this many MB (0 = one zip; omit = panel setting)" } }, additionalProperties: false } },
-    { name: "download_standalone", description: "Download the ticked files packed into a single standalone HTML file that runs offline. The user is asked first.",
-      input_schema: { type: "object", properties: {}, additionalProperties: false } },
+        split_mb: { type: "integer", minimum: 0, maximum: 4000, description: "Split into parts of this many MB (0 = one zip; omit = panel setting)" },
+        replay: { type: "boolean", description: "include the recorded API / socket responses so the offline copy answers like the server (needs 'record for replay')" },
+        publish: { type: "boolean", description: "publish-ready: relative links so it runs from any folder / host (GitHub Pages, itch.io), index.html + 404.html + .nojekyll + PUBLISH.txt, no service worker" } }, additionalProperties: false } },
+    { name: "download_standalone", description: "Download the ticked files packed into a single standalone HTML file that runs offline (replay=true includes recorded API / socket responses). The user is asked first.",
+      input_schema: { type: "object", properties: { replay: { type: "boolean" } }, additionalProperties: false } },
   ].map((t) => ({ ...t, eager_input_streaming: true }));
 
   // The SDK's tolerant JSON parser can hand back a truncated object, so check every input against its schema.
@@ -8499,6 +8761,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
       case "tag_files": return await panelTask(aiTagAll);
       case "playcanvas_project": return await panelTask((ctx) => runPlayCanvas(ctx));
       case "unity_addressables": return await panelTask((ctx) => runAddressables(ctx, { fetchBundles: input.fetch_bundles !== false, unpack: input.unpack !== false }));
+      case "wayback": return await panelTask((ctx) => (input.action === "version" ? wbVersion(input.date, ctx) : wbFillMissing(treeItems(), ctx)));
       case "memory_dump": return await panelTask((ctx) => memoryDump(ctx, { heap: input.heap != null ? !!input.heap : ui.memHeap.checked }));
       case "auto_play": {
         const minutes = Math.max(0.05, Math.min(120, +input.minutes || 5)), idleStop = Math.max(0.05, +input.idle_stop_minutes || 2);
@@ -8568,6 +8831,8 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
         if (!sel.length) return "Nothing is ticked, so there's nothing to download.";
         const o = opts();
         if (input.split_mb != null) o.splitBytes = input.split_mb > 0 ? input.split_mb * 1048576 : 0;
+        if (input.replay != null) o.replay = !!input.replay;
+        if (input.publish != null) o.publish = !!input.publish;
         const size = sel.reduce((s, x) => s + (x.size || 0), 0);
         if (!(await aiConfirm("download " + sel.length + " file(s) (" + fmtBytes(size) + ") as " + (o.splitBytes ? "zip parts of " + fmtBytes(o.splitBytes) : "a zip")))) return "The user declined the download.";
         return await panelTask((ctx) => exportZip(sel, o, ctx));
@@ -8576,7 +8841,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
         const sel = selected();
         if (!sel.length) return "Nothing is ticked, so there's nothing to download.";
         if (!(await aiConfirm("download " + sel.length + " file(s) packed into one standalone HTML file"))) return "The user declined the download.";
-        return await panelTask((ctx) => exportStandalone(sel, opts(), ctx));
+        return await panelTask((ctx) => exportStandalone(sel, Object.assign(opts(), input.replay != null ? { replay: !!input.replay } : {}), ctx));
       }
     }
     throw new Error("unknown tool " + name);
@@ -8794,7 +9059,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
     del(k) { try { window[area].removeItem(PKEY + "." + k); } catch {} },
   });
   const sess = store("sessionStorage"), local = store("localStorage");
-  const OPT_KEYS = ["memHeap", "botAi", "captureGpu", "zipSrc", "upUnity", "upRpg", "upAtlas", "upPck", "upC3", "live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains", "keepAlive", "turbo", "pressPlay", "stayFolder", "splitZip", "aiRemember", "aiAgent", "aiConfirm", "renameFiles", "treeDeps", "treeBundles", "treeHashes"];
+  const OPT_KEYS = ["publish", "recReplay", "wayback", "memHeap", "botAi", "captureGpu", "zipSrc", "upUnity", "upRpg", "upAtlas", "upPck", "upC3", "live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains", "keepAlive", "turbo", "pressPlay", "stayFolder", "splitZip", "aiRemember", "aiAgent", "aiConfirm", "renameFiles", "treeDeps", "treeBundles", "treeHashes"];
   const FIELD_KEYS = ["conc", "agentsN", "exMax", "exPar", "exTime", "splitMB", "aiModel", "mode", "sort", "stripWith", "stripKeep", "stripScope", "stripWords", "stripWordsWith", "nameScope", "treeFmt"];
 
   const saveSettings = () => local.set("settings", {
@@ -9048,6 +9313,8 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
   if (!restored) log("Asset Ripper ready · keep live capture on and play to catch lazily loaded assets · 1-6 tabs, / search");
   if (launch.auto) log("Reopened automatically after page load (userscript)", "ok");
   ui.captureGpu.addEventListener("change", () => { if (ui.captureGpu.checked) gpuStart(); else gpuStop(); });
+  ui.recReplay.addEventListener("change", () => { if (ui.recReplay.checked) { const r = installRecorder(state.win); if (r) { r.on = true; log("Recording API / XHR responses + WebSocket streams for offline replay" + (r.http.length ? " (" + r.http.length + " so far)" : " · reload with it on to record the loading screen too"), "ok"); } } else if (state.win.__arRec) { state.win.__arRec.on = false; log("Replay recording paused"); } });
+  if (state.win.__arRec) { ui.recReplay.checked = true; } else if (ui.recReplay.checked) installRecorder(state.win);
   if (ui.captureGpu.checked || (state.win && state.win.__arGpu)) { ui.captureGpu.checked = true; gpuStart(); }
   sess.set("armed", 1);
   if (shell) setupShell(shell); // scans each time the framed page loads
@@ -9132,6 +9399,232 @@ const sGet = (k) => { try { return sessionStorage.getItem(PKEY + "." + k); } cat
 const lGet = (k) => { try { return localStorage.getItem(PKEY + "." + k); } catch { return null; } };
 // Inside the Asset Ripper desktop app the panel always opens, and the app handles reloads itself.
 const armed = () => window.__arApp === true || sGet("armed") === "1" || lGet("autoOpen") === "1";
+
+// ───────────────────────────── record (for offline replay) ─────────────────────────────
+// Records fetch / XHR responses (status, headers, body; POST bodies hashed) — also cross-origin APIs the page can
+// read — and WebSocket message streams, so an offline copy can answer the game's requests the way the server did.
+// Installed in the early pre-hooks when "Record for replay" is saved on, or when switched on later. Size-capped.
+function installRecorder(win, limits) {
+  if (win.__arRec) return win.__arRec;
+  const rec = { http: [], ws: [], bytes: 0, max: (limits && limits.maxBytes) || 256 * 1048576, perFile: 32 * 1048576, dropped: 0, restore: [], on: true };
+  Object.defineProperty(win, "__arRec", { value: rec, configurable: true, writable: true, enumerable: false });
+  const t0 = Date.now();
+  const fnv = (u8) => { let h = 0x811c9dc5; for (let i = 0; i < u8.length; i++) h = Math.imul(h ^ u8[i], 0x01000193); return (h >>> 0).toString(16).padStart(8, "0") + ":" + u8.length; };
+  const enc = new TextEncoder();
+  const bodyBytes = async (b) => {
+    if (b == null) return null;
+    if (typeof b === "string") return enc.encode(b);
+    if (b instanceof win.URLSearchParams) return enc.encode(b.toString());
+    if (b instanceof ArrayBuffer) return new Uint8Array(b);
+    if (ArrayBuffer.isView(b)) return new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+    if (win.Blob && b instanceof win.Blob) return new Uint8Array(await b.arrayBuffer());
+    if (win.FormData && b instanceof win.FormData) { const parts = []; b.forEach((v, k) => parts.push(k + "=" + (typeof v === "string" ? v : "[file " + (v.name || "") + " " + v.size + "]"))); return enc.encode(parts.join("&")); }
+    return null;
+  };
+  const keep = (e, body) => {
+    if (!rec.on) return;
+    if (body && body.length > rec.perFile) { rec.dropped++; return; }
+    if (body && rec.bytes + body.length > rec.max) { rec.dropped++; return; }
+    if (body) rec.bytes += body.length;
+    e.body = body; e.t = Date.now() - t0;
+    if (rec.http.length < 20000) rec.http.push(e); else rec.dropped++;
+  };
+  // fetch
+  try {
+    const of = win.fetch;
+    win.fetch = function (input, init) {
+      const p = of.apply(this, arguments);
+      try {
+        const isReq = input && typeof input === "object" && typeof input.url === "string";
+        const url = new URL(isReq ? input.url : String(input), win.location.href).href;
+        const method = String((init && init.method) || (isReq && input.method) || "GET").toUpperCase();
+        const reqBody = init && init.body != null ? bodyBytes(init.body) : isReq && method !== "GET" && method !== "HEAD" ? input.clone().arrayBuffer().then((x) => new Uint8Array(x), () => null) : Promise.resolve(null);
+        if (/^https?:/.test(url) && !/^https:\/\/api\.anthropic\.com\//.test(url) && !(init && init.__arOwn)) p.then(async (r) => {
+          if (r.type === "opaque") return;
+          const copy = r.clone(); // right away: the page may read the body before our next await
+          const rb = await reqBody, headers = {};
+          r.headers.forEach((v, k) => { if (!/^(set-cookie|content-encoding|content-length|transfer-encoding)$/i.test(k)) headers[k] = v; });
+          const body = new Uint8Array(await copy.arrayBuffer());
+          keep({ kind: "fetch", method, url, reqHash: rb && rb.length ? fnv(rb) : "", reqText: rb && rb.length < 2048 ? new TextDecoder().decode(rb) : undefined, status: r.status, statusText: r.statusText, headers, redirected: r.redirected ? r.url : undefined }, body);
+        }).catch(() => {});
+      } catch {}
+      return p;
+    };
+    rec.restore.push(() => { win.fetch = of; });
+  } catch {}
+  // XMLHttpRequest
+  try {
+    const X = win.XMLHttpRequest.prototype, oOpen = X.open, oSend = X.send;
+    X.open = function (m, u) { try { this.__arRecInfo = { method: String(m || "GET").toUpperCase(), url: new URL(String(u), win.location.href).href }; } catch {} return oOpen.apply(this, arguments); };
+    X.send = function (b) {
+      const info = this.__arRecInfo;
+      if (info && /^https?:/.test(info.url)) {
+        const rbP = bodyBytes(b);
+        this.addEventListener("loadend", async () => {
+          try {
+            if (!this.status) return;
+            const rb = await rbP, headers = {};
+            for (const line of String(this.getAllResponseHeaders() || "").trim().split(/[\r\n]+/)) { const i = line.indexOf(":"); if (i > 0) { const k = line.slice(0, i).trim().toLowerCase(); if (!/^(set-cookie|content-encoding|content-length|transfer-encoding)$/.test(k)) headers[k] = line.slice(i + 1).trim(); } }
+            let body = null;
+            const rt = this.responseType;
+            if (rt === "" || rt === "text") body = enc.encode(this.responseText);
+            else if (rt === "arraybuffer" && this.response) body = new Uint8Array(this.response);
+            else if (rt === "blob" && this.response) body = new Uint8Array(await this.response.arrayBuffer());
+            else if (rt === "json") body = enc.encode(JSON.stringify(this.response));
+            else if (rt === "document" && this.response) body = enc.encode(this.response.documentElement.outerHTML);
+            keep({ kind: "xhr", method: info.method, url: this.responseURL || info.url, reqHash: rb && rb.length ? fnv(rb) : "", reqText: rb && rb.length < 2048 ? new TextDecoder().decode(rb) : undefined, status: this.status, statusText: this.statusText, headers }, body);
+          } catch {}
+        }, { once: true });
+      }
+      return oSend.apply(this, arguments);
+    };
+    rec.restore.push(() => { X.open = oOpen; X.send = oSend; });
+  } catch {}
+  // WebSocket streams
+  try {
+    const WS = win.WebSocket, oSend = WS.prototype.send;
+    const b64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+    const P = function WebSocket(url, protocols) {
+      const ws = protocols === undefined ? new WS(url) : new WS(url, protocols);
+      const s = { url: new URL(String(url), win.location.href).href, protocols: protocols === undefined ? [] : [].concat(protocols), t: Date.now() - t0, msgs: [], open: 0 };
+      if (rec.ws.length < 200) rec.ws.push(s);
+      const push = (m) => { if (rec.on && s.msgs.length < 20000) s.msgs.push(m); };
+      ws.addEventListener("open", () => { s.open = Date.now() - t0; s.protocol = ws.protocol; });
+      ws.addEventListener("message", (e) => {
+        const at = Date.now() - t0;
+        if (typeof e.data === "string") push({ dir: "in", t: at, text: e.data });
+        else if (e.data instanceof ArrayBuffer) push({ dir: "in", t: at, b64: b64(new Uint8Array(e.data)) });
+        else if (e.data && e.data.arrayBuffer) { const m = { dir: "in", t: at, b64: "" }; push(m); e.data.arrayBuffer().then((x) => { m.b64 = b64(new Uint8Array(x)); m.blob = true; }); }
+      });
+      ws.addEventListener("close", (e) => { s.close = { t: Date.now() - t0, code: e.code, reason: e.reason }; });
+      ws.__arRecS = s;
+      return ws;
+    };
+    P.prototype = WS.prototype; Object.setPrototypeOf(P, WS);
+    for (const k of ["CONNECTING", "OPEN", "CLOSING", "CLOSED"]) try { Object.defineProperty(P, k, { value: WS[k] }); } catch {}
+    WS.prototype.send = function (d) {
+      const s = this.__arRecS;
+      if (s && rec.on && s.msgs.length < 20000) { const at = Date.now() - t0; if (typeof d === "string") s.msgs.push({ dir: "out", t: at, text: d }); else if (d instanceof ArrayBuffer || ArrayBuffer.isView(d)) s.msgs.push({ dir: "out", t: at, b64: b64(new Uint8Array(d.buffer || d, d.byteOffset || 0, d.byteLength)) }); }
+      return oSend.apply(this, arguments);
+    };
+    win.WebSocket = P;
+    rec.restore.push(() => { if (win.WebSocket === P) win.WebSocket = WS; WS.prototype.send = oSend; });
+  } catch {}
+  rec.stop = () => { rec.restore.forEach((f) => { try { f(); } catch {} }); rec.restore = []; try { delete win.__arRec; } catch {} };
+  return rec;
+}
+
+// Runs inside exported copies (zip page / standalone). R = { http: [...entries with body refs], ws: [...] }; body(e) →
+// Promise<Uint8Array>. Answers fetch / XHR from the recording (exact match, else the closest one on the same path),
+// and replays WebSocket server messages in order with a fake socket that accepts sends.
+function replayRuntime(R, body) {
+  "use strict";
+  if (window.__arReplay) return;
+  const VOLATILE = /^(t|ts|_|time|timestamp|nonce|cb|cachebust|cache|rnd|rand|random|r|sig|token|_t|__t|uid|sid|session|v_t)$/i;
+  // the offline copy's own origin stands for the recorded site's origin
+  const here = location.origin, mapO = (u) => (R.origin && /^https?:/.test(here) && String(u).startsWith(here + "/") ? R.origin + String(u).slice(here.length) : u);
+  const norm = (u) => { try { const x = new URL(mapO(new URL(u, location.href).href)); const q = [...x.searchParams.entries()].filter(([k]) => !VOLATILE.test(k)).sort((a, b) => (a[0] + "=" + a[1]).localeCompare(b[0] + "=" + b[1])); return { path: x.origin + x.pathname, q, key: x.origin + x.pathname + "?" + q.map((p) => p.join("=")).join("&") }; } catch { return { path: String(u), q: [], key: String(u) }; } };
+  const byKey = new Map(), byPath = new Map();
+  for (const e of R.http) { const n = norm(e.url); e._n = n; const k = e.method + " " + n.key + " " + (e.reqHash || ""); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(e); const pk = e.method + " " + n.path; if (!byPath.has(pk)) byPath.set(pk, []); byPath.get(pk).push(e); }
+  const used = new Map();
+  const pick = (list) => { const i = used.get(list) || 0; used.set(list, i + 1); return list[Math.min(i, list.length - 1)]; }; // repeated calls get the recorded responses in order
+  const fnv = (u8) => { let h = 0x811c9dc5; for (let i = 0; i < u8.length; i++) h = Math.imul(h ^ u8[i], 0x01000193); return (h >>> 0).toString(16).padStart(8, "0") + ":" + u8.length; };
+  const find = (method, url, reqHash) => {
+    const n = norm(url);
+    const exact = byKey.get(method + " " + n.key + " " + (reqHash || ""));
+    if (exact) return pick(exact);
+    const same = byPath.get(method + " " + n.path) || (method === "HEAD" ? byPath.get("GET " + n.path) : null);
+    if (!same) return null;
+    // closest: most query parameters in common (timestamps / nonces differ)
+    let best = null, score = -1;
+    for (const e of same) { let s2 = 0; for (const p of n.q) if (e._n.q.some((x) => x[0] === p[0] && x[1] === p[1])) s2 += 2; else if (e._n.q.some((x) => x[0] === p[0])) s2 += 1; if (reqHash && e.reqHash === reqHash) s2 += 5; if (s2 > score) { score = s2; best = e; } }
+    return best;
+  };
+  window.__arReplay = { entries: R.http.length, sockets: R.ws.length, hits: 0, misses: [], find: (m, u) => !!find(m, u) };
+  const enc = new TextEncoder();
+  const reqBytes = async (b) => { if (b == null) return null; if (typeof b === "string") return enc.encode(b); if (b instanceof URLSearchParams) return enc.encode(b.toString()); if (b instanceof ArrayBuffer) return new Uint8Array(b); if (ArrayBuffer.isView(b)) return new Uint8Array(b.buffer, b.byteOffset, b.byteLength); if (b instanceof Blob) return new Uint8Array(await b.arrayBuffer()); if (b instanceof FormData) { const parts = []; b.forEach((v, k) => parts.push(k + "=" + (typeof v === "string" ? v : "[file " + (v.name || "") + " " + v.size + "]"))); return enc.encode(parts.join("&")); } return null; };
+  const F = window.fetch.bind(window);
+  window.fetch = async function (input, init) {
+    let url, method = "GET", rb = null;
+    try {
+      const isReq = input instanceof Request;
+      url = new URL(isReq ? input.url : String(input), document.baseURI).href;
+      method = String((init && init.method) || (isReq && input.method) || "GET").toUpperCase();
+      rb = init && init.body != null ? await reqBytes(init.body) : isReq && method !== "GET" && method !== "HEAD" ? new Uint8Array(await input.clone().arrayBuffer()) : null;
+    } catch {}
+    const e = url && find(method, url, rb && rb.length ? fnv(rb) : "");
+    if (!e) { if (url) window.__arReplay.misses.push(method + " " + url); return F(input, init); }
+    window.__arReplay.hits++;
+    const b = e.body != null ? await body(e) : null;
+    const res = new Response(method === "HEAD" || e.status === 204 || e.status === 304 ? null : b, { status: e.status || 200, statusText: e.statusText || "", headers: e.headers || {} });
+    try { Object.defineProperty(res, "url", { value: e.url }); } catch {}
+    return res;
+  };
+  const XO = XMLHttpRequest.prototype.open, XS = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (m, u) { try { this.__arRp = { method: String(m || "GET").toUpperCase(), url: new URL(String(u), document.baseURI).href, args: [...arguments] }; } catch {} return XO.apply(this, arguments); };
+  XMLHttpRequest.prototype.send = function (b) {
+    const info = this.__arRp, xhr = this;
+    if (!info) return XS.apply(this, arguments);
+    (async () => {
+      const rb = await reqBytes(b);
+      const e = find(info.method, info.url, rb && rb.length ? fnv(rb) : "");
+      if (!e) { window.__arReplay.misses.push(info.method + " " + info.url); XO.apply(xhr, info.args); return XS.call(xhr, b); }
+      window.__arReplay.hits++;
+      const bytes = e.body != null ? await body(e) : new Uint8Array(0);
+      const ct = (e.headers && (e.headers["content-type"] || "")) || "application/octet-stream";
+      // answer from a blob: URL so the browser builds a real response (responseType, events, progress all work)
+      XO.call(xhr, "GET", URL.createObjectURL(new Blob([bytes], { type: ct })), true);
+      try { Object.defineProperty(xhr, "status", { configurable: true, get: () => e.status || 200 }); Object.defineProperty(xhr, "statusText", { configurable: true, get: () => e.statusText || "OK" }); Object.defineProperty(xhr, "responseURL", { configurable: true, get: () => e.url }); } catch {}
+      const hdr = Object.entries(e.headers || {}).map(([k, v]) => k + ": " + v).join("\r\n");
+      xhr.getAllResponseHeaders = () => hdr; xhr.getResponseHeader = (k) => (e.headers || {})[String(k).toLowerCase()] ?? null;
+      XS.call(xhr);
+    })();
+  };
+  // WebSocket: a fake socket that replays what the server sent, in order, and accepts sends
+  if (R.ws.length) {
+    const RealWS = window.WebSocket;
+    const streams = R.ws.map((s) => ({ s, used: false, key: norm(s.url).path }));
+    const fromB64 = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+    class FakeWS extends EventTarget {
+      constructor(url, protocols) {
+        super();
+        this.url = new URL(String(url), document.baseURI).href; this.readyState = 0; this.protocol = ""; this.extensions = ""; this.bufferedAmount = 0; this.binaryType = "blob";
+        this.onopen = this.onmessage = this.onclose = this.onerror = null; this.sent = [];
+        const key = norm(this.url).path;
+        const st = streams.find((x) => !x.used && x.key === key) || streams.find((x) => x.key === key);
+        if (st) st.used = true;
+        this._s = st ? st.s : { msgs: [] };
+        this.protocol = this._s.protocol || "";
+        // pace like the recording (gaps capped at 1 s); messages that came after a client send wait for that send
+        const plan = []; let outs = 0;
+        for (const m of this._s.msgs) { if (m.dir === "out") outs++; else plan.push({ m, after: outs }); }
+        this._plan = plan; this._i = 0; this._outs = 0;
+        setTimeout(() => { this.readyState = 1; this._fire("open", new Event("open")); this._pump(); }, 30);
+      }
+      _fire(type, ev) { const h = this["on" + type]; try { if (h) h.call(this, ev); } catch (e) { setTimeout(() => { throw e; }); } this.dispatchEvent(ev); }
+      _pump() {
+        if (this.readyState !== 1 || this._busy) return;
+        const next = this._plan[this._i];
+        if (!next || next.after > this._outs) return;
+        this._busy = true;
+        const prev = this._plan[this._i - 1], gap = prev ? Math.min(1000, Math.max(0, next.m.t - prev.m.t)) : 20;
+        setTimeout(() => {
+          this._busy = false; this._i++;
+          if (this.readyState !== 1) return;
+          let data = next.m.text;
+          if (data == null) { const u = fromB64(next.m.b64 || ""); data = this.binaryType === "arraybuffer" ? u.buffer : new Blob([u]); }
+          this._fire("message", new MessageEvent("message", { data, origin: new URL(this.url).origin }));
+          this._pump();
+        }, gap);
+      }
+      send(d) { if (this.readyState !== 1) throw new DOMException("not open", "InvalidStateError"); this.sent.push(d); this._outs++; this._pump(); }
+      close(code, reason) { if (this.readyState >= 2) return; this.readyState = 3; this._fire("close", new CloseEvent("close", { code: code || 1000, reason: reason || "", wasClean: true })); }
+    }
+    for (const [k, v] of [["CONNECTING", 0], ["OPEN", 1], ["CLOSING", 2], ["CLOSED", 3]]) { FakeWS[k] = v; FakeWS.prototype[k] = v; }
+    window.WebSocket = function WebSocket(url, protocols) { const k = norm(new URL(String(url), document.baseURI).href).path; return streams.some((x) => x.key === k) ? new FakeWS(url, protocols) : new RealWS(url, protocols); };
+    window.WebSocket.prototype = FakeWS.prototype; for (const k of ["CONNECTING", "OPEN", "CLOSING", "CLOSED"]) window.WebSocket[k] = FakeWS[k];
+  }
+}
 
 // ───────────────────────────── WebGL capture hooks (textures + shaders) ─────────────────────────────
 // Patches the WebGL1/2 prototypes (so contexts created before the ripper started are covered too). The hot path only
@@ -9273,7 +9766,7 @@ function installPreHooks() {
   const buf = { ws: [], http: [], console: [], restore: [] };
   Object.defineProperty(window, "__arPre", { value: buf, configurable: true, writable: true, enumerable: false });
   // "Capture GPU textures + shaders" saved on: hook WebGL now, before the game creates its textures
-  try { const st = JSON.parse(lGet("settings") || "null"); if (st && st.opts && st.opts.captureGpu) installGpuHooks(window); } catch {}
+  try { const st = JSON.parse(lGet("settings") || "null"); if (st && st.opts && st.opts.captureGpu) installGpuHooks(window); if (st && st.opts && st.opts.recReplay) installRecorder(window); } catch {}
   const str = (a) => { if (typeof a === "string") return a; try { const t = JSON.stringify(a); return t === undefined ? String(a) : t.slice(0, 300); } catch { return String(a); } };
   try {
     const WS = window.WebSocket, oSend = WS.prototype.send;

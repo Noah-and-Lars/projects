@@ -2,7 +2,7 @@
 // A window with an address bar: enter a link, the site opens in the view below with the asset-ripper panel
 // injected at page start (so live capture sees everything from the first request). Downloads are saved to
 // ~/Downloads/Asset Ripper/<site>/ without a dialog.
-const { app, BrowserWindow, WebContentsView, ipcMain, session, shell, Menu, nativeImage, webFrameMain } = require("electron");
+const { app, BrowserWindow, WebContentsView, ipcMain, session, shell, Menu, nativeImage, webFrameMain, net } = require("electron");
 const path = require("path");
 const fs = require("fs");
 
@@ -258,6 +258,12 @@ ipcMain.handle("ar:shot", async (e) => {
   const small = sc < 1 ? img.resize({ width: Math.round(sz.width * sc), height: Math.round(sz.height * sc) }) : img;
   const s2 = small.getSize();
   return { b64: small.toJPEG(60).toString("base64"), w: s2.width, h: s2.height };
+});
+ipcMain.handle("ar:net-fetch", async (e, url) => {
+  if (!view || e.sender !== view.webContents) return { error: "not allowed" };
+  if (!/^https:\/\/web\.archive\.org\//.test(url)) return { error: "only web.archive.org" };
+  try { const r = await net.fetch(url, { session: siteSession }); const b = Buffer.from(await r.arrayBuffer()); return { status: r.status, url: r.url, b64: b.toString("base64") }; }
+  catch (err) { return { error: String(err && err.message || err) }; }
 });
 ipcMain.handle("ck:frames", () => [...frames.values()].map((f) => ({ n: f.n, origin: f.origin, url: f.url, title: f.title, w: f.w, h: f.h, count: f.count })));
 

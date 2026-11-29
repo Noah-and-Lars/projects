@@ -16,4 +16,6 @@ if (isTop) {
   // auto-play bot: real (trusted) clicks / keys and a screenshot of the view, through the app
   contextBridge.exposeInMainWorld("__arInput", (ev) => ipcRenderer.invoke("ar:input", JSON.parse(JSON.stringify(ev || {}))));
   contextBridge.exposeInMainWorld("__arShot", () => ipcRenderer.invoke("ar:shot"));
+  // Wayback Machine requests the page's browser would block (CORS): fetched by the app, web.archive.org only
+  contextBridge.exposeInMainWorld("__arNetFetch", (url) => ipcRenderer.invoke("ar:net-fetch", String(url)));
 }

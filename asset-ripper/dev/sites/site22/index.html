@@ -1,0 +1,15 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Online game</title></head><body>
+<p id="st">Loading…</p>
+<script>
+// The loader waits for the API (POST session, GET news with a timestamp, XHR config), a same-origin call and a socket.
+const API = 'http://127.0.0.1:8804';
+const st = (t) => { document.getElementById('st').textContent = t; };
+const got = {};
+const done = () => { if (got.session && got.news && got.config && got.local && got.welcome && got.pong) { window.gameReady = true; st('Ready: ' + got.session.level); } };
+fetch(API + '/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: 'guest' }) }).then((r) => r.json()).then((j) => { got.session = j; done(); });
+fetch(API + '/api/news?t=' + Date.now() + '&lang=en').then((r) => r.json()).then((j) => { got.news = j.items.length > 0; done(); });
+const x = new XMLHttpRequest(); x.open('GET', API + '/api/config'); x.responseType = 'json'; x.onload = () => { got.config = x.status === 200 && x.response && x.response.speed === 3; done(); }; x.send();
+fetch('api/local-state').then((r) => r.json()).then((j) => { got.local = j.coins === 7; done(); });
+const ws = new WebSocket('ws://127.0.0.1:8805/live');
+ws.onmessage = (e) => { if (/^welcome:/.test(e.data)) { got.welcome = true; ws.send('ping'); } if (e.data === 'pong') { got.pong = true; done(); } };
+</script></body></html>
