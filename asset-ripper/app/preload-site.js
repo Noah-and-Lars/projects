@@ -11,4 +11,9 @@ if (r && r.src) {
   const flags = isTop ? "window.__arApp = true; window.__arHidden = " + (r.hidden ? "true" : "false") + ";\n" : "window.__arApp = true; window.__arFrameAgent = true;\n";
   webFrame.executeJavaScript(flags + r.src).catch(() => {});
 }
-if (isTop) contextBridge.exposeInMainWorld("__arFrameFetch", (key, url, max) => ipcRenderer.invoke("ar:frame-fetch", String(key), String(url), +max || 0));
+if (isTop) {
+  contextBridge.exposeInMainWorld("__arFrameFetch", (key, url, max) => ipcRenderer.invoke("ar:frame-fetch", String(key), String(url), +max || 0));
+  // auto-play bot: real (trusted) clicks / keys and a screenshot of the view, through the app
+  contextBridge.exposeInMainWorld("__arInput", (ev) => ipcRenderer.invoke("ar:input", JSON.parse(JSON.stringify(ev || {}))));
+  contextBridge.exposeInMainWorld("__arShot", () => ipcRenderer.invoke("ar:shot"));
+}

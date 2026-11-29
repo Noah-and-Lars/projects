@@ -4,5 +4,8 @@
 window.env = () => ({ ua: navigator.userAgent, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, touch: navigator.maxTouchPoints, coarse: matchMedia('(pointer: coarse)').matches,
   ontouch: 'ontouchstart' in window, orient: screen.orientation && screen.orientation.type, uaMobile: navigator.userAgentData ? navigator.userAgentData.mobile : null });
 // like many games: the phone version loads different files
+// the bot's input in the desktop app is real (trusted) input: show it by loading a file the first time it arrives
+const mark = (e) => { if (e.isTrusted && !window.__t) { window.__t = e.type; const t = new Image(); t.src = 'img/trusted.png'; } };
+for (const ev of ['pointerdown', 'touchstart', 'keydown']) addEventListener(ev, mark, true);
 const im = new Image(); im.src = navigator.maxTouchPoints > 0 ? 'img/mobile-only.png' : 'img/desktop.png'; document.body.appendChild(im);
 </script></body></html>

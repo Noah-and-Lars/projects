@@ -56,12 +56,18 @@ const launch = () => spawn(APP + '/node_modules/electron/dist/electron', [APP, '
     await ck.cmd(':mobile on ipad'); await sleep(2000);
     const st = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
     check('remembered per site in the settings', st.mobile && st.mobile.localhost_8787 && st.mobile.localhost_8787.device === 'ipad', JSON.stringify(st.mobile));
-    ck.close(); await new Promise((r) => { proc.once('exit', r); proc.kill(); setTimeout(() => { try { proc.kill('SIGKILL'); } catch {} r(); }, 8000); }); await sleep(1000);
+    ck.close(); { const old = proc; await new Promise((r) => { let t = 0; old.once('exit', () => { clearTimeout(t); r(); }); old.kill(); t = setTimeout(() => { try { old.kill('SIGKILL'); } catch {} r(); }, 8000); }); } await sleep(1000);
     for (let i = 0; i < 40; i++) { const up = await fetch('http://127.0.0.1:' + PORT + '/json/version').then(() => true, () => false); if (!up) break; await sleep(250); } // old app fully gone
     proc = launch(); ck = await attach(/cockpit\.html/); await sleep(1500);
     await ck.cmd(':o localhost:8787');
     const okRestart = await waitFor(ck, 'S.site === true && /localhost:8787/.test(S.url) && !!S.mobile && S.mobile.device === "ipad" && /iPad Air/.test(document.getElementById("top").textContent)', 20000);
     check('after a restart the site opens as an iPad again', okRestart, await ck.ev('JSON.stringify({ url: S.url, mob: S.mobile })'));
+    // auto-play bot through the app: real (trusted) clicks / touches / keys reach the page
+    await ck.ev('S.center === "view" || toggleCenter(), 1'); await sleep(800); // watch it play: the site is on screen → real input
+    ck.ev('exec(":bot 8s")');
+    check(':bot plays with trusted input (the page saw it)', await waitFor(ck, 'S.items.some((x) => /img\\/trusted\\.png$/.test(x.path))', 20000), await ck.ev('S.items.map((x) => x.path).join(" ")'));
+    check(':bot finishes with a summary', await waitFor(ck, 'S.logs.some((l) => /Bot finished/.test(l.msg)) || /Bot finished/.test(document.getElementById("msg").textContent)', 25000), await ck.ev('JSON.stringify({ msg: document.getElementById("msg").textContent, logs: S.logs.slice(-4).map((l) => l.msg) })'));
+    await ck.ev('S.center === "view" && toggleCenter(), 1'); await sleep(300);
     await ck.cmd(':mobile off'); await sleep(800); ck.close();
   } finally { proc.kill(); srv.close(); }
   process.exit(0);

@@ -499,6 +499,9 @@ COMMANDS
   :xpl [pN] [noplay] explore N pages                 :Φ [names…]  flag scan (names: comma list)
   :ρn "A">"B" [str] [paths]   rename names (str = everywhere in code, paths = rename files)
   :ρn off            stop renaming                    :pk [sN|s0]  zip (sN = split N MB)
+  :memdump [heap]    Emscripten / Unity: in-memory files → _runtime/fs/ (heap: carve PNG/OGG/WAV/GLB/ZIP)
+  :bot 5m · :bot 30s play the game to catch lazily loaded files (Play, canvas grid, keys, menus) · :bot stop
+  :bot ai 5m [ok]    Claude picks the moves from screenshots (shows the cost estimate; add ok to start)
   :frames            cross-origin frames (origin, size, files) · their files are in the list (src xf)
   :o frame <n>       open frame n's page as the target
   :mobile on|off [iphone|pixel|ipad] [portrait|landscape]   load this site as a phone/tablet (UA, touch, viewport; per site)
@@ -541,6 +544,14 @@ async function exec(line) {
   if (line.startsWith("/")) return setFilter(line.slice(1));
   const body = line.replace(/^:/, ""), sp = body.indexOf(" "), cmd = (sp < 0 ? body : body.slice(0, sp)).toLowerCase(), rest = sp < 0 ? "" : body.slice(sp + 1).trim(), a = parseArgs(rest);
   switch (cmd) {
+    case "memdump": case "mem": return run("memory_dump", a.includes("heap") ? { heap: true } : a.includes("noheap") ? { heap: false } : {});
+    case "bot": {
+      if (a[0] === "stop") { await call("cancel"); return say("bot stopped", "err"); }
+      const ai = a[0] === "ai", m = (a.find((x) => /^\d+(\.\d+)?(m|s)?$/.test(x)) || "5m"), minutes = /s$/.test(m) ? parseFloat(m) / 60 : parseFloat(m);
+      const t = await run("auto_play", { minutes, ai, confirmed: ai && a.includes("ok") });
+      if (t && /^estimate:/.test(t)) return overlay("BOT · AI mode", t.replace(/^estimate: /, "") + "\n\n:bot ai " + m + " ok   starts it");
+      return;
+    }
     case "frames": case "fr": {
       const list = await AR.frames();
       if (!list || !list.length) return say("no cross-origin frames on this page", "err");
@@ -658,7 +669,7 @@ $("cmd").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); const line = $("pr").textContent + inp.value; closeCmd(); exec(line); return; }
   if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); S.histI = Math.max(0, Math.min(S.hist.length, S.histI + (e.key === "ArrowUp" ? -1 : 1))); const h = S.hist[S.histI]; inp.value = h ? h.replace(/^[:/]/, "") : ""; return; }
   if (e.key === "Backspace" && !inp.value) { e.preventDefault(); closeCmd(); return; }
-  if (e.key === "Tab") { e.preventDefault(); const w = inp.value; const all = ["open", "reload", "scan", "dp", "xpl", "phi", "ρn", "pk", "sa", "tr", "sel", "sort", "set", "ai", "log", "ls", "panel", "help", "cancel", "ui", "pane", "layout", "au", "mdl", "img", "fnt", "unpack", "gal", "src", "aa", "pc", "gpu", "mobile", "frames"]; const m = all.find((c) => c.startsWith(w)); if (m) inp.value = m + " "; return; }
+  if (e.key === "Tab") { e.preventDefault(); const w = inp.value; const all = ["open", "reload", "scan", "dp", "xpl", "phi", "ρn", "pk", "sa", "tr", "sel", "sort", "set", "ai", "log", "ls", "panel", "help", "cancel", "ui", "pane", "layout", "au", "mdl", "img", "fnt", "unpack", "gal", "src", "aa", "pc", "gpu", "mobile", "frames", "bot", "memdump"]; const m = all.find((c) => c.startsWith(w)); if (m) inp.value = m + " "; return; }
 });
 // ── keys ──
 function fkey(k) {

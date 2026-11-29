@@ -15,7 +15,7 @@ sleep 1
 n() { printf "%-28s %s\n" "$1" "$(timeout 300 node "$2" "$D" ${3:-} 2>&1 | grep -cE '^PASS')"; }
 echo "== PASS counts (expected in brackets)"
 n "AI chat [28]" test17.js; n "AI agent [20]" test18.js; n "deep flags [38]" test19.js; n "rename [18]" test20.js
-n "tree map [12]" test21.js; n "formal report [10]" test22.js; n "play page standalone [8]" test25.js; n "unity bundles [11]" test26.js; n "engine helpers [15]" test27.js; n "gallery [13]" test28.js; n "source maps [10]" test29.js; n "addressables [8]" test30.js; n "playcanvas [6]" test31.js; n "gpu capture [12]" test32.js
+n "tree map [12]" test21.js; n "formal report [10]" test22.js; n "play page standalone [8]" test25.js; n "unity bundles [11]" test26.js; n "engine helpers [15]" test27.js; n "gallery [13]" test28.js; n "source maps [10]" test29.js; n "addressables [8]" test30.js; n "playcanvas [6]" test31.js; n "gpu capture [12]" test32.js; n "auto-play bot [13]" test35.js; n "memory dump [11]" test36.js
 echo "== output checks"
 echo "-- deep fixture";  timeout 120 node test12.js "$D" 2>&1 | grep -E "^NEW|hard ones" | tail -2
 echo "-- explore";       timeout 120 node test14.js "$D" 2>&1 | grep -E "after explore|never visited"
@@ -32,7 +32,7 @@ rm -rf ex && mkdir ex && (cd ex && unzip -q ../rip.zip); kill $(lsof -t -i:8765)
 if [ -d ../app/node_modules/electron/dist ] && command -v xvfb-run >/dev/null; then
   echo "-- desktop app (classic [11] needs ui=classic in ~/.config/Asset Ripper/settings.json; cockpit [44])"
   (cd ../app && npm run sync >/dev/null && timeout 300 xvfb-run -a -s "-screen 0 1700x1060x24" node "$D/test24.js" "$D" 2>&1 | grep -cE '^PASS')
-  echo "-- desktop app mobile mode [11]"
+  echo "-- desktop app mobile mode + bot input [13]"
   (cd ../app && timeout 300 xvfb-run -a -s "-screen 0 1700x1060x24" node "$D/test33.js" "$D" 2>&1 | grep -cE '^PASS')
   echo "-- desktop app cross-origin frames [8]"
   (cd ../app && timeout 300 xvfb-run -a -s "-screen 0 1700x1060x24" node "$D/test34.js" "$D" 2>&1 | grep -cE '^PASS')

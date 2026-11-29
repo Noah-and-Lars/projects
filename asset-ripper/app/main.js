@@ -228,6 +228,37 @@ ipcMain.handle("ar:frame-fetch", async (e, key, url, max) => {
   if (!f) return { error: "frame gone" };
   try { return await f.executeJavaScript("window.__arAgent ? window.__arAgent.fetchB64(" + JSON.stringify(url) + "," + (max || 0) + ") : { error: 'no agent' }"); } catch (err) { return { error: String(err && err.message || err) }; }
 });
+// auto-play bot: trusted input + screenshots for the page's ripper (only the site view's top frame may ask)
+ipcMain.handle("ar:input", async (e, ev) => {
+  if (!view || e.sender !== view.webContents || e.senderFrame !== view.webContents.mainFrame) return { error: "not allowed" };
+  // a hidden view gets no input events (they'd never be acknowledged): the page uses synthetic events instead
+  if (!view.getVisible() || view.getBounds().width < 2) return { error: "hidden" };
+  try {
+    if (ev.type === "click") {
+      // sendInputEvent: trusted input without waiting for an acknowledgement (touch emulation turns it into taps)
+      const wc = view.webContents, x = Math.round(+ev.x || 0), y = Math.round(+ev.y || 0);
+      wc.sendInputEvent({ type: "mouseMove", x, y });
+      wc.sendInputEvent({ type: "mouseDown", x, y, button: "left", clickCount: 1 });
+      await new Promise((r) => setTimeout(r, 50));
+      wc.sendInputEvent({ type: "mouseUp", x, y, button: "left", clickCount: 1 });
+    } else if (ev.type === "key") {
+      const k = String(ev.key || ""), text = k.length === 1 ? k : k === "Enter" ? "\r" : undefined;
+      const base = { key: k, code: String(ev.code || ""), windowsVirtualKeyCode: +ev.keyCode || 0, nativeVirtualKeyCode: +ev.keyCode || 0 };
+      await cdp("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", text, ...base });
+      await new Promise((r) => setTimeout(r, Math.max(30, Math.min(2000, +ev.ms || 120))));
+      await cdp("Input.dispatchKeyEvent", { type: "keyUp", ...base });
+    }
+    return { ok: true };
+  } catch (err) { return { error: String(err && err.message || err) }; }
+});
+ipcMain.handle("ar:shot", async (e) => {
+  if (!view || e.sender !== view.webContents) return null;
+  const img = await view.webContents.capturePage();
+  const sz = img.getSize(), sc = Math.min(1, 1024 / Math.max(sz.width, sz.height, 1));
+  const small = sc < 1 ? img.resize({ width: Math.round(sz.width * sc), height: Math.round(sz.height * sc) }) : img;
+  const s2 = small.getSize();
+  return { b64: small.toJPEG(60).toString("base64"), w: s2.width, h: s2.height };
+});
 ipcMain.handle("ck:frames", () => [...frames.values()].map((f) => ({ n: f.n, origin: f.origin, url: f.url, title: f.title, w: f.w, h: f.h, count: f.count })));
 
 // ── IPC ──
