@@ -24,6 +24,20 @@ function readSave(key, json) {
 //   stat(): the player's best, read from what the game already saves (the games themselves aren't changed)
 window.GAMES = [
   {
+    id: 'mud-rider',
+    title: 'MudRider World',
+    category: 'Sports',
+    tagline: 'Dirt bike tricks and mud on a fully 3D course — pull off stunts or eat dirt.',
+    description: 'Take your dirt bike through muddy trails and obstacle courses. Pull wheelies, jumps and stunts in a detailed 3D world. Unlock new bikes and gear as you ride.',
+    controls: 'Keyboard',
+    keys: [['Arrow keys / WASD', 'Steer and lean'], ['Space', 'Brake'], ['1–6', 'Tricks']],
+    path: 'mud-rider/index.html',
+    thumb: 'mud-rider/thumb.jpg',
+    added: '2026-11-29T12:00:00+11:00',
+    updated: '2026-11-29T12:00:00+11:00',
+    stat() { return null; },
+  },
+  {
     id: 'rillstone',
     title: 'Rillstone',
     category: 'Sandbox',
@@ -489,20 +503,6 @@ window.GAMES = [
     thumb: 'eaglercraft/thumb.jpg',
     added: '2026-11-28T12:00:00+11:00',
     updated: '2026-11-28T12:00:00+11:00',
-    stat() { return null; },
-  },
-  {
-    id: 'mud-rider',
-    title: 'MudRider World',
-    category: 'Sports',
-    tagline: 'Dirt bike tricks and mud on a fully 3D course — pull off stunts or eat dirt.',
-    description: 'Take your dirt bike through muddy trails and obstacle courses. Pull wheelies, jumps and stunts in a detailed 3D world. Unlock new bikes and gear as you ride.',
-    controls: 'Keyboard',
-    keys: [['Arrow keys / WASD', 'Steer and lean'], ['Space', 'Brake'], ['1–6', 'Tricks']],
-    path: 'mud-rider/index.html',
-    thumb: 'mud-rider/thumb.jpg',
-    added: '2026-11-29T12:00:00+11:00',
-    updated: '2026-11-29T12:00:00+11:00',
     stat() { return null; },
   },
 ];
