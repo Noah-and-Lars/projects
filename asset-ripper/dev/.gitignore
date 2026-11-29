@@ -1,6 +1,6 @@
 rip*.zip
 ex/
-*.png
+/*.png
 localhost-*
 rename-*.zip
 split/
@@ -12,3 +12,9 @@ unity*.html
 
 play-standalone.html
 play-rip.zip
+explore.zip
+loose*.html
+plain*.zip
+players.json
+strip-uni.html
+strip.zip

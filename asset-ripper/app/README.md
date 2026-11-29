@@ -51,6 +51,27 @@ The app opens in the **cockpit**: a dense, keyboard-driven console. There are no
 | **F12** / `:c` | cancel |
 | `:panel` · `:ui classic` | the classic in-page panel · switch back to the classic UI |
 
+### Viewer panes, slots and layouts
+
+The seven small panes (centre bottom row = slots 1–3, right column = slots 4–7) can each show any pane type:
+`hx` hex · `ent` entropy+spectrogram · `dep` dependencies · `net` waterfall · `pkt` packets · `reg` registers · `map` tree,
+plus four viewers for the selected file:
+
+| pane | shows | keys (when the pane has focus: Tab or click) |
+|---|---|---|
+| `img` | the image on a checkerboard (transparency), size, zoom, pixel under the mouse | wheel / `+` `-` zoom · drag pan · `0` fit · `1` 1:1 |
+| `mdl` | glb / gltf in 3D (three.js bundled in the app), triangle/vertex/mesh/material/texture counts | drag orbit · wheel zoom · `w` wireframe · `f` reframe |
+| `aud` | waveform with play / pause / seek (the spectrogram stays in `ent`) | click to seek · space play/pause · `h` `l` ∓5 s |
+| `fnt` | sample text in the font + its name table (family, style, version, maker…) | `:fnt <your text>` |
+
+| | |
+|---|---|
+| `:pane` · `:pane 2 img` · `:pane reset` | show slots · put a pane type in slot 2 (swaps if it's elsewhere) · default slots |
+| `:layout save art` · `:layout load art` · `:layout ls` · `:layout rm art` | named layouts |
+| `:au` · `:au 12` · `:au +5` · `:mdl wire` · `:img 1` | the same controls as commands (work in macros) |
+
+Slots, saved layouts and the `"q "w "e` macro registers are kept in the app's settings and come back after a restart.
+
 ## Using it (classic UI)
 
 - Type or paste a link in the big box (or the address bar) and press **Enter** / **rip it**. `example.com` is fine — `https://` is added.

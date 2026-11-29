@@ -49,3 +49,6 @@ svg{display:block;width:100%;flex:1;min-height:0}
 .cl input{flex:1;background:none;border:none;outline:none;color:#d9dee3;font:inherit;padding:0;caret-color:#d9dee3}
 #pr{color:#d7af5f}
 #msg{color:#7a838b;overflow:hidden;text-overflow:ellipsis}#msg.err{color:#e0605f}#msg.ok{color:#7fbf5f}
+#img{cursor:crosshair}#aud{cursor:pointer}
+.in3{flex:1;min-height:0;position:relative;overflow:hidden}
+#fnt{overflow:auto;user-select:text}#fnt .nm{white-space:pre;overflow:hidden;text-overflow:ellipsis}#fnt .smp{color:#d9dee3;white-space:nowrap;overflow:hidden;margin-top:4px;line-height:1.25}

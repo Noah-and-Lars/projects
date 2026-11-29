@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld("ar", {
   bounds: (b) => ipcRenderer.send("ck:bounds", b),
   focusSite: () => ipcRenderer.send("ck:focus-site"),
   setUi: (mode) => ipcRenderer.send("ck:ui", mode),
+  ckStore: (patch) => ipcRenderer.invoke("ck:store", patch || null),
   onKey: on("ck:key"),
   onState: on("ar:state"), onRecent: on("ar:recent"), onToast: on("ar:toast"), onDownload: on("ar:download"), onFocusUrl: on("ar:focus-url"),
 });

@@ -158,6 +158,12 @@ ipcMain.on("ar:downloads", () => { const d = rootDir(); fs.mkdirSync(d, { recurs
 ipcMain.on("ar:reveal", (e, p) => { if (typeof p === "string" && p.startsWith(rootDir())) shell.showItemInFolder(p); });
 ipcMain.on("ar:devtools", () => { if (showingSite) view.webContents.openDevTools({ mode: "detach" }); });
 ipcMain.on("ar:forget", (e, url) => { store.recent = store.recent.filter((r) => r.url !== url); saveStore(); send("ar:recent", store.recent); });
+// Cockpit layouts, pane slots and q/w/e macro registers, kept across restarts.
+ipcMain.handle("ck:store", (e, patch) => {
+  store.ck = Object.assign({ slots: null, layouts: {}, regs: {} }, store.ck);
+  if (patch && typeof patch === "object") { for (const k of ["slots", "layouts", "regs"]) if (k in patch) store.ck[k] = patch[k]; saveStore(); }
+  return store.ck;
+});
 ipcMain.handle("ar:settings", () => ({ rip: store.rip, bypassCsp: store.bypassCsp, version: app.getVersion(), ui: store.ui, recent: store.recent, downloads: rootDir() }));
 ipcMain.on("ar:clear", async () => { await siteSession.clearStorageData(); await siteSession.clearCache(); send("ar:toast", { kind: "info", text: "Cleared cookies, storage and cache for all sites" }); });
 

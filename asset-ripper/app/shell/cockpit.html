@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:">
 <title>Asset Ripper</title>
 <link rel="stylesheet" href="cockpit.css">
 </head>
@@ -42,9 +42,17 @@
       <div class="p" id="pMap" data-pane="map"><div class="h"><span id="mapH">MAP <b>tree</b></span><span id="mapH2"></span></div><svg id="map"></svg></div>
     </div>
   </div>
+  <div id="paneHold" hidden>
+    <div class="p" id="pImg" data-pane="img"><div class="h"><span id="imgH">IMG</span><span id="imgH2"></span></div><canvas id="img"></canvas></div>
+    <div class="p" id="pMdl" data-pane="mdl"><div class="h"><span id="mdlH">MDL</span><span id="mdlH2"></span></div><div class="in3" id="mdl"></div></div>
+    <div class="p" id="pAud" data-pane="aud"><div class="h"><span id="audH">AUD</span><span id="audH2"></span></div><canvas id="aud"></canvas></div>
+    <div class="p" id="pFnt" data-pane="fnt"><div class="h"><span id="fntH">FNT</span><span id="fntH2"></span></div><div class="in" id="fnt"></div></div>
+  </div>
   <div class="ml" id="ml"></div>
   <div class="cl"><span id="pr"></span><input id="cmd" spellcheck="false" autocomplete="off" hidden><span id="msg"></span></div>
 </div>
 <script src="cockpit.js"></script>
+<script src="panes.js"></script>
+<script type="module" src="pane3d.js"></script>
 </body>
 </html>

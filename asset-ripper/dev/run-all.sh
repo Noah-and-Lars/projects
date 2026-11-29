@@ -30,6 +30,6 @@ echo "-- advanced search"; timeout 120 node test15.js "$D" 2>&1 | grep -E "^NEW|
 echo "-- offline server (serve.py + standalone, net off)"
 rm -rf ex && mkdir ex && (cd ex && unzip -q ../rip.zip); kill $(lsof -t -i:8765) 2>/dev/null; (cd ex && python3 serve.py 8766 >/dev/null 2>&1 &); sleep 1; timeout 60 node test4.js "$D" 2>&1 | head -2
 if [ -d ../app/node_modules/electron/dist ] && command -v xvfb-run >/dev/null; then
-  echo "-- desktop app (classic [11] needs ui=classic in ~/.config/Asset Ripper/settings.json; cockpit [27])"
+  echo "-- desktop app (classic [11] needs ui=classic in ~/.config/Asset Ripper/settings.json; cockpit [44])"
   (cd ../app && npm run sync >/dev/null && timeout 300 xvfb-run -a -s "-screen 0 1700x1060x24" node "$D/test24.js" "$D" 2>&1 | grep -cE '^PASS')
 fi

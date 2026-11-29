@@ -84,18 +84,19 @@ async function loadFile(path) {
   const tok = ++loadTok;
   S.cur = path; S.hxOff = 0;
   const it = S.items.find((x) => x.path === path);
-  const audio = it && it.t === "aud";
+  const audio = it && it.t === "aud", whole = it && /^(tex|mdl|fnt)$/.test(it.t);
   $("hxH2").textContent = "…";
-  const r = await call("bytes", path, audio ? 12e6 : 2e6);
+  const r = await call("bytes", path, audio ? 12e6 : whole ? 64e6 : 2e6);
   if (tok !== loadTok || !r || !r.b64) { if (tok === loadTok) { S.bytes = null; renderHx(); renderEnt(); } return; }
   S.bytes = b64u(r.b64); S.bytesPath = path; S.bytesSize = r.size;
   renderHx(); renderEnt(); renderDep();
   S.spec = null; S.specPath = path; renderSpec();
+  if (typeof panesOnFile === "function") panesOnFile(it, S.bytes, path);
   if (audio) {
     try {
       const ctx = new OfflineAudioContext(1, 44100, 44100);
       const buf = await ctx.decodeAudioData(S.bytes.slice(0).buffer);
-      if (tok === loadTok) { S.spec = spectrogram(buf); renderSpec(); }
+      if (tok === loadTok) { S.spec = spectrogram(buf); renderSpec(); if (typeof panesOnAudio === "function") panesOnAudio(buf, path); }
     } catch (e) { if (tok === loadTok) { S.spec = { err: "can't decode: " + e.message }; renderSpec(); } }
   }
 }
@@ -506,6 +507,16 @@ COMMANDS
   :log               activity log      :ls [q]  list files     :Φ? [path]  flag findings
   :panel             classic in-page panel      :dt  site dev tools      :dl  downloads folder
   :ui classic        switch to the classic UI   :c  cancel     :h  this help
+
+PANES  slots 1-3 = centre bottom row, 4-7 = right column (top→bottom)
+  :pane              show slots                 :pane <1-7> <type>   put a pane in a slot (swaps)
+                     types: hx ent dep net pkt reg map · img mdl aud fnt          :pane reset
+  :layout save|load|rm <name>   :layout ls      (layouts, slots and "q "w "e macros persist)
+  IMG  wheel/+ - zoom · drag pan · 0 fit · 1 1:1 · dblclick fit · hover = x,y #rgb α   :img [1|<z>]
+  MDL  drag orbit · wheel zoom · w wireframe · f reframe              :mdl wire|reset
+  AUD  click seek · space ▶/‖ · h l ∓5s          :au [p|stop|<sec>|+n|-n]
+  FNT  name table + samples                       :fnt <sample text>
+  (pane keys work while that pane has focus: Tab / click)
 `;
 // ── commands ──
 function parseArgs(s) { const out = []; s.replace(/"([^"]*)"|(\S+)/g, (m, q, w) => out.push(q != null ? q : w)); return out; }
@@ -579,7 +590,13 @@ async function exec(line) {
     case "ui": return AR.setUi(a[0] || "classic");
     case "c": case "cancel": await call("cancel"); return say("^c cancelled", "err");
     case "h": case "help": case "?": return overlay("HELP", HELP);
-    case "q": if (S.rec) { const r = S.rec; S.rec = null; renderReg(); renderMl(); return say('recorded "' + r + " · " + S.regs[r].length + " cmd"); } return;
+    case "pane": return cmdPane(a);
+    case "layout": case "lay": return cmdLayout(a);
+    case "au": return cmdAu(a);
+    case "mdl": return cmdMdl(a);
+    case "img": if (a[0] === "1") return imgSet(1); if (/^\d+(\.\d+)?$/.test(a[0] || "")) return imgSet(+a[0]); IMG.fit = true; return renderImg();
+    case "fnt": if (rest) { FNT.sample = rest; renderFnt(); } return;
+    case "q": if (S.rec) { const r = S.rec; S.rec = null; saveRegs(); renderReg(); renderMl(); return say('recorded "' + r + " · " + S.regs[r].length + " cmd"); } return;
     default: return say("E492: not a command: " + cmd, "err");
   }
 }
@@ -612,7 +629,7 @@ $("cmd").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); const line = $("pr").textContent + inp.value; closeCmd(); exec(line); return; }
   if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); S.histI = Math.max(0, Math.min(S.hist.length, S.histI + (e.key === "ArrowUp" ? -1 : 1))); const h = S.hist[S.histI]; inp.value = h ? h.replace(/^[:/]/, "") : ""; return; }
   if (e.key === "Backspace" && !inp.value) { e.preventDefault(); closeCmd(); return; }
-  if (e.key === "Tab") { e.preventDefault(); const w = inp.value; const all = ["open", "reload", "scan", "dp", "xpl", "phi", "ρn", "pk", "sa", "tr", "sel", "sort", "set", "ai", "log", "ls", "panel", "help", "cancel", "ui"]; const m = all.find((c) => c.startsWith(w)); if (m) inp.value = m + " "; return; }
+  if (e.key === "Tab") { e.preventDefault(); const w = inp.value; const all = ["open", "reload", "scan", "dp", "xpl", "phi", "ρn", "pk", "sa", "tr", "sel", "sort", "set", "ai", "log", "ls", "panel", "help", "cancel", "ui", "pane", "layout", "au", "mdl", "img", "fnt"]; const m = all.find((c) => c.startsWith(w)); if (m) inp.value = m + " "; return; }
 });
 // ── keys ──
 function fkey(k) {
@@ -651,6 +668,7 @@ document.addEventListener("keydown", (e) => {
     if (p === "@" && /^[qwe]$/.test(k)) return play(k);
     renderMl(); return;
   }
+  if (typeof paneKey === "function" && paneKey(k, e)) { e.preventDefault(); return; }
   e.preventDefault();
   switch (k) {
     case ":": return openCmd(":");
@@ -670,7 +688,7 @@ document.addEventListener("keydown", (e) => {
     case "n": case "N": { const d = k === "n" ? 1 : -1; for (let i = S.sel + d; i >= 0 && i < S.view.length; i += d) if (S.view[i].fc) return move(0, i); return say("no more flagged files"); }
     case "]": if (S.bytes) { S.hxOff = Math.min(Math.max(0, S.bytes.length - 8), S.hxOff + 256); renderHx(); } return;
     case "[": if (S.bytes) { S.hxOff = Math.max(0, S.hxOff - 256); renderHx(); } return;
-    case "Tab": S.focus = PANES[(PANES.indexOf(S.focus) + (e.shiftKey ? PANES.length - 1 : 1)) % PANES.length]; return renderFocus();
+    case "Tab": { const P = ["ast", "hm", "q", "ctr"].concat(S.slots || []); S.focus = P[(P.indexOf(S.focus) + (e.shiftKey ? P.length - 1 : 1)) % P.length]; return renderFocus(); }
   }
 });
 $("ast").addEventListener("click", (e) => { const r = e.target.closest("[data-i]"); if (r) { move(0, +r.dataset.i); } });

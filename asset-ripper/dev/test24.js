@@ -29,7 +29,10 @@ const waitFor = async (c, expr, ms = 30000) => { const t = Date.now(); while (Da
 (async () => {
   const dl = path.join(os.homedir(), 'Downloads', 'Asset Ripper', 'localhost_8786');
   fs.rmSync(dl, { recursive: true, force: true });
-  const proc = spawn(APP + '/node_modules/electron/dist/electron', [APP, '--no-sandbox', '--remote-debugging-port=' + PORT], { stdio: 'ignore' });
+  // start from the default pane slots (layouts / slots / macros persist in settings.json)
+  const settingsFile = path.join(os.homedir(), '.config', 'Asset Ripper', 'settings.json');
+  try { const st = JSON.parse(fs.readFileSync(settingsFile, 'utf8')); delete st.ck; fs.writeFileSync(settingsFile, JSON.stringify(st)); } catch {}
+  let proc = spawn(APP + '/node_modules/electron/dist/electron', [APP, '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-audio-output', '--remote-debugging-port=' + PORT], { stdio: 'ignore' });
   try {
     const ck = await attach(/cockpit\.html/);
     check('cockpit loads as the main screen', !!ck);
@@ -98,6 +101,47 @@ const waitFor = async (c, expr, ms = 30000) => { const t = Date.now(); while (Da
     const site = await attach(/localhost:8786/); await site.shot(S + '/ck-view-site.png'); site.close();
     const rect = await ck.ev('JSON.stringify(document.getElementById("ctrB").getBoundingClientRect())');
     fs.writeFileSync(S + '/ck-view-rect.json', rect);
+    await ck.key('v'); await sleep(300);
+    // ── viewer panes: IMG / MDL / AUD / FNT in slots, layouts, persistence ──
+    await ck.cmd(':o localhost:8786/panes.html');
+    check('panes fixture opens', await waitFor(ck, 'S.items.some((x) => x.path.endsWith("panes/box.glb")) && S.items.some((x) => x.path.endsWith("panes/block.ttf"))', 30000), await ck.ev('S.items.map((x) => x.path).join(" ")'));
+    await ck.cmd(':pane 1 img'); await ck.cmd(':pane 2 mdl'); await ck.cmd(':pane 3 aud'); await ck.cmd(':pane 4 fnt');
+    check(':pane puts viewers in slots 1-4', (await ck.ev('S.slots.join(",")')) === 'img,mdl,aud,fnt,pkt,reg,map' && await ck.ev('!!document.getElementById("pImg").offsetParent && !document.getElementById("pHx").offsetParent'), await ck.ev('S.slots.join(",")'));
+    const pick = async (rx) => { await ck.ev('(() => { const i = S.view.findIndex((x) => ' + rx + '.test(x.path)); move(0, i); loadFile(S.view[i].path); return i; })()'); };
+    await pick('/sprite\.png$/');
+    check('IMG: decoded, size + zoom shown', await waitFor(ck, '/32×24/.test(document.getElementById("imgH").textContent) && /z×/.test(document.getElementById("imgH2").textContent)', 15000), await ck.ev('document.getElementById("imgH").textContent + " " + document.getElementById("imgH2").textContent'));
+    await ck.ev('S.focus = "img"; renderFocus()'); const z0 = await ck.ev('IMG.z'); await ck.key('+'); 
+    check('IMG: + zooms in (pane key)', (await ck.ev('IMG.z')) > z0);
+    await ck.key('0'); check('IMG: 0 fits again', await ck.ev('IMG.fit === true'));
+    check('IMG: transparent half shows the checkerboard', await ck.ev('(() => { const c = document.getElementById("img"), x = c.getContext("2d"), d = devicePixelRatio || 1; const px = (IMG.ox + IMG.w * IMG.z * 0.85) * d, py = (IMG.oy + IMG.h * IMG.z * 0.5) * d; const p = x.getImageData(Math.floor(px), Math.floor(py), 1, 1).data; return p[0] < 40 && p[1] < 40; })()'));
+    await pick('/box\.glb$/');
+    check('MDL: glb parsed → counts (12 tris, 24 verts, 1 mesh, 1 material)', await waitFor(ck, '/▲12 v24 me1 mt1/.test(document.getElementById("mdlH2").textContent)', 20000), await ck.ev('document.getElementById("mdlH2").textContent'));
+    await ck.cmd(':mdl wire');
+    check('MDL: :mdl wire toggles wireframe', await ck.ev('window.MDL.wireframe === true && /wire/.test(document.getElementById("mdlH2").textContent)'));
+    await pick('/tone\.wav$/');
+    check('AUD: waveform + duration', await waitFor(ck, '!!AU.buf && /Hz/.test(document.getElementById("audH2").textContent) && !!AU.peaks', 15000), await ck.ev('document.getElementById("audH2").textContent'));
+    await ck.cmd(':au'); await sleep(400); 
+    // (this test machine has no sound device, so the audio clock may not advance: check the transport state)
+    check('AUD: :au plays', await ck.ev('AU.playing === true && !!AU.src && AU.ctx.state === "running" && /▶/.test(document.getElementById("audH").textContent)'), await ck.ev('auPos() + " " + (AU.ctx && AU.ctx.state)'));
+    await ck.cmd(':au'); check('AUD: :au again pauses', await ck.ev('AU.playing === false'));
+    await ck.cmd(':au 0.2'); { const p = await ck.ev('auPos()'); check('AUD: :au <sec> seeks', Math.abs(p - 0.2) < 0.01, p); }
+    await ck.cmd(':au stop');
+    await pick('/block\.ttf$/');
+    check('FNT: name table read', await waitFor(ck, '/Block Racer/.test(document.getElementById("fntH").textContent) && /Fixture Foundry/.test(document.getElementById("fnt").textContent)', 15000), await ck.ev('document.getElementById("fntH").textContent'));
+    check('FNT: font loaded and used for the samples', await waitFor(ck, '!!FNT.fam && !!document.querySelector("#fnt .smp") && document.fonts.check("16px " + FNT.fam)', 10000), await ck.ev('FNT.err || FNT.fam'));
+    await ck.shot(S + '/ck-panes.png');
+    await ck.cmd(':layout save viewers');
+    await ck.cmd(':pane reset');
+    check(':pane reset → default slots', (await ck.ev('S.slots.join(",")')) === 'hx,ent,dep,net,pkt,reg,map');
+    await ck.cmd(':layout load viewers');
+    check(':layout load restores', (await ck.ev('S.slots.join(",")')) === 'img,mdl,aud,fnt,pkt,reg,map');
+    await sleep(500);
+    // restart the app: slots, layouts and macro registers come back
+    ck.close(); proc.kill(); await sleep(1500);
+    proc = spawn(APP + '/node_modules/electron/dist/electron', [APP, '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-audio-output', '--remote-debugging-port=' + PORT], { stdio: 'ignore' });
+    const ck2 = await attach(/cockpit\.html/); await sleep(1500);
+    check('after restart: layout + slots + "q macro persisted', await waitFor(ck2, 'S.slots.join(",") === "img,mdl,aud,fnt,pkt,reg,map" && !!S.layouts.viewers && S.regs.q[0] === ":sort size"', 10000), await ck2.ev('JSON.stringify({ s: S.slots, l: Object.keys(S.layouts), q: S.regs.q })'));
+    await ck2.cmd(':pane reset'); await sleep(300); ck2.close();
   } finally { proc.kill(); srv.close(); }
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
