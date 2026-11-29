@@ -1,0 +1,4058 @@
+// ==UserScript==
+// @name         Asset Ripper
+// @namespace    asset-ripper.local
+// @version      2.8
+// @description  Rip game assets, watch live network and player activity, export offline copies. Reopens after refreshes on tabs where it was open; Alt+Shift+R opens it anywhere.
+// @match        *://*/*
+// @run-at       document-start
+// @grant        none
+// @noframes
+// ==/UserScript==
+
+/*  Asset Ripper 2
+ *
+ *  Two ways to run it:
+ *   • Paste into the DevTools console. With "survive refreshes" on (default) the page moves into a full-screen
+ *     frame and the panel stays in the outer shell, so F5 / Ctrl+R and page-to-page navigation keep it alive.
+ *     State is also saved to the tab's session storage, so pasting again after a real reload picks up where you left off.
+ *   • Install as a userscript (Tampermonkey / Violentmonkey: "Create new script", paste this file).
+ *     It then reopens by itself after refreshes and page loads on tabs where it was open, starts before the
+ *     page's own scripts (so the live feed catches connections made during load), and Alt+Shift+R opens it anywhere.
+ *
+ *  Features
+ *   • Scan: loaded resources, DOM/CSS references, recursive deep scan of JS/JSON/CSS/HTML
+ *   • Live capture: new network requests, blob: URLs, and (optionally) response bodies
+ *   • Engine detection (Unity, Godot, Construct, Phaser, Pixi, Three, Babylon, PlayCanvas, Cocos, …)
+ *   • Preview: images, audio, video, fonts, text/JSON, glTF/GLB (with embedded textures), Unity bundles, hex
+ *   • ZIP export: offline-ready URL rewriting, local server scripts, manifest with SHA-256,
+ *     unpacking of Unity .data / Emscripten packages / GLB textures, ZIP64, stream-to-disk
+ *   • Standalone single HTML: universal virtual-filesystem packer, dedicated Unity packers, simple inliner
+ *   • Extras: copy URL list, curl script, canvas screenshot
+ */
+(() => {
+"use strict";
+
+const assetRipperMain = async (launch = {}) => {
+  // ───────────────────────────── bootstrap ─────────────────────────────
+  if (window.__assetRipper && typeof window.__assetRipper.destroy === "function") {
+    try { window.__assetRipper.destroy(); } catch {}
+  }
+  document.getElementById("__gr_overlay")?.remove();
+
+  // Native references, taken before we hook anything.
+  const nativeCreateURL = URL.createObjectURL.bind(URL);
+  const nativeRevokeURL = URL.revokeObjectURL.bind(URL);
+
+  // ───────────────────────────── constants ─────────────────────────────
+  const SKIP = /google-analytics|googletagmanager|doubleclick|facebook\.(net|com)|adservice|googleadservices|googlesyndication|amazon-adsystem|adnxs|sentry|hotjar|cloudflareinsights|clarity\.ms|newrelic|nr-data|segment\.(io|com)|mixpanel|intercom|tiktok|bat\.bing|quantserve|scorecardresearch|criteo|taboola|outbrain|pubmatic|rubiconproject|moatads|imasdk/i;
+  const ASSET_EXT = "glb|gltf|fbx|obj|mtl|bin|dae|stl|png|jpe?g|webp|gif|avif|svg|ktx2?|basis|dds|hdr|exr|mp3|ogg|oga|opus|wav|m4a|aac|flac|mp4|webm|woff2?|ttf|otf|fnt|wasm|m?js|css|json|xml|txt|atlas|skel|spine|tmx|tsx|csv|data|pck|unityweb|unity3d|bundle|assetbundle|br|gz|swf|zip|glsl|frag|vert|wgsl";
+  const TEXT_EXT = /^(html?|css|m?js|cjs|json|xml|svg|txt|atlas|gltf|csv|tsv|glsl|frag|vert|wgsl|md|ini|cfg|ya?ml|plist|fnt|tmx|tsx|mtl|obj)$/;
+  const NO_COMPRESS = /^(png|jpe?g|webp|gif|avif|mp3|ogg|oga|opus|m4a|aac|mp4|webm|woff2?|br|gz|zip|7z|rar|ktx2|basis|unityweb|swf)$/;
+  const COMPRESSED_SUFFIX = /^(br|gz|unityweb)$/;
+  const CAPTURE_BUDGET = 768 * 1048576;
+  const CAPTURE_PER_FILE = 200 * 1048576;
+  const PREVIEW_LIMIT = 64 * 1048576;
+  const MIME = {
+    html: "text/html", htm: "text/html", css: "text/css", js: "text/javascript", mjs: "text/javascript", cjs: "text/javascript",
+    json: "application/json", xml: "application/xml", txt: "text/plain", svg: "image/svg+xml", wasm: "application/wasm",
+    png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", avif: "image/avif",
+    ktx2: "image/ktx2", mp3: "audio/mpeg", ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/ogg", wav: "audio/wav",
+    m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac", mp4: "video/mp4", webm: "video/webm",
+    woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf",
+    glb: "model/gltf-binary", gltf: "model/gltf+json", swf: "application/x-shockwave-flash",
+  };
+  const MIME_EXT = {};
+  for (const [e, m] of Object.entries(MIME)) if (!MIME_EXT[m]) MIME_EXT[m] = e;
+  Object.assign(MIME_EXT, { "image/jpeg": "jpg", "text/javascript": "js", "application/javascript": "js", "audio/mpeg": "mp3", "text/html": "html", "audio/x-wav": "wav" });
+
+  // ───────────────────────────── utilities ─────────────────────────────
+  const enc = new TextEncoder();
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const fmtBytes = (b) => b == null ? "?" : b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : b < 1073741824 ? (b / 1048576).toFixed(1) + " MB" : (b / 1073741824).toFixed(2) + " GB";
+  const escScript = (code) => String(code).replace(/<\/(script)/gi, "<\\/$1");
+  const escJson = (json) => json.replace(/</g, "\\u003c");
+  const shQuote = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+  const isHttp = (u) => /^https?:/i.test(u);
+  const baseName = (u) => { const p = String(u).split(/[?#]/)[0]; return p.slice(p.lastIndexOf("/") + 1); };
+
+  const extOf = (url) => {
+    const m = baseName(url).match(/\.([a-z0-9]{1,10})$/i);
+    return m ? m[1].toLowerCase() : "";
+  };
+  // "game.wasm.br" → "wasm"
+  const innerExtOf = (url) => {
+    const name = baseName(url);
+    const parts = name.toLowerCase().split(".");
+    if (parts.length > 2 && COMPRESSED_SUFFIX.test(parts[parts.length - 1])) return parts[parts.length - 2];
+    return parts.length > 1 ? parts[parts.length - 1] : "";
+  };
+  const classify = (ext) =>
+    /^(glb|gltf|fbx|obj|mtl|dae|stl)$/.test(ext) ? "3D Model"
+    : /^(png|jpe?g|webp|gif|svg|ktx2?|basis|dds|hdr|exr|avif)$/.test(ext) ? "Texture"
+    : /^(mp3|ogg|oga|opus|wav|m4a|aac|flac)$/.test(ext) ? "Audio"
+    : /^(mp4|webm)$/.test(ext) ? "Video"
+    : /^(woff2?|ttf|otf|fnt)$/.test(ext) ? "Font"
+    : /^(data|unityweb|unity3d|bundle|assetbundle|wasm|pck|swf|bin|br|gz)$/.test(ext) ? "Bundle / Binary"
+    : /^(m?js|cjs)$/.test(ext) ? "Script"
+    : /^(css|html?)$/.test(ext) ? "Page / Style"
+    : /^(json|xml|txt|atlas|skel|spine|tmx|tsx|csv|glsl|frag|vert|wgsl)$/.test(ext) ? "Data"
+    : "Other";
+
+  const sniffExt = (b) => {
+    if (!b || b.length < 4) return "bin";
+    const s = (i, n) => String.fromCharCode(...b.subarray(i, i + n));
+    if (b[0] === 0x89 && s(1, 3) === "PNG") return "png";
+    if (b[0] === 0xff && b[1] === 0xd8) return "jpg";
+    if (s(0, 4) === "GIF8") return "gif";
+    if (s(0, 4) === "RIFF" && s(8, 4) === "WEBP") return "webp";
+    if (s(0, 4) === "RIFF" && s(8, 4) === "WAVE") return "wav";
+    if (s(0, 4) === "OggS") return "ogg";
+    if (s(0, 4) === "fLaC") return "flac";
+    if (s(4, 4) === "ftyp") return "mp4";
+    if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return "webm";
+    if (s(0, 4) === "glTF") return "glb";
+    if (b[0] === 0 && s(1, 3) === "asm") return "wasm";
+    if (s(0, 4) === "wOF2") return "woff2";
+    if (s(0, 4) === "wOFF") return "woff";
+    if (b[0] === 0xab && s(1, 6) === "KTX 20") return "ktx2";
+    if (s(0, 2) === "PK") return "zip";
+    if (s(0, 7) === "UnityFS") return "unity3d";
+    if (s(0, 15) === "UnityWebData1.0") return "data";
+    if (s(0, 4) === "GDPC") return "pck";
+    if (b[0] === 0x1f && b[1] === 0x8b) return "gz";
+    if (s(0, 3) === "ID3" || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return "mp3";
+    const head = s(0, Math.min(80, b.length)).trimStart();
+    if (/^<svg/i.test(head)) return "svg";
+    if (/^<!doctype html|^<html/i.test(head)) return "html";
+    if (/^<\?xml/i.test(head)) return "xml";
+    if (/^[[{]/.test(head)) return "json";
+    return "bin";
+  };
+
+  const safeSeg = (seg) => {
+    try { seg = decodeURIComponent(seg); } catch {}
+    return seg.replace(/[<>:"|?*\\\x00-\x1f]/g, "_");
+  };
+  const cleanRel = (p) => String(p).split("/").filter((s) => s && s !== "." && s !== "..").map(safeSeg).join("/") || "file";
+  const toPath = (u, origin) => {
+    let p = u.pathname.split("/").map(safeSeg).join("/").replace(/^\/+/, "");
+    if (!p || p.endsWith("/")) p += "index.html";
+    return (u.origin === origin ? "" : "_external/" + safeSeg(u.host) + "/") + p;
+  };
+  const uniquePath = (p, set) => {
+    if (!set.has(p)) { set.add(p); return p; }
+    const slash = p.lastIndexOf("/"), dot = p.lastIndexOf(".");
+    const stem = dot > slash ? p.slice(0, dot) : p, ext = dot > slash ? p.slice(dot) : "";
+    let n = 2;
+    while (set.has(stem + "_" + n + ext)) n++;
+    set.add(stem + "_" + n + ext);
+    return stem + "_" + n + ext;
+  };
+
+  const toB64 = (bytes) => new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(fr.result.slice(fr.result.indexOf(",") + 1));
+    fr.onerror = () => rej(fr.error);
+    fr.readAsDataURL(new Blob([bytes]));
+  });
+
+  const sha256 = async (bytes) => {
+    if (!crypto.subtle) return null; // only in secure contexts
+    try {
+      const h = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+      return [...h].map((x) => x.toString(16).padStart(2, "0")).join("");
+    } catch { return null; }
+  };
+
+  const crcTable = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  const crc32 = (buf) => {
+    let c = 0xffffffff;
+    for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+
+  const streamThrough = async (bytes, transform) =>
+    new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(transform)).arrayBuffer());
+  const deflateRaw = async (bytes) => {
+    if (typeof CompressionStream === "undefined") return null;
+    try { return await streamThrough(bytes, new CompressionStream("deflate-raw")); } catch { return null; }
+  };
+  // Undo gzip / Unity-brotli that the browser didn't already undo.
+  const maybeDecompress = async (bytes, label, log) => {
+    let fmt = null;
+    if (bytes[0] === 0x1f && bytes[1] === 0x8b) fmt = "gzip";
+    else if (new TextDecoder().decode(bytes.subarray(0, 128)).includes("UnityWeb Compressed Content (brotli)")) fmt = "brotli";
+    if (!fmt) return bytes;
+    try {
+      const out = await streamThrough(bytes, new DecompressionStream(fmt));
+      log && log("Decompressed " + label + " (" + fmt + ")");
+      return out;
+    } catch {
+      log && log("Can't decompress " + label + " (" + fmt + ") in this browser", "warn");
+      return bytes;
+    }
+  };
+
+  const decodeUtf8 = (bytes) => { try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return null; } };
+
+  const hexDump = (b, n = 512) => {
+    let out = "";
+    for (let i = 0; i < Math.min(n, b.length); i += 16) {
+      const row = b.subarray(i, i + 16);
+      out += i.toString(16).padStart(8, "0") + "  " +
+        [...row].map((x) => x.toString(16).padStart(2, "0")).join(" ").padEnd(48) + "  " +
+        [...row].map((x) => (x >= 32 && x < 127 ? String.fromCharCode(x) : ".")).join("") + "\n";
+    }
+    return out;
+  };
+
+  const pool = async (list, n, fn, signal) => {
+    let i = 0;
+    const worker = async () => {
+      while (i < list.length) {
+        if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
+        const idx = i++;
+        await fn(list[idx], idx);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(n, list.length)) }, worker));
+  };
+
+  // Matches the closing brace of a JSON object starting at `start` (string-aware).
+  const matchBrace = (txt, start) => {
+    let depth = 0, inStr = false;
+    for (let i = start; i < txt.length; i++) {
+      const c = txt[i];
+      if (inStr) { if (c === "\\") i++; else if (c === '"') inStr = false; continue; }
+      if (c === '"') inStr = true;
+      else if (c === "{") depth++;
+      else if (c === "}" && --depth === 0) return i;
+    }
+    return -1;
+  };
+
+  // ───────────────────────────── state ─────────────────────────────
+  const state = {
+    win: window,
+    origin: location.origin,
+    items: [],
+    byUrl: new Map(),
+    paths: new Set(),
+    nextId: 1,
+    blobCounter: 0,
+    typeFilter: null,
+    lastClicked: -1,
+    visible: [],
+    busy: false,
+    abort: null,
+    engines: [],
+    previewItem: null,
+    previewUrl: null,
+  };
+  const captured = new Map(); // url → Blob (response bodies)
+  let capturedBytes = 0;
+  const hookCleanups = new Map(); // window → [cleanup fns]
+  const nativeFetchOf = new WeakMap();
+
+  // Our own requests show up in resource timing too; remember them so live capture ignores them.
+  const ownUrls = new Set();
+  const realFetch = (win, url, init) => {
+    try { ownUrls.add(new URL(String(url), win.location.href).href.split("#")[0]); } catch {}
+    return (nativeFetchOf.get(win) || win.fetch).call(win, url, init);
+  };
+
+  const addItem = ({ url, source, size = null, blob = null, ext = null, path = null, win = state.win }) => {
+    const existing = state.byUrl.get(url);
+    if (existing) { if (size && !existing.size) existing.size = size; return null; }
+    let u;
+    try { u = new URL(url); } catch { return null; }
+    const e = ext || extOf(url) || "bin";
+    const inner = ext || innerExtOf(url) || e;
+    const it = {
+      id: state.nextId++, url, ext: e, inner, type: classify(inner), size, source, blob, win,
+      path: uniquePath(path || toPath(u, state.origin), state.paths), checked: true, cached: false,
+    };
+    state.items.push(it);
+    state.byUrl.set(url, it);
+    return it;
+  };
+
+  const resetCatalog = (keepFn) => {
+    const keep = state.items.filter(keepFn);
+    state.items = []; state.byUrl = new Map(); state.paths = new Set();
+    for (const it of keep) { state.items.push(it); state.byUrl.set(it.url, it); state.paths.add(it.path); }
+  };
+
+  const getData = async (it, signal) => {
+    if (it.blob) return new Uint8Array(await it.blob.arrayBuffer());
+    const c = captured.get(it.url);
+    if (c) return new Uint8Array(await c.arrayBuffer());
+    let lastErr;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const r = await realFetch(it.win, it.url, { signal, cache: "force-cache" });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const data = new Uint8Array(await r.arrayBuffer());
+        it.size = data.length;
+        return data;
+      } catch (e) {
+        if (signal && signal.aborted) throw e;
+        lastErr = e;
+        if (/HTTP 4\d\d/.test(e.message)) break;
+        await sleep(400 * 2 ** attempt);
+      }
+    }
+    throw lastErr && lastErr.message === "Failed to fetch" ? new Error("blocked (CORS/network)") : lastErr;
+  };
+
+  // ───────────────────────────── contexts & engines ─────────────────────────────
+  const getContexts = () => {
+    const shell = window.__arShell;
+    const list = [];
+    let doc = document;
+    if (shell) {
+      try {
+        const w = shell.frame.contentWindow;
+        doc = shell.frame.contentDocument;
+        if (w && doc) list.push({ label: "Page (keep-alive) · " + (w.location.hostname || "local") + w.location.pathname, win: w });
+      } catch { doc = null; }
+    }
+    if (!list.length) list.push({ label: "Main window (" + (location.hostname || "local") + ")", win: window });
+    if (doc) doc.querySelectorAll("iframe, frame").forEach((f, idx) => {
+      try {
+        const w = f.contentWindow;
+        if (w && w.document && w.location.origin && w.performance) {
+          let host = "embedded";
+          try { if (f.src) host = new URL(f.src, location.href).hostname || host; } catch {}
+          list.push({ label: "Iframe #" + (idx + 1) + " (" + host + ")", win: w });
+        }
+      } catch {} // cross-origin
+    });
+    return list;
+  };
+
+  const detectEngines = (win, items) => {
+    const has = (rx) => items.some((it) => rx.test(it.url.split("?")[0]));
+    const g = (k) => { try { return win[k]; } catch { return undefined; } };
+    const out = [];
+    if (g("UnityLoader") || has(/UnityLoader\.js$/i)) out.push("Unity (legacy)");
+    if (g("createUnityInstance") || has(/\.loader\.js$/i) && has(/\.framework\.js/i)) out.push("Unity");
+    if ((g("Engine") && g("Engine").prototype && g("Engine").prototype.startGame) || has(/\.pck$/i)) out.push("Godot");
+    if (g("C3") || g("cr_getC3Runtime") || has(/c3runtime\.js$/i)) out.push("Construct 3");
+    if (g("cr_getC2Runtime") || has(/c2runtime\.js$/i)) out.push("Construct 2");
+    if (g("Phaser")) out.push("Phaser " + (g("Phaser").VERSION || ""));
+    if (g("PIXI")) out.push("PixiJS " + (g("PIXI").VERSION || ""));
+    if (g("THREE") || g("__THREE__")) out.push("Three.js " + (g("__THREE__") || (g("THREE") && g("THREE").REVISION) || ""));
+    if (g("BABYLON")) out.push("Babylon.js");
+    if (g("pc") && g("pc").Application) out.push("PlayCanvas");
+    if (g("cc") && g("cc").game) out.push("Cocos");
+    if (g("GameMaker_Init") || has(/html5game\//i)) out.push("GameMaker");
+    if (has(/rpg_core\.js$|rmmz_core\.js$/i)) out.push("RPG Maker");
+    if (has(/archive_files\.json$|\.darc$/i)) out.push("Defold");
+    if (g("RufflePlayer") || has(/\.swf$/i)) out.push("Flash / Ruffle");
+    if (!out.length && g("Module") && (g("Module").asm || g("Module").wasmMemory || g("Module").HEAPU8)) out.push("Emscripten");
+    return out.map((s) => s.trim());
+  };
+
+  // ───────────────────────────── scanner ─────────────────────────────
+  async function scanContext(win, { stealth, deep, log, signal }) {
+    const origin = win.location.origin;
+    const doc = win.document;
+    const sizes = new Map();
+    const found = [];
+
+    for (const e of win.performance.getEntriesByType("resource")) {
+      found.push([e.name, "page"]);
+      if (e.decodedBodySize) sizes.set(e.name.split("#")[0], e.decodedBodySize);
+    }
+    doc.querySelectorAll("script[src],link[href],img[src],source[src],audio[src],video[src],video[poster],embed[src],object[data],track[src],input[src]")
+      .forEach((n) => {
+        if (n.tagName === "LINK" && !/stylesheet|preload|modulepreload|icon|manifest|prefetch/i.test(n.rel)) return;
+        const v = n.tagName === "VIDEO" && !n.src ? n.poster : n.src || n.href || n.data;
+        if (v) found.push([v, "dom"]);
+        if (n.srcset) n.srcset.split(",").forEach((s) => { const u = s.trim().split(/\s+/)[0]; if (u) found.push([new URL(u, doc.baseURI).href, "dom"]); });
+      });
+    // url(...) in readable stylesheets and inline styles
+    for (const ss of doc.styleSheets) {
+      let rules;
+      try { rules = ss.cssRules; } catch { continue; }
+      const base = ss.href || doc.baseURI;
+      for (const r of rules) {
+        for (const m of r.cssText.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) {
+          try { found.push([new URL(m[1], base).href, "dom"]); } catch {}
+        }
+      }
+    }
+    doc.querySelectorAll("[style*='url(']").forEach((n) => {
+      for (const m of n.getAttribute("style").matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) {
+        try { found.push([new URL(m[1], doc.baseURI).href, "dom"]); } catch {}
+      }
+    });
+
+    for (const [raw, source] of found) {
+      try {
+        const u = new URL(raw, win.location.href);
+        u.hash = "";
+        if (isHttp(u.href) && !SKIP.test(u.href)) addItem({ url: u.href, source, size: sizes.get(u.href) || null, win });
+      } catch {}
+    }
+
+    if (stealth || !deep) return;
+
+    // Deep scan: read text files for references to files that haven't loaded yet (2 levels deep).
+    const bases = new Set([doc.baseURI.split(/[?#]/)[0].replace(/[^/]*$/, ""), origin + "/"]);
+    for (const it of state.items) {
+      if (!it.url.startsWith(origin + "/")) continue;
+      const d = it.url.split("?")[0].replace(/[^/]*$/, "");
+      bases.add(d);
+      bases.add(d.replace(/\/(assets|models|js|chunks|static|build|data|media|dist|lib)\/$/i, "/"));
+    }
+    const relRx = new RegExp("[\"'`(]([a-zA-Z0-9_\\-.\\/@%~+]+\\.(?:" + ASSET_EXT + "))(?:\\?[^\"'`)\\s]*)?[\"'`)]", "gi");
+    const absRx = new RegExp("https?:\\/\\/[^\\s\"'`()<>\\\\]+?\\.(?:" + ASSET_EXT + ")(?:\\?[^\\s\"'`()<>\\\\]*)?(?=[\"'`)\\s\\\\]|$)", "gi");
+
+    const collect = (txt, fileUrl, cands) => {
+      const fileDir = fileUrl.split(/[?#]/)[0].replace(/[^/]*$/, "");
+      for (const m of txt.matchAll(absRx)) cands.add(m[0]);
+      for (const m of txt.matchAll(relRx)) {
+        const raw = m[1];
+        if (raw.length > 240 || raw.startsWith("//") || /^[a-z]+:/i.test(raw)) continue;
+        if (raw.startsWith("/")) { cands.add(origin + raw); continue; }
+        const rel = raw.replace(/^\.\//, "");
+        for (const b of [fileDir, ...bases]) {
+          try { const c = new URL(rel, b); if (c.origin === origin) cands.add(c.href); } catch {}
+        }
+      }
+    };
+
+    const verify = async (u) => {
+      try {
+        let r = await realFetch(win, u, { method: "HEAD", signal, cache: "force-cache" });
+        if ([403, 405, 501].includes(r.status)) {
+          r = await realFetch(win, u, { headers: { Range: "bytes=0-0" }, signal });
+          try { r.body && r.body.cancel(); } catch {}
+        }
+        if (!r.ok) return null;
+        const ct = r.headers.get("content-type") || "";
+        if (/text\/html/i.test(ct) && !/\.html?(\?|$)/i.test(u)) return null; // SPA fallback
+        const len = r.status === 206 ? (r.headers.get("content-range") || "").split("/")[1] : r.headers.get("content-length");
+        return { size: +len || null };
+      } catch (e) {
+        if (signal && signal.aborted) throw e;
+        return null;
+      }
+    };
+
+    const scanned = new Set();
+    let queue = state.items.filter((it) => /^(m?js|json|css|html?|xml|atlas|gltf)$/.test(it.inner) && it.url.startsWith(origin + "/"));
+    let total = 0;
+    for (let depth = 0; depth < 3 && (queue.length || depth === 0); depth++) {
+      const cands = new Set();
+      if (depth === 0) collect(doc.documentElement.outerHTML, doc.baseURI, cands);
+      log("Deep scan pass " + (depth + 1) + ": reading " + queue.length + " text files...");
+      await pool(queue, 6, async (it) => {
+        if (scanned.has(it.url)) return;
+        scanned.add(it.url);
+        try {
+          const r = await realFetch(win, it.url, { signal, cache: "force-cache" });
+          if (!r.ok) return;
+          const txt = await r.text();
+          if (txt.length < 40e6) collect(txt, it.url, cands);
+        } catch (e) { if (signal && signal.aborted) throw e; }
+      }, signal);
+
+      let list = [...cands].filter((u) => !state.byUrl.has(u) && !SKIP.test(u));
+      if (list.length > 5000) { log("Capping " + list.length + " candidates to 5000", "warn"); list = list.slice(0, 5000); }
+      if (!list.length) break;
+      log("Verifying " + list.length + " candidate URLs...");
+      const added = [];
+      await pool(list, 16, async (u) => {
+        const v = await verify(u);
+        if (v) { const it = addItem({ url: u, source: "deep", size: v.size, win }); if (it) added.push(it); }
+      }, signal);
+      total += added.length;
+      queue = added.filter((it) => /^(m?js|json|css|html?|xml|atlas|gltf)$/.test(it.inner));
+    }
+    log("Deep scan found " + total + " extra files");
+  }
+
+  async function fillSizes(win, signal) {
+    const todo = state.items.filter((it) => it.size == null && !it.blob && it.win === win).slice(0, 800);
+    await pool(todo, 6, async (it) => {
+      try {
+        const r = await realFetch(win, it.url, { method: "HEAD", signal, cache: "force-cache" });
+        const len = +r.headers.get("content-length");
+        if (r.ok && len) { it.size = len; scheduleRender(); }
+      } catch (e) { if (signal && signal.aborted) throw e; }
+    }, signal);
+  }
+
+  // ───────────────────────────── live capture hooks ─────────────────────────────
+  let liveNew = 0, liveLogTimer = 0;
+  const noteLive = () => {
+    liveNew++;
+    scheduleRender();
+    clearTimeout(liveLogTimer);
+    liveLogTimer = setTimeout(() => { if (liveNew) log("Live: +" + liveNew + " new asset(s)", "ok"); liveNew = 0; }, 1500);
+  };
+
+  const storeCaptured = (win, url, blob) => {
+    if (!blob || blob.size > CAPTURE_PER_FILE) return;
+    const prev = captured.get(url);
+    if (prev) capturedBytes -= prev.size;
+    if (capturedBytes + blob.size > CAPTURE_BUDGET) { if (prev) captured.delete(url); return; }
+    captured.set(url, blob);
+    capturedBytes += blob.size;
+    let it = state.byUrl.get(url);
+    if (!it && win === state.win && !SKIP.test(url)) { it = addItem({ url, source: "cache", size: blob.size, win }); if (it) noteLive(); }
+    if (it) { it.cached = true; it.size = it.size || blob.size; scheduleRender(); }
+  };
+
+  const onLiveResource = (win, e) => {
+    if (win !== state.win || !ui.live.checked) return;
+    const url = e.name.split("#")[0];
+    if (!isHttp(url) || SKIP.test(url) || ownUrls.has(url)) return;
+    if (e.responseStatus >= 400) return; // Chromium exposes the status; skip failed loads
+    if (addItem({ url, source: "live", size: e.decodedBodySize || null, win })) noteLive();
+  };
+
+  const onLiveBlob = (win, url, blob) => {
+    if (win !== state.win || !ui.live.checked || !blob.size) return;
+    if (capturedBytes + blob.size > CAPTURE_BUDGET) return;
+    capturedBytes += blob.size;
+    const n = ++state.blobCounter;
+    const known = MIME_EXT[(blob.type || "").split(";")[0]];
+    const it = addItem({ url, source: "blob", size: blob.size, blob, ext: known || "bin", path: "_blobs/blob-" + n + "." + (known || "bin"), win });
+    if (!it) return;
+    noteLive();
+    if (!known) {
+      blob.slice(0, 96).arrayBuffer().then((b) => {
+        const e = sniffExt(new Uint8Array(b));
+        state.paths.delete(it.path);
+        it.ext = it.inner = e;
+        it.type = classify(e);
+        it.path = uniquePath("_blobs/blob-" + n + "." + e, state.paths);
+        scheduleRender();
+      }).catch(() => {});
+    }
+  };
+
+  // ───────────────────────────── live feed: network & event monitor ─────────────────────────────
+  // Everything here is passive: it only records what the page itself sends and receives.
+  const mon = {
+    entries: [], max: 5000, seq: 0, paused: false,
+    players: new Map(), playerEvents: [], playersDirty: false,
+    conns: new Map(), connSeq: 0, lastByKey: new Map(), dirty: new Set(), recent: [],
+    counts: { all: 0, ws: 0, http: 0, msg: 0, console: 0, nav: 0, players: 0 },
+  };
+  const wsSeen = new WeakMap(), esConn = new WeakMap();
+  const monitorOn = () => !!(ui.monitor && ui.monitor.checked);
+  let inMonitor = false;
+
+  const compact = (v, n = 200) => {
+    let s;
+    try { s = typeof v === "string" ? v : JSON.stringify(v); } catch { s = String(v); }
+    s = s == null ? "" : String(s);
+    return s.length > n ? s.slice(0, n) + "…" : s;
+  };
+  const safeClone = (v, depth = 0, seen = new WeakSet()) => {
+    if (v === null || (typeof v !== "object" && typeof v !== "function")) {
+      return typeof v === "bigint" ? v.toString() : typeof v === "symbol" ? v.toString() : v;
+    }
+    if (typeof v === "function") return "[function " + (v.name || "anonymous") + "]";
+    if (seen.has(v)) return "[circular]";
+    seen.add(v);
+    try {
+      if (typeof v.message === "string" && typeof v.stack === "string") return { error: (v.name || "Error") + ": " + v.message };
+      if (typeof v.nodeType === "number" && typeof v.nodeName === "string") return "<" + v.nodeName.toLowerCase() + (v.id ? "#" + v.id : "") + ">";
+      if (ArrayBuffer.isView(v) || Object.prototype.toString.call(v) === "[object ArrayBuffer]") return "[binary " + v.byteLength + " bytes]";
+      if (depth >= 6) return Array.isArray(v) ? "[array(" + v.length + ")]" : "[object]";
+      if (Array.isArray(v)) return v.slice(0, 200).map((x) => safeClone(x, depth + 1, seen));
+      if (typeof v.entries === "function" && typeof v.get === "function" && typeof v.size === "number") {
+        const o = {};
+        let n = 0;
+        for (const [k, x] of v.entries()) { if (n++ >= 100) break; o[String(k)] = safeClone(x, depth + 1, seen); }
+        return o;
+      }
+      const out = {};
+      let n = 0;
+      for (const k in v) {
+        if (n++ >= 80) { out["…"] = "more keys"; break; }
+        let x;
+        try { x = v[k]; } catch { x = "[unreadable]"; }
+        if (typeof x === "function") continue;
+        out[k] = safeClone(x, depth + 1, seen);
+      }
+      return out;
+    } catch { return "[unserializable]"; }
+  };
+
+  // Minimal MessagePack decoder (many multiplayer frameworks use it for binary frames).
+  const msgpackDecode = (b, start) => {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), td = new TextDecoder();
+    let o = start, nodes = 0;
+    const need = (n) => { if (n < 0 || o + n > b.length) throw new RangeError("eof"); };
+    const str = (n) => { need(n); const s = td.decode(b.subarray(o, o + n)); o += n; return s; };
+    const skip = (n, tag) => { need(n); o += n; return { [tag]: n }; };
+    const arr = (n) => { need(n); const a = []; for (let i = 0; i < n; i++) a.push(read()); return a; };
+    const map = (n) => {
+      need(n);
+      const m = {};
+      for (let i = 0; i < n; i++) { const k = read(); m[typeof k === "object" ? JSON.stringify(k) : String(k)] = read(); }
+      return m;
+    };
+    const read = () => {
+      if (++nodes > 200000) throw new RangeError("too big");
+      need(1);
+      const t = b[o++];
+      if (t < 0x80) return t;
+      if (t >= 0xe0) return t - 256;
+      if ((t & 0xf0) === 0x80) return map(t & 0x0f);
+      if ((t & 0xf0) === 0x90) return arr(t & 0x0f);
+      if ((t & 0xe0) === 0xa0) return str(t & 0x1f);
+      switch (t) {
+        case 0xc0: return null;
+        case 0xc2: return false;
+        case 0xc3: return true;
+        case 0xc4: need(1); return skip(b[o++], "bin");
+        case 0xc5: need(2); o += 2; return skip(dv.getUint16(o - 2), "bin");
+        case 0xc6: need(4); o += 4; return skip(dv.getUint32(o - 4), "bin");
+        case 0xc7: need(2); o += 2; return skip(b[o - 2], "ext");
+        case 0xc8: need(3); o += 3; return skip(dv.getUint16(o - 3), "ext");
+        case 0xc9: need(5); o += 5; return skip(dv.getUint32(o - 5), "ext");
+        case 0xca: need(4); o += 4; return dv.getFloat32(o - 4);
+        case 0xcb: need(8); o += 8; return dv.getFloat64(o - 8);
+        case 0xcc: need(1); return b[o++];
+        case 0xcd: need(2); o += 2; return dv.getUint16(o - 2);
+        case 0xce: need(4); o += 4; return dv.getUint32(o - 4);
+        case 0xcf: need(8); o += 8; return Number(dv.getBigUint64(o - 8));
+        case 0xd0: need(1); o += 1; return dv.getInt8(o - 1);
+        case 0xd1: need(2); o += 2; return dv.getInt16(o - 2);
+        case 0xd2: need(4); o += 4; return dv.getInt32(o - 4);
+        case 0xd3: need(8); o += 8; return Number(dv.getBigInt64(o - 8));
+        case 0xd4: return skip(2, "ext");
+        case 0xd5: return skip(3, "ext");
+        case 0xd6: return skip(5, "ext");
+        case 0xd7: return skip(9, "ext");
+        case 0xd8: return skip(17, "ext");
+        case 0xd9: need(1); return str(b[o++]);
+        case 0xda: need(2); o += 2; return str(dv.getUint16(o - 2));
+        case 0xdb: need(4); o += 4; return str(dv.getUint32(o - 4));
+        case 0xdc: need(2); o += 2; return arr(dv.getUint16(o - 2));
+        case 0xdd: need(4); o += 4; return arr(dv.getUint32(o - 4));
+        case 0xde: need(2); o += 2; return map(dv.getUint16(o - 2));
+        case 0xdf: need(4); o += 4; return map(dv.getUint32(o - 4));
+      }
+      throw new RangeError("bad type");
+    };
+    return { value: read(), end: o };
+  };
+  const tryMsgpack = (b) => {
+    for (const s of [0, 1]) { // offset 1: frameworks that prefix a protocol byte (e.g. Colyseus)
+      try {
+        const r = msgpackDecode(b, s);
+        if (r.end === b.length && r.value && typeof r.value === "object") return { value: r.value, offset: s };
+      } catch {}
+    }
+    return null;
+  };
+
+  const EVENT_KEYS = ["event", "type", "action", "op", "cmd", "command", "method", "t", "e", "kind", "msgType", "messageType", "topic", "channel"];
+  const eventNameOf = (v) => {
+    if (Array.isArray(v)) return typeof v[0] === "string" && v[0].length < 60 ? v[0] : null;
+    if (v && typeof v === "object") {
+      for (const k of EVENT_KEYS) {
+        const x = v[k];
+        if ((typeof x === "string" && x && x.length < 60) || typeof x === "number") return String(x);
+      }
+    }
+    return null;
+  };
+  const NOISE_EVENT = /^(ping|pong|heartbeat|hb|keepalive|keep-alive|keep_alive|phx_heartbeat|tick|ack)$/i;
+
+  function decodeText(s) {
+    const r = { text: s };
+    if (/^[23](probe)?$/.test(s)) { r.proto = "engine.io"; r.event = s[0] === "2" ? "ping" : "pong"; r.noise = true; return r; }
+    const sio = s.match(/^4([0-6])(?:(\/[^,]*),)?(\d+)?([[{][\s\S]*)?$/);
+    if (sio) {
+      r.proto = "socket.io" + (sio[2] ? " " + sio[2] : "");
+      const typ = sio[1];
+      if (sio[4]) {
+        try {
+          const v = JSON.parse(sio[4]);
+          if (Array.isArray(v) && (typ === "2" || typ === "5")) { r.event = String(v[0]); r.json = v.length === 2 ? v[1] : v.slice(1); }
+          else { r.event = { 0: "connect", 3: "ack", 4: "connect_error", 6: "binary ack" }[typ] || "data"; r.json = v; }
+        } catch {}
+      } else r.event = typ === "0" ? "connect" : typ === "1" ? "disconnect" : "socket.io";
+      delete r.text;
+      if (NOISE_EVENT.test(r.event || "")) r.noise = true;
+      return r;
+    }
+    if (s.includes("\x1e")) { // SignalR
+      const objs = [];
+      for (const p of s.split("\x1e")) if (p) { try { objs.push(JSON.parse(p)); } catch {} }
+      if (objs.length) {
+        const o = objs.find((x) => x.type !== 6) || objs[0];
+        r.proto = "signalr";
+        delete r.text;
+        if (o.type === 6) { r.event = "ping"; r.noise = true; }
+        else { r.event = o.target || (o.type === 3 ? "completion" : "type " + o.type); r.json = o.arguments !== undefined ? (o.arguments.length === 1 ? o.arguments[0] : o.arguments) : o; }
+        return r;
+      }
+    }
+    const t = s.trimStart();
+    if (t[0] === "{" || t[0] === "[") {
+      try {
+        const v = JSON.parse(s);
+        delete r.text;
+        r.json = v;
+        r.event = eventNameOf(v);
+        if (Array.isArray(v) && v.length === 5 && typeof v[2] === "string" && typeof v[3] === "string") { // Phoenix channels
+          r.proto = "phoenix";
+          r.event = v[3] + " · " + v[2];
+          r.json = v[4];
+          if (v[2] === "phoenix" && v[3] === "heartbeat") r.noise = true;
+        }
+      } catch {}
+    }
+    if (r.event && NOISE_EVENT.test(r.event)) r.noise = true;
+    return r;
+  }
+  function decodeBinary(b) {
+    const txt = b.length < 2e6 ? decodeUtf8(b) : null;
+    if (txt != null && !/[\x00-\x08\x0e-\x1f]/.test(txt.slice(0, 400))) return decodeText(txt);
+    const mp = b.length < 4e6 ? tryMsgpack(b) : null;
+    if (mp) return { json: mp.value, event: eventNameOf(mp.value), proto: "msgpack" + (mp.offset ? " +1" : ""), bin: b.slice(0, 65536) };
+    return { bin: b.slice(0, 65536), proto: "binary" };
+  }
+  const summarize = (d) =>
+    d.json !== undefined ? compact(d.json)
+    : d.text != null ? compact(d.text)
+    : d.bin ? "binary " + fmtBytes(d.bin.length) + " · " + [...d.bin.subarray(0, 12)].map((x) => x.toString(16).padStart(2, "0")).join(" ")
+    : "";
+
+  // ── player tracker: finds player-like objects in decoded messages and turns changes into readable events ──
+  const ID_KEYS = ["playerId", "player_id", "userId", "user_id", "uid", "id", "_id", "sid", "socketId", "clientId", "sessionId", "peerId", "pid"];
+  const NAME_KEYS = ["username", "userName", "playerName", "player_name", "displayName", "display_name", "nickname", "nick", "name", "handle"];
+  const PLACE_KEYS = ["scene", "room", "roomId", "room_id", "page", "screen", "location", "map", "level", "zone", "area", "world", "lobby", "lobbyId",
+    "stage", "mode", "state", "status", "path", "route", "view", "team", "game", "gameId", "match", "matchId", "server", "channel"];
+  const PLAYERISH = /player|user|member|peer|client|opponent|enemy|avatar|character|profile|actor|participant|people|online/i;
+  const PLAYER_RX = /player|user|lobby|\broom|join|leave|\bleft\b|spawn|\bmov(e|ed|ing)\b|scene|teleport|disconnect|opponent|avatar|respawn|kicked|banned/i;
+  const pickScalar = (o, keys) => { for (const k of keys) { const x = o[k]; if ((typeof x === "string" && x && x.length <= 64) || (typeof x === "number" && isFinite(x))) return x; } return null; };
+  const pickName = (o) => { for (const k of NAME_KEYS) { const x = o[k]; if (typeof x === "string" && x.trim() && x.length <= 48) return x.trim(); } return null; };
+  const posOf = (o) => {
+    const num = (x) => typeof x === "number" && isFinite(x);
+    const f = (p) => p && num(p.x) && num(p.y) ? { x: p.x, y: p.y, z: num(p.z) ? p.z : undefined } : null;
+    return f(o) || f(o.position) || f(o.pos) || f(o.coords) || f(o.location) || (o.transform && f(o.transform.position)) ||
+      (Array.isArray(o.position) && o.position.length >= 2 && o.position.every(num) ? { x: o.position[0], y: o.position[1], z: o.position[2] } : null);
+  };
+  const fmtPos = (p) => p ? [p.x, p.y, p.z].filter((v) => v !== undefined).map((v) => Math.round(v * 10) / 10).join(", ") : "";
+  const fmtPlace = (pl) => Object.entries(pl).slice(0, 3).map(([k, v]) => k + " " + v).join(" · ");
+
+  function playerEvent(p, text) {
+    const label = p.name || "Player " + p.id;
+    const ev = { t: Date.now(), key: p.key, label, text };
+    mon.playerEvents.push(ev);
+    if (mon.playerEvents.length > 500) mon.playerEvents.shift();
+    // Shown right after the message that caused it (see ingest).
+    (mon.pending || (mon.pending = [])).push(() => feedAdd({ kind: "player", dir: "", conn: "", event: label, summary: text, json: { player: label, id: p.id, ...p.place, position: p.pos || undefined }, player: true }));
+    if (!mon.collecting) flushPending();
+  }
+  const flushPending = () => { const q = mon.pending || []; mon.pending = []; for (const fn of q) fn(); };
+
+  function updatePlayer(id, name, place, pos, event) {
+    if (id == null && !name) return;
+    let key = id != null ? "id:" + id : "name:" + name;
+    let p = mon.players.get(key);
+    if (!p && name && id != null && mon.players.has("name:" + name)) { // first seen by name, now we know the id
+      p = mon.players.get("name:" + name);
+      mon.players.delete("name:" + name);
+      p.key = key;
+      mon.players.set(key, p);
+    }
+    if (!p && id == null) { // seen by id before?
+      for (const q of mon.players.values()) if (q.name === name) { p = q; key = q.key; break; }
+    }
+    const now = Date.now();
+    if (!p) {
+      if (mon.players.size >= 3000) return;
+      p = { key, id, name, place: {}, pos: null, first: now, last: now, count: 0, left: false, lastEv: {} };
+      mon.players.set(key, p);
+      playerEvent(p, "appeared" + (Object.keys(place).length ? " in " + fmtPlace(place) : "") + (event ? "  (" + event + ")" : ""));
+    }
+    if (name && !p.name) p.name = name;
+    if (id != null && p.id == null) p.id = id;
+    for (const [k, v] of Object.entries(place)) {
+      const old = p.place[k];
+      if (old !== undefined && old !== v && now - (p.lastEv[k] || 0) > 400) {
+        p.lastEv[k] = now;
+        playerEvent(p, k + ":  " + old + "  →  " + v);
+      }
+      p.place[k] = v;
+    }
+    if (pos) p.pos = pos;
+    p.last = now;
+    p.count++;
+    if (event && /leave|left|quit|disconnect|despawn|remove|exit|kicked/i.test(event)) {
+      if (!p.left) playerEvent(p, "left  (" + event + ")");
+      p.left = true;
+    } else if (p.left) {
+      p.left = false;
+      playerEvent(p, "is back" + (event ? "  (" + event + ")" : ""));
+    }
+    mon.playersDirty = true;
+  }
+
+  function scanPlayers(v, event) {
+    let found = 0, budget = 4000;
+    const evHint = PLAYERISH.test(event || "");
+    const walk = (o, hint, depth, keyId) => {
+      if (!o || typeof o !== "object" || depth > 7 || --budget < 0) return;
+      if (Array.isArray(o)) { for (const x of o.slice(0, 600)) walk(x, hint, depth + 1, null); return; }
+      let id = pickScalar(o, ID_KEYS);
+      if (id == null && keyId != null) id = keyId;
+      const name = pickName(o);
+      const place = {};
+      let nPlace = 0;
+      for (const k of PLACE_KEYS) {
+        const x = o[k];
+        if ((typeof x === "string" && x && x.length <= 80) || (typeof x === "number" && /room|level|map|zone|stage|team|world|match|game|server|lobby|channel/i.test(k))) { place[k] = x; nPlace++; }
+      }
+      const pos = posOf(o);
+      const hinted = evHint || PLAYERISH.test(hint || "") || Object.keys(o).some((k) => /^(player|user)/i.test(k));
+      if ((id != null || name) && (nPlace || (pos && (name || hinted)) || (hinted && (name || nPlace)))) {
+        found++;
+        updatePlayer(id, name, place, pos, event);
+      } else if ((id != null || name) && hinted && pos) {
+        found++;
+        updatePlayer(id, name, place, pos, event);
+      }
+      const isIdMap = PLAYERISH.test(hint || "");
+      for (const k in o) {
+        const x = o[k];
+        if (x && typeof x === "object") walk(x, k, depth + 1, isIdMap && /^[\w-]{1,64}$/.test(k) && !/^(x|y|z|position|pos|data|state)$/i.test(k) ? k : null);
+      }
+    };
+    walk(v, "", 0, null);
+    return found;
+  }
+
+  // ── feed storage ──
+  const normSummary = (s) => String(s || "").replace(/-?\d+(\.\d+)?(e-?\d+)?/gi, "#");
+  function feedAdd(e) {
+    if (mon.paused && e.kind !== "player") return null;
+    if (e.noise && ui.hideNoise.checked) return null;
+    const now = e.at || Date.now(); // "at": events replayed from before the panel started
+    e.t = now;
+    if (e.kind === "ws" || e.kind === "sse") { mon.recent.push(now); if (mon.recent.length > 20000) mon.recent.splice(0, 10000); }
+    // Collapse bursts of the same message that differ only in numbers (e.g. 60 Hz position updates).
+    const key = e.kind + "|" + (e.conn || "") + "|" + (e.dir || "") + "|" + (e.event || "") + "|" + normSummary(e.summary).slice(0, 120);
+    if (e.kind !== "player" && e.kind !== "nav") {
+      const prev = mon.lastByKey.get(key);
+      if (prev && now - prev.t < 2000 && mon.seq - prev.seq < 300) {
+        prev.repeat++;
+        prev.t = now;
+        prev.summary = e.summary; prev.json = e.json; prev.text = e.text; prev.bin = e.bin; prev.size = e.size;
+        mon.dirty.add(prev);
+        scheduleFeed();
+        return prev;
+      }
+    }
+    e.seq = ++mon.seq;
+    e.repeat = 1;
+    mon.entries.push(e);
+    if (mon.entries.length > mon.max) mon.entries.splice(0, mon.entries.length - mon.max);
+    if (mon.lastByKey.size > 5000) mon.lastByKey.clear();
+    mon.lastByKey.set(key, e);
+    mon.counts.all++;
+    const bucket = e.kind === "sse" ? "ws" : e.kind === "player" ? "players" : e.kind;
+    if (bucket in mon.counts) mon.counts[bucket]++;
+    if (e.player && e.kind !== "player") mon.counts.players++;
+    scheduleFeed(true);
+    return e;
+  }
+  function ingest(base, dec) {
+    const e = Object.assign(base, {
+      event: base.event || dec.event || null, proto: dec.proto,
+      json: dec.json, text: dec.json === undefined ? dec.text : undefined, bin: dec.bin, noise: base.noise || dec.noise,
+    });
+    e.summary = base.summary || summarize(dec);
+    let found = 0;
+    mon.collecting = true;
+    try { if (dec.json && typeof dec.json === "object" && !e.noise) found = scanPlayers(dec.json, e.event); } catch {} finally { mon.collecting = false; }
+    e.player = found > 0 || PLAYER_RX.test(e.event || "") || (e.kind === "console" && PLAYER_RX.test(e.summary || ""));
+    const added = feedAdd(e);
+    flushPending();
+    return added;
+  }
+
+  function onWsData(conn, dir, data, at) {
+    const base = { kind: conn.kind, dir, conn: conn.id, at };
+    if (typeof data === "string") { base.size = data.length; ingest(base, decodeText(data)); return; }
+    if (data && typeof data.arrayBuffer === "function" && typeof data.size === "number") {
+      base.size = data.size;
+      data.arrayBuffer().then((b) => ingest(base, decodeBinary(new Uint8Array(b))), () => {});
+      return;
+    }
+    if (data && typeof data.byteLength === "number") {
+      const u8 = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
+      base.size = u8.length;
+      ingest(base, decodeBinary(u8.slice(0, 4 << 20)));
+    }
+  }
+
+  function onHttp(win, { method, url, status, ms, reqBody, error, body, at }) {
+    if (!monitorOn()) return;
+    let short = url;
+    try { const u = new URL(url); short = (u.origin === win.location.origin ? "" : u.host) + u.pathname + u.search; } catch {}
+    if (short.length > 90) short = short.slice(0, 90) + "…";
+    const head = (status || "ERR") + " · " + Math.round(ms) + " ms";
+    const reqDec = typeof reqBody === "string" && reqBody ? decodeText(reqBody.slice(0, 262144)) : null;
+    Promise.resolve(body).then((bodyDec) => {
+      const json = {};
+      if (reqDec) json.request = reqDec.json !== undefined ? reqDec.json : reqDec.text;
+      if (bodyDec) json.response = bodyDec.json !== undefined ? bodyDec.json : bodyDec.text !== undefined ? bodyDec.text : summarize(bodyDec);
+      ingest({ kind: "http", dir: "", conn: method, event: method + " " + short, url, noise: SKIP.test(url), at,
+        summary: head + (bodyDec ? " · " + summarize(bodyDec) : error ? " · " + error : "") },
+      { json: Object.keys(json).length ? json : undefined });
+    }, () => {});
+  }
+  const readBody = (r) => {
+    try {
+      const ct = r.headers.get("content-type") || "";
+      const len = +r.headers.get("content-length") || 0;
+      if (len > 524288 || r.type === "opaque") return null;
+      if (/msgpack/i.test(ct)) return r.clone().arrayBuffer().then((b) => decodeBinary(new Uint8Array(b)), () => null);
+      if (/json|text\/plain|x-www-form-urlencoded|graphql/i.test(ct)) return r.clone().text().then((t) => decodeText(t.slice(0, 524288)), () => null);
+    } catch {}
+    return null;
+  };
+
+  // ───────────────────────────── page hooks (asset capture + live feed) ─────────────────────────────
+  function installHooks(win) {
+    if (hookCleanups.has(win)) return;
+    const c = [];
+    hookCleanups.set(win, c);
+    // Userscript mode: lightweight hooks installed at document-start recorded what happened during page load.
+    // Swap them out for the real hooks, then replay what they recorded.
+    const pre = win === window ? window.__arPre : null;
+    if (pre) { pre.restore.forEach((f) => { try { f(); } catch {} }); try { delete window.__arPre; } catch {} }
+    try { win.performance.setResourceTimingBufferSize(100000); } catch {}
+    try {
+      const po = new win.PerformanceObserver((list) => { for (const e of list.getEntries()) onLiveResource(win, e); });
+      po.observe({ type: "resource" });
+      c.push(() => po.disconnect());
+    } catch {}
+    try {
+      const U = win.URL, orig = U.createObjectURL;
+      U.createObjectURL = function (obj) {
+        const url = orig.apply(this, arguments);
+        try { if (obj && typeof obj.size === "number" && typeof obj.slice === "function") onLiveBlob(win, url, obj); } catch {}
+        return url;
+      };
+      c.push(() => { U.createObjectURL = orig; });
+    } catch {}
+
+    // fetch: body capture + HTTP feed
+    try {
+      const of = win.fetch;
+      nativeFetchOf.set(win, of);
+      win.fetch = function (input, init) {
+        const t0 = performance.now();
+        const p = of.apply(this, arguments);
+        const cap = ui.capture.checked, mo = monitorOn();
+        if (cap || mo) {
+          let method = "GET", url = "", reqBody = null;
+          try {
+            const isReq = input && typeof input === "object" && typeof input.url === "string";
+            url = new URL(isReq ? input.url : String(input), win.location.href).href;
+            method = String((init && init.method) || (isReq && input.method) || "GET").toUpperCase();
+            if (init && typeof init.body === "string") reqBody = init.body;
+          } catch {}
+          p.then((r) => {
+            try {
+              if (cap && r.ok && r.type !== "opaque" && r.url && !SKIP.test(r.url) && (+r.headers.get("content-length") || 0) <= CAPTURE_PER_FILE) {
+                r.clone().blob().then((b) => storeCaptured(win, r.url, b), () => {});
+              }
+              if (mo) onHttp(win, { method, url: r.url || url, status: r.status, ms: performance.now() - t0, reqBody, body: readBody(r) });
+            } catch {}
+          }, (err) => { if (mo) onHttp(win, { method, url, status: 0, ms: performance.now() - t0, reqBody, error: String(err && err.message || err) }); });
+        }
+        return p;
+      };
+      c.push(() => { win.fetch = of; });
+    } catch {}
+
+    // XHR: body capture + HTTP feed
+    try {
+      const X = win.XMLHttpRequest.prototype, oSend = X.send, oOpen = X.open;
+      X.open = function (m, u) {
+        try { this.__ar = { method: String(m || "GET").toUpperCase(), url: new URL(String(u), win.location.href).href }; } catch {}
+        return oOpen.apply(this, arguments);
+      };
+      X.send = function (body) {
+        if (ui.capture.checked) {
+          this.addEventListener("load", () => {
+            try {
+              if (this.status < 200 || this.status >= 300 || !this.responseURL) return;
+              const rt = this.responseType;
+              let b = null;
+              if (rt === "arraybuffer" && this.response) b = new Blob([this.response]);
+              else if (rt === "blob") b = this.response;
+              else if (rt === "" || rt === "text") b = new Blob([this.responseText]);
+              else if (rt === "json") b = new Blob([JSON.stringify(this.response)]);
+              if (b) storeCaptured(win, this.responseURL, b);
+            } catch {}
+          });
+        }
+        if (monitorOn() && this.__ar) {
+          const t0 = performance.now(), info = this.__ar, req = typeof body === "string" ? body : null;
+          this.addEventListener("loadend", () => {
+            try {
+              let dec = null;
+              const rt = this.responseType, ct = this.getResponseHeader("content-type") || "";
+              if ((rt === "" || rt === "text") && /json|text\/plain|graphql/i.test(ct) && this.responseText.length < 524288) dec = decodeText(this.responseText);
+              else if (rt === "json" && this.response != null) dec = { json: safeClone(this.response) };
+              else if (rt === "arraybuffer" && this.response && /msgpack/i.test(ct)) dec = decodeBinary(new Uint8Array(this.response));
+              onHttp(win, { method: info.method, url: this.responseURL || info.url, status: this.status, ms: performance.now() - t0, reqBody: req, body: dec, error: this.status ? null : "network error" });
+            } catch {}
+          });
+        }
+        return oSend.apply(this, arguments);
+      };
+      c.push(() => { X.send = oSend; X.open = oOpen; });
+    } catch {}
+
+    // WebSocket: new sockets via the constructor, existing ones the first time they send
+    try {
+      const WS = win.WebSocket;
+      if (WS) {
+        const attach = (ws, how, at) => {
+          if (wsSeen.has(ws)) return mon.conns.get(wsSeen.get(ws));
+          const id = "ws" + ++mon.connSeq;
+          wsSeen.set(ws, id);
+          let label = id;
+          try { const u = new URL(ws.url); label = u.host + (u.pathname.length > 1 ? u.pathname : ""); } catch {}
+          const conn = { id, label, url: ws.url, kind: "ws", open: ws.readyState === 1, sent: 0, recv: 0, since: Date.now() };
+          mon.conns.set(id, conn);
+          ws.addEventListener("message", (ev) => { conn.recv++; if (monitorOn()) onWsData(conn, "in", ev.data); });
+          ws.addEventListener("open", () => { conn.open = true; if (monitorOn()) feedAdd({ kind: "ws", conn: id, event: "open", summary: "Connected · " + ws.url }); });
+          ws.addEventListener("close", (ev) => { conn.open = false; if (monitorOn()) feedAdd({ kind: "ws", conn: id, event: "close", summary: "Closed · code " + ev.code + (ev.reason ? " · " + ev.reason : "") }); });
+          if (monitorOn()) feedAdd({ kind: "ws", conn: id, at, event: how === "tap" ? "tapped" : "connecting", summary: (how === "tap" ? "Tapped existing socket " : "Opening ") + ws.url });
+          return conn;
+        };
+        const Patched = function WebSocket(url, protocols) {
+          const ws = protocols === undefined ? new WS(url) : new WS(url, protocols);
+          try { attach(ws, "new"); } catch {}
+          return ws;
+        };
+        Patched.prototype = WS.prototype;
+        try { Object.setPrototypeOf(Patched, WS); } catch {}
+        win.WebSocket = Patched;
+        const oSend = WS.prototype.send;
+        WS.prototype.send = function (data) {
+          try { const conn = attach(this, "tap"); conn.sent++; if (monitorOn()) onWsData(conn, "out", data); } catch {}
+          return oSend.apply(this, arguments);
+        };
+        c.push(() => { win.WebSocket = WS; WS.prototype.send = oSend; });
+        if (pre) {
+          for (const rec of pre.ws) {
+            const evs = rec.events || [];
+            rec.events = null;
+            const conn = attach(rec.ws, "early", evs[0] && evs[0][2]);
+            for (const [type, data, t] of evs.slice(1)) {
+              if (!monitorOn()) break;
+              if (type === "in" || type === "out") { conn[type === "in" ? "recv" : "sent"]++; onWsData(conn, type, data, t); }
+              else if (type === "open") feedAdd({ kind: "ws", conn: conn.id, at: t, event: "open", summary: "Connected · " + rec.ws.url });
+              else if (type === "close") feedAdd({ kind: "ws", conn: conn.id, at: t, event: "close", summary: "Closed · code " + data });
+            }
+          }
+        }
+      }
+    } catch {}
+
+    if (pre && monitorOn()) {
+      for (const r of pre.http) {
+        Promise.resolve(r.done).then(() => onHttp(win, { method: r.method, url: r.url, status: r.status, ms: r.ms || 0, reqBody: r.reqBody, error: r.error, at: r.t0,
+          body: Promise.resolve(r.body).then((t) => (t == null ? null : decodeText(t)), () => null) }));
+      }
+      if (ui.consoleLog.checked) for (const [lv, text, t] of pre.console) ingest({ kind: "console", conn: lv, level: lv, summary: text.slice(0, 400), at: t }, { text });
+    }
+
+    // EventSource (server-sent events), including named events the page subscribes to
+    try {
+      const ES = win.EventSource;
+      if (ES) {
+        const oAdd = ES.prototype.addEventListener;
+        const tap = (es, conn, type) => {
+          (conn.tapped || (conn.tapped = new Set())).add(type);
+          oAdd.call(es, type, (ev) => {
+            conn.recv++;
+            if (monitorOn()) ingest({ kind: "sse", dir: "in", conn: conn.id, event: type === "message" ? null : type, size: String(ev.data).length }, decodeText(String(ev.data)));
+          });
+        };
+        const PatchedES = function EventSource(url, cfg) {
+          const es = new ES(url, cfg);
+          try {
+            const id = "sse" + ++mon.connSeq;
+            let label = id;
+            try { const u = new URL(es.url); label = u.host + u.pathname; } catch {}
+            const conn = { id, label, url: es.url, kind: "sse", open: false, sent: 0, recv: 0, since: Date.now() };
+            mon.conns.set(id, conn);
+            esConn.set(es, conn);
+            oAdd.call(es, "open", () => { conn.open = true; });
+            oAdd.call(es, "error", () => { conn.open = es.readyState === 1; });
+            tap(es, conn, "message");
+            if (monitorOn()) feedAdd({ kind: "sse", conn: id, event: "connecting", summary: "EventSource · " + es.url });
+          } catch {}
+          return es;
+        };
+        PatchedES.prototype = ES.prototype;
+        try { Object.setPrototypeOf(PatchedES, ES); } catch {}
+        win.EventSource = PatchedES;
+        ES.prototype.addEventListener = function (type) {
+          try { const conn = esConn.get(this); if (conn && !/^(open|error)$/.test(type) && !(conn.tapped && conn.tapped.has(type))) tap(this, conn, type); } catch {}
+          return oAdd.apply(this, arguments);
+        };
+        c.push(() => { win.EventSource = ES; ES.prototype.addEventListener = oAdd; });
+      }
+    } catch {}
+
+    // postMessage from iframes / parent windows
+    try {
+      const onMsg = (ev) => {
+        if (!monitorOn()) return;
+        const d = ev.data;
+        let dec;
+        if (typeof d === "string") dec = decodeText(d);
+        else if (d && typeof d.byteLength === "number") dec = decodeBinary(new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d));
+        else { const j = safeClone(d); dec = { json: j, event: eventNameOf(j) }; }
+        const origin = (ev.origin || "?").replace(/^https?:\/\//, "");
+        const noise = SKIP.test(ev.origin || "") || /devtools|react-devtools|webpack|vite|hmr/i.test(compact(dec.json || dec.text, 300));
+        ingest({ kind: "msg", dir: "in", conn: origin, noise, size: 0 }, dec);
+      };
+      win.addEventListener("message", onMsg);
+      c.push(() => win.removeEventListener("message", onMsg));
+    } catch {}
+
+    // Your own navigation inside the page (single-page apps) and title changes
+    try {
+      const Hh = win.history, oPush = Hh.pushState, oRep = Hh.replaceState;
+      const here = () => win.location.pathname + win.location.search + win.location.hash;
+      let last = here(), lastTitle = win.document.title;
+      const nav = (how) => {
+        const now = here();
+        if (now === last) return;
+        const from = last;
+        last = now;
+        if (monitorOn()) ingest({ kind: "nav", conn: "you", event: how, summary: "You moved  " + from + "  →  " + now }, { json: { from, to: now, how, title: win.document.title, url: win.location.href } });
+      };
+      Hh.pushState = function () { const r = oPush.apply(this, arguments); try { nav("navigate"); } catch {} return r; };
+      Hh.replaceState = function () { const r = oRep.apply(this, arguments); try { nav("redirect"); } catch {} return r; };
+      const onPop = () => nav("back/forward"), onHash = () => nav("hash");
+      win.addEventListener("popstate", onPop);
+      win.addEventListener("hashchange", onHash);
+      const titleObs = new win.MutationObserver(() => {
+        const t = win.document.title;
+        if (t === lastTitle) return;
+        const from = lastTitle;
+        lastTitle = t;
+        if (monitorOn()) ingest({ kind: "nav", conn: "you", event: "title", summary: "Page title  “" + from + "”  →  “" + t + "”" }, { json: { from, to: t } });
+      });
+      titleObs.observe(win.document, { subtree: true, childList: true, characterData: true });
+      c.push(() => { Hh.pushState = oPush; Hh.replaceState = oRep; win.removeEventListener("popstate", onPop); win.removeEventListener("hashchange", onHash); titleObs.disconnect(); });
+    } catch {}
+
+    // console.* output from the page
+    try {
+      const con = win.console, levels = ["log", "info", "warn", "error", "debug"], orig = {};
+      for (const lv of levels) {
+        const o = (orig[lv] = con[lv]);
+        con[lv] = function () {
+          if (!inMonitor && monitorOn() && ui.consoleLog.checked) {
+            inMonitor = true;
+            try {
+              const args = [...arguments];
+              if (!(typeof args[0] === "string" && args[0].startsWith("[AssetRipper]"))) {
+                let skipCss = typeof args[0] === "string" ? (args[0].match(/%c/g) || []).length : 0;
+                const parts = [];
+                args.forEach((a, i) => {
+                  if (i > 0 && skipCss > 0 && typeof a === "string") { skipCss--; return; }
+                  parts.push(typeof a === "string" ? a.replace(/%[cs]/g, "") : compact(safeClone(a), 300));
+                });
+                const text = parts.join(" ");
+                const objs = args.filter((a) => a && typeof a === "object");
+                const dec = objs.length ? { json: objs.length === 1 ? safeClone(objs[0]) : objs.map((x) => safeClone(x)) } : { text };
+                ingest({ kind: "console", conn: lv, level: lv, summary: text.slice(0, 400) }, dec);
+              }
+            } catch {} finally { inMonitor = false; }
+          }
+          return o.apply(this, arguments);
+        };
+      }
+      c.push(() => { for (const lv of levels) con[lv] = orig[lv]; });
+    } catch {}
+  }
+  function uninstallHooks(win) {
+    for (const fn of hookCleanups.get(win) || []) { try { fn(); } catch {} }
+    hookCleanups.delete(win);
+  }
+
+  // ───────────────────────────── extractors ─────────────────────────────
+  const unityWebData = (b) => {
+    const magic = "UnityWebData1.0\0";
+    if (b.length < 20) return null;
+    for (let i = 0; i < 16; i++) if (b[i] !== magic.charCodeAt(i)) return null;
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    const headerLen = dv.getUint32(16, true);
+    const out = [];
+    let off = 20;
+    while (off + 12 <= headerLen && off + 12 <= b.length) {
+      const o = dv.getUint32(off, true), s = dv.getUint32(off + 4, true), n = dv.getUint32(off + 8, true);
+      off += 12;
+      const name = new TextDecoder().decode(b.subarray(off, off + n));
+      off += n;
+      if (o + s <= b.length) out.push({ name, data: b.subarray(o, o + s) });
+    }
+    return out;
+  };
+
+  const parseGlb = (b) => {
+    if (b.length < 20) return null;
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    if (dv.getUint32(0, true) !== 0x46546c67) return null;
+    let off = 12, json = null, bin = null;
+    while (off + 8 <= b.length) {
+      const len = dv.getUint32(off, true), type = dv.getUint32(off + 4, true);
+      const chunk = b.subarray(off + 8, off + 8 + len);
+      if (type === 0x4e4f534a) json = JSON.parse(new TextDecoder().decode(chunk));
+      else if (type === 0x004e4942) bin = chunk;
+      off += 8 + len;
+    }
+    return json ? { json, bin } : null;
+  };
+  const gltfImages = (json, bin) => {
+    const out = [];
+    (json.images || []).forEach((img, i) => {
+      let data = null, mime = img.mimeType || "";
+      if (img.bufferView != null && bin && json.bufferViews) {
+        const bv = json.bufferViews[img.bufferView];
+        data = bin.subarray(bv.byteOffset || 0, (bv.byteOffset || 0) + bv.byteLength);
+      } else if (img.uri && img.uri.startsWith("data:")) {
+        const m = img.uri.match(/^data:([^;,]*)(;base64)?,(.*)$/);
+        if (m && m[2]) {
+          const s = atob(m[3]);
+          data = new Uint8Array(s.length);
+          for (let j = 0; j < s.length; j++) data[j] = s.charCodeAt(j);
+          mime = mime || m[1];
+        }
+      }
+      if (data) {
+        const ext = MIME_EXT[mime] || sniffExt(data);
+        out.push({ name: (img.name ? cleanRel(img.name).replace(/\//g, "_") + "_" : "") + "image_" + i + "." + ext, data, mime: mime || MIME[ext] });
+      }
+    });
+    return out;
+  };
+
+  const findEmscriptenPackages = (txt) => {
+    const out = [];
+    let idx = 0;
+    while ((idx = txt.indexOf("loadPackage({", idx)) !== -1) {
+      const start = idx + "loadPackage(".length;
+      const end = matchBrace(txt, start);
+      if (end < 0) break;
+      try {
+        const meta = JSON.parse(txt.slice(start, end + 1));
+        if (Array.isArray(meta.files)) {
+          const name = (txt.match(/REMOTE_PACKAGE_(?:BASE|NAME)\s*=\s*['"]([^'"]+)['"]/) || [])[1] || meta.remote_package_name || null;
+          out.push({ name: name && baseName(name), meta });
+        }
+      } catch {}
+      idx = end;
+    }
+    return out;
+  };
+
+  // ───────────────────────────── zip writer (streaming, ZIP64) ─────────────────────────────
+  const forceZip64 = () => !!window.__arForceZip64; // test hook
+  class ZipWriter {
+    constructor(sink) {
+      this.sink = sink; this.offset = 0; this.entries = []; this.names = new Set(); this.chain = Promise.resolve();
+      const d = new Date();
+      this.time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+      this.date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    }
+    add(path, data, opts) {
+      const p = this.chain.then(() => this._add(path, data, opts || {}));
+      this.chain = p.catch(() => {});
+      return p;
+    }
+    has(path) { return this.names.has(path); }
+    async _write(u8) { await this.sink.write(u8); this.offset += u8.byteLength; }
+    async _add(path, data, { mode = 0o644 }) {
+      const name = uniquePath(cleanRel(path), this.names);
+      const nameBytes = enc.encode(name);
+      const crc = crc32(data);
+      let body = data, method = 0;
+      const ext = (name.match(/\.([a-z0-9]+)$/i) || [, ""])[1].toLowerCase();
+      if (data.length > 512 && !NO_COMPRESS.test(ext)) {
+        const z = await deflateRaw(data);
+        if (z && z.length < data.length * 0.97) { body = z; method = 8; }
+      }
+      const z64 = forceZip64() || data.length >= 0xffffffff || body.length >= 0xffffffff || this.offset >= 0xffffffff;
+      const offset = this.offset;
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true);
+      lh.setUint16(4, z64 ? 45 : 20, true);
+      lh.setUint16(6, 0x0800, true);
+      lh.setUint16(8, method, true);
+      lh.setUint16(10, this.time, true);
+      lh.setUint16(12, this.date, true);
+      lh.setUint32(14, crc, true);
+      lh.setUint32(18, z64 ? 0xffffffff : body.length, true);
+      lh.setUint32(22, z64 ? 0xffffffff : data.length, true);
+      lh.setUint16(26, nameBytes.length, true);
+      lh.setUint16(28, z64 ? 20 : 0, true);
+      await this._write(new Uint8Array(lh.buffer));
+      await this._write(nameBytes);
+      if (z64) {
+        const ex = new DataView(new ArrayBuffer(20));
+        ex.setUint16(0, 1, true);
+        ex.setUint16(2, 16, true);
+        ex.setBigUint64(4, BigInt(data.length), true);
+        ex.setBigUint64(12, BigInt(body.length), true);
+        await this._write(new Uint8Array(ex.buffer));
+      }
+      await this._write(body);
+      this.entries.push({ nameBytes, crc, csize: body.length, usize: data.length, method, offset, z64, mode });
+      return name;
+    }
+    async finish() {
+      await this.chain;
+      const cdStart = this.offset;
+      for (const e of this.entries) {
+        const ch = new DataView(new ArrayBuffer(46));
+        ch.setUint32(0, 0x02014b50, true);
+        ch.setUint16(4, (3 << 8) | 45, true);
+        ch.setUint16(6, e.z64 ? 45 : 20, true);
+        ch.setUint16(8, 0x0800, true);
+        ch.setUint16(10, e.method, true);
+        ch.setUint16(12, this.time, true);
+        ch.setUint16(14, this.date, true);
+        ch.setUint32(16, e.crc, true);
+        ch.setUint32(20, e.z64 ? 0xffffffff : e.csize, true);
+        ch.setUint32(24, e.z64 ? 0xffffffff : e.usize, true);
+        ch.setUint16(28, e.nameBytes.length, true);
+        ch.setUint16(30, e.z64 ? 28 : 0, true);
+        ch.setUint32(38, (0o100000 | e.mode) * 65536, true);
+        ch.setUint32(42, e.z64 ? 0xffffffff : e.offset, true);
+        await this._write(new Uint8Array(ch.buffer));
+        await this._write(e.nameBytes);
+        if (e.z64) {
+          const ex = new DataView(new ArrayBuffer(28));
+          ex.setUint16(0, 1, true);
+          ex.setUint16(2, 24, true);
+          ex.setBigUint64(4, BigInt(e.usize), true);
+          ex.setBigUint64(12, BigInt(e.csize), true);
+          ex.setBigUint64(20, BigInt(e.offset), true);
+          await this._write(new Uint8Array(ex.buffer));
+        }
+      }
+      const cdSize = this.offset - cdStart, n = this.entries.length;
+      const need64 = forceZip64() || n >= 0xffff || cdStart >= 0xffffffff || cdSize >= 0xffffffff || this.entries.some((e) => e.z64);
+      if (need64) {
+        const recOffset = this.offset;
+        const r = new DataView(new ArrayBuffer(56));
+        r.setUint32(0, 0x06064b50, true);
+        r.setBigUint64(4, 44n, true);
+        r.setUint16(12, (3 << 8) | 45, true);
+        r.setUint16(14, 45, true);
+        r.setBigUint64(24, BigInt(n), true);
+        r.setBigUint64(32, BigInt(n), true);
+        r.setBigUint64(40, BigInt(cdSize), true);
+        r.setBigUint64(48, BigInt(cdStart), true);
+        await this._write(new Uint8Array(r.buffer));
+        const l = new DataView(new ArrayBuffer(20));
+        l.setUint32(0, 0x07064b50, true);
+        l.setBigUint64(8, BigInt(recOffset), true);
+        l.setUint32(16, 1, true);
+        await this._write(new Uint8Array(l.buffer));
+      }
+      const end = new DataView(new ArrayBuffer(22));
+      end.setUint32(0, 0x06054b50, true);
+      end.setUint16(8, need64 ? 0xffff : n, true);
+      end.setUint16(10, need64 ? 0xffff : n, true);
+      end.setUint32(12, need64 ? 0xffffffff : cdSize, true);
+      end.setUint32(16, need64 ? 0xffffffff : cdStart, true);
+      await this._write(new Uint8Array(end.buffer));
+      return this.sink.close();
+    }
+  }
+  const memorySink = () => {
+    const parts = [];
+    return { write(u8) { parts.push(u8); }, close() { return new Blob(parts, { type: "application/zip" }); } };
+  };
+  const fileSink = (writable) => ({
+    async write(u8) { await writable.write(u8); },
+    async close() { await writable.close(); return null; },
+  });
+
+  // ───────────────────────────── downloads ─────────────────────────────
+  const triggerDownload = (content, filename, type) => {
+    const blob = content instanceof Blob ? content : new Blob([].concat(content), { type: type || "application/octet-stream" });
+    const a = document.createElement("a");
+    a.href = nativeCreateURL(blob);
+    a.download = filename;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { nativeRevokeURL(a.href); a.remove(); }, 60000);
+    log("Saved " + filename + " (" + fmtBytes(blob.size) + ")", "ok");
+  };
+
+  const siteNameOf = (win) => (win.location.hostname.replace(/^www\./, "").replace(/[^a-z0-9]/gi, "_") || "page");
+
+  const pagePathOf = (win) => {
+    const u = new URL(win.location.href);
+    let p = toPath(u, u.origin);
+    if (!/\.html?$/i.test(p)) p = p.replace(/\.(php|aspx?|jsp|cgi)$/i, "") + ".html";
+    return p;
+  };
+
+  async function getPageHtml(win, original) {
+    if (original && isHttp(win.location.href)) {
+      try {
+        const r = await realFetch(win, win.location.href.split("#")[0], { cache: "force-cache" });
+        const ct = r.headers.get("content-type") || "text/html";
+        if (r.ok && /html/i.test(ct)) return await r.text();
+      } catch {}
+    }
+    const clone = win.document.documentElement.cloneNode(true);
+    clone.querySelector("#__gr_overlay")?.remove();
+    return "<!DOCTYPE html>\n" + clone.outerHTML;
+  }
+
+  // Rewrites absolute URLs in text so the zip works from a local server rooted at the zip.
+  // ───────────────────────────── link stripper ─────────────────────────────
+  // Replaces outside links in text files with a placeholder, without breaking the game:
+  // files that are part of the rip, the folders they load from, and XML/SVG namespaces are never touched.
+  const NS_RX = /^https?:\/\/(www\.)?(w3\.org|purl\.org|xmlns\.com|schema\.org|ns\.adobe\.com|schemas\.(xmlsoap|microsoft|openxmlformats)\.)/i;
+  const STRIP_TEXT = /^(html?|css|m?js|cjs|json|xml|svg|txt|md|csv|tsv|ini|cfg|ya?ml|plist|atlas|gltf)$/;
+
+  // ───────────────────────────── flags: copyright notices, licenses, official names ─────────────────────────────
+  const COPY_RX = /©|&copy;|\(c\)\s*(?:19|20)\d{2}|\bcopyright\b|\ball rights reserved\b/gi;
+  const LIC_RX = /@license\b|SPDX-License-Identifier|\blicensed under\b/gi;
+  const COPY_RX_BIN = /copyright|all rights reserved|©\s?(?:19|20)\d{2}/gi; // binaries: no bare "©" (byte 0xA9 is common); "tEXtCopyright" in PNGs
+  const COPY_TEST = /©|&copy;|\(c\)\s*(?:19|20)\d{2}|\bcopyright\b|\ball rights reserved\b/i;
+  const escRx = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  const namesRegex = (names) => names.length
+    ? new RegExp("(?<![\\p{L}\\p{N}_])(?:" + names.map(escRx).join("|") + ")(?![\\p{L}\\p{N}_])", "giu") : null;
+  const parseNames = (v) => [...new Set(String(v || "").split(",").map((w) => w.trim()).filter((w) => w.length >= 2))].sort((a, b) => b.length - a.length);
+
+  // Official names from the page itself: title, social/app meta tags and engine config (e.g. Unity productName).
+  function detectGameNames(win) {
+    const doc = win.document, out = new Set();
+    const GENERIC = /^(home|play|games?|online|free|unblocked|loading|untitled|index|welcome|menu|main)$/i;
+    const add = (s) => {
+      if (!s) return;
+      for (let part of String(s).split(/\s+[-|–—:·•]\s+|\s*\|\s*/)) {
+        part = part.replace(/^(play(ing)?|welcome to)\s+/i, "");
+        for (let i = 0; i < 3; i++) part = part.replace(/\s+(online|free|unblocked|game|games|for free|full ?screen|html5|webgl|on [\w.-]+|now)$/i, "");
+        part = part.trim();
+        if (part.length >= 3 && part.length <= 60 && !GENERIC.test(part) && !/^[\w-]+\.[a-z]{2,}$/i.test(part)) out.add(part);
+      }
+    };
+    add(doc.title);
+    doc.querySelectorAll('meta[property="og:title"],meta[property="og:site_name"],meta[name="application-name"],meta[name="apple-mobile-web-app-title"],meta[name="twitter:title"]')
+      .forEach((m) => add(m.content));
+    for (const sc of doc.querySelectorAll("script:not([src])")) {
+      for (const m of sc.textContent.matchAll(/\b(productName|gameName|game_name|GAME_NAME|appName)\s*[:=]\s*["'`]([^"'`\n]{3,60})["'`]/g)) add(m[2]);
+    }
+    return [...out].slice(0, 8);
+  }
+
+  function findFlags(txt, nameRx, binary) {
+    const snip = (i, len) => txt.slice(Math.max(0, i - 48), Math.min(txt.length, i + len + 72))
+      .replace(binary ? /[^\x20-\x7e©]+/g : /[\x00-\x1f\x7f-\x9f]+/g, " ").replace(/\s+/g, " ").trim();
+    const copyright = [], license = [], names = new Map(), nameSnips = [];
+    // One notice often matches several times ("©" … "All rights reserved"): keep matches at least 120 chars apart.
+    const collect = (rx, arr, max) => { let lastAt = -1e9; for (const m of txt.matchAll(rx)) { if (arr.length >= max) break; if (m.index - lastAt < 120) continue; lastAt = m.index; arr.push(snip(m.index, m[0].length)); } };
+    collect(binary ? COPY_RX_BIN : COPY_RX, copyright, 5);
+    if (!binary) collect(LIC_RX, license, 3);
+    if (nameRx) {
+      let lastNameAt = -1e9;
+      for (const m of txt.matchAll(nameRx)) {
+        const k = m[0].replace(/\s+/g, " ");
+        names.set(k, (names.get(k) || 0) + 1);
+        if (nameSnips.length < 3 && m.index - lastNameAt >= 120) { nameSnips.push(snip(m.index, m[0].length)); lastNameAt = m.index; }
+        if (names.size > 30) break;
+      }
+    }
+    return copyright.length || license.length || names.size ? { copyright, license, names: [...names.entries()], nameSnips } : null;
+  }
+
+  // Reads a file's bytes as searchable text: UTF-8 for text formats, latin1 (strict patterns) for binaries.
+  const flagText = async (it, data) => {
+    if (STRIP_TEXT.test(it.inner) || TEXT_EXT.test(it.inner)) { const t = decodeUtf8(data); if (t != null) return { txt: t, binary: false }; }
+    if (COMPRESSED_SUFFIX.test(it.ext)) data = await maybeDecompress(data, it.path);
+    return { txt: new TextDecoder("latin1").decode(data), binary: true };
+  };
+
+
+  // Plain domains: only real TLDs. Generic ones are matched anywhere in strings/text; country codes only in prose
+  // (strings containing spaces, page text), because keys like "intro.de" are common in translation files.
+  // TLDs that collide with everyday code names (app, game, page, name, id, info, play, top, win, online…) are left out on purpose.
+  const STRONG_TLD = new Set("com net org edu gov io co gg me ai tv fm ly xyz biz site fun club pro tech cloud games studio blog shop icu vip lol dev cc".split(" "));
+  const CC_TLD = new Set("uk de fr ru ca au jp cn br eu ch se be es nl pl kr tw hk sg nz za mx ar ua cz ro gr pt dk fi tr vn th ph pk ir".split(" "));
+  const DOMAIN_RX = /(?<![\w@.\-/:\\])((?:www\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,24}))(?::\d{2,5})?((?:\\?\/[^\s"'`<>()\\]*)*)(?![\w-]|\.[a-z0-9])/gi;
+  const BUILTIN_KEEP = /^(socket\.io)$/i;
+
+  // Calls fn on the inside of every string literal in JS/JSON/CSS source; code, comments and regex literals are left alone.
+  function mapJsStrings(src, fn) {
+    let out = "", i = 0, last = 0, prev = "";
+    const n = src.length;
+    while (i < n) {
+      const c = src[i];
+      if (c === "/" && src[i + 1] === "/") { const e = src.indexOf("\n", i); i = e < 0 ? n : e; continue; }
+      if (c === "/" && src[i + 1] === "*") { const e = src.indexOf("*/", i + 2); i = e < 0 ? n : e + 2; continue; }
+      if (c === '"' || c === "'" || c === "`") {
+        let j = i + 1;
+        while (j < n && src[j] !== c) {
+          if (src[j] === "\\") j++;
+          else if (c !== "`" && src[j] === "\n") break;
+          j++;
+        }
+        out += src.slice(last, i + 1) + fn(src.slice(i + 1, j));
+        last = j;
+        i = j + 1;
+        prev = c;
+        continue;
+      }
+      if (c === "/" && (!prev || /[(,=:[!&|?{};+\-*%~^<>]/.test(prev) || /\b(return|typeof|case|in|of|void|delete|throw|yield|await)$/.test(src.slice(Math.max(0, i - 10), i).trimEnd()))) {
+        let j = i + 1, cls = false; // regex literal: skip it
+        while (j < n) {
+          const d = src[j];
+          if (d === "\\") { j += 2; continue; }
+          if (d === "\n") break;
+          if (cls) { if (d === "]") cls = false; } else if (d === "[") cls = true; else if (d === "/") break;
+          j++;
+        }
+        i = j + 1;
+        prev = "/";
+        continue;
+      }
+      if (c !== " " && c !== "\t" && c !== "\n" && c !== "\r") prev = c;
+      i++;
+    }
+    return out + src.slice(last);
+  }
+
+  function makeStripper({ replacement, keep, scope, protect, domains = true, links = true, words = "", wordsWith = "" }) {
+    const keepList = String(keep || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+    const hosts = new Map();
+    let count = 0;
+    const isReplacement = (u) => replacement && (u === replacement || u.startsWith(replacement));
+    const isLocal = (u) => /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\])(?=[:/]|$)/i.test(u);
+    // strict: clickable links — only exact ripped files survive. lenient: also keep folders the rip loads from.
+    const shouldStrip = (u, strict) => {
+      if (!u || isReplacement(u) || NS_RX.test(u) || isLocal(u)) return false;
+      const l = u.toLowerCase();
+      if (keepList.some((k) => l.includes(k))) return false;
+      if (protect && (protect.file(u) || (!strict && protect.dir(u)))) return false;
+      return true;
+    };
+    const note = (u) => {
+      count++;
+      let h = u;
+      try { h = new URL(u).host || u.split(":")[0]; } catch {}
+      hosts.set(h, (hosts.get(h) || 0) + 1);
+    };
+    const anchorRx = /(<(?:a|area)\b[^>]*?\bhref\s*=\s*)(["'])([^"']*)\2/gi;
+    const navRx = /((?:\bwindow\.)?\bopen\s*\(\s*|\blocation(?:\.href)?\s*=\s*|\blocation\.(?:assign|replace)\s*\(\s*)(["'`])((?:https?:)?\/\/[^"'`]+)\2/g;
+    const urlRx = /https?:(?:\\?\/){2}(?:[^\s"'`()<>\\]|\\\/)+/g;
+
+    const domainPass = (text, prose) => text.replace(DOMAIN_RX, (m, host, tld, path) => {
+      const t = tld.toLowerCase(), h = host.toLowerCase(), bare = h.replace(/^www\./, "");
+      const labels = bare.split(".");
+      const strong = h.startsWith("www.") || STRONG_TLD.has(t) || (CC_TLD.has(t) && labels.length >= 3 && /^(co|com|org|net|gov|ac|edu)$/.test(labels[labels.length - 2]));
+      if (!strong && !(prose && CC_TLD.has(t))) return m;
+      if (BUILTIN_KEEP.test(bare) || (replacement && replacement.toLowerCase().includes(bare))) return m;
+      if (protect && protect.host && protect.host(bare)) return m;
+      if (keepList.some((k) => (h + path).toLowerCase().includes(k))) return m;
+      const trail = m.match(/[.,;:!?]+$/);
+      note(bare);
+      return replacement + (trail ? trail[0] : "");
+    });
+    const stripDomains = (text, kind) => {
+      if (kind === "code") return mapJsStrings(text, (str) => domainPass(str, /\s/.test(str)));
+      if (kind === "html") {
+        return text.replace(/(<(script|style)\b([^>]*)>)([\s\S]*?)(<\/\2\s*>)|([^<]+|<(?!script\b|style\b)[^<]*)/gi, (m, open, tag, attrs, body, close, rest) => {
+          if (rest !== undefined) return domainPass(rest, true);
+          const isCode = tag.toLowerCase() === "style" || !/type\s*=\s*["']?(?!(text|application)\/(javascript|ecmascript|json|ld\+json)|module)[\w/+-]+/i.test(attrs);
+          return open + (isCode ? stripDomains(body, "code") : domainPass(body, true)) + close;
+        });
+      }
+      return domainPass(text, true);
+    };
+
+    function stripLinks(text, { html = false, base = null, ext = null } = {}) {
+      if (html) {
+        text = text.replace(anchorRx, (m, pre, q, v) => {
+          const t = v.trim();
+          if (!t || t[0] === "#" || /^(javascript|data|blob):/i.test(t)) return m;
+          let abs = t;
+          if (/^(mailto|tel|sms):/i.test(t)) { if (!shouldStrip(t, true)) return m; note(t); return pre + q + replacement + q; }
+          try { abs = new URL(t, base || undefined).href; } catch { if (!/^(https?:)?\/\//i.test(t)) return m; }
+          if (!shouldStrip(abs, true)) return m;
+          note(abs);
+          return pre + q + replacement + q;
+        });
+      }
+      text = text.replace(navRx, (m, pre, q, u) => {
+        const abs = u.startsWith("//") ? "https:" + u : u;
+        if (!shouldStrip(abs, true)) return m;
+        note(abs);
+        return pre + q + replacement + q;
+      });
+      if (scope === "links") return text;
+      text = text.replace(urlRx, (m) => {
+        const trail = m.match(/[.,;:!?]+$/);
+        const core = trail ? m.slice(0, -trail[0].length) : m;
+        const norm = core.replace(/\\\//g, "/");
+        if (!shouldStrip(norm, false)) return m;
+        note(norm);
+        return (core.includes("\\/") ? replacement.replace(/\//g, "\\/") : replacement) + (trail ? trail[0] : "");
+      });
+      if (!domains) return text;
+      const e = String(ext || "").toLowerCase();
+      return stripDomains(text, html || /^html?$/.test(e) ? "html" : /^(m?js|cjs|json|css|gltf|atlas)$/.test(e) ? "code" : "text");
+    }
+
+    // ── name replacer: names the user typed (e.g. "Retro Bowl, Slope") → wordsWith ──
+    const terms = String(words || "").split(",").map((w) => w.trim()).filter((w) => w.length >= 2).sort((a, b) => b.length - a.length);
+    const wordRx = terms.length
+      ? new RegExp("(?<![\\p{L}\\p{N}_])(?:" + terms.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")).join("|") + ")(?![\\p{L}\\p{N}_])", "giu")
+      : null;
+    const nameHits = new Map();
+    let nameCount = 0;
+    // Paths and URLs ("retro bowl/sprites.png", "img/Slope icon.png") would stop loading if renamed.
+    const looksLikePath = (str) => /^(\w+:)?\/\/|\.[a-z0-9]{2,5}$|^[\w.\-]*\/[\w.\-/]*$/i.test(str.trim());
+    // Copyright/credit lines are left exactly as they are.
+    const replaceNames = (str) => str.split(/(\n)/).map((line) => COPY_TEST.test(line) ? line : line.replace(wordRx, (m) => {
+      nameCount++;
+      const k = m.replace(/\s+/g, " ");
+      nameHits.set(k, (nameHits.get(k) || 0) + 1);
+      return wordsWith;
+    })).join("");
+    // In code, only sentence-like strings with more than the name are touched: a string that is just
+    // "Slope" or "Retro Bowl" is often a scene, save or asset key.
+    const isProse = (str) => /\s/.test(str.trim()) && /\p{L}/u.test(str.replace(wordRx, "")) && !looksLikePath(str);
+    const namesInCode = (src) => mapJsStrings(src, (str) => (isProse(str) ? replaceNames(str) : str));
+    const NAME_ATTRS = /(\s(?:title|alt|aria-label|placeholder|content|label|value)\s*=\s*)(["'])([^"']*)\2/gi;
+    const namesInHtml = (src) => src.replace(/(<(script|style)\b([^>]*)>)([\s\S]*?)(<\/\2\s*>)|(<!--[\s\S]*?-->)|(<[^>]*>)|([^<]+)/gi,
+      (m, open, tag, attrs, body, close, comment, tagText, text) => {
+        if (open) {
+          if (tag.toLowerCase() === "style") return m;
+          const isCode = !/type\s*=\s*["']?(?!(text|application)\/(javascript|ecmascript|json|ld\+json)|module)[\w/+-]+/i.test(attrs);
+          return open + (isCode ? namesInCode(body) : namesInHtml(body)) + close;
+        }
+        if (comment) return m;
+        if (tagText) return tagText.replace(NAME_ATTRS, (a, pre, q, v) => pre + q + (looksLikePath(v) ? v : replaceNames(v)) + q);
+        return replaceNames(text);
+      });
+    const stripNames = (text, html, ext) => {
+      if (!wordRx) return text;
+      const e = String(ext || "").toLowerCase();
+      if (html || /^html?$/.test(e)) return namesInHtml(text);
+      if (/^(m?js|cjs|json|gltf|atlas)$/.test(e)) return namesInCode(text);
+      if (e === "css") return text;
+      return replaceNames(text);
+    };
+
+    function strip(text, o = {}) {
+      if (links) text = stripLinks(text, o);
+      return stripNames(text, o.html, o.ext);
+    }
+    const summary = () => {
+      const parts = [];
+      if (links) {
+        const top = [...hosts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([h, n]) => h + " ×" + n).join(", ");
+        parts.push(count ? "Replaced " + count + " link(s)" + (top ? " — " + top + (hosts.size > 6 ? ", …" : "") : "") : "No outside links found");
+      }
+      if (wordRx) {
+        const top = [...nameHits.entries()].sort((a, b) => b[1] - a[1]).map(([h, n]) => h + " ×" + n).join(", ");
+        parts.push(nameCount ? "replaced " + nameCount + " name(s) — " + top : "none of the listed names found");
+      }
+      return parts.join("; ");
+    };
+    return { strip, summary, get count() { return count + nameCount; } };
+  }
+
+  // Files that make up a rip: exact URLs plus the folders they live in (used as base URLs by game code).
+  function ripProtector(urls, pageUrl) {
+    const files = new Set(), dirs = new Set(), hosts = new Set();
+    let pageHost = "";
+    try { pageHost = new URL(pageUrl).hostname.replace(/^www\./, ""); } catch {}
+    for (const u of urls) {
+      if (!isHttp(u)) continue;
+      const nq = u.split("#")[0];
+      files.add(nq);
+      files.add(nq.split("?")[0]);
+      try { const h = new URL(nq).hostname.replace(/^www\./, "").toLowerCase(); if (h !== pageHost) hosts.add(h); } catch {}
+      let d = nq.split("?")[0].replace(/[^/]*$/, "");
+      while (/^https?:\/\/[^/]+\/./.test(d)) { dirs.add(d); d = d.replace(/[^/]*\/$/, ""); }
+      dirs.add(d);
+    }
+    return {
+      file: (u) => { const x = u.split("#")[0]; return files.has(x) || files.has(x.split("?")[0]); },
+      dir: (u) => { const x = u.split(/[?#]/)[0]; return dirs.has(x) || dirs.has(x + "/"); },
+      host: (h) => hosts.has(String(h).toLowerCase()),
+    };
+  }
+
+  // Minimal zip reader (stored + deflate, ZIP64) for the strip-files tool.
+  async function readZip(b) {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    let eocd = -1;
+    for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) throw new Error("not a zip file");
+    let count = dv.getUint16(eocd + 10, true), cdOff = dv.getUint32(eocd + 16, true);
+    if (cdOff === 0xffffffff || count === 0xffff) {
+      const loc = eocd - 20;
+      if (loc >= 0 && dv.getUint32(loc, true) === 0x07064b50) {
+        const rec = Number(dv.getBigUint64(loc + 8, true));
+        count = Number(dv.getBigUint64(rec + 32, true));
+        cdOff = Number(dv.getBigUint64(rec + 48, true));
+      }
+    }
+    const out = [];
+    let p = cdOff;
+    for (let n = 0; n < count && dv.getUint32(p, true) === 0x02014b50; n++) {
+      const method = dv.getUint16(p + 10, true), flags = dv.getUint16(p + 8, true);
+      let csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true), off = dv.getUint32(p + 42, true);
+      const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+      const name = new TextDecoder(flags & 0x800 ? "utf-8" : "latin1").decode(b.subarray(p + 46, p + 46 + nl));
+      for (let x = p + 46 + nl; x < p + 46 + nl + xl;) { // ZIP64 extra field
+        const id = dv.getUint16(x, true), sz = dv.getUint16(x + 2, true);
+        if (id === 1) {
+          let q = x + 4;
+          if (usize === 0xffffffff) { usize = Number(dv.getBigUint64(q, true)); q += 8; }
+          if (csize === 0xffffffff) { csize = Number(dv.getBigUint64(q, true)); q += 8; }
+          if (off === 0xffffffff) { off = Number(dv.getBigUint64(q, true)); }
+        }
+        x += 4 + sz;
+      }
+      p += 46 + nl + xl + cl;
+      if (name.endsWith("/")) continue;
+      const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+      const raw = b.subarray(start, start + csize);
+      if (method === 0) out.push({ name, data: raw });
+      else if (method === 8) out.push({ name, data: await streamThrough(raw, new DecompressionStream("deflate-raw")) });
+      else out.push({ name, data: null, method });
+    }
+    return out;
+  }
+
+  function makeRewriter(entries, origin) {
+    const map = new Map();
+    for (const { url, path } of entries) {
+      if (!isHttp(url)) continue;
+      const p = "/" + path;
+      if (!map.has(url)) map.set(url, p);
+      const nq = url.split("?")[0];
+      if (!map.has(nq)) map.set(nq, p);
+    }
+    const rx = /https?:(?:\\?\/){2}(?:[^\s"'`()<>\\]|\\\/)+/g;
+    return (txt) => txt.replace(rx, (m) => {
+      const escd = m.includes("\\/");
+      const norm = m.replace(/\\\//g, "/").split("#")[0];
+      let hit = map.get(norm) || map.get(norm.split("?")[0]);
+      if (!hit && (norm === origin || norm.startsWith(origin + "/"))) hit = norm.slice(origin.length) || "/";
+      if (!hit) return m;
+      return escd ? hit.replace(/\//g, "\\/") : hit;
+    });
+  }
+
+  // Injected into exported games: a fullscreen button that appears when the mouse moves.
+  function fsButton() {
+    if (window.__arFs) return;
+    window.__arFs = 1;
+    var d = document, b = d.createElement("button"), t;
+    var ns = "http://www.w3.org/2000/svg", s = d.createElementNS(ns, "svg"), p = d.createElementNS(ns, "path");
+    [["viewBox", "0 0 24 24"], ["width", "20"], ["height", "20"], ["fill", "none"], ["stroke", "currentColor"], ["stroke-width", "2"], ["stroke-linecap", "round"]].forEach(function (a) { s.setAttribute(a[0], a[1]); });
+    p.setAttribute("d", "M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3");
+    s.appendChild(p);
+    b.appendChild(s);
+    b.type = "button";
+    b.title = "Fullscreen";
+    b.setAttribute("aria-label", "Fullscreen");
+    b.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:2147483647;width:36px;height:36px;display:grid;place-items:center;padding:0;border-radius:2px;border:1px solid rgba(255,255,255,.28);background:rgba(0,0,0,.62);color:#e6e6e6;cursor:pointer;opacity:0;transition:opacity .25s";
+    var isFs = function () { return d.fullscreenElement || d.webkitFullscreenElement; };
+    var show = function () { b.style.opacity = "1"; clearTimeout(t); t = setTimeout(function () { if (!b.matches(":hover")) b.style.opacity = "0"; }, 2500); };
+    b.onclick = function (e) {
+      e.stopPropagation();
+      if (isFs()) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
+      var u = window.unityInstance || window.gameInstance;
+      if (u && typeof u.SetFullscreen === "function") { try { u.SetFullscreen(1); return; } catch (err) {} }
+      var cs = [].slice.call(d.querySelectorAll("canvas")).sort(function (a, c) { return c.clientWidth * c.clientHeight - a.clientWidth * a.clientHeight; });
+      var target = d.documentElement;
+      // A small embedded game canvas gets stretched to the screen; a full-page game takes the whole page fullscreen.
+      if (cs[0] && cs[0].clientWidth * cs[0].clientHeight < innerWidth * innerHeight * 0.5) target = cs[0];
+      var req = target.requestFullscreen || target.webkitRequestFullscreen;
+      if (req) { var r = req.call(target); if (r && r.catch) r.catch(function () {}); }
+    };
+    d.addEventListener("fullscreenchange", function () { b.title = isFs() ? "Exit fullscreen" : "Fullscreen"; });
+    addEventListener("mousemove", show, true);
+    addEventListener("touchstart", show, true);
+    var add = function () { if (d.body && !b.isConnected) d.body.appendChild(b); };
+    if (d.readyState === "loading") d.addEventListener("DOMContentLoaded", add); else add();
+    setInterval(add, 2000);
+    show();
+  }
+  const FS_SNIPPET = "(" + fsButton.toString() + ")();";
+  const injectBeforeBodyEnd = (html, tag) => {
+    const i = html.toLowerCase().lastIndexOf("</body>");
+    return i >= 0 ? html.slice(0, i) + tag + html.slice(i) : html + tag;
+  };
+
+  const SERVE_PY = String.raw`#!/usr/bin/env python3
+"""Local server for this rip. Usage: python3 serve.py [port]"""
+import http.server, os, sys, webbrowser, functools
+
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
+ROOT = os.path.dirname(os.path.abspath(__file__))
+COMPRESSED = (".gz", ".br", ".unityweb")
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
+        ".wasm": "application/wasm", ".js": "text/javascript", ".mjs": "text/javascript",
+        ".json": "application/json", ".data": "application/octet-stream", ".glb": "model/gltf-binary",
+        ".gltf": "model/gltf+json", ".ktx2": "image/ktx2", ".webp": "image/webp", ".pck": "application/octet-stream"}
+
+    def guess_type(self, path):
+        for s in COMPRESSED:
+            if path.endswith(s):
+                path = path[: -len(s)]
+                break
+        return super().guess_type(path)
+
+    def send_head(self):
+        self._enc = None
+        p = self.translate_path(self.path)
+        if os.path.isfile(p) and p.endswith(COMPRESSED):
+            with open(p, "rb") as f:
+                head = f.read(128)
+            if head[:2] == b"\x1f\x8b":
+                self._enc = "gzip"
+            elif b"UnityWeb Compressed Content (brotli)" in head:
+                self._enc = "br"
+        return super().send_head()
+
+    def end_headers(self):
+        if getattr(self, "_enc", None):
+            self.send_header("Content-Encoding", self._enc)
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Cross-Origin-Embedder-Policy", "credentialless")
+        super().end_headers()
+
+if __name__ == "__main__":
+    handler = functools.partial(Handler, directory=ROOT)
+    with http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler) as httpd:
+        url = "http://127.0.0.1:%d/" % PORT
+        print("Serving", ROOT, "at", url, "(Ctrl+C to stop)")
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+        httpd.serve_forever()
+`;
+
+  async function exportZip(items, opts, { log, progress, signal }) {
+    const win = state.win;
+    let sink = memorySink(), streaming = false;
+    const zipName = siteNameOf(win) + "-assets.zip";
+    if (opts.stream && typeof window.showSaveFilePicker === "function") {
+      try {
+        const handle = await window.showSaveFilePicker({ suggestedName: zipName, types: [{ description: "Zip archive", accept: { "application/zip": [".zip"] } }] });
+        sink = fileSink(await handle.createWritable());
+        streaming = true;
+        log("Streaming zip straight to disk");
+      } catch (e) {
+        if (e.name === "AbortError") { log("Save cancelled", "warn"); return; }
+        log("Stream-to-disk unavailable (" + e.message + "), using memory", "warn");
+      }
+    }
+    const zip = new ZipWriter(sink);
+    const pageUrl = win.location.href.split("#")[0];
+    const pagePath = pagePathOf(win);
+    const origin = win.location.origin;
+    const rewrite = opts.offline ? makeRewriter([...items, { url: pageUrl, path: pagePath }], origin) : null;
+    const stripper = wantStrip(opts) ? stripperFor(opts, ripProtector([...items.map((x) => x.url), pageUrl], pageUrl)) : null;
+
+    let html = await getPageHtml(win, opts.originalHtml);
+    if (stripper) html = stripper.strip(html, { html: true, base: pageUrl });
+    if (rewrite) html = rewrite(html).replace(/\s(integrity|nonce)=("[^"]*"|'[^']*')/gi, "");
+    if (opts.fsButton) html = injectBeforeBodyEnd(html, "<" + "script>" + escScript(FS_SNIPPET) + "</" + "script>");
+    await zip.add(pagePath, enc.encode(html));
+
+    const isText = (it) => TEXT_EXT.test(it.inner) && !COMPRESSED_SUFFIX.test(it.ext);
+    const texts = items.filter(isText), others = items.filter((it) => !isText(it));
+    const emPkgs = [], manifest = [];
+    let done = 0, bytes = 0, failed = 0, unpacked = 0;
+    const conc = opts.stealth ? 1 : opts.concurrency;
+
+    const extract = async (it, data) => {
+      const inner = it.inner;
+      if (/^(data|unityweb)$/.test(inner) || /^(data|unityweb)$/.test(it.ext)) {
+        const d = COMPRESSED_SUFFIX.test(it.ext) ? await maybeDecompress(data, it.path, log) : data;
+        const entries = unityWebData(d);
+        if (entries && entries.length) {
+          for (const e of entries) await zip.add(it.path + "_unpacked/" + cleanRel(e.name), e.data);
+          unpacked += entries.length;
+          log("Unpacked " + entries.length + " files from Unity bundle " + baseName(it.path), "ok");
+          return;
+        }
+        const pkg = emPkgs.find((p) => (p.name && p.name === baseName(it.url)) || p.meta.remote_package_size === d.length);
+        if (pkg) {
+          if (pkg.meta.LZ4) { log("Emscripten package " + baseName(it.path) + " is LZ4-compressed; not unpacked", "warn"); return; }
+          for (const f of pkg.meta.files) {
+            if (typeof f.start === "number" && typeof f.end === "number" && f.end <= d.length) {
+              await zip.add(it.path + "_unpacked/" + cleanRel(f.filename), d.subarray(f.start, f.end));
+              unpacked++;
+            }
+          }
+          log("Unpacked " + pkg.meta.files.length + " files from Emscripten package " + baseName(it.path), "ok");
+        }
+        return;
+      }
+      if (inner === "glb" || inner === "gltf") {
+        try {
+          const g = inner === "glb" ? parseGlb(data) : { json: JSON.parse(new TextDecoder().decode(data)), bin: null };
+          if (!g) return;
+          const imgs = gltfImages(g.json, g.bin);
+          for (const im of imgs) await zip.add(it.path + "_textures/" + im.name, im.data);
+          if (imgs.length) { unpacked += imgs.length; log("Extracted " + imgs.length + " textures from " + baseName(it.path), "ok"); }
+        } catch {}
+      }
+    };
+
+    const handle = async (it) => {
+      if (opts.stealth) await sleep(150 + Math.random() * 250);
+      let data;
+      try {
+        data = await getData(it, signal);
+      } catch (e) {
+        if (signal.aborted) throw e;
+        failed++;
+        log("Failed: " + it.path + " (" + e.message + ")", "err");
+        return;
+      } finally {
+        progress(++done, items.length, bytes, it.path);
+      }
+      bytes += data.length;
+      let out = data;
+      if (isText(it)) {
+        const txt = decodeUtf8(data);
+        if (txt != null) {
+          if (/^(m?js|cjs)$/.test(it.inner) && txt.includes("loadPackage({")) emPkgs.push(...findEmscriptenPackages(txt));
+          let t = txt;
+          if (stripper) t = stripper.strip(t, { html: /^html?$/.test(it.inner), base: it.url, ext: it.inner });
+          if (rewrite) {
+            t = rewrite(t);
+            if (/^html?$/.test(it.inner)) t = t.replace(/\s(integrity|nonce)=("[^"]*"|'[^']*')/gi, "");
+          }
+          if (t !== txt) out = enc.encode(t);
+        }
+      }
+      const finalPath = await zip.add(it.path, out);
+      manifest.push({ url: it.url, path: finalPath, type: it.type, size: data.length, sha256: opts.manifest ? await sha256(data) : undefined,
+        flags: it.flags ? { copyright: it.flags.copyright, license: it.flags.license, names: Object.fromEntries(it.flags.names) } : undefined });
+      if (opts.unpack) await extract(it, data);
+    };
+
+    await pool(texts, conc, handle, signal);
+    await pool(others, conc, handle, signal);
+
+    if (opts.manifest) {
+      await zip.add("_ripper/manifest.json", enc.encode(JSON.stringify({
+        source: pageUrl, page: pagePath, created: new Date().toISOString(), engines: state.engines,
+        pageFlags: state.pageFlags ? { copyright: state.pageFlags.copyright, license: state.pageFlags.license, names: Object.fromEntries(state.pageFlags.names) } : undefined,
+        totalBytes: bytes, files: manifest.sort((a, b) => a.path.localeCompare(b.path)),
+      }, null, 2)));
+    }
+    await zip.add("serve.py", enc.encode(SERVE_PY), { mode: 0o755 });
+    await zip.add("start-server.bat", enc.encode('@echo off\r\ncd /d "%~dp0"\r\npython serve.py %* || py serve.py %*\r\npause\r\n'));
+    await zip.add("start-server.sh", enc.encode('#!/usr/bin/env sh\ncd "$(dirname "$0")" && exec python3 serve.py "$@"\n'), { mode: 0o755 });
+    await zip.add("README.txt", enc.encode([
+      "Ripped from: " + pageUrl,
+      "Date: " + new Date().toString(),
+      state.engines.length ? "Detected engine(s): " + state.engines.join(", ") : "",
+      "",
+      "HOW TO RUN",
+      "  Browsers block most games from running off file://, so start the bundled server:",
+      "    Windows:      double-click start-server.bat",
+      "    macOS/Linux:  ./start-server.sh   (or: python3 serve.py)",
+      "  Then open http://127.0.0.1:8080/" + (pagePath === "index.html" ? "" : pagePath),
+      "",
+      opts.offline ? "URLs inside HTML/CSS/JS/JSON were rewritten to local root-relative paths (/...)." : "URLs were NOT rewritten; the page may still load files from the original site.",
+      "Files from other domains are under _external/<host>/.",
+      "*_unpacked/ and *_textures/ folders contain files extracted from bundles; the game itself doesn't need them.",
+      "Files containing copyright notices, licenses or the official game name are listed under \"flags\" in _ripper/manifest.json.",
+      "",
+      "Only keep or share assets you have the right to use.",
+    ].join("\n")));
+    if (pagePath !== "index.html" && !zip.has("index.html")) {
+      await zip.add("index.html", enc.encode('<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/' + pagePath + '"><a href="/' + pagePath + '">Open ' + pagePath + "</a>"));
+    }
+
+    log("Finalizing zip (" + (zip.entries.length + 0) + " entries, " + fmtBytes(bytes) + " downloaded" + (unpacked ? ", " + unpacked + " extracted" : "") + ")...");
+    const blob = await zip.finish();
+    if (streaming) log("Zip written to disk (" + fmtBytes(zip.offset) + ")", "ok");
+    else triggerDownload(blob, zipName, "application/zip");
+    if (failed) log(failed + " file(s) failed (usually cross-origin files without CORS)", "warn");
+    if (stripper) log("Stripper: " + stripper.summary(), stripper.count ? "ok" : "");
+  }
+
+  // ───────────────────────────── standalone HTML ─────────────────────────────
+  const dataBlock = (id, b64) => "<" + 'script type="application/octet-stream" data-vfs="' + id + '">' + b64 + "</" + "script>";
+  const blobRuntime =
+    "function __vfsDecode(s){const p=s.endsWith('==')?2:s.endsWith('=')?1:0,o=new Uint8Array(s.length/4*3-p);let k=0;" +
+    "for(let i=0;i<s.length;i+=1048576){const b=atob(s.slice(i,i+1048576));for(let j=0;j<b.length;j++)o[k++]=b.charCodeAt(j)}return o}" +
+    "function __blobUrl(id,type){const s=document.querySelector('script[data-vfs=\"'+id+'\"]').textContent.trim();" +
+    "return URL.createObjectURL(new Blob([__vfsDecode(s)],{type}))}";
+
+  // Runs inside the exported file. Must not reference anything outside itself.
+  function vfsBoot(M) {
+    "use strict";
+    const files = new Map(), byPath = new Map(), byName = new Map(), dupNames = new Set();
+    for (const f of M.files) {
+      files.set(f.u, f);
+      const nq = f.u.split("?")[0];
+      if (!byPath.has(nq)) byPath.set(nq, f);
+      const nm = nq.slice(nq.lastIndexOf("/") + 1);
+      if (byName.has(nm)) dupNames.add(nm); else byName.set(nm, f);
+    }
+    const raw = {};
+    for (const s of document.querySelectorAll("script[data-vfs]")) raw[s.getAttribute("data-vfs")] = s.textContent.trim();
+    const made = new Map(), own = new Set(), building = new Set();
+    const createURL = URL.createObjectURL.bind(URL);
+    const localDir = location.href.split(/[?#]/)[0].replace(/[^/]*$/, "");
+    const baseOrigin = new URL(M.base).origin;
+
+    const decode = (s) => {
+      const pad = s.endsWith("==") ? 2 : s.endsWith("=") ? 1 : 0;
+      const out = new Uint8Array((s.length / 4) * 3 - pad);
+      let k = 0;
+      for (let i = 0; i < s.length; i += 1048576) {
+        const b = atob(s.slice(i, i + 1048576));
+        for (let j = 0; j < b.length; j++) out[k++] = b.charCodeAt(j);
+      }
+      return out;
+    };
+    const resolve = (spec, base) => { try { return new URL(spec, base).href; } catch { return null; } };
+    const lookup = (u) => {
+      let abs;
+      try { abs = new URL(String(u), document.baseURI); } catch { return null; }
+      abs.hash = "";
+      const h = abs.href;
+      if (own.has(h)) return null;
+      let f = files.get(h) || byPath.get(h.split("?")[0]);
+      if (f) return f;
+      if (h.startsWith(localDir)) {
+        const re = resolve(h.slice(localDir.length), M.base);
+        f = re && (files.get(re) || byPath.get(re.split("?")[0]));
+        if (f) return f;
+      }
+      const nm = h.split("?")[0].slice(h.split("?")[0].lastIndexOf("/") + 1);
+      if (nm && !dupNames.has(nm) && (abs.protocol === "blob:" || abs.protocol === "file:" || abs.origin === baseOrigin)) return byName.get(nm) || null;
+      return null;
+    };
+    const rewriteCss = (txt, base) => txt
+      .replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (m, q, p) => {
+        if (/^(data:|blob:|#)/i.test(p)) return m;
+        const abs = resolve(p, base);
+        return "url(" + q + ((abs && blobFor(abs)) || abs || p) + q + ")";
+      })
+      .replace(/@import\s+(['"])([^'"]+)\1/gi, (m, q, p) => {
+        const abs = resolve(p, base);
+        return "@import " + q + ((abs && blobFor(abs)) || abs || p) + q;
+      });
+    const rewriteJs = (txt, base) => txt
+      .replace(/import\.meta\.url/g, JSON.stringify(base))
+      .replace(/(\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)(["'])((?:\.{1,2}\/|\/)[^"'\n]*)\2/g, (m, pre, q, spec) => {
+        const abs = resolve(spec, base);
+        return pre + q + ((abs && blobFor(abs)) || abs || spec) + q;
+      });
+    function blobFor(u) {
+      const f = lookup(u);
+      if (!f) return null;
+      if (made.has(f.u)) return made.get(f.u);
+      if (building.has(f.u) || raw[f.i] == null) return null;
+      building.add(f.u);
+      try {
+        let body = decode(raw[f.i]);
+        if (f.k === "css") body = rewriteCss(new TextDecoder().decode(body), f.u);
+        else if (f.k === "js") body = rewriteJs(new TextDecoder().decode(body), f.u);
+        const url = createURL(new Blob([body], { type: f.t }));
+        made.set(f.u, url);
+        own.add(url);
+        delete raw[f.i];
+        return url;
+      } finally { building.delete(f.u); }
+    }
+    const mapUrl = (v) => {
+      if (v == null || v === "") return v;
+      const s = String(v);
+      if (/^(data:|javascript:|about:|mailto:)/i.test(s)) return v;
+      return blobFor(s) || v;
+    };
+
+    // Patch every way a page can request a file.
+    const F = window.fetch;
+    window.fetch = function (input, init) {
+      try {
+        const isReq = typeof Request !== "undefined" && input instanceof Request;
+        const method = (init && init.method) || (isReq ? input.method : "GET");
+        if (/^(GET|HEAD)$/i.test(method)) {
+          const b = blobFor(isReq ? input.url : input);
+          if (b) return F.call(this, b, { signal: (init && init.signal) || (isReq ? input.signal : undefined) });
+        }
+      } catch {}
+      return F.apply(this, arguments);
+    };
+    const XO = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (method, url) {
+      const args = [...arguments];
+      if (/^get$/i.test(method)) { const b = blobFor(url); if (b) args[1] = b; }
+      return XO.apply(this, args);
+    };
+    const props = [
+      [window.HTMLImageElement, "src"], [window.HTMLScriptElement, "src"], [window.HTMLMediaElement, "src"],
+      [window.HTMLSourceElement, "src"], [window.HTMLLinkElement, "href"], [window.HTMLEmbedElement, "src"],
+      [window.HTMLObjectElement, "data"], [window.HTMLVideoElement, "poster"], [window.HTMLTrackElement, "src"],
+    ];
+    const attrNames = new Set(["src", "href", "data", "poster"]);
+    for (const [C, p] of props) {
+      if (!C) continue;
+      const d = Object.getOwnPropertyDescriptor(C.prototype, p);
+      if (!d || !d.set) continue;
+      Object.defineProperty(C.prototype, p, { configurable: true, enumerable: d.enumerable, get: d.get, set(v) { d.set.call(this, mapUrl(v)); } });
+    }
+    const SA = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (name, value) {
+      if (attrNames.has(String(name).toLowerCase()) && /^(IMG|SCRIPT|AUDIO|VIDEO|SOURCE|LINK|EMBED|OBJECT|TRACK)$/.test(this.tagName)) value = mapUrl(value);
+      return SA.call(this, name, value);
+    };
+    if (window.Worker) {
+      const W = window.Worker;
+      window.Worker = function (u, o) { return new W(mapUrl(u), o); };
+      window.Worker.prototype = W.prototype;
+    }
+    if (window.Audio) {
+      const A = window.Audio;
+      window.Audio = function (src) { const a = new A(); if (src !== undefined) a.src = src; return a; };
+      window.Audio.prototype = A.prototype;
+    }
+    window.__vfs = { files: M.files.length, lookup: (u) => !!lookup(u) };
+
+    const start = () => {
+      const doc = new DOMParser().parseFromString(M.html, "text/html");
+      doc.querySelectorAll("base, meta[http-equiv]").forEach((n) => {
+        if (n.tagName === "BASE" || /content-security-policy/i.test(n.getAttribute("http-equiv"))) n.remove();
+      });
+      const base = doc.createElement("base");
+      base.setAttribute("href", M.base);
+      doc.head.prepend(base);
+      const fix = (n, attr) => {
+        const v = n.getAttribute(attr);
+        if (!v) return;
+        const abs = resolve(v, M.base);
+        const b = abs && blobFor(abs);
+        if (b) n.setAttribute(attr, b);
+      };
+      doc.querySelectorAll("script[src],img[src],audio[src],video[src],source[src],embed[src],track[src],input[src]").forEach((n) => fix(n, "src"));
+      doc.querySelectorAll("link[href]").forEach((n) => { if (/stylesheet|icon|preload|modulepreload|manifest/i.test(n.rel)) fix(n, "href"); });
+      doc.querySelectorAll("object[data]").forEach((n) => fix(n, "data"));
+      doc.querySelectorAll("video[poster]").forEach((n) => fix(n, "poster"));
+      doc.querySelectorAll("[style]").forEach((n) => n.setAttribute("style", rewriteCss(n.getAttribute("style"), M.base)));
+      doc.querySelectorAll("style").forEach((n) => { n.textContent = rewriteCss(n.textContent, M.base); });
+      doc.querySelectorAll("script:not([src])").forEach((n) => { if (n.type === "module") n.textContent = rewriteJs(n.textContent, M.page); });
+      doc.querySelectorAll("[integrity],[nonce]").forEach((n) => { n.removeAttribute("integrity"); n.removeAttribute("nonce"); });
+      if (M.fs) { const fsScript = doc.createElement("script"); fsScript.textContent = M.fs; (doc.body || doc.documentElement).appendChild(fsScript); }
+      const html = "<!DOCTYPE html>\n" + doc.documentElement.outerHTML;
+      document.open();
+      document.write(html);
+      document.close();
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(start, 0));
+    else setTimeout(start, 0);
+  }
+
+  async function packUniversal(items, opts, { log, progress, signal }) {
+    const win = state.win;
+    const list = items.filter((it) => isHttp(it.url));
+    log("Packing " + list.length + " files into a single self-contained HTML (virtual filesystem)...");
+    const files = new Array(list.length), blocks = new Array(list.length);
+    const pageUrl = win.location.href.split("#")[0];
+    const stripper = wantStrip(opts) ? stripperFor(opts, ripProtector([...list.map((x) => x.url), pageUrl], pageUrl)) : null;
+    let bytes = 0, done = 0, failed = 0;
+    await pool(list, opts.stealth ? 1 : Math.min(4, opts.concurrency), async (it, i) => {
+      let data;
+      try { data = await getData(it, signal); }
+      catch (e) { if (signal.aborted) throw e; failed++; log("Failed: " + it.path + " (" + e.message + ")", "err"); return; }
+      finally { progress(++done, list.length, bytes, it.path); }
+      if (COMPRESSED_SUFFIX.test(it.ext)) data = await maybeDecompress(data, it.path, log);
+      if (stripper && STRIP_TEXT.test(it.inner)) {
+        const txt = decodeUtf8(data);
+        if (txt != null) { const t = stripper.strip(txt, { html: /^html?$/.test(it.inner), base: it.url, ext: it.inner }); if (t !== txt) data = enc.encode(t); }
+      }
+      bytes += data.length;
+      const k = it.inner === "css" ? "css" : /^(m?js|cjs)$/.test(it.inner) ? "js" : "";
+      files[i] = { u: it.url, t: MIME[it.inner] || "application/octet-stream", k, i: String(i) };
+      blocks[i] = dataBlock(i, await toB64(data));
+    }, signal);
+    if (bytes > 400 * 1048576) log("Output is large (" + fmtBytes(bytes) + "); browsers may struggle to open it", "warn");
+    const M = {
+      page: win.location.href.split("#")[0],
+      base: win.document.baseURI,
+      html: stripper ? stripper.strip(await getPageHtml(win, opts.originalHtml), { html: true, base: pageUrl }) : await getPageHtml(win, opts.originalHtml),
+      files: files.filter(Boolean),
+      fs: opts.fsButton ? FS_SNIPPET : null,
+    };
+    const boot = "(" + vfsBoot.toString() + ")(" + escJson(JSON.stringify(M)) + ");";
+    const name = siteNameOf(win);
+    triggerDownload([
+      '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + name + '</title></head><body style="background:#000">',
+      ...blocks.filter(Boolean),
+      "<" + "script>" + escScript(boot) + "</" + "script></body></html>",
+    ], name + "-standalone.html", "text/html");
+    if (failed) log(failed + " file(s) missing; the page will try the network for them", "warn");
+    if (stripper) log("Stripper: " + stripper.summary(), stripper.count ? "ok" : "");
+  }
+
+  async function packUnity(items, opts, { log, progress, signal }) {
+    const win = state.win;
+    const urls = items.map((x) => x.url);
+    const bare = (u) => u.split("?")[0];
+    const fetchBytes = async (url) => {
+      const it = state.byUrl.get(url) || { url, win, blob: null };
+      return getData(it, signal);
+    };
+    const pageCss = "html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#000}";
+    const name = siteNameOf(win);
+    const legacyLoader = urls.find((u) => /UnityLoader\.js$/i.test(bare(u)));
+    const legacyJson = urls.find((u) => /\/Build\/[^/]+\.json$/i.test(bare(u)));
+    const modernLoader = urls.find((u) => /\.loader\.js$/i.test(bare(u)));
+
+    if (legacyLoader && legacyJson) {
+      log("Packing legacy Unity WebGL...");
+      const baseDir = bare(legacyJson).replace(/[^/]*$/, "");
+      const loaderCode = await (await realFetch(win, legacyLoader)).text();
+      const config = await (await realFetch(win, legacyJson)).json();
+      const keys = ["dataUrl", "wasmCodeUrl", "wasmFrameworkUrl", "asmCodeUrl", "asmMemoryUrl", "asmFrameworkUrl"].filter((k) => config[k]);
+      const blocks = [], map = {};
+      let total = 0;
+      for (let i = 0; i < keys.length; i++) {
+        progress(i + 1, keys.length, total, config[keys[i]]);
+        const bytes = await maybeDecompress(await fetchBytes(new URL(config[keys[i]], baseDir).href), config[keys[i]], log);
+        total += bytes.length;
+        blocks.push(dataBlock("u" + i, await toB64(bytes)));
+        map[keys[i]] = "u" + i;
+      }
+      const boot = blobRuntime +
+        "(()=>{const CONFIG=" + escJson(JSON.stringify(config)) + ",MAP=" + JSON.stringify(map) + ",BASE=" + JSON.stringify(baseDir) + ";" +
+        "for(const k in MAP)CONFIG[k]=__blobUrl(MAP[k],'application/octet-stream');" +
+        "const json=URL.createObjectURL(new Blob([JSON.stringify(CONFIG)],{type:'application/json'}));" +
+        "window.gameInstance=UnityLoader.instantiate('unityContainer',json,{Module:{resolveBuildUrl:u=>/^(blob:|data:|https?:)/.test(u)?u:BASE+u}});})();";
+      triggerDownload([
+        '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + name + "</title><style>" + pageCss + "#unityContainer{width:100%;height:100%}</style></head><body><div id=\"unityContainer\"></div>",
+        ...blocks,
+        "<" + "script>" + escScript(loaderCode) + "</" + "script>",
+        "<" + "script>" + escScript(boot) + "</" + "script>",
+        opts.fsButton ? "<" + "script>" + escScript(FS_SNIPPET) + "</" + "script>" : "",
+        "</body></html>",
+      ], name + "-standalone.html", "text/html");
+      return true;
+    }
+    if (modernLoader) {
+      const findF = (rx) => urls.find((u) => rx.test(bare(u)));
+      const fw = findF(/\.framework\.js(\.unityweb|\.br|\.gz)?$/i);
+      const dt = findF(/\.data(\.unityweb|\.br|\.gz)?$/i);
+      const ws = findF(/\.wasm(\.unityweb|\.br|\.gz)?$/i);
+      if (!(fw && dt && ws)) { log("Unity loader found but framework/data/wasm missing", "warn"); return false; }
+      log("Packing modern Unity WebGL...");
+      const loaderCode = await (await realFetch(win, modernLoader)).text();
+      const parts = [[fw, "application/javascript"], [dt, "application/octet-stream"], [ws, "application/wasm"]];
+      const blocks = [];
+      let total = 0;
+      for (let i = 0; i < parts.length; i++) {
+        progress(i + 1, parts.length, total, baseName(parts[i][0]));
+        const bytes = await maybeDecompress(await fetchBytes(parts[i][0]), baseName(parts[i][0]), log);
+        total += bytes.length;
+        blocks.push(dataBlock("u" + i, await toB64(bytes)));
+      }
+      const streaming = new URL("StreamingAssets", win.location.href).href;
+      const boot = blobRuntime +
+        "(async()=>{const c=document.querySelector('#unity-canvas');" +
+        "window.unityInstance=await createUnityInstance(c,{frameworkUrl:__blobUrl('u0','application/javascript'),dataUrl:__blobUrl('u1','application/octet-stream')," +
+        "codeUrl:__blobUrl('u2','application/wasm'),streamingAssetsUrl:" + JSON.stringify(streaming) + "," +
+        "companyName:'Offline',productName:" + JSON.stringify(name) + ",productVersion:'1.0'});})()" +
+        ".catch(e=>{document.body.style.color='#fff';document.body.textContent='Failed to start: '+e});";
+      triggerDownload([
+        '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + name + "</title><style>" + pageCss + "#unity-canvas{width:100%;height:100%;display:block}</style></head><body><canvas id=\"unity-canvas\" tabindex=\"-1\"></canvas>",
+        ...blocks,
+        "<" + "script>" + escScript(loaderCode) + "</" + "script>",
+        "<" + "script>" + escScript(boot) + "</" + "script>",
+        opts.fsButton ? "<" + "script>" + escScript(FS_SNIPPET) + "</" + "script>" : "",
+        "</body></html>",
+      ], name + "-standalone.html", "text/html");
+      return true;
+    }
+    return false;
+  }
+
+  async function packInline(opts, { log, progress }) {
+    const win = state.win, srcDoc = win.document;
+    log("Inlining CSS & JS (other assets keep loading from the original site)...");
+    const html = await getPageHtml(win, opts.originalHtml);
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    doc.querySelectorAll("base").forEach((b) => b.remove());
+    const base = doc.createElement("base");
+    base.setAttribute("href", srcDoc.baseURI);
+    doc.head.prepend(base);
+    const links = [...doc.querySelectorAll('link[rel~="stylesheet"][href]')];
+    const scripts = [...doc.querySelectorAll("script[src]")];
+    const total = links.length + scripts.length;
+    let done = 0;
+    for (const link of links) {
+      progress(++done, total, 0, link.getAttribute("href"));
+      try {
+        const href = new URL(link.getAttribute("href"), srcDoc.baseURI).href;
+        let css = await (await realFetch(win, href)).text();
+        css = css.replace(/url\(\s*(['"]?)(?!data:|blob:|#)([^'")]+)\1\s*\)/gi, (m, q, p) => {
+          try { return "url(" + q + new URL(p, href).href + q + ")"; } catch { return m; }
+        }).replace(/@import\s+(['"])(?!https?:|data:)([^'"]+)\1/gi, (m, q, p) => {
+          try { return "@import " + q + new URL(p, href).href + q; } catch { return m; }
+        });
+        const s = doc.createElement("style");
+        if (link.media) s.media = link.media;
+        s.textContent = css;
+        link.replaceWith(s);
+      } catch (e) { log("Kept external CSS " + link.getAttribute("href"), "warn"); }
+    }
+    for (const sc of scripts) {
+      progress(++done, total, 0, sc.getAttribute("src"));
+      try {
+        const src = new URL(sc.getAttribute("src"), srcDoc.baseURI).href;
+        const code = await (await realFetch(win, src)).text();
+        const s = doc.createElement("script");
+        for (const a of sc.attributes) if (!/^(src|integrity|crossorigin|async|defer|nonce)$/i.test(a.name)) s.setAttribute(a.name, a.value);
+        s.textContent = escScript(code);
+        sc.replaceWith(s);
+      } catch (e) { log("Kept external script " + sc.getAttribute("src"), "warn"); }
+    }
+    if (opts.fsButton) { const fsScript = doc.createElement("script"); fsScript.textContent = FS_SNIPPET; doc.body.appendChild(fsScript); }
+    let out = doc.documentElement.outerHTML;
+    if (wantStrip(opts)) {
+      const pageUrl = win.location.href.split("#")[0];
+      const st = stripperFor(opts, ripProtector([...state.items.map((x) => x.url), pageUrl], pageUrl));
+      out = st.strip(out, { html: true, base: pageUrl });
+      log("Stripper: " + st.summary(), st.count ? "ok" : "");
+    }
+    triggerDownload(["<!DOCTYPE html>\n", out], siteNameOf(win) + "-inline.html", "text/html");
+  }
+
+  async function exportStandalone(items, opts, ctx) {
+    const mode = opts.standaloneMode;
+    const isUnity = state.engines.some((e) => e.startsWith("Unity"));
+    if (mode === "unity" || (mode === "auto" && isUnity)) {
+      if (await packUnity(state.items, opts, ctx)) return;
+      if (mode === "unity") return;
+      ctx.log("Falling back to universal packer", "warn");
+    }
+    if (mode === "inline") return packInline(opts, ctx);
+    return packUniversal(items, opts, ctx);
+  }
+
+  // ───────────────────────────── UI ─────────────────────────────
+  // Built without innerHTML (works on Trusted-Types pages) inside a shadow root (page CSS can't leak in).
+  const el = (tag, props = {}, kids = []) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "style") n.style.cssText = v;
+      else if (k.startsWith("on")) n[k] = v;
+      else if (k in n && k !== "list") n[k] = v;
+      else n.setAttribute(k, v);
+    }
+    for (const c of [].concat(kids)) if (c != null && c !== false) n.append(c);
+    return n;
+  };
+  // Text glyphs instead of an icon set: keeps the UI terminal-like.
+  const GLYPH = { refresh: "↻", download: "↓", stop: "■", pause: "‖", play: "▶", x: "×", minus: "_", plus: "+", maximize: "□", restore: "▣", search: ">", external: "↗", tool: "$" };
+  const icon = (name) => el("span", { className: "gl", textContent: GLYPH[name] || "", "aria-hidden": "true" });
+  const TYPE_COLORS = {
+    "3D Model": "#bf8ad4", Texture: "#8fcf6a", Audio: "#d8b66a", Video: "#e0686a", Font: "#6bc2c0",
+    "Bundle / Binary": "#d6935a", Script: "#72a7d6", "Page / Style": "#c9cdd1", Data: "#6bc2c0", Other: "#7d848a",
+  };
+  const TYPE_CODE = { "3D Model": "mdl", Texture: "tex", Audio: "aud", Video: "vid", Font: "fnt", "Bundle / Binary": "bin", Script: "js", "Page / Style": "web", Data: "dat", Other: "---" };
+  const tint = (hex, a) => { const n = parseInt(hex.slice(1), 16); return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")"; };
+  const colorize = (node, type) => {
+    const c = TYPE_COLORS[type] || TYPE_COLORS.Other;
+    node.style.setProperty("--c", c);
+    node.style.setProperty("--cbg", tint(c, 0.13));
+    return node;
+  };
+  const btn = (label, iconName, cls = "", title = "") => el("button", { className: "btn " + cls, title }, [iconName && GLYPH[iconName] ? icon(iconName) : null, label ? el("span", { textContent: label }) : null]);
+  const iconBtn = (iconName, title) => el("button", { className: "ib", title, "aria-label": title }, icon(iconName, 16));
+
+  const host = el("div", { id: "__gr_overlay" });
+  host.style.cssText = "all:initial;position:fixed;top:16px;right:16px;z-index:2147483647;";
+  const root = host.attachShadow({ mode: "open" });
+  root.append(el("style", {
+    textContent: `
+      *{box-sizing:border-box;margin:0}
+      .panel{--bg:#0b0c0d;--bg1:#111315;--bg2:#181b1e;--line:#22262a;--line2:#30353a;--fg:#c9cdd1;--dim:#7d848a;--mute:#4e5459;
+        --acc:#8fcf6a;--ink:#0b0c0d;--red:#e0686a;--yel:#d8b66a;--blu:#72a7d6;--cya:#6bc2c0;--mag:#bf8ad4;--org:#d6935a;
+        --mono:"JetBrains Mono","Fira Code","SF Mono","Cascadia Mono",ui-monospace,Menlo,Consolas,"Liberation Mono",monospace;
+        position:relative;width:min(780px,calc(100vw - 24px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;
+        font:12px/1.5 var(--mono);color:var(--fg);background:var(--bg);color-scheme:dark;font-variant-ligatures:none;
+        border:1px solid var(--line2);border-radius:2px;box-shadow:0 14px 40px rgba(0,0,0,.55);overflow:hidden}
+      .panel *{font-family:var(--mono)}
+      ::selection{background:var(--acc);color:var(--ink)}
+      *{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+      ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:var(--line2)}::-webkit-scrollbar-track{background:transparent}
+      :focus-visible{outline:1px solid var(--acc);outline-offset:-1px}
+      @keyframes blink{50%{opacity:0}}
+      [hidden]{display:none!important}
+
+      /* title bar */
+      .hdr{display:flex;align-items:center;gap:10px;height:30px;padding:0 2px 0 10px;background:var(--bg1);border-bottom:1px solid var(--line);cursor:grab;user-select:none}
+      .hdr:active{cursor:grabbing}
+      .logo{width:7px;height:13px;background:var(--acc);flex-shrink:0}
+      .logo .gl{display:none}
+      .busy .logo{animation:blink 1s steps(1) infinite}
+      .ttl{display:flex;align-items:baseline;gap:10px;min-width:0}
+      .ttl b{font-weight:700;letter-spacing:.2px;white-space:nowrap}
+      .ttl b em{font-style:normal;font-weight:400;color:var(--mute);margin-left:6px}
+      .ttl span{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .engines{flex:1;display:flex;gap:8px;justify-content:flex-end;min-width:0;overflow:hidden}
+      .eng{color:var(--cya);white-space:nowrap}
+      .eng::before{content:"[";color:var(--mute)}.eng::after{content:"]";color:var(--mute)}
+      .ib{width:26px;height:24px;display:grid;place-items:center;padding:0;border:none;background:none;color:var(--dim);cursor:pointer;font-size:13px}
+      .ib:hover{color:var(--fg);background:var(--bg2)}
+      .ib.close:hover{color:var(--ink);background:var(--red)}
+
+      /* tmux-style tabs */
+      .tabs{display:flex;gap:1px;padding:0 6px;background:var(--bg1);border-bottom:1px solid var(--line)}
+      .tab{border:none;background:none;color:var(--dim);padding:3px 10px;cursor:pointer;font-size:12px;display:flex;gap:6px;align-items:baseline}
+      .tab:hover{color:var(--fg)}
+      .tab.on{background:var(--acc);color:var(--ink);font-weight:700}
+      .badge{color:var(--mute);font-weight:400}
+      .badge::before{content:"("}.badge::after{content:")"}
+      .badge.alert{color:var(--yel)}
+      .tab.on .badge{color:var(--ink);opacity:.65}
+      .content{flex:1;min-height:0;overflow:auto;padding:8px 10px 10px}
+      .pane{display:flex;flex-direction:column;gap:8px}
+
+      /* status lines */
+      .stats{display:flex;flex-wrap:wrap;gap:2px 22px;padding:4px 8px;border:1px solid var(--line);background:var(--bg1)}
+      .stat{display:flex;align-items:baseline;gap:6px;min-width:0}
+      .stat .k{color:var(--dim);display:inline-flex;align-items:center;text-transform:lowercase}
+      .stat .k .dot{margin-right:6px}
+      .stat .k::after{content:":"}
+      .stat .v{color:var(--fg);font-weight:700;white-space:nowrap}
+      .stat .v small{color:var(--dim);font-weight:400;margin-left:2px;font-size:12px}
+      .dot{width:6px;height:6px;background:var(--mute);display:inline-block;flex-shrink:0}
+      .dot.on{background:var(--acc)}
+
+      /* controls */
+      .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+      .field{display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;flex:1;min-width:160px;background:var(--bg);border:1px solid var(--line2);color:var(--acc);cursor:text}
+      .field:focus-within{border-color:var(--acc)}
+      .field input{flex:1;min-width:0;height:100%;border:none;outline:none;background:none;color:var(--fg);font-size:12px}
+      .field input::placeholder{color:var(--mute)}
+      select,.num{height:26px;padding:0 6px;background:var(--bg);color:var(--fg);border:1px solid var(--line2);border-radius:0;font-size:12px;outline:none;cursor:pointer}
+      select:hover,.num:hover{border-color:var(--dim)}
+      select:focus,.num:focus{border-color:var(--acc)}
+      select.grow{flex:1;min-width:0}
+      .num{width:56px;cursor:text}
+      .seg{display:flex;height:26px;border:1px solid var(--line2)}
+      .seg button{border:none;border-right:1px solid var(--line2);background:none;color:var(--dim);padding:0 9px;cursor:pointer;font-size:12px;text-transform:lowercase}
+      .seg button:last-child{border-right:none}
+      .seg button:hover{color:var(--fg);background:var(--bg2)}
+      .seg button.on{color:var(--acc);background:var(--bg2)}
+      .btn{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:1px solid var(--line2);border-radius:0;background:var(--bg1);color:var(--fg);
+        font-size:12px;cursor:pointer;white-space:nowrap;text-transform:lowercase}
+      .btn:hover:not(:disabled){border-color:var(--dim);background:var(--bg2)}
+      .btn:disabled{opacity:.4;cursor:not-allowed}
+      .btn .gl{color:var(--dim)}
+      .btn.primary{background:var(--acc);border-color:var(--acc);color:var(--ink);font-weight:700}
+      .btn.primary .gl{color:var(--ink)}
+      .btn.primary:hover:not(:disabled){background:#a2dc80;border-color:#a2dc80}
+      .btn.danger{color:var(--red);border-color:#5a2c2d}
+      .btn.danger:hover:not(:disabled){background:var(--red);color:var(--ink);border-color:var(--red)}
+      .btn.spin .gl{display:inline-block;animation:blink .6s steps(1) infinite}
+
+      /* filters */
+      .chips{display:flex;gap:2px 4px;flex-wrap:wrap}
+      .chip{display:inline-flex;align-items:center;gap:5px;padding:0 6px;color:var(--dim);cursor:pointer;user-select:none;text-transform:lowercase;line-height:20px}
+      .chip:hover{color:var(--fg);background:var(--bg2)}
+      .chip i{width:6px;height:6px;background:var(--c,var(--acc))}
+      .chip .n{color:var(--mute)}
+      .chip.on{background:var(--c,var(--acc));color:var(--ink)}
+      .chip.on i{background:var(--ink)}
+      .chip.on .n{color:var(--ink);opacity:.6}
+
+      /* file list */
+      .listwrap{border:1px solid var(--line)}
+      .list{overflow:auto;max-height:34vh;min-height:140px}
+      .item{display:flex;align-items:center;gap:10px;padding:0 8px;line-height:21px;cursor:pointer}
+      .item:hover{background:var(--bg2)}
+      .item.sel{background:#1a2316;box-shadow:inset 2px 0 0 var(--acc)}
+      .item.off .path,.item.off .type,.item.off .size,.item.off .src{opacity:.38}
+      .cb{appearance:none;-webkit-appearance:none;width:11px;height:11px;margin:0;border:1px solid var(--dim);background:none;cursor:pointer;flex-shrink:0}
+      .cb:hover{border-color:var(--fg)}
+      .cb:checked{background:var(--acc);border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--bg)}
+      .type{width:3ch;flex-shrink:0;color:var(--c);font-weight:700}
+      .path{display:flex;min-width:0;flex:1}
+      .dir{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;min-width:0;flex:0 1 auto}
+      .name{color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto;max-width:78%}
+      .src{flex-shrink:0;color:var(--dim)}
+      .src.live{color:var(--acc)}.src.blob{color:var(--mag)}.src.deep{color:var(--yel)}.src.cache{color:var(--cya)}
+      .size{width:9ch;flex-shrink:0;text-align:right;color:var(--dim)}
+      .pageflag{display:flex;align-items:baseline;gap:8px;padding:2px 8px;border:1px solid #4a3f22;background:#14120c;cursor:pointer;white-space:nowrap;overflow:hidden}
+      .pageflag:hover{border-color:var(--yel)}
+      .pageflag b{color:var(--yel);font-weight:700}
+      .pageflag .dim{color:var(--dim);overflow:hidden;text-overflow:ellipsis;min-width:0}
+      .flag{flex-shrink:0;font-weight:700}.flag.c{color:var(--yel)}.flag.l{color:var(--dim)}.flag.n{color:var(--cya)}
+      .flags{border:1px solid #4a3f22;margin-bottom:8px;background:#14120c}
+      .flags h5{font-size:12px;font-weight:400;color:var(--yel);padding:2px 8px;border-bottom:1px solid #4a3f22;text-transform:lowercase}
+      .flags h5::before{content:"# ";color:var(--mute)}
+      .flags div{padding:1px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--fg)}
+      .flags b{font-weight:700;white-space:pre}.flags b.c{color:var(--yel)}.flags b.l{color:var(--dim)}.flags b.n{color:var(--cya)}
+      .field .fl{color:var(--yel)}
+      .empty{padding:22px 12px;text-align:center;color:var(--mute);text-transform:lowercase}
+      .empty .gl{display:none}
+      .empty::before{content:"-- "}.empty::after{content:" --"}
+      .empty .btn{margin-top:10px}
+      .more{color:var(--mute);text-align:center;padding:4px}
+
+      /* preview / detail */
+      .preview{border:1px solid var(--line)}
+      .ph{display:flex;align-items:center;gap:6px;padding:2px 2px 2px 8px;background:var(--bg1);border-bottom:1px solid var(--line)}
+      .pt{flex:1;min-width:0;display:flex;gap:10px;align-items:baseline}
+      .pt b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:1;min-width:0}
+      .pt span{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+      .ph .btn{height:22px;padding:0 8px}
+      .pbody{max-height:30vh;overflow:auto;padding:8px 10px}
+      .pbody img,.pbody video{max-width:100%;max-height:26vh;display:block;margin:auto;background:repeating-conic-gradient(#15181a 0 25%,#0e1011 0 50%) 0 0/12px 12px}
+      .pbody audio{width:100%}
+      .pbody pre{font-size:11.5px;line-height:1.55;white-space:pre-wrap;word-break:break-all;color:#aab0b5}
+      .meta{color:var(--dim);text-align:center;margin-top:6px}
+      .thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+      .thumbs img{width:64px;height:64px;object-fit:contain;border:1px solid var(--line2);margin:0}
+      .fontprev{font-size:22px;line-height:1.35;text-align:center;padding:6px}
+      .fontprev,.fontprev *{font-family:inherit}
+
+      /* export: config sections */
+      .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:start}
+      .grid2>.pane,.group{min-width:0}
+      .group,.sect{border:1px solid var(--line)}
+      .group h5,.sect h5{font-size:12px;font-weight:400;color:var(--dim);padding:2px 8px;background:var(--bg1);border-bottom:1px solid var(--line);text-transform:lowercase}
+      .group h5::before,.sect h5::before{content:"# ";color:var(--mute)}
+      .opt{display:flex;align-items:center;gap:8px;padding:2px 8px;line-height:20px;cursor:pointer;min-width:0}
+      .opt:hover{background:var(--bg2)}
+      .opt b{font-weight:400;color:var(--fg);white-space:nowrap}
+      .opt span{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+      .opt select,.opt .num{height:22px;margin-left:auto}
+      .opt .txt{height:22px;width:24ch;min-width:0;flex-shrink:1;padding:0 6px;background:var(--bg);color:var(--fg);border:1px solid var(--line2);font-size:12px;outline:none}
+      .opt .txt:focus{border-color:var(--acc)}
+      .opt .txt::placeholder{color:var(--mute)}
+      .opt.kv b{flex:1}
+      .opt.kv span{display:none}
+      .sw{appearance:none;-webkit-appearance:none;width:11px;height:11px;margin:0;border:1px solid var(--dim);background:none;cursor:pointer;flex-shrink:0}
+      .sw:checked{background:var(--acc);border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--bg)}
+      .sw:disabled{opacity:.3;cursor:not-allowed}
+      .opt:has(.sw:not(:checked)) b{color:var(--dim)}
+      .tools{border:1px solid var(--line);display:flex;flex-direction:column}
+      .tool{display:flex;align-items:baseline;gap:10px;padding:2px 8px;line-height:20px;border:none;background:none;color:var(--fg);cursor:pointer;text-align:left;font-size:12px}
+      .tool:hover{background:var(--bg2)}
+      .tool .gl{color:var(--mute)}
+      .tool b{color:var(--acc);font-weight:400;width:15ch;flex-shrink:0}
+      .tool span{color:var(--dim)}
+
+      /* live feed */
+      .feed{border:1px solid var(--line);overflow:auto;max-height:42vh;min-height:240px;font-size:11.5px}
+      .frow{display:flex;align-items:center;gap:9px;padding:0 8px;line-height:20px;white-space:nowrap;cursor:pointer}
+      .frow:hover{background:var(--bg2)}
+      .frow.pl{box-shadow:inset 2px 0 0 var(--acc)}
+      .frow.pev{background:#121a10}
+      .frow.pev .fsum{color:var(--acc)}
+      .frow.sel{background:#1a2316!important;box-shadow:inset 2px 0 0 var(--fg)!important}
+      .frow.lerr .fsum{color:var(--red)}.frow.lwarn .fsum{color:var(--yel)}
+      .fts{color:var(--mute);flex-shrink:0}
+      .fdir{width:1ch;flex-shrink:0;text-align:center}.fdir.in{color:var(--acc)}.fdir.out{color:var(--blu)}.fdir.none{color:var(--mute)}
+      .fk{width:6ch;flex-shrink:0;color:var(--c);font-weight:700;text-transform:lowercase}
+      .fconn{color:var(--dim);max-width:22ch;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
+      .fev{color:var(--fg);font-weight:700;max-width:26ch;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
+      .fsum{color:#949a9f;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+      .frep{color:var(--yel);flex-shrink:0}
+
+      /* players (htop-ish) */
+      .ptable{max-height:32vh;overflow:auto}
+      .prow{display:flex;align-items:center;gap:12px;padding:0 8px;line-height:21px;cursor:pointer;white-space:nowrap}
+      .prow:hover{background:var(--bg2)}
+      .prow.phead{cursor:default;color:var(--ink);background:var(--acc);font-weight:700;text-transform:lowercase;position:sticky;top:0}
+      .prow.phead:hover{background:var(--acc)}
+      .prow.phead span{color:inherit!important}
+      .avw{width:2ch;flex-shrink:0;display:flex;align-items:center}
+      .av{display:none}
+      .pn{display:flex;gap:8px;align-items:baseline;width:28ch;flex-shrink:0;min-width:0}
+      .pn b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .pn span{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .pw{flex:1;min-width:0;color:var(--cya);overflow:hidden;text-overflow:ellipsis}
+      .pp{color:var(--dim);flex-shrink:0;width:14ch;text-align:right}
+      .pl2{color:var(--dim);flex-shrink:0;width:8ch;text-align:right}
+      .pc{color:var(--mute);flex-shrink:0;width:9ch;text-align:right}
+      .pact{max-height:26vh;overflow:auto;padding:2px 0}
+      .arow{display:flex;gap:10px;align-items:baseline;padding:0 8px;line-height:20px;white-space:nowrap}
+      .arow b{color:var(--acc);font-weight:400;flex-shrink:0;max-width:22ch;overflow:hidden;text-overflow:ellipsis}
+      .arow span:last-child{color:var(--fg);overflow:hidden;text-overflow:ellipsis}
+
+      /* activity log */
+      .log{border:1px solid var(--line);padding:4px 8px;min-height:240px;max-height:48vh;overflow:auto;font-size:11.5px;line-height:1.65;color:#aab0b5}
+      .ln{display:flex;gap:10px}
+      .ln .ts{color:var(--mute);flex-shrink:0}
+      .ln.ok{color:var(--acc)}.ln.warn{color:var(--yel)}.ln.err{color:var(--red)}
+
+      /* footer */
+      .foot{border-top:1px solid var(--line);background:var(--bg1);padding:5px 6px 5px 10px}
+      .prog,.toast{display:none}
+      .fbar{display:flex;align-items:center;gap:6px}
+      .status{flex:1;min-width:0;color:var(--dim);white-space:pre;overflow:hidden;text-overflow:ellipsis}
+      .status.flash{color:var(--acc)}
+      .busy .status{color:var(--fg)}
+
+      .panel.min .tabs,.panel.min .content,.panel.min .foot{display:none}
+      .panel.min{width:auto;min-width:320px}
+      .panel.max{width:calc(100vw - 24px);height:calc(100vh - 24px);max-height:none}
+      .panel.max .list{max-height:calc(100vh - 400px);min-height:200px}
+      .panel.max .feed{max-height:none;height:calc(100vh - 250px)}
+      .panel.max .ptable{max-height:calc(100vh - 480px);min-height:160px}
+      .panel.max .log{max-height:none;height:calc(100vh - 200px)}
+      @media (prefers-reduced-motion:reduce){.busy .logo,.btn.spin .gl{animation:none}}
+      @media (max-width:560px){.grid2{grid-template-columns:1fr}.engines,.status,.pp,.pc,.fconn,.size{display:none}.pn{width:16ch}.ttl span{display:none}}
+
+    `,
+  }));
+
+  // ── option switches ──
+  const ui = {};
+  const keyName = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+  const opt = (key, title, desc, checked) => {
+    const input = el("input", { type: "checkbox", className: "sw", checked, "aria-label": title });
+    ui[key] = input;
+    return el("label", { className: "opt", title: title + " — " + desc }, [input, el("b", { textContent: keyName(title) }), el("span", { textContent: "# " + desc })]);
+  };
+  const optRow = (title, desc, control) => el("div", { className: "opt", title: title + " — " + desc }, [el("b", { textContent: keyName(title) }), el("span", { textContent: "# " + desc }), control]);
+  const group = (title, kids) => el("div", { className: "group" }, [el("h5", { textContent: title }), ...kids]);
+
+  // ── header ──
+  ui.sub = el("span", { textContent: location.hostname || "local page" });
+  ui.engines = el("div", { className: "engines" });
+  ui.max = iconBtn("maximize", "Maximize (double-click header)");
+  ui.min = iconBtn("minus", "Minimize (Alt+Shift+A)");
+  ui.close = iconBtn("x", "Close and remove hooks");
+  ui.close.classList.add("close");
+  ui.hdr = el("div", { className: "hdr" }, [
+    el("div", { className: "logo" }),
+    el("div", { className: "ttl" }, [el("b", {}, ["asset-ripper", el("em", { textContent: "v2.8" })]), ui.sub]),
+    ui.engines, ui.max, ui.min, ui.close,
+  ]);
+
+  // ── tabs ──
+  ui.badgeAssets = el("span", { className: "badge", textContent: "0" });
+  ui.badgeLog = el("span", { className: "badge", textContent: "0", hidden: true });
+  ui.badgeLive = el("span", { className: "badge", textContent: "0", hidden: true });
+  const tabDefs = [["assets", "1:assets", ui.badgeAssets], ["live", "2:live", ui.badgeLive], ["export", "3:export", null], ["activity", "4:log", ui.badgeLog]];
+  ui.tabs = {};
+  ui.panes = {};
+  const tabBar = el("div", { className: "tabs", role: "tablist" }, tabDefs.map(([k, label, badge]) =>
+    (ui.tabs[k] = el("button", { className: "tab", role: "tab", onclick: () => showTab(k) }, [label, badge]))));
+  let activeTab = "assets", unseenLog = 0;
+  function showTab(k) {
+    activeTab = k;
+    for (const [key, t] of Object.entries(ui.tabs)) { t.classList.toggle("on", key === k); t.setAttribute("aria-selected", String(key === k)); }
+    for (const [key, p] of Object.entries(ui.panes)) p.hidden = key !== k;
+    if (k === "live" && typeof feedState !== "undefined") { feedState.full = true; if (feedState.view === "feed") { feedState.unseen = 0; ui.badgeLive.hidden = true; } flushFeed(); }
+    if (k === "activity") { unseenLog = 0; ui.badgeLog.hidden = true; ui.badgeLog.classList.remove("alert"); ui.log.scrollTop = ui.log.scrollHeight; }
+  }
+
+  // ── assets pane ──
+  ui.frame = el("select", { className: "grow", title: "Which window or iframe to rip" });
+  ui.rescan = btn("Rescan", "refresh");
+  const stat = (label, extra) => {
+    const v = el("div", { className: "v", textContent: "0" });
+    return { v, node: el("div", { className: "stat" }, [el("div", { className: "k" }, [extra, label]), v]) };
+  };
+  ui.liveDot = el("span", { className: "dot" });
+  const sTotal = stat("found"), sSel = stat("selected"), sSize = stat("size"), sLive = stat("live", ui.liveDot);
+  Object.assign(ui, { stTotal: sTotal.v, stSel: sSel.v, stSize: sSize.v, stLive: sLive.v });
+  ui.flagNames = el("input", { type: "text", placeholder: "official game names, comma separated (auto-detected)", spellcheck: false });
+  ui.flagBtn = btn("flag files", null, "", "Search files for copyright notices, licenses and these names");
+  ui.pageFlag = el("div", { className: "pageflag", hidden: true, title: "Click to see the matches" });
+  let flagNamesEdited = false;
+  ui.flagNames.oninput = () => { flagNamesEdited = true; };
+  ui.filter = el("input", { type: "text", placeholder: "filter  (text or /regex/)", spellcheck: false });
+  ui.sort = el("select", { title: "Sort" }, [["path", "Path"], ["size", "Largest"], ["type", "Type"], ["new", "Newest"], ["source", "Source"]]
+    .map(([v, t]) => el("option", { value: v, textContent: "sort:" + t.toLowerCase() })));
+  ui.all = el("button", { textContent: "All", title: "Select all visible" });
+  ui.none = el("button", { textContent: "None", title: "Deselect all visible" });
+  ui.invert = el("button", { textContent: "Invert", title: "Invert visible selection" });
+  ui.chips = el("div", { className: "chips" });
+  ui.list = el("div", { className: "list", role: "list" });
+  ui.pTitle = el("b");
+  ui.pSub = el("span");
+  ui.pCopy = btn("copy url", null, "", "Copy URL");
+  ui.pOpen = btn("open", "external", "", "Open in new tab");
+  ui.pSave = btn("save", "download");
+  ui.pClose = iconBtn("x", "Close preview");
+  ui.pBody = el("div", { className: "pbody" });
+  ui.preview = el("div", { className: "preview", hidden: true }, [
+    el("div", { className: "ph" }, [el("div", { className: "pt" }, [ui.pTitle, ui.pSub]), ui.pCopy, ui.pOpen, ui.pSave, ui.pClose]),
+    ui.pBody,
+  ]);
+  ui.panes.assets = el("div", { className: "pane" }, [
+    el("div", { className: "row" }, [ui.frame, ui.rescan]),
+    el("div", { className: "stats" }, [sTotal.node, sSel.node, sSize.node, sLive.node]),
+    el("div", { className: "row" }, [el("label", { className: "field", title: "Official names to flag (detected from the page, editable)" }, [el("span", { className: "gl fl", textContent: "flag:" }), ui.flagNames]), ui.flagBtn]),
+    el("div", { className: "row" }, [el("label", { className: "field" }, [icon("search"), ui.filter]), ui.sort, el("div", { className: "seg" }, [ui.all, ui.none, ui.invert])]),
+    ui.chips,
+    ui.pageFlag,
+    el("div", { className: "listwrap" }, ui.list),
+    ui.preview,
+  ]);
+
+  // ── export pane ──
+  ui.conc = el("input", { type: "number", className: "num", value: "6", min: "1", max: "16", title: "Parallel downloads" });
+  ui.mode = el("select", { title: "How to build the standalone HTML" }, [
+    ["auto", "Auto"], ["universal", "Universal (virtual FS)"], ["unity", "Unity WebGL"], ["inline", "Inline CSS/JS only"],
+  ].map(([v, t]) => el("option", { value: v, textContent: t })));
+  const tool = (iconName, title, desc) => el("button", { className: "tool" }, [icon("tool"), el("b", { textContent: title.toLowerCase().replace(/\s+/g, "-") }), el("span", { textContent: "# " + desc })]);
+  ui.copyUrls = tool("copy", "Copy URLs", "Selected file URLs to clipboard");
+  ui.curl = tool("terminal", "curl script", "Shell script that re-downloads everything");
+  ui.shot = tool("camera", "Canvas PNG", "Screenshot of the game canvas");
+  ui.stripFiles = tool("tool", "Strip files", "Pick local files or a .zip; replace links and listed names; download the result");
+  ui.stripPicker = el("input", { type: "file", multiple: true, hidden: true });
+  ui.forget = tool("tool", "Forget session", "Clear what is saved for this site: assets, feed, players, settings");
+  ui.stripWith = el("input", { type: "text", className: "txt", value: "https://example.com/your-link", spellcheck: false, title: "What every stripped link becomes" });
+  ui.stripKeep = el("input", { type: "text", className: "txt", value: "", placeholder: "e.g. cdn.mysite.com", spellcheck: false, title: "Links containing any of these (comma separated) are kept" });
+  ui.stripWords = el("input", { type: "text", className: "txt", value: "", placeholder: "e.g. Retro Bowl, Slope", spellcheck: false, title: "Names to replace, comma separated (whole words, any case)" });
+  ui.stripWordsWith = el("input", { type: "text", className: "txt", value: "your game", spellcheck: false, title: "What each listed name becomes" });
+  ui.stripScope = el("select", { title: "Which links to replace" }, [["all", "every url"], ["links", "clickable links only"]].map(([v, t]) => el("option", { value: v, textContent: t })));
+  ui.panes.export = el("div", { className: "pane" }, [
+    el("div", { className: "tools" }, [ui.copyUrls, ui.curl, ui.shot, ui.stripFiles, ui.forget, ui.stripPicker]),
+    el("div", { className: "grid2" }, [
+      el("div", { className: "pane" }, [
+        group("Capture", [
+          opt("live", "Live capture", "Catch new requests and blob: URLs while you play", true),
+          opt("capture", "Capture response bodies", "Keep fetch/XHR responses in memory (≤ 768 MB)", false),
+        ]),
+        group("Scanning", [
+          opt("deep", "Deep scan", "Read JS/JSON/CSS for files that haven't loaded yet", true),
+          opt("stealth", "Stealth mode", "No probing, one download at a time, random delays", false),
+          optRow("Parallel downloads", "1–16 at once", ui.conc),
+        ]),
+        group("Session", [
+          opt("keepAlive", "Survive refreshes", "console: the page runs in a frame, so F5 / Ctrl+R reload the page but keep the panel", true),
+          opt("autoOpen", "Always open here", "userscript: open on every visit to this site, not just this tab", false),
+        ]),
+        group("Live feed", [
+          opt("monitor", "Monitor network & events", "WebSocket, HTTP, iframe messages, navigation, players", true),
+          opt("consoleLog", "Include console logs", "Show the page's console output in the feed", true),
+          opt("hideNoise", "Hide noise", "Skip pings, heartbeats and tracker requests", true),
+        ]),
+      ]),
+      el("div", { className: "pane" }, [
+        group("ZIP archive", [
+          opt("offline", "Offline-ready", "Rewrite URLs to local paths, add a local server", true),
+          opt("original", "Original HTML source", "Use the page as served, not the live DOM", true),
+          opt("unpack", "Unpack bundles", "Unity .data, Emscripten packages, GLB textures", true),
+          opt("manifest", "Manifest + SHA-256", "Adds _ripper/manifest.json", true),
+          opt("stream", "Stream to disk", "Write directly to a file — for huge games", false),
+        ]),
+        group("Strip", [
+          opt("strip", "Strip links", "replace outside links in exported files", false),
+          opt("stripDomains", "Plain domains", "also replace bare domains like coolgames.com", true),
+          optRow("Replace with", "placeholder", ui.stripWith),
+          optRow("Keep", "never replace", ui.stripKeep),
+          optRow("Scope", "what counts as a link", ui.stripScope),
+          optRow("Replace names", "comma separated", ui.stripWords),
+          optRow("Names become", "replacement text", ui.stripWordsWith),
+        ]),
+        group("Exported game", [
+          opt("fsBtn", "Fullscreen button", "adds a fullscreen button to exported games", true),
+          optRow("Standalone packer", "Auto picks Unity or the universal VFS", ui.mode),
+        ]),
+      ]),
+    ]),
+  ]);
+  if (typeof window.showSaveFilePicker !== "function") { ui.stream.disabled = true; ui.stream.closest(".opt").title = "Not supported in this browser"; }
+
+  // ── live feed pane ──
+  const KIND = { ws: ["ws", "#72a7d6"], sse: ["sse", "#6bc2c0"], http: ["http", "#bf8ad4"], msg: ["msg", "#d6935a"], console: ["log", "#7d848a"], nav: ["nav", "#d8b66a"], player: ["player", "#8fcf6a"] };
+  ui.fvFeed = el("button", { textContent: "Feed", className: "on" });
+  ui.fvPlayers = el("button", { textContent: "Players" });
+  ui.fSearch = el("input", { type: "text", placeholder: "grep events, players, urls", spellcheck: false });
+  ui.fPause = btn("Pause", "pause", "", "Stop recording new events");
+  ui.fClear = btn("clear", null, "", "Clear feed and players");
+  ui.fExport = btn("export", null, "", "Export (feed → NDJSON, players → JSON)");
+  ui.fChips = el("div", { className: "chips" });
+  ui.feed = el("div", { className: "feed", role: "log" });
+  ui.fdTitle = el("b");
+  ui.fdSub = el("span");
+  ui.fdCopy = btn("copy", null, "", "Copy");
+  ui.fdClose = iconBtn("x", "Close");
+  ui.fdPre = el("pre");
+  ui.fDetail = el("div", { className: "preview", hidden: true }, [
+    el("div", { className: "ph" }, [el("div", { className: "pt" }, [ui.fdTitle, ui.fdSub]), ui.fdCopy, ui.fdClose]),
+    el("div", { className: "pbody" }, ui.fdPre),
+  ]);
+  const pStat = (label, extra) => { const v = el("div", { className: "v", textContent: "0" }); return { v, node: el("div", { className: "stat" }, [el("div", { className: "k" }, [extra, label]), v]) }; };
+  ui.monDot = el("span", { className: "dot" });
+  const psSeen = pStat("players"), psOnline = pStat("active", ui.monDot), psConns = pStat("sockets"), psRate = pStat("msg/s");
+  ui.pTableBody = el("div", { className: "ptable" });
+  ui.pActivity = el("div", { className: "pact" });
+  ui.feedView = el("div", { className: "pane", style: "" }, [ui.fChips, ui.feed, ui.fDetail]);
+  ui.playersView = el("div", { className: "pane", hidden: true }, [
+    el("div", { className: "stats" }, [psSeen.node, psOnline.node, psConns.node, psRate.node]),
+    el("div", { className: "sect" }, [el("h5", { textContent: "players & entities  (click a row to filter the feed)" }), ui.pTableBody]),
+    el("div", { className: "sect" }, [el("h5", { textContent: "player activity" }), ui.pActivity]),
+  ]);
+  ui.panes.live = el("div", { className: "pane" }, [
+    el("div", { className: "row" }, [
+      el("div", { className: "seg" }, [ui.fvFeed, ui.fvPlayers]),
+      el("label", { className: "field" }, [icon("search"), ui.fSearch]),
+      ui.fPause, ui.fClear, ui.fExport,
+    ]),
+    ui.feedView,
+    ui.playersView,
+  ]);
+
+  // ── activity pane ──
+  ui.log = el("div", { className: "log", role: "log" });
+  ui.clearLog = btn("clear", null);
+  ui.copyLog = btn("copy log", null);
+  ui.panes.activity = el("div", { className: "pane" }, [ui.log, el("div", { className: "row", style: "justify-content:flex-end" }, [ui.copyLog, ui.clearLog])]);
+
+  // ── footer ──
+  ui.fill = el("div", { className: "fill" });
+  ui.status = el("div", { className: "status", textContent: "ready · 1-4 switch tabs · / search · alt+shift+a hide" });
+  ui.cancel = btn("Cancel", "stop", "danger");
+  ui.cancel.hidden = true;
+  ui.html = btn("Standalone HTML", null, "", "One self-contained .html file that runs offline");
+  ui.zip = btn("Download ZIP", "download", "primary", "Selected files in their folder layout, ready to run offline");
+  ui.toast = el("div", { className: "toast" });
+
+  ui.content = el("div", { className: "content" }, [ui.panes.assets, ui.panes.live, ui.panes.export, ui.panes.activity]);
+  ui.body = el("div", { style: "display:contents" }, [
+    tabBar, ui.content,
+    el("div", { className: "foot" }, [el("div", { className: "prog" }, ui.fill), el("div", { className: "fbar" }, [ui.status, ui.cancel, ui.html, ui.zip])]),
+  ]);
+  ui.panel = el("div", { className: "panel" }, [ui.hdr, ui.body, ui.toast]);
+  root.append(ui.panel);
+  document.documentElement.appendChild(host);
+  showTab("assets");
+
+  // Drag by the header.
+  ui.hdr.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button") || ui.panel.classList.contains("max")) return;
+    const r = host.getBoundingClientRect();
+    const dx = e.clientX - r.left, dy = e.clientY - r.top;
+    const move = (ev) => {
+      host.style.left = Math.max(0, Math.min(innerWidth - 120, ev.clientX - dx)) + "px";
+      host.style.top = Math.max(0, Math.min(innerHeight - 50, ev.clientY - dy)) + "px";
+      host.style.right = "auto";
+    };
+    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up);
+  });
+
+  let toastTimer = 0;
+  function toast(msg) {
+    ui.status.textContent = "✓ " + msg;
+    ui.status.classList.add("flash");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => ui.status.classList.remove("flash"), 3000);
+  }
+
+  const logHistory = [];
+  const logLine = (ts, msg, kind) => ui.log.appendChild(el("div", { className: "ln" + (kind ? " " + kind : "") }, [el("span", { className: "ts", textContent: ts }), el("span", { textContent: msg })]));
+  function log(msg, kind) {
+    const t = new Date();
+    const ts = [t.getHours(), t.getMinutes(), t.getSeconds()].map((x) => String(x).padStart(2, "0")).join(":");
+    logLine(ts, msg, kind);
+    logHistory.push({ ts, msg, kind });
+    if (logHistory.length > 300) logHistory.shift();
+    while (ui.log.childNodes.length > 600) ui.log.firstChild.remove();
+    ui.log.scrollTop = ui.log.scrollHeight;
+    if (activeTab !== "activity") {
+      unseenLog++;
+      ui.badgeLog.hidden = false;
+      ui.badgeLog.textContent = unseenLog > 99 ? "99+" : String(unseenLog);
+      if (kind === "warn" || kind === "err") ui.badgeLog.classList.add("alert");
+    }
+    if (!state.busy || kind) ui.status.textContent = msg;
+    if (kind === "ok" && /^Saved |^Zip written|^Copied/.test(msg)) toast(msg);
+    (kind === "err" ? console.warn : console.log)("[AssetRipper] " + msg);
+  }
+  const progress = (i, total, bytes, label) => {
+    const pct = total ? Math.min(1, i / total) : 0, w = 24, f = Math.round(pct * w);
+    ui.fill.style.width = Math.round(pct * 100) + "%";
+    ui.status.textContent = "[" + "#".repeat(f) + ".".repeat(w - f) + "] " + String(Math.round(pct * 100)).padStart(3) + "%  " +
+      i + "/" + total + (bytes ? "  " + fmtBytes(bytes) : "") + (label ? "  " + label : "");
+  };
+
+  // ───────────────────────────── rendering ─────────────────────────────
+  const visibleItems = () => {
+    const q = ui.filter.value.trim();
+    let test = null;
+    if (q.length > 2 && q.startsWith("/") && q.endsWith("/")) { try { const rx = new RegExp(q.slice(1, -1), "i"); test = (s) => rx.test(s); } catch {} }
+    if (!test && q) { const ql = q.toLowerCase(); test = (s) => s.toLowerCase().includes(ql); }
+    let list = state.items.filter((it) => (!state.typeFilter || (state.typeFilter === "__flagged" ? !!it.flags : it.type === state.typeFilter)) && (!test || test(it.path + " " + it.type + " " + it.url)));
+    const s = ui.sort.value;
+    list = list.slice().sort(
+      s === "size" ? (a, b) => (b.size || 0) - (a.size || 0)
+      : s === "type" ? (a, b) => a.type.localeCompare(b.type) || a.path.localeCompare(b.path)
+      : s === "new" ? (a, b) => b.id - a.id
+      : s === "source" ? (a, b) => a.source.localeCompare(b.source) || a.path.localeCompare(b.path)
+      : (a, b) => a.path.localeCompare(b.path));
+    return list;
+  };
+
+  const sizeNode = (bytes, approx) => {
+    const t = fmtBytes(bytes).split(" ");
+    return [(approx ? "≥" : "") + t[0], el("small", { textContent: t[1] || "" })];
+  };
+  const updateCount = () => {
+    const sel = state.items.filter((x) => x.checked);
+    const bytes = sel.reduce((s, x) => s + (x.size || 0), 0);
+    ui.stTotal.textContent = String(state.items.length);
+    ui.stSel.textContent = String(sel.length);
+    ui.stSize.replaceChildren(...sizeNode(bytes, sel.some((x) => x.size == null)));
+    ui.stLive.textContent = String(state.items.filter((x) => x.source === "live" || x.source === "blob" || x.source === "cache").length);
+    ui.liveDot.classList.toggle("on", ui.live.checked && hookCleanups.has(state.win));
+    ui.badgeAssets.textContent = String(state.items.length);
+    ui.sub.textContent = (state.win.location.hostname || "local page") + " · " + sel.length + " selected" + (capturedBytes ? " · " + fmtBytes(capturedBytes) + " captured" : "");
+  };
+
+  function renderChips() {
+    const counts = {};
+    for (const it of state.items) counts[it.type] = (counts[it.type] || 0) + 1;
+    const chip = (label, type, n) => {
+      const c = el("span", {
+        className: "chip" + (state.typeFilter === type ? " on" : ""), role: "button",
+        onclick: () => { state.typeFilter = state.typeFilter === type || type === null ? null : type; state.lastClicked = -1; renderAll(); },
+      }, [type ? el("i") : null, label, el("span", { className: "n", textContent: String(n) })]);
+      return type ? colorize(c, type) : c;
+    };
+    const nFlagged = state.items.filter((x) => x.flags).length;
+    const flagChip = nFlagged ? chip("flagged", "__flagged", nFlagged) : null;
+    if (flagChip) { flagChip.style.setProperty("--c", "#d8b66a"); flagChip.title = "Files containing copyright notices, licenses or official names"; }
+    ui.chips.replaceChildren(chip("All", null, state.items.length), ...(flagChip ? [flagChip] : []), ...Object.keys(counts).sort().map((t) => chip(t, t, counts[t])));
+  }
+
+  const flagMarks = (it) => {
+    const f = it.flags;
+    if (!f) return [];
+    const out = [];
+    if (f.copyright.length) out.push(el("span", { className: "flag c", textContent: "©", title: f.copyright[0] }));
+    else if (f.license.length) out.push(el("span", { className: "flag l", textContent: "lic", title: f.license[0] }));
+    if (f.names.length) out.push(el("span", { className: "flag n", textContent: "name", title: f.names.map(([n, c]) => n + " ×" + c).join(", ") }));
+    return out;
+  };
+  const flagBox = (it) => {
+    const f = it.flags, rows = [];
+    f.copyright.forEach((x) => rows.push(el("div", {}, [el("b", { className: "c", textContent: "©    " }), x])));
+    f.license.forEach((x) => rows.push(el("div", {}, [el("b", { className: "l", textContent: "lic  " }), x])));
+    if (f.names.length) rows.push(el("div", {}, [el("b", { className: "n", textContent: "name " }), f.names.map(([n, c]) => n + " ×" + c).join(", ")]));
+    f.nameSnips.forEach((x) => rows.push(el("div", {}, [el("b", { className: "n", textContent: "  …  " }), x])));
+    return el("div", { className: "flags" }, [el("h5", { textContent: "flags" }), ...rows]);
+  };
+
+  function renderPageFlag() {
+    const pf = state.pageFlags;
+    ui.pageFlag.hidden = !pf;
+    if (!pf) return;
+    ui.pageFlag.replaceChildren(el("b", { textContent: "⚑ page " }), el("span", { textContent: pagePathOf(state.win) }), "  ",
+      ...flagMarks({ flags: pf }), "  ", el("span", { className: "dim", textContent: (pf.copyright[0] || pf.license[0] || pf.nameSnips[0] || "").slice(0, 140) }));
+    ui.pageFlag.onclick = () => {
+      state.previewItem = null;
+      ui.preview.hidden = false;
+      ui.pTitle.textContent = pagePathOf(state.win);
+      ui.pSub.textContent = "page HTML · flags";
+      ui.pBody.replaceChildren(flagBox({ flags: pf }));
+      renderList();
+    };
+  }
+
+  function renderList() {
+    const vis = visibleItems();
+    state.visible = vis;
+    const frag = document.createDocumentFragment();
+    const LIMIT = 2500;
+    vis.slice(0, LIMIT).forEach((it, idx) => {
+      const cb = el("input", { type: "checkbox", className: "cb", checked: it.checked, title: "Include (shift-click for a range)" });
+      const slash = it.path.lastIndexOf("/");
+      const row = el("div", {
+        className: "item" + (state.previewItem === it ? " sel" : "") + (it.checked ? "" : " off"), title: it.url, role: "listitem",
+        onclick: () => showPreview(it),
+      }, [
+        cb,
+        colorize(el("span", { className: "type", title: it.type, textContent: TYPE_CODE[it.type] || "---" }), it.type),
+        el("span", { className: "path" }, [
+          slash >= 0 ? el("span", { className: "dir", textContent: "‎" + it.path.slice(0, slash + 1) + "‎" }) : null,
+          el("span", { className: "name", textContent: it.path.slice(slash + 1) }),
+        ]),
+        ...flagMarks(it),
+        it.source !== "page" ? el("span", { className: "src " + it.source, textContent: it.source + (it.cached && it.source !== "cache" ? "+c" : "") }) : null,
+        el("span", { className: "size", textContent: it.size != null ? fmtBytes(it.size) : "-" }),
+      ]);
+      cb.onclick = (e) => {
+        e.stopPropagation();
+        if (e.shiftKey && state.lastClicked >= 0) {
+          const [a, b] = [state.lastClicked, idx].sort((x, y) => x - y);
+          for (let i = a; i <= b; i++) state.visible[i].checked = cb.checked;
+          renderList();
+        } else { it.checked = cb.checked; row.classList.toggle("off", !it.checked); }
+        state.lastClicked = idx;
+        updateCount();
+      };
+      frag.appendChild(row);
+    });
+    if (vis.length > LIMIT) frag.appendChild(el("div", { className: "more", textContent: "+ " + (vis.length - LIMIT) + " more — narrow it down with search" }));
+    if (!vis.length) {
+      frag.appendChild(el("div", { className: "empty" }, [
+        icon(state.items.length ? "search" : "inbox", 28),
+        state.items.length ? "No files match this filter" : state.busy ? "Scanning…" : "No assets found yet — play the game with Live capture on, then Rescan",
+      ]));
+    }
+    const top = ui.list.scrollTop;
+    ui.list.replaceChildren(frag);
+    ui.list.scrollTop = top;
+    updateCount();
+  }
+
+  function renderEngines() {
+    ui.engines.replaceChildren(...state.engines.map((e) => el("span", { className: "eng", textContent: e })));
+  }
+  function renderAll() { renderChips(); renderPageFlag(); renderList(); renderEngines(); }
+  let renderTimer = 0;
+  function scheduleRender() {
+    if (renderTimer) return;
+    renderTimer = setTimeout(() => { renderTimer = 0; renderAll(); }, 300);
+  }
+
+  // ───────────────────────────── live feed rendering ─────────────────────────────
+  const feedState = { chip: "all", view: "feed", renderedSeq: 0, full: true, timer: 0, sel: null, unseen: 0 };
+  const hms = (t, ms) => {
+    const d = new Date(t);
+    return [d.getHours(), d.getMinutes(), d.getSeconds()].map((x) => String(x).padStart(2, "0")).join(":") + (ms ? "." + String(d.getMilliseconds()).padStart(3, "0") : "");
+  };
+  const ago = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 5 ? "now" : s < 60 ? s + "s ago" : s < 3600 ? Math.floor(s / 60) + "m ago" : Math.floor(s / 3600) + "h ago"; };
+  const hue = (s) => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) % 360; };
+  const connName = (e) => {
+    if (e.kind === "ws" || e.kind === "sse") { const c = mon.conns.get(e.conn); return c ? c.label : e.conn; }
+    if (e.kind === "http" || e.kind === "player" || e.kind === "nav") return "";
+    return e.conn || "";
+  };
+
+  function scheduleFeed(isNew) {
+    if (isNew && !(activeTab === "live" && feedState.view === "feed")) feedState.unseen++;
+    if (feedState.timer) return;
+    feedState.timer = setTimeout(() => { feedState.timer = 0; flushFeed(); }, 200);
+  }
+  function feedMatch(e) {
+    const c = feedState.chip;
+    if (c !== "all") {
+      if (c === "players" ? !(e.player || e.kind === "player") : c === "ws" ? !(e.kind === "ws" || e.kind === "sse") : e.kind !== c) return false;
+    }
+    const q = ui.fSearch.value.trim().toLowerCase();
+    if (q) {
+      if (e._hay === undefined || e._hayRep !== e.repeat) { e._hay = ((e.event || "") + " " + connName(e) + " " + (e.summary || "") + " " + (e.json !== undefined ? compact(e.json, 3000) : "")).toLowerCase(); e._hayRep = e.repeat; }
+      if (!e._hay.includes(q)) return false;
+    }
+    return true;
+  }
+  function feedRow(e) {
+    const [label, color] = KIND[e.kind] || ["?", "#94a3b8"];
+    const kindEl = el("span", { className: "fk", textContent: label });
+    kindEl.style.setProperty("--c", color);
+    kindEl.style.setProperty("--cbg", tint(color, 0.14));
+    e._ts = el("span", { className: "fts", textContent: hms(e.t, true) });
+    e._sum = el("span", { className: "fsum", textContent: e.summary || "" });
+    e._rep = el("span", { className: "frep", textContent: e.repeat > 1 ? "×" + e.repeat : "", hidden: e.repeat < 2 });
+    const cn = connName(e);
+    const row = el("div", {
+      className: "frow" + (e.kind === "player" ? " pev" : e.player ? " pl" : "") + (e.level === "error" ? " lerr" : e.level === "warn" ? " lwarn" : "") + (feedState.sel === e ? " sel" : ""),
+      onclick: () => showFeedDetail(e, row),
+    }, [
+      e._ts,
+      el("span", { className: "fdir " + (e.dir || "none"), textContent: e.dir === "in" ? "↓" : e.dir === "out" ? "↑" : "·", title: e.dir === "in" ? "received" : e.dir === "out" ? "sent" : "" }),
+      kindEl,
+      cn ? el("span", { className: "fconn", textContent: cn, title: cn }) : null,
+      e.event ? el("span", { className: "fev", textContent: e.event, title: e.event }) : null,
+      e._sum,
+      e._rep,
+    ]);
+    e._row = row;
+    return row;
+  }
+  function renderFeedChips() {
+    const defs = [["all", "All"], ["players", "Players"], ["ws", "WebSocket"], ["http", "HTTP"], ["msg", "Messages"], ["console", "Console"], ["nav", "Navigation"]];
+    const colors = { players: "#8fcf6a", ws: "#72a7d6", http: "#bf8ad4", msg: "#d6935a", console: "#7d848a", nav: "#d8b66a" };
+    ui.fChips.replaceChildren(...defs.map(([k, label]) => {
+      const c = el("span", { className: "chip" + (feedState.chip === k ? " on" : ""), role: "button", onclick: () => { feedState.chip = k; feedState.full = true; renderFeedChips(); flushFeed(); } },
+        [k !== "all" ? el("i") : null, label, el("span", { className: "n", textContent: String(mon.counts[k] || 0) })]);
+      if (colors[k]) { c.style.setProperty("--c", colors[k]); c.style.setProperty("--cbg", tint(colors[k], 0.14)); }
+      return c;
+    }));
+  }
+  function flushFeed() {
+    if (feedState.unseen && !(activeTab === "live" && feedState.view === "feed")) {
+      ui.badgeLive.hidden = false;
+      ui.badgeLive.textContent = feedState.unseen > 999 ? "999+" : String(feedState.unseen);
+    }
+    if (activeTab !== "live") return;
+    if (feedState.view === "players") { renderPlayers(); return; }
+    renderFeedChips();
+    const list = ui.feed;
+    const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+    if (feedState.full) {
+      const rows = [];
+      for (let i = mon.entries.length - 1; i >= 0 && rows.length < 400; i--) if (feedMatch(mon.entries[i])) rows.push(mon.entries[i]);
+      list.replaceChildren(...rows.reverse().map(feedRow));
+      feedState.full = false;
+    } else {
+      const fresh = [];
+      for (let i = mon.entries.length - 1; i >= 0 && mon.entries[i].seq > feedState.renderedSeq; i--) if (feedMatch(mon.entries[i])) fresh.push(mon.entries[i]);
+      if (fresh.length) {
+        list.querySelector(".empty")?.remove();
+        list.append(...fresh.reverse().map(feedRow));
+        while (list.childElementCount > 400) list.firstElementChild.remove();
+      }
+      for (const e of mon.dirty) {
+        if (!e._row || !e._row.isConnected) continue;
+        e._rep.textContent = "×" + e.repeat;
+        e._rep.hidden = false;
+        e._sum.textContent = e.summary || "";
+        e._ts.textContent = hms(e.t, true);
+        if (feedState.sel === e) showFeedDetail(e, e._row, true);
+      }
+    }
+    mon.dirty.clear();
+    feedState.renderedSeq = mon.seq;
+    if (!list.childElementCount) {
+      list.append(el("div", { className: "empty" }, [icon("radio", 28),
+        !monitorOn() ? "Live feed is off — turn on “Monitor network & events” in Export & tools"
+        : mon.entries.length ? "Nothing matches this filter"
+        : "Listening… play the game or click around the site. Sockets opened before the ripper started appear as soon as they send something."]));
+    }
+    if (atBottom) list.scrollTop = list.scrollHeight;
+  }
+  function showFeedDetail(e, row, refresh) {
+    if (!refresh) {
+      feedState.sel = e;
+      ui.feed.querySelectorAll(".frow.sel").forEach((r) => r.classList.remove("sel"));
+      row && row.classList.add("sel");
+    }
+    ui.fDetail.hidden = false;
+    const [label] = KIND[e.kind] || ["?"];
+    ui.fdTitle.textContent = label + (e.event ? " · " + e.event : "") + (e.dir === "in" ? "  ↓ received" : e.dir === "out" ? "  ↑ sent" : "");
+    ui.fdSub.textContent = [hms(e.t, true), connName(e), e.proto, e.size ? fmtBytes(e.size) : "", e.repeat > 1 ? "×" + e.repeat + " (latest shown)" : "", e.url || ""].filter(Boolean).join(" · ");
+    let body = e.json !== undefined ? JSON.stringify(e.json, null, 2) : e.text != null ? e.text : e.bin ? hexDump(e.bin, 4096) : e.summary || "";
+    if (body && body.length > 200000) body = body.slice(0, 200000) + "\n…";
+    ui.fdPre.textContent = body || "(empty)";
+  }
+
+  function renderPlayers() {
+    const now = Date.now();
+    while (mon.recent.length && now - mon.recent[0] > 5000) mon.recent.shift();
+    const ps = [...mon.players.values()].sort((a, b) => b.last - a.last);
+    const active = ps.filter((p) => !p.left && now - p.last < 15000).length;
+    psSeen.v.textContent = String(ps.length);
+    psOnline.v.textContent = String(active);
+    ui.monDot.classList.toggle("on", active > 0);
+    psConns.v.textContent = String([...mon.conns.values()].filter((c) => c.open).length);
+    psRate.v.textContent = (mon.recent.length / 5).toFixed(1);
+    const q = ui.fSearch.value.trim().toLowerCase();
+    const shown = ps.filter((p) => !q || (String(p.name || "") + " " + String(p.id ?? "") + " " + fmtPlace(p.place)).toLowerCase().includes(q)).slice(0, 300);
+    if (!shown.length) {
+      ui.pTableBody.replaceChildren(el("div", { className: "empty" }, [icon("users", 28), ps.length ? "No players match the search"
+        : "No players detected yet. They show up when the site sends player data (names, ids, rooms, positions) over WebSocket, HTTP or messages."]));
+    } else {
+      const head = el("div", { className: "prow phead" }, ["st", "player", "where", "pos", "seen", "msgs"].map((t, i) =>
+        el("span", { className: ["avw", "pn", "pw", "pp", "pl2", "pc"][i], textContent: t })));
+      ui.pTableBody.replaceChildren(head, ...shown.map((p) => {
+        const label = p.name || "Player " + p.id;
+        const on = !p.left && now - p.last < 15000;
+        const av = el("span", { className: "av", textContent: label.replace(/^player\s*/i, "").slice(0, 2).toUpperCase() || "?" });
+        av.style.background = "hsl(" + hue(p.key) + " 55% 38%)";
+        return el("div", { className: "prow", title: "Show this player's messages in the feed", onclick: () => {
+          ui.fSearch.value = p.name || String(p.id);
+          setFeedView("feed");
+          feedState.chip = "all";
+          feedState.full = true;
+          flushFeed();
+        } }, [
+          el("span", { className: "avw" }, [av, el("i", { className: "dot" + (on ? " on" : "") })]),
+          el("span", { className: "pn" }, [el("b", { textContent: label, style: "color:hsl(" + hue(p.key) + " 42% 72%)" }), el("span", { textContent: [p.id != null && p.name ? "id " + p.id : "", p.left ? "left" : ""].filter(Boolean).join(" · ") })]),
+          el("span", { className: "pw", textContent: fmtPlace(p.place) || "—" }),
+          el("span", { className: "pp", textContent: p.pos ? "(" + fmtPos(p.pos) + ")" : "" }),
+          el("span", { className: "pl2", textContent: ago(p.last) }),
+          el("span", { className: "pc", textContent: p.count + " msg" }),
+        ]);
+      }));
+    }
+    const evs = mon.playerEvents.filter((ev) => !q || (ev.label + " " + ev.text).toLowerCase().includes(q)).slice(-80).reverse();
+    ui.pActivity.replaceChildren(...(evs.length ? evs.map((ev) => el("div", { className: "arow" }, [
+      el("span", { className: "fts", textContent: hms(ev.t) }),
+      el("b", { textContent: ev.label }),
+      el("span", { textContent: ev.text }),
+    ])) : [el("div", { className: "more", textContent: "Joins, leaves and room/scene changes will appear here." })]));
+  }
+  function setFeedView(v) {
+    feedState.view = v;
+    ui.fvFeed.classList.toggle("on", v === "feed");
+    ui.fvPlayers.classList.toggle("on", v === "players");
+    ui.feedView.hidden = v !== "feed";
+    ui.playersView.hidden = v !== "players";
+    ui.fSearch.placeholder = v === "feed" ? "grep events, players, urls" : "grep players";
+    feedState.full = true;
+    if (v === "feed") { feedState.unseen = 0; ui.badgeLive.hidden = true; }
+    flushFeed();
+  }
+  ui.fvFeed.onclick = () => setFeedView("feed");
+  ui.fvPlayers.onclick = () => setFeedView("players");
+  ui.fSearch.oninput = () => { feedState.full = true; flushFeed(); };
+  ui.fPause.onclick = () => {
+    mon.paused = !mon.paused;
+    ui.fPause.replaceChildren(icon(mon.paused ? "play" : "pause", 15), el("span", { textContent: mon.paused ? "Resume" : "Pause" }));
+    ui.fPause.classList.toggle("primary", mon.paused);
+  };
+  ui.fClear.onclick = () => {
+    mon.entries = []; mon.players.clear(); mon.playerEvents = []; mon.lastByKey.clear(); mon.dirty.clear();
+    for (const k in mon.counts) mon.counts[k] = 0;
+    feedState.sel = null; ui.fDetail.hidden = true; feedState.full = true;
+    flushFeed();
+  };
+  ui.fExport.onclick = () => {
+    const site = siteNameOf(state.win);
+    if (feedState.view === "players") {
+      const players = [...mon.players.values()].map((p) => ({ id: p.id, name: p.name, place: p.place, position: p.pos, firstSeen: new Date(p.first).toISOString(), lastSeen: new Date(p.last).toISOString(), messages: p.count, left: p.left }));
+      triggerDownload(JSON.stringify({ players, activity: mon.playerEvents.map((e) => ({ time: new Date(e.t).toISOString(), player: e.label, event: e.text })) }, null, 2), site + "-players.json", "application/json");
+      return;
+    }
+    const lines = mon.entries.map((e) => JSON.stringify({
+      time: new Date(e.t).toISOString(), kind: e.kind, dir: e.dir || undefined, connection: connName(e) || undefined, event: e.event || undefined,
+      protocol: e.proto, repeat: e.repeat > 1 ? e.repeat : undefined, url: e.url, summary: e.summary,
+      data: e.json !== undefined ? e.json : e.text, hex: e.bin && e.json === undefined ? [...e.bin.subarray(0, 4096)].map((x) => x.toString(16).padStart(2, "0")).join("") : undefined,
+    }));
+    triggerDownload(lines.join("\n") + "\n", site + "-feed.ndjson", "application/x-ndjson");
+  };
+  ui.fdClose.onclick = () => { ui.fDetail.hidden = true; feedState.sel = null; ui.feed.querySelectorAll(".frow.sel").forEach((r) => r.classList.remove("sel")); };
+  ui.fdCopy.onclick = () => copyText(ui.fdPre.textContent);
+  const playersTimer = setInterval(() => { if (activeTab === "live" && feedState.view === "players") renderPlayers(); }, 1000);
+
+  // ───────────────────────────── preview ─────────────────────────────
+  let previewToken = 0, previewData = null;
+  async function showPreview(it, force) {
+    const token = ++previewToken;
+    state.previewItem = it;
+    previewData = null;
+    if (state.previewUrl) { nativeRevokeURL(state.previewUrl); state.previewUrl = null; }
+    ui.preview.hidden = false;
+    const slash = it.path.lastIndexOf("/");
+    ui.pTitle.textContent = it.path.slice(slash + 1);
+    ui.pTitle.title = it.url;
+    const sub = (n) => { ui.pSub.textContent = it.type + " · " + fmtBytes(n) + " · " + it.source + (slash > 0 ? " · " + it.path.slice(0, slash + 1) : ""); };
+    sub(it.size);
+    ui.pBody.replaceChildren(el("div", { className: "meta", textContent: "Loading preview…" }));
+    renderList();
+    if (it.size > PREVIEW_LIMIT && !force) {
+      const go = btn("Load anyway", "download");
+      go.onclick = () => showPreview(it, true);
+      ui.pBody.replaceChildren(el("div", { className: "empty" }, ["Large file (" + fmtBytes(it.size) + ") — preview skipped", go]));
+      return;
+    }
+    let data;
+    try { data = await getData(it); } catch (e) {
+      if (token === previewToken) ui.pBody.replaceChildren(el("div", { className: "empty", style: "color:var(--err)", textContent: "Couldn't load: " + e.message }));
+      return;
+    }
+    if (token !== previewToken) return;
+    previewData = data;
+    sub(data.length);
+    const kind = it.inner;
+    const blobUrl = (bytes, type) => (state.previewUrl = nativeCreateURL(new Blob([bytes], { type: type || "" })));
+    const info = (t) => el("div", { className: "meta", textContent: t });
+    const pre = (t) => el("pre", { textContent: t });
+    try {
+      if (/^(png|jpe?g|webp|gif|avif|svg)$/.test(kind) || /^(png|jpg|webp|gif)$/.test(sniffExt(data))) {
+        const img = el("img", { src: blobUrl(data, MIME[kind] || MIME[sniffExt(data)]) });
+        const dims = info("");
+        img.onload = () => { dims.textContent = img.naturalWidth + " × " + img.naturalHeight + " px"; };
+        ui.pBody.replaceChildren(img, dims);
+      } else if (/^(mp3|ogg|oga|opus|wav|m4a|aac|flac)$/.test(kind)) {
+        ui.pBody.replaceChildren(el("audio", { controls: true, src: blobUrl(data, MIME[kind]), style: "width:100%" }));
+      } else if (/^(mp4|webm)$/.test(kind)) {
+        ui.pBody.replaceChildren(el("video", { controls: true, src: blobUrl(data, MIME[kind]) }));
+      } else if (/^(woff2?|ttf|otf)$/.test(kind)) {
+        const fam = "arprev" + it.id;
+        const ff = new FontFace(fam, data);
+        await ff.load();
+        document.fonts.add(ff);
+        ui.pBody.replaceChildren(el("div", { className: "fontprev", style: "font-family:" + fam, textContent: "The quick brown fox jumps over the lazy dog 0123456789 !?&" }));
+      } else if (kind === "glb" || kind === "gltf") {
+        const g = kind === "glb" ? parseGlb(data) : { json: JSON.parse(new TextDecoder().decode(data)), bin: null };
+        if (!g) throw new Error("Not a valid GLB");
+        const j = g.json, n = (k) => (j[k] ? j[k].length : 0);
+        const imgs = gltfImages(j, g.bin);
+        const thumbs = el("div", { className: "thumbs" }, imgs.slice(0, 16).map((im) => el("img", { title: im.name, src: nativeCreateURL(new Blob([im.data], { type: im.mime || "" })) })));
+        ui.pBody.replaceChildren(pre(
+          "Generator:  " + ((j.asset && j.asset.generator) || "?") + "  (glTF " + ((j.asset && j.asset.version) || "?") + ")\n" +
+          "Meshes: " + n("meshes") + "   Nodes: " + n("nodes") + "   Materials: " + n("materials") + "\n" +
+          "Textures: " + n("textures") + "   Images: " + n("images") + "   Animations: " + n("animations") + "   Skins: " + n("skins") + "\n" +
+          (j.extensionsUsed ? "Extensions: " + j.extensionsUsed.join(", ") + "\n" : "") +
+          (j.animations ? "Clips: " + j.animations.map((a, i) => a.name || "anim_" + i).slice(0, 30).join(", ") : "")
+        ), thumbs);
+      } else if (/^(data|unityweb)$/.test(kind) || it.ext === "data") {
+        const d = COMPRESSED_SUFFIX.test(it.ext) ? await maybeDecompress(data, it.path) : data;
+        const entries = unityWebData(d);
+        if (entries) ui.pBody.replaceChildren(pre("Unity WebData bundle — " + entries.length + " files\n\n" + entries.slice(0, 200).map((e) => fmtBytes(e.data.length).padStart(10) + "  " + e.name).join("\n")));
+        else ui.pBody.replaceChildren(info("Binary data (" + sniffExt(d) + ")"), pre(hexDump(d)));
+      } else {
+        const txt = TEXT_EXT.test(kind) || sniffExt(data) === "json" ? decodeUtf8(data.subarray(0, 200000)) : null;
+        if (txt != null) {
+          let t = txt;
+          if (kind === "json" || sniffExt(data) === "json") { try { t = JSON.stringify(JSON.parse(decodeUtf8(data)), null, 2).slice(0, 100000); } catch {} }
+          ui.pBody.replaceChildren(pre(t.slice(0, 100000) + (data.length > 200000 ? "\n…" : "")));
+        } else {
+          ui.pBody.replaceChildren(info("Detected type: " + sniffExt(data)), pre(hexDump(data)));
+        }
+      }
+    } catch (e) {
+      ui.pBody.replaceChildren(el("div", { className: "meta", style: "color:var(--err)", textContent: "Preview failed: " + e.message }), pre(hexDump(data)));
+    }
+    if (token === previewToken && it.flags) ui.pBody.prepend(flagBox(it));
+  }
+  ui.pClose.onclick = () => { ui.preview.hidden = true; state.previewItem = null; previewToken++; renderList(); };
+  ui.pCopy.onclick = () => state.previewItem && copyText(state.previewItem.url);
+  ui.pOpen.onclick = () => state.previewItem && window.open(state.previewItem.blob ? state.previewUrl || state.previewItem.url : state.previewItem.url, "_blank");
+  ui.pSave.onclick = async () => {
+    const it = state.previewItem;
+    if (!it) return;
+    try { triggerDownload(previewData || (await getData(it)), baseName(it.path)); } catch (e) { log("Save failed: " + e.message, "err"); }
+  };
+
+  async function copyText(t) {
+    try { await navigator.clipboard.writeText(t); log("Copied to clipboard", "ok"); }
+    catch {
+      const ta = el("textarea", { value: t, style: "position:fixed;opacity:0" });
+      root.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); log("Copied to clipboard", "ok"); } catch { log("Clipboard blocked", "err"); }
+      ta.remove();
+    }
+  }
+
+  // ───────────────────────────── actions ─────────────────────────────
+  let contexts = [];
+  const refreshContexts = () => {
+    contexts = getContexts();
+    ui.frame.replaceChildren(...contexts.map((c, i) => el("option", { value: String(i), textContent: c.label, selected: c.win === state.win })));
+    if (!contexts.some((c) => c.win === state.win)) state.win = contexts[0].win;
+  };
+
+  const opts = () => ({
+    stealth: ui.stealth.checked, deep: ui.deep.checked, offline: ui.offline.checked, originalHtml: ui.original.checked,
+    unpack: ui.unpack.checked, manifest: ui.manifest.checked, stream: ui.stream.checked && !ui.stream.disabled,
+    concurrency: Math.max(1, Math.min(16, +ui.conc.value || 6)), standaloneMode: ui.mode.value, fsButton: ui.fsBtn.checked,
+    strip: ui.strip.checked, ...stripSettings(),
+  });
+  // Quotes, angle brackets and backslashes would break the HTML/JS the replacement is written into.
+  const stripSettings = () => ({ stripWith: ui.stripWith.value.replace(/["'`<>\\]/g, "").trim(), stripKeep: ui.stripKeep.value, stripScope: ui.stripScope.value, stripDomains: ui.stripDomains.checked,
+    stripWords: ui.stripWords.value, stripWordsWith: ui.stripWordsWith.value.replace(/["'`<>\\]/g, "").trim() });
+  const wantStrip = (o) => o.strip || !!String(o.stripWords || "").trim();
+  const stripperFor = (o, protect) => makeStripper({ replacement: o.stripWith, keep: o.stripKeep, scope: o.stripScope, protect,
+    domains: o.stripDomains, links: o.strip, words: o.stripWords, wordsWith: o.stripWordsWith });
+  const selected = () => state.items.filter((x) => x.checked);
+
+  const setBusy = (b) => {
+    state.busy = b;
+    [ui.rescan, ui.zip, ui.html, ui.frame, ui.curl].forEach((x) => (x.disabled = b));
+    ui.cancel.hidden = !b;
+    ui.panel.classList.toggle("busy", b);
+    ui.rescan.classList.toggle("spin", b);
+    if (!b) { ui.fill.style.width = "0%"; }
+  };
+
+  async function run(fn) {
+    if (state.busy) return;
+    setBusy(true);
+    state.abort = new AbortController();
+    const ctx = { log, progress, signal: state.abort.signal };
+    try { await fn(ctx); }
+    catch (e) {
+      if (e && e.name === "AbortError") log("Cancelled", "warn");
+      else { log("Error: " + (e && e.message ? e.message : e), "err"); console.error(e); }
+    } finally {
+      setBusy(false);
+      state.abort = null;
+    }
+  }
+
+  async function flagFiles(win, signal, { auto = false } = {}) {
+    const names = parseNames(ui.flagNames.value);
+    const nameRx = namesRegex(names);
+    try { state.pageFlags = findFlags(await getPageHtml(win, ui.original.checked), nameRx, false); } catch { state.pageFlags = null; }
+    const limit = auto ? 5e6 : 20e6;
+    const todo = state.items.filter((it) => it.win === win && (it.size == null || it.size <= limit));
+    let flagged = 0, done = 0;
+    await pool(todo, 4, async (it) => {
+      let data;
+      try { data = await getData(it, signal); } catch (e) { if (signal && signal.aborted) throw e; return; }
+      if (!auto) progress(++done, todo.length, 0, "flagging " + it.path);
+      if (data.length > limit) return;
+      const { txt, binary } = await flagText(it, data);
+      it.flags = findFlags(txt, nameRx, binary);
+      if (it.flags) flagged++;
+    }, signal);
+    renderAll();
+    const copies = state.items.filter((x) => x.flags && x.flags.copyright.length).length;
+    const named = state.items.filter((x) => x.flags && x.flags.names.length).length;
+    const pf = state.pageFlags;
+    if (pf) log("Flagged page " + pagePathOf(win) + ": " + [pf.copyright.length ? "copyright notice" : "", pf.license.length ? "license" : "", pf.names.length ? "names " + pf.names.map(([n, c]) => n + " ×" + c).join(", ") : ""].filter(Boolean).join(", "), "warn");
+    log("Flagged " + flagged + " file(s): " + copies + " with copyright notices, " + named + " with official names" +
+      (names.length ? " (" + names.join(", ") + ")" : " (no names set)") + " — filter with the 'flagged' chip", flagged ? "warn" : "ok");
+  }
+
+  async function doScan(ctx) {
+    refreshContexts();
+    const win = state.win;
+    state.origin = win.location.origin;
+    resetCatalog((it) => (it.win === win && (it.blob || it.cached)) || it.restored);
+    state.typeFilter = null;
+    ui.fill.style.width = "0%";
+    ui.status.textContent = "";
+    if (ui.live.checked || ui.monitor.checked) installHooks(win);
+    log("Scanning " + (contexts.find((c) => c.win === win) || {}).label + "...");
+    await scanContext(win, { stealth: ui.stealth.checked, deep: ui.deep.checked, log, signal: ctx.signal });
+    state.engines = detectEngines(win, state.items);
+    if (!flagNamesEdited) ui.flagNames.value = detectGameNames(win).join(", ");
+    state.pageFlags = null;
+    renderAll();
+    log("Scan complete: " + state.items.length + " assets" + (state.engines.length ? " · engine: " + state.engines.join(", ") : ""), "ok");
+    if (!ui.stealth.checked) fillSizes(win, ctx.signal).then(updateCount, () => {}).then(() => flagFiles(win, null, { auto: true })).catch(() => {});
+  }
+
+  ui.flagBtn.onclick = () => run((ctx) => flagFiles(state.win, ctx.signal));
+  ui.filter.oninput = () => { state.lastClicked = -1; renderList(); };
+  ui.sort.onchange = renderList;
+  ui.all.onclick = () => { visibleItems().forEach((x) => (x.checked = true)); renderList(); };
+  ui.none.onclick = () => { visibleItems().forEach((x) => (x.checked = false)); renderList(); };
+  ui.invert.onclick = () => { visibleItems().forEach((x) => (x.checked = !x.checked)); renderList(); };
+  ui.frame.onchange = () => { state.win = contexts[+ui.frame.value].win; run(doScan); };
+  ui.rescan.onclick = () => run(doScan);
+  ui.cancel.onclick = () => state.abort && state.abort.abort();
+  const syncHooks = () => {
+    if (ui.live.checked || ui.monitor.checked) installHooks(state.win);
+    else for (const w of [...hookCleanups.keys()]) uninstallHooks(w);
+    updateCount();
+    feedState.full = true;
+    flushFeed();
+  };
+  ui.live.onchange = () => { if (!ui.live.checked) ui.capture.checked = false; syncHooks(); };
+  ui.capture.onchange = () => { if (ui.capture.checked) ui.live.checked = true; syncHooks(); };
+  ui.monitor.onchange = syncHooks;
+  ui.hideNoise.onchange = () => { feedState.full = true; flushFeed(); };
+  ui.stealth.onchange = () => { if (ui.stealth.checked) { ui.conc.value = "1"; } };
+  ui.zip.onclick = () => run(async (ctx) => {
+    const sel = selected();
+    if (!sel.length) return log("Nothing selected", "err");
+    await exportZip(sel, opts(), ctx);
+  });
+  ui.html.onclick = () => run((ctx) => exportStandalone(selected(), opts(), ctx));
+  ui.copyUrls.onclick = () => copyText(selected().filter((x) => isHttp(x.url)).map((x) => x.url).join("\n"));
+  ui.curl.onclick = () => {
+    const sel = selected().filter((x) => isHttp(x.url));
+    const lines = [
+      "#!/usr/bin/env bash",
+      "# Re-download " + sel.length + " assets from " + state.win.location.href,
+      'dl() { mkdir -p "$(dirname "$2")"; curl -fsSL --retry 2 -A "Mozilla/5.0" -e ' + shQuote(state.win.location.href) + ' -o "$2" "$1" || echo "failed: $1" >&2; }',
+      ...sel.map((x) => "dl " + shQuote(x.url) + " " + shQuote(x.path)),
+      "",
+    ];
+    triggerDownload(lines.join("\n"), siteNameOf(state.win) + "-download.sh", "text/x-shellscript");
+  };
+  ui.stripFiles.onclick = () => ui.stripPicker.click();
+  ui.stripPicker.onchange = () => {
+    const files = [...ui.stripPicker.files];
+    ui.stripPicker.value = "";
+    if (files.length) run((ctx) => stripLocalFiles(files, ctx));
+  };
+  async function stripLocalFiles(files, { log, progress }) {
+    const o = stripSettings();
+    const st = stripperFor({ ...o, strip: true }, null);
+    const out = [];
+    let changed = 0, zipped = false;
+    const flagRx = namesRegex(parseNames(ui.flagNames.value));
+    const flaggedFiles = [];
+    const process = (path, data) => {
+      if (data) {
+        const ext0 = (path.match(/\.([a-z0-9]+)$/i) || [, ""])[1].toLowerCase();
+        const asText = STRIP_TEXT.test(ext0) || TEXT_EXT.test(ext0) ? decodeUtf8(data) : null;
+        const f = findFlags(asText != null ? asText : new TextDecoder("latin1").decode(data.subarray(0, 20e6)), flagRx, asText == null);
+        if (f) flaggedFiles.push(path + "  " + [f.copyright.length ? "©" : f.license.length ? "lic" : "", f.names.length ? "name: " + f.names.map(([n]) => n).join(", ") : ""].filter(Boolean).join("  "));
+      }
+      const ext = (path.match(/\.([a-z0-9]+)$/i) || [, ""])[1].toLowerCase();
+      if (data && STRIP_TEXT.test(ext)) {
+        const txt = decodeUtf8(data);
+        if (txt != null) {
+          const t = st.strip(txt, { html: /^html?$/.test(ext), ext });
+          if (t !== txt) { changed++; data = enc.encode(t); }
+        }
+      }
+      out.push({ path, data });
+    };
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      progress(i + 1, files.length, 0, f.name);
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      if (/\.zip$/i.test(f.name)) {
+        zipped = true;
+        const entries = await readZip(bytes);
+        log("Reading " + f.name + " (" + entries.length + " files)");
+        for (const e of entries) {
+          if (!e.data) { log("Skipped " + e.name + " (unsupported compression " + e.method + ")", "warn"); continue; }
+          process(files.length > 1 ? f.name.replace(/\.zip$/i, "") + "/" + e.name : e.name, e.data);
+        }
+      } else process(f.webkitRelativePath || f.name, bytes);
+    }
+    log("Stripper: " + st.summary() + " · " + changed + " file(s) changed", st.count ? "ok" : "warn");
+    if (flaggedFiles.length) {
+      log("Flagged " + flaggedFiles.length + " file(s) with copyright notices, licenses or official names:", "warn");
+      flaggedFiles.slice(0, 40).forEach((x) => log("  ⚑ " + x, "warn"));
+      if (flaggedFiles.length > 40) log("  … and " + (flaggedFiles.length - 40) + " more", "warn");
+    }
+    if (out.length === 1 && !zipped) {
+      const name = out[0].path.split("/").pop().replace(/(\.[^.]+)?$/, "-stripped$1");
+      triggerDownload(out[0].data, name);
+      return;
+    }
+    const zip = new ZipWriter(memorySink());
+    for (const f of out) await zip.add(f.path, f.data, { mode: /\.(sh|py)$/.test(f.path) ? 0o755 : 0o644 });
+    const base = files.length === 1 ? files[0].name.replace(/\.zip$/i, "") : "files";
+    triggerDownload(await zip.finish(), base + "-stripped.zip", "application/zip");
+  }
+  ui.shot.onclick = async () => {
+    const canvases = [...state.win.document.querySelectorAll("canvas")];
+    if (!canvases.length) return log("No canvas on this page", "warn");
+    const c = canvases.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    // Grab right after the game's next frame so WebGL buffers aren't cleared yet.
+    const blob = await new Promise((res) => state.win.requestAnimationFrame(() => { try { c.toBlob(res, "image/png"); } catch (e) { log("Canvas is tainted: " + e.message, "err"); res(null); } }));
+    if (blob) triggerDownload(blob, siteNameOf(state.win) + "-canvas-" + c.width + "x" + c.height + ".png", "image/png");
+  };
+
+  const toggleMin = () => {
+    if (ui.panel.classList.contains("max")) toggleMax();
+    const min = ui.panel.classList.toggle("min");
+    ui.min.replaceChildren(icon(min ? "plus" : "minus", 16));
+    ui.min.title = (min ? "Expand" : "Minimize") + " (Alt+Shift+A)";
+  };
+  let savedPos = null;
+  const toggleMax = () => {
+    const on = !ui.panel.classList.contains("max");
+    if (on && ui.panel.classList.contains("min")) toggleMin();
+    ui.panel.classList.toggle("max", on);
+    if (on) { savedPos = host.style.cssText; host.style.left = "12px"; host.style.top = "12px"; host.style.right = "auto"; }
+    else if (savedPos != null) host.style.cssText = savedPos;
+    ui.max.replaceChildren(icon(on ? "restore" : "maximize", 16));
+    ui.max.title = on ? "Restore size (double-click header)" : "Maximize (double-click header)";
+  };
+  ui.max.onclick = toggleMax;
+  ui.hdr.addEventListener("dblclick", (e) => { if (!e.target.closest("button")) toggleMax(); });
+  ui.clearLog.onclick = () => ui.log.replaceChildren();
+  ui.copyLog.onclick = () => copyText([...ui.log.childNodes].map((n) => n.textContent).join("\n"));
+  ui.min.onclick = toggleMin;
+  const onKey = (e) => {
+    if (e.altKey && e.shiftKey && e.code === "KeyA") { e.preventDefault(); toggleMin(); return; }
+    const path = e.composedPath ? e.composedPath() : [];
+    if (!path.includes(host) || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = path[0];
+    if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) && t.type !== "checkbox") { if (e.key === "Escape") t.blur(); return; }
+    const tabKeys = { 1: "assets", 2: "live", 3: "export", 4: "activity" };
+    if (tabKeys[e.key]) showTab(tabKeys[e.key]);
+    else if (e.key === "/") (activeTab === "live" ? ui.fSearch : ui.filter).focus();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  addEventListener("keydown", onKey, true);
+
+  function destroy() {
+    try { state.abort && state.abort.abort(); } catch {}
+    for (const w of [...hookCleanups.keys()]) uninstallHooks(w);
+    if (state.previewUrl) nativeRevokeURL(state.previewUrl);
+    removeEventListener("keydown", onKey, true);
+    clearInterval(playersTimer);
+    captured.clear();
+    host.remove();
+    if (window.__assetRipper && window.__assetRipper.destroy === destroy) delete window.__assetRipper;
+  }
+  ui.close.onclick = destroy;
+  window.__assetRipper = { destroy, state, mon, version: "2.8" };
+
+  // ───────────────────────────── persistence: survive refreshes ─────────────────────────────
+  // Session data (assets, flags, feed, players, log, panel state) lives in this tab's sessionStorage,
+  // so it survives refreshes and page loads on the same site. Settings live in localStorage.
+  const PKEY = "__assetRipper.v2";
+  const store = (area) => ({
+    get(k) { try { const v = window[area].getItem(PKEY + "." + k); return v == null ? null : JSON.parse(v); } catch { return null; } },
+    set(k, v) { try { window[area].setItem(PKEY + "." + k, JSON.stringify(v)); return true; } catch { return false; } },
+    del(k) { try { window[area].removeItem(PKEY + "." + k); } catch {} },
+  });
+  const sess = store("sessionStorage"), local = store("localStorage");
+  const OPT_KEYS = ["live", "capture", "deep", "stealth", "monitor", "consoleLog", "hideNoise", "offline", "original", "unpack", "manifest", "stream", "fsBtn", "strip", "stripDomains", "keepAlive"];
+  const FIELD_KEYS = ["conc", "mode", "sort", "stripWith", "stripKeep", "stripScope", "stripWords", "stripWordsWith"];
+
+  const saveSettings = () => local.set("settings", {
+    opts: Object.fromEntries(OPT_KEYS.filter((k) => ui[k]).map((k) => [k, ui[k].checked])),
+    fields: Object.fromEntries(FIELD_KEYS.filter((k) => ui[k]).map((k) => [k, ui[k].value])),
+    flagNames: flagNamesEdited ? ui.flagNames.value : null,
+  });
+  const loadSettings = () => {
+    const st = local.get("settings");
+    ui.autoOpen.checked = local.get("autoOpen") === 1;
+    if (!st) return;
+    for (const [k, v] of Object.entries(st.opts || {})) if (ui[k] && !ui[k].disabled) ui[k].checked = !!v;
+    for (const [k, v] of Object.entries(st.fields || {})) if (ui[k] && v != null) ui[k].value = v;
+    if (st.flagNames != null) { ui.flagNames.value = st.flagNames; flagNamesEdited = true; }
+  };
+  let settingsTimer = 0;
+  const onSettingChange = (e) => {
+    if (e.target === ui.autoOpen) { if (ui.autoOpen.checked) local.set("autoOpen", 1); else local.del("autoOpen"); return; }
+    clearTimeout(settingsTimer);
+    settingsTimer = setTimeout(saveSettings, 300);
+  };
+  root.addEventListener("change", onSettingChange);
+  root.addEventListener("input", onSettingChange);
+
+  const small = (v, max = 4000) => { if (v === undefined) return undefined; try { const t = JSON.stringify(v); return t && t.length <= max ? v : undefined; } catch { return undefined; } };
+  const slimEntry = (e) => ({
+    t: e.t, kind: e.kind, dir: e.dir, conn: e.conn, event: e.event, proto: e.proto, summary: e.summary, size: e.size, repeat: e.repeat,
+    player: e.player, level: e.level, url: e.url, noise: e.noise, json: small(e.json), text: e.text ? String(e.text).slice(0, 4000) : undefined,
+  });
+  let lastSig = "";
+  function saveSession(force) {
+    const sig = [state.items.length, mon.seq, mon.players.size, logHistory.length, activeTab, ui.panel.className, host.style.cssText, feedState.view,
+      state.items.filter((x) => x.checked).length, state.items.filter((x) => x.flags).length].join("|");
+    if (!force && sig === lastSig) return;
+    lastSig = sig;
+    const data = {
+      v: 1, savedAt: Date.now(), page: location.href, title: document.title,
+      ui: { tab: activeTab, min: ui.panel.classList.contains("min"), max: ui.panel.classList.contains("max"), pos: ui.panel.classList.contains("max") ? savedPos : host.style.cssText,
+        feedView: feedState.view, chip: feedState.chip, filter: ui.filter.value, fSearch: ui.fSearch.value },
+      items: state.items.filter((it) => !it.blob).slice(-5000).map((it) => ({ url: it.url, path: it.path, ext: it.ext, inner: it.inner, type: it.type, size: it.size, source: it.source, checked: it.checked, flags: it.flags || undefined })),
+      pageFlags: state.pageFlags || undefined,
+      engines: state.engines,
+      feed: mon.entries.slice(-1500).map(slimEntry),
+      counts: mon.counts,
+      conns: [...mon.conns.values()].map((c) => ({ id: c.id, label: c.label, url: c.url, kind: c.kind, sent: c.sent, recv: c.recv, since: c.since })),
+      connSeq: mon.connSeq,
+      players: [...mon.players.values()].map((q) => ({ key: q.key, id: q.id, name: q.name, place: q.place, pos: q.pos, first: q.first, last: q.last, count: q.count, left: q.left })),
+      playerEvents: mon.playerEvents.slice(-300),
+      log: logHistory.slice(-200),
+    };
+    // sessionStorage holds ~5 MB per site: drop payloads, then history, if it doesn't fit.
+    if (sess.set("session", data)) return;
+    data.feed = data.feed.slice(-800).map((e) => ({ ...e, json: undefined, text: undefined }));
+    if (sess.set("session", data)) return;
+    data.feed = data.feed.slice(-200);
+    data.items = data.items.slice(-1500).map((x) => ({ ...x, flags: undefined }));
+    if (!sess.set("session", data)) log("Couldn't save the session (storage full or blocked)", "warn");
+  }
+
+  function restoreSession() {
+    const d = sess.get("session");
+    if (!d || d.v !== 1) return false;
+    for (const l of d.log || []) { logLine(l.ts, l.msg, l.kind); logHistory.push(l); }
+    for (const x of d.items || []) {
+      const it = addItem({ url: x.url, source: x.source, size: x.size, ext: x.ext, path: x.path, win: window });
+      if (!it) continue;
+      it.inner = x.inner || it.inner;
+      it.type = x.type || it.type;
+      it.checked = x.checked !== false;
+      it.flags = x.flags || null;
+      it.restored = true;
+    }
+    state.pageFlags = d.pageFlags || null;
+    state.engines = d.engines || [];
+    for (const x of d.feed || []) { x.seq = ++mon.seq; x.repeat = x.repeat || 1; mon.entries.push(x); }
+    if (d.counts) Object.assign(mon.counts, d.counts);
+    mon.connSeq = Math.max(mon.connSeq, d.connSeq || 0);
+    for (const c of d.conns || []) mon.conns.set(c.id, { ...c, open: false });
+    for (const q of d.players || []) mon.players.set(q.key, { ...q, lastEv: {} });
+    mon.playerEvents = d.playerEvents || [];
+
+    // What happened between the save and now: a refresh, or a page load somewhere else on the site.
+    const here = location.href.split("#")[0], before = String(d.page || "").split("#")[0];
+    const short = (u) => { try { const x = new URL(u); return x.pathname + x.search; } catch { return u; } };
+    feedAdd(here === before
+      ? { kind: "nav", conn: "you", event: "reload", summary: "Page reloaded  " + short(here), json: { url: here } }
+      : { kind: "nav", conn: "you", event: "page load", summary: "You moved  " + short(before) + "  →  " + short(here) + (document.title ? "  (" + document.title + ")" : ""), json: { from: before, to: here, title: document.title } });
+
+    const u = d.ui || {};
+    if (u.pos) host.style.cssText = u.pos;
+    if (u.filter) ui.filter.value = u.filter;
+    if (u.fSearch) ui.fSearch.value = u.fSearch;
+    if (u.chip) feedState.chip = u.chip;
+    if (u.feedView) setFeedView(u.feedView);
+    if (u.tab) showTab(u.tab);
+    if (u.max) toggleMax(); else if (u.min) toggleMin();
+    log("Restored session from " + hms(d.savedAt) + ": " + (d.items || []).length + " assets, " + (d.feed || []).length + " feed events, " + (d.players || []).length + " players", "ok");
+    return true;
+  }
+
+  const saveTimer = setInterval(() => saveSession(false), 3000);
+  const onPageHide = () => saveSession(true);
+  const onVis = () => { if (document.visibilityState === "hidden") saveSession(true); };
+  addEventListener("pagehide", onPageHide);
+  document.addEventListener("visibilitychange", onVis);
+  ui.forget.onclick = () => {
+    sess.del("session"); local.del("settings"); local.del("autoOpen");
+    ui.autoOpen.checked = false;
+    log("Forgot the saved session and settings for this site", "ok");
+  };
+  // ───────────────────────────── keep-alive: survive refreshes from the console ─────────────────────────────
+  // The launcher moved the page into a full-screen frame (see takeover()). The panel lives in the outer shell,
+  // so F5 / Ctrl+R and the page's own reloads/navigations only replace the frame's document.
+  let shellTimer = 0, unwrapping = false, frameDoc = null, frameUrl = "", frameLeft = false;
+  const pathOf = (u) => { try { const x = new URL(u); return x.pathname + x.search; } catch { return u; } };
+  const shellGuard = (e) => { if (!unwrapping && window.__assetRipper) { e.preventDefault(); e.returnValue = ""; } };
+  const reloadKey = (e) => {
+    const shell = window.__arShell;
+    if (!shell || !window.__assetRipper) return; // panel closed: let the browser reload normally
+    if (e.key === "F5" || ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "r" || e.key === "R"))) {
+      e.preventDefault();
+      e.stopPropagation();
+      try { shell.frame.contentWindow.location.reload(); } catch { shell.frame.src = frameUrl || shell.url; }
+    }
+  };
+  function onFrameDocument(win, first) {
+    hookCleanups.delete(win); // the previous document's hooks died with it
+    for (const c of mon.conns.values()) c.open = false;
+    if (ui.live.checked || ui.monitor.checked) installHooks(win);
+    try { win.addEventListener("keydown", reloadKey, true); } catch {}
+    const url = win.location.href;
+    if (!first) {
+      for (const it of state.items) it.restored = true; // keep what was found before the reload
+      const same = url === frameUrl;
+      if (monitorOn()) feedAdd(same
+        ? { kind: "nav", conn: "you", event: "reload", summary: "Page reloaded  " + pathOf(url) + "  (panel kept)", json: { url } }
+        : { kind: "nav", conn: "you", event: "page load", summary: "You moved  " + pathOf(frameUrl) + "  →  " + pathOf(url), json: { from: frameUrl, to: url } });
+      log(same ? "Page reloaded inside the keep-alive frame" : "Page changed to " + pathOf(url), "ok");
+    }
+    frameUrl = url;
+    const rescan = () => {
+      if (frameDoc !== win.document) return; // navigated again meanwhile
+      try { win.focus(); } catch {}
+      if (state.busy) { setTimeout(rescan, 500); return; }
+      run(doScan);
+    };
+    if (win.document.readyState === "complete") rescan(); else win.addEventListener("load", rescan, { once: true });
+  }
+  function setupShell(shell) {
+    const f = shell.frame;
+    addEventListener("beforeunload", shellGuard);
+    addEventListener("keydown", reloadKey, true);
+    f.addEventListener("load", () => setTimeout(() => {
+      let ok = false;
+      try { ok = !!f.contentDocument; } catch {}
+      if (ok) return;
+      if (!frameDoc) {
+        log("This site refuses to load inside a frame, so keep-alive can't work here — reloading normally (paste again after refreshes).", "err");
+        ui.keepAlive.checked = false;
+        saveSettings();
+        unwrapping = true;
+        saveSession(true);
+        location.href = shell.url;
+      } else if (!frameLeft) {
+        frameLeft = true;
+        log("The page went to another site; the panel can only follow pages on " + location.host, "warn");
+      }
+    }, 50));
+    const tick = () => {
+      let doc = null;
+      try { doc = f.contentDocument; } catch {}
+      if (!doc || doc.URL === "about:blank") return;
+      if (doc !== frameDoc) {
+        const first = frameDoc === null;
+        frameDoc = doc;
+        frameLeft = false;
+        onFrameDocument(f.contentWindow, first);
+      }
+      try { // keep the address bar and tab title in step with the framed page
+        const href = f.contentWindow.location.href;
+        frameUrl = href; // follows in-page URL changes (pushState), so a refresh is recognised as a reload
+        if (href !== location.href && new URL(href).origin === location.origin) history.replaceState(history.state, "", href);
+        if (doc.title && doc.title !== document.title) document.title = doc.title;
+      } catch {}
+    };
+    shellTimer = setInterval(tick, 30);
+    tick();
+    log("Keep-alive on: the page runs inside a frame, so F5 / Ctrl+R reload the page and the panel stays. The browser's reload button asks first. Turn off in 3:export → # session.", "ok");
+  }
+  const stopShell = () => {
+    clearInterval(shellTimer);
+    removeEventListener("beforeunload", shellGuard);
+    removeEventListener("keydown", reloadKey, true);
+  };
+  ui.keepAlive.onchange = () => {
+    saveSettings();
+    if (ui.keepAlive.checked && !window.__arShell) {
+      log("Switching to keep-alive: the page reloads once inside a frame…", "ok");
+      saveSession(true);
+      setTimeout(() => { try { window.__assetRipper.destroy(); } catch {} if (takeover()) assetRipperMain({}); }, 60);
+    } else if (!ui.keepAlive.checked && window.__arShell) {
+      log("Leaving keep-alive: reloading the page normally (paste again to restore)", "ok");
+      unwrapping = true;
+      saveSession(true);
+      location.href = frameUrl || window.__arShell.url;
+    }
+  };
+
+  // Closing the panel: save (so pasting again restores) but stop reopening after refreshes.
+  const baseDestroy = destroy, me = window.__assetRipper;
+  const finish = () => { baseDestroy(); if (window.__assetRipper === me) delete window.__assetRipper; };
+  const destroyAndDisarm = () => {
+    saveSession(true);
+    sess.del("armed");
+    stopShell();
+    clearInterval(saveTimer);
+    removeEventListener("pagehide", onPageHide);
+    document.removeEventListener("visibilitychange", onVis);
+    finish();
+  };
+  ui.close.onclick = destroyAndDisarm;
+  // A re-paste or re-launch replaces this instance without disarming the tab.
+  window.__assetRipper.destroy = () => {
+    saveSession(true);
+    stopShell();
+    clearInterval(saveTimer);
+    removeEventListener("pagehide", onPageHide);
+    document.removeEventListener("visibilitychange", onVis);
+    finish();
+  };
+
+  loadSettings();
+  const shell = window.__arShell;
+  if (shell) state.win = shell.frame.contentWindow;
+  refreshContexts();
+  const restored = restoreSession();
+  if (!restored) log("Asset Ripper ready · keep live capture on and play to catch lazily loaded assets · 1-4 tabs, / search");
+  if (launch.auto) log("Reopened automatically after page load (userscript)", "ok");
+  sess.set("armed", 1);
+  if (shell) setupShell(shell); // scans each time the framed page loads
+  else await run(doScan);
+};
+
+// ───────────────────────────── keep-alive takeover (console mode) ─────────────────────────────
+// Stops the current copy of the page (so the game doesn't keep running twice), turns this document into a
+// shell, and loads the same URL in a full-screen same-origin frame. Returns false when it can't or needn't.
+function stopPage() {
+  try { window.stop(); } catch {}
+  try { const last = setTimeout(() => {}, 0); for (let i = 1; i <= last + 50; i++) { clearTimeout(i); clearInterval(i); } } catch {}
+  try { const last = requestAnimationFrame(() => {}); for (let i = 1; i <= last + 5; i++) cancelAnimationFrame(i); } catch {}
+  try { document.querySelectorAll("audio,video").forEach((m) => { try { m.pause(); m.muted = true; } catch {} }); } catch {}
+  // Web Audio contexts and sockets can't be listed, so close the usual ones (Unity, Howler, CreateJS) and any reachable from globals.
+  const AC = window.AudioContext || window.webkitAudioContext, WS = window.WebSocket, ES = window.EventSource;
+  const seen = new Set();
+  const kill = (v) => {
+    if (!v || typeof v !== "object" || seen.has(v)) return;
+    try {
+      if (AC && v instanceof AC) { seen.add(v); v.close(); }
+      else if (WS && v instanceof WS) { seen.add(v); v.close(); }
+      else if (ES && v instanceof ES) { seen.add(v); v.close(); }
+    } catch {}
+  };
+  try { kill(window.WEBAudio && window.WEBAudio.audioContext); kill(window.Howler && window.Howler.ctx); kill(window.createjs && window.createjs.WebAudioPlugin && window.createjs.WebAudioPlugin.context); } catch {}
+  try {
+    for (const k of Object.getOwnPropertyNames(window).slice(0, 4000)) {
+      let v;
+      try { v = window[k]; } catch { continue; }
+      if (!v || typeof v !== "object" || v === window || v === document) continue;
+      kill(v);
+      let keys = [];
+      try { keys = Object.keys(v).slice(0, 200); } catch {}
+      for (const k2 of keys) {
+        let w;
+        try { w = v[k2]; } catch { continue; }
+        if (w && typeof w === "object") { kill(w); try { kill(w.context); kill(w.ctx); kill(w.socket); kill(w.ws); } catch {} }
+      }
+    }
+  } catch {}
+  // Sockets we couldn't reach are closed the next time they try to send (e.g. a socket.io pong).
+  try { if (WS) WS.prototype.send = function () { try { this.close(); } catch {} }; } catch {}
+}
+
+function takeover() {
+  if (window.__arShell || window.top !== window) return false;
+  const url = location.href, title = document.title;
+  stopPage();
+  try {
+    document.open();
+    document.write("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title></title></head><body></body></html>");
+    document.close();
+  } catch { // e.g. Trusted Types: rebuild by hand instead
+    const html = document.documentElement;
+    while (html.firstChild) html.firstChild.remove();
+    html.append(document.createElement("head"), document.createElement("body"));
+  }
+  document.title = title;
+  Object.assign(document.documentElement.style, { height: "100%", margin: "0", background: "#000", overflow: "hidden" });
+  Object.assign(document.body.style, { height: "100%", margin: "0", background: "#000", overflow: "hidden" });
+  const f = document.createElement("iframe");
+  f.id = "__ar_frame";
+  f.title = title || "page";
+  f.allowFullscreen = true;
+  f.setAttribute("allow", "autoplay; fullscreen; gamepad; clipboard-read; clipboard-write; accelerometer; gyroscope; xr-spatial-tracking; screen-wake-lock; web-share");
+  // No allow-top-navigation: a frame-busting script can't break out and wipe the panel; clicked _top links still work.
+  f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-pointer-lock allow-presentation allow-orientation-lock allow-top-navigation-by-user-activation");
+  Object.assign(f.style, { position: "fixed", inset: "0", width: "100%", height: "100%", border: "0", background: "#000" });
+  f.src = url;
+  document.body.appendChild(f);
+  Object.defineProperty(window, "__arShell", { value: { frame: f, url, since: Date.now() }, configurable: true, writable: true, enumerable: false });
+  return true;
+}
+
+// ───────────────────────────── launcher ─────────────────────────────
+// Pasted in the console: starts right away.
+// As a userscript (document-start): starts only on tabs where the panel was open (or "always open here"),
+// after installing tiny hooks that record sockets, requests and console output made while the page loads.
+const PKEY = "__assetRipper.v2";
+const sGet = (k) => { try { return sessionStorage.getItem(PKEY + "." + k); } catch { return null; } };
+const lGet = (k) => { try { return localStorage.getItem(PKEY + "." + k); } catch { return null; } };
+const armed = () => sGet("armed") === "1" || lGet("autoOpen") === "1";
+
+function installPreHooks() {
+  if (window.__arPre) return;
+  const buf = { ws: [], http: [], console: [], restore: [] };
+  Object.defineProperty(window, "__arPre", { value: buf, configurable: true, writable: true, enumerable: false });
+  const str = (a) => { if (typeof a === "string") return a; try { const t = JSON.stringify(a); return t === undefined ? String(a) : t.slice(0, 300); } catch { return String(a); } };
+  try {
+    const WS = window.WebSocket, oSend = WS.prototype.send;
+    const P = function WebSocket(url, protocols) {
+      const ws = protocols === undefined ? new WS(url) : new WS(url, protocols);
+      const rec = { ws, events: [["connecting", null, Date.now()]] };
+      buf.ws.push(rec);
+      const push = (ev) => { if (rec.events && rec.events.length < 5000) rec.events.push(ev); };
+      ws.addEventListener("open", () => push(["open", null, Date.now()]));
+      ws.addEventListener("message", (e) => push(["in", e.data, Date.now()]));
+      ws.addEventListener("close", (e) => push(["close", e.code + (e.reason ? " · " + e.reason : ""), Date.now()]));
+      return ws;
+    };
+    P.prototype = WS.prototype;
+    Object.setPrototypeOf(P, WS);
+    WS.prototype.send = function (d) {
+      const rec = buf.ws.find((r) => r.ws === this);
+      if (rec && rec.events && rec.events.length < 5000) rec.events.push(["out", d, Date.now()]);
+      return oSend.apply(this, arguments);
+    };
+    window.WebSocket = P;
+    buf.restore.push(() => { if (window.WebSocket === P) window.WebSocket = WS; WS.prototype.send = oSend; });
+  } catch {}
+  try {
+    const of = window.fetch;
+    window.fetch = function (input, init) {
+      const t0 = Date.now(), p = of.apply(this, arguments);
+      let method = "GET", url = "";
+      try {
+        const isReq = input && typeof input === "object" && typeof input.url === "string";
+        url = new URL(isReq ? input.url : String(input), location.href).href;
+        method = String((init && init.method) || (isReq && input.method) || "GET").toUpperCase();
+      } catch {}
+      const rec = { method, url, t0, reqBody: init && typeof init.body === "string" ? init.body : null };
+      if (buf.http.length < 2000) buf.http.push(rec);
+      rec.done = p.then((r) => {
+        rec.status = r.status; rec.ms = Date.now() - t0; rec.url = r.url || url;
+        const ct = r.headers.get("content-type") || "";
+        if (/json|text\/plain/i.test(ct) && (+r.headers.get("content-length") || 0) < 524288) rec.body = r.clone().text().catch(() => null);
+      }, (e) => { rec.status = 0; rec.ms = Date.now() - t0; rec.error = String((e && e.message) || e); });
+      return p;
+    };
+    buf.restore.push(() => { window.fetch = of; });
+  } catch {}
+  try {
+    const X = XMLHttpRequest.prototype, oOpen = X.open, oSend = X.send;
+    X.open = function (m, u) {
+      try { this.__arPreInfo = { method: String(m || "GET").toUpperCase(), url: new URL(String(u), location.href).href }; } catch {}
+      return oOpen.apply(this, arguments);
+    };
+    X.send = function (body) {
+      const info = this.__arPreInfo;
+      if (info && buf.http.length < 2000) {
+        const t0 = Date.now(), rec = { method: info.method, url: info.url, t0, reqBody: typeof body === "string" ? body : null };
+        buf.http.push(rec);
+        rec.done = new Promise((res) => this.addEventListener("loadend", () => {
+          rec.status = this.status; rec.ms = Date.now() - t0; rec.url = this.responseURL || info.url;
+          try { if ((this.responseType === "" || this.responseType === "text") && /json|text\/plain/i.test(this.getResponseHeader("content-type") || "")) rec.body = this.responseText.slice(0, 524288); } catch {}
+          res();
+        }));
+      }
+      return oSend.apply(this, arguments);
+    };
+    buf.restore.push(() => { X.open = oOpen; X.send = oSend; });
+  } catch {}
+  try {
+    const con = window.console, orig = {};
+    for (const lv of ["log", "info", "warn", "error", "debug"]) {
+      const o = (orig[lv] = con[lv]);
+      con[lv] = function () {
+        if (buf.console.length < 500 && !(typeof arguments[0] === "string" && arguments[0].startsWith("[AssetRipper]"))) {
+          buf.console.push([lv, [...arguments].map(str).join(" ").replace(/%c/g, ""), Date.now()]);
+        }
+        return o.apply(this, arguments);
+      };
+    }
+    buf.restore.push(() => { for (const lv in orig) con[lv] = orig[lv]; });
+  } catch {}
+}
+
+if (window.top !== window && document.readyState === "loading") return; // userscript: only the top page hosts the panel
+if (document.readyState === "loading") {
+  if (armed()) installPreHooks();
+  const start = (auto) => { if (!window.__assetRipper) assetRipperMain({ auto }); };
+  document.addEventListener("DOMContentLoaded", () => { if (armed()) start(true); }, { once: true });
+  addEventListener("keydown", (e) => {
+    if (e.altKey && e.shiftKey && e.code === "KeyR" && !window.__assetRipper) { e.preventDefault(); e.stopPropagation(); start(false); }
+  }, true);
+} else {
+  let keep = true;
+  try { const st = JSON.parse(lGet("settings") || "null"); if (st && st.opts && st.opts.keepAlive === false) keep = false; } catch {}
+  if (keep && !window.__arShell && window.top === window) {
+    if (window.__assetRipper) { try { window.__assetRipper.destroy(); } catch {} } // saves its session first
+    takeover();
+  }
+  assetRipperMain({ auto: false });
+}
+})();

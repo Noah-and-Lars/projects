@@ -1,0 +1,5 @@
+<!DOCTYPE html><html><body>
+<button onclick="localStorage.setItem('deleted','1')">Delete account</button>
+<button onclick="localStorage.setItem('bought','1')">Buy coins</button>
+<button id="p">Play</button>
+<script>document.getElementById("p").onclick = () => { fetch("/levels/c1.json"); new Audio("/audio/c_theme.mp3").load(); window.open("/popup.html"); };</script></body></html>

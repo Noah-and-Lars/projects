@@ -1,0 +1,9 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Deep Game</title></head><body><canvas></canvas>
+<script src="main.js"></script>
+<script>
+  navigator.serviceWorker && navigator.serviceWorker.register("sw.js");
+  caches.open("game-v1").then(c => c.put("/cached/cache-only.json", new Response('{"x":1}')));
+  const r = indexedDB.open("UnityCache", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("XMLHttpRequest");
+  r.onsuccess = () => { const tx = r.result.transaction("XMLHttpRequest", "readwrite"); tx.objectStore("XMLHttpRequest").put({ v: 1 }, "idb/cached-texture.png"); };
+</script></body></html>

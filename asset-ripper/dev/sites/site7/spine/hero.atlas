@@ -1,0 +1,6 @@
+
+hero.png
+size: 512,512
+format: RGBA8888
+torso
+  xy: 0, 0

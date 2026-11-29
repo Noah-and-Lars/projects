@@ -1,0 +1,43 @@
+// Tree map export in html / txt / ansi.
+const { chromium } = require('playwright'); const fs = require('fs'); const http = require('http'); const path = require('path');
+const S = process.argv[2], SRC = fs.readFileSync(require('path').resolve(__dirname, '..') + '/asset-ripper.js', 'utf8'), ROOT = S + '/sites/site9';
+const srv = http.createServer((q, r) => { let f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0])); if (f.endsWith('/')) f += 'index.html';
+  if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png' }[f.split('.').pop()] || 'application/octet-stream' }); r.end(fs.readFileSync(f)); }).listen(8783);
+const check = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x ? ' — ' + x : ''));
+(async () => {
+  const b = await chromium.launch(); const ctx = await b.newContext({ acceptDownloads: true, viewport: { width: 1400, height: 1000 } }); const p = await ctx.newPage();
+  p.on('pageerror', (e) => /Failed to fetch/.test(e.message) || console.log('PAGEERROR', e.message));
+  await p.goto('http://localhost:8783/index.html'); await p.waitForTimeout(400);
+  await p.evaluate(() => localStorage.setItem("__assetRipper.v2.settings", JSON.stringify({ opts: { keepAlive: false } })));
+  p.evaluate(SRC); await p.waitForFunction(() => window.__assetRipper && !window.__assetRipper.state.busy && window.__assetRipper.state.items.length > 10, null, { timeout: 60000 });
+  await p.waitForTimeout(2500);
+  const O = '#__gr_overlay';
+  check('version shows', /v3\.7/.test(await p.locator(O + ' .ttl').innerText()));
+  await p.locator(O + ' .tab:has-text("3:tools")').click();
+  await p.locator(O + ' input[aria-label="SHA-256 checksums"]').check();
+  const get = async (fmt) => { await p.locator(O + ' select[title="Tree map format"]').selectOption(fmt); await p.waitForFunction(() => !window.__assetRipper.state.busy);
+    const [d] = await Promise.all([p.waitForEvent('download'), p.locator(O + ' button:has-text("download tree")').click()]); const f = S + '/' + d.suggestedFilename(); await d.saveAs(f); await p.waitForFunction(() => !window.__assetRipper.state.busy); return f; };
+  const txtF = await get('txt'), ansF = await get('ansi'), htmlF = await get('html');
+  const txt = fs.readFileSync(txtF, 'utf8'), ans = fs.readFileSync(ansF, 'utf8');
+  console.log('files:', [txtF, ansF, htmlF].map((f) => path.basename(f) + ' ' + fs.statSync(f).size + 'B').join(', '));
+  console.log('\n' + txt.split('\n').slice(0, 60).join('\n') + '\n  …\n');
+  check('header box + merkle root', /TREE MAP v3\.7/.test(txt) && /merkle root\s+sha256 [0-9a-f]{64}/.test(txt));
+  check('folders with id, bar, mix, hash', /assets?|img\/\s+\[0x[0-9a-f]{4}\] d1\s+▕[█░]+▏/.test(txt) && /#[0-9a-f]{8}/.test(txt));
+  check('files with sha256', /sha256:[0-9a-f]{12}…/.test(txt));
+  check('references: uses / used by', /⇢ uses \d+: /.test(txt) && /⇠ used by \d+: /.test(txt));
+  check('bundle contents: zip + glb', /bundle: 2 entries \(zip\)/.test(txt) && /mesh\/|texture\/paint/.test(txt));
+  check('flags inline', /⚑ C /.test(txt));
+  check('stats sections', ['TYPE DISTRIBUTION (files)', 'DISCOVERY SOURCES', 'EXTENSIONS', 'TOP 12 LARGEST', 'REFERENCE GRAPH', 'FLAGS', 'LEGEND'].every((k) => txt.includes(k)));
+  check('ansi has colour codes', /\x1b\[38;5;\d+m/.test(ans) && ans.replace(/\x1b\[[\d;]*m/g, '').split('\n').filter((l) => !/generated|built in/.test(l)).join('\n') === txt.split('\n').filter((l) => !/generated|built in/.test(l)).join('\n'));
+  // open the html
+  const h = await ctx.newPage(); await h.goto('file://' + htmlF); await h.waitForTimeout(300);
+  check('html: folders + files', (await h.locator('details.di').count()) > 3 && (await h.locator('details.fi').count()) > 10);
+  await h.fill('#q', 'theme'); await h.waitForTimeout(200);
+  const vis = await h.locator('details.fi:not(.hide)').count();
+  check('html: search filters', vis === 1, vis + ' visible');
+  await h.fill('#q', ''); await h.locator('#ex').click(); await h.waitForTimeout(100);
+  await h.screenshot({ path: S + '/tree-html.png', fullPage: false });
+  await h.locator('#vr').click(); await h.waitForTimeout(100);
+  check('html: raw view', (await h.locator('#raw').isVisible()) && /TREE MAP/.test(await h.locator('#raw').innerText()));
+  await b.close(); srv.close();
+})().catch((e) => { console.error(e); process.exit(1); });

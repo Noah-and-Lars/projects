@@ -1,0 +1,24 @@
+const { chromium } = require('playwright'); const fs = require('fs');
+const SRC = fs.readFileSync(require('path').resolve(__dirname, '..') + '/asset-ripper.js', 'utf8');
+const sr = (p, s) => p.locator('#__gr_overlay ' + s);
+(async () => {
+  const b = await chromium.launch(); const ctx = await b.newContext({ acceptDownloads: true, viewport: { width: 1100, height: 900 } });
+  const p = await ctx.newPage(); p.on('pageerror', e => console.log('PAGEERR', e.message)); p.on('dialog', d => { console.log('DIALOG SHOWN:', d.message()); d.dismiss(); });
+  await p.goto('http://localhost:8774/'); await p.waitForTimeout(300);
+  p.evaluate(SRC); await p.waitForTimeout(1500);
+  const before = await p.evaluate(() => window.__assetRipper.state.items.map(i => i.path));
+  console.log('before explore:', before.length, 'files:', before.join(', '));
+  await sr(p, 'button:has-text("explore site")').click();
+  await p.waitForTimeout(2500);
+  await p.screenshot({ path: process.argv[2] + '/explore.png', clip: await (async () => { const bb = await p.locator('#__gr_overlay').boundingBox(); return { x: bb.x - 12, y: bb.y - 12, width: bb.width + 24, height: 470 }; })() });
+  await p.waitForFunction(() => !window.__assetRipper.state.busy, null, { timeout: 90000 });
+  const after = await p.evaluate(() => window.__assetRipper.state.items.map(i => i.path + ' [' + i.source + ']').sort());
+  console.log('\nafter explore:', after.length, 'files');
+  const want = ['games/a.html', 'img/a.png', 'data/a.json', 'games/e.html', 'img/e.png', 'games/b/index.html', 'sprites/b_sheet.png', 'games/c.html', 'levels/c1.json', 'audio/c_theme.mp3', 'games/d.html', 'img/d_lazy.png', 'img/banner.png'];
+  console.log(want.map(w => (after.some(i => i.startsWith(w + ' ')) ? '✓ ' : '✗ ') + w).join('\n'));
+  console.log('\nnever visited/clicked → logout:', await p.evaluate(() => localStorage.getItem('loggedOut')), '| delete:', await p.evaluate(() => localStorage.getItem('deleted')), '| buy:', await p.evaluate(() => localStorage.getItem('bought')), '| popup tabs opened:', ctx.pages().length - 1, '| popup.html captured:', after.some(i => i.startsWith('popup.html')));
+  console.log((await sr(p, '.log .ln').allInnerTexts()).filter(t => /Explor|Crawl/.test(t)).map(t => '  ' + t.slice(8)).join('\n'));
+  const [d] = await Promise.all([p.waitForEvent('download'), sr(p, 'button:has-text("Download ZIP")').click()]);
+  await d.saveAs(process.argv[2] + '/explore.zip');
+  await b.close();
+})();
