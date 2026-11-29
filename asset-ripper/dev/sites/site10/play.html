@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Play</title>
+<style>body{margin:0;background:#111;color:#eee;font:16px sans-serif}#loading{position:fixed;inset:0;display:grid;place-items:center;background:#222}#loading.done{display:none}iframe{width:640px;height:400px;border:0}</style>
+</head><body>
+<iframe id="frame" title="Game" allow="gamepad; fullscreen"></iframe>
+<div id="loading"><p id="loadText">Loading…</p></div>
+<script src="games.js?v=3"></script>
+<script src="account.js?v=7"></script>
+<script>
+const id = new URLSearchParams(location.search).get('game');
+const game = GAMES.find(g => g.id === id);
+if (!game) location.replace('index.html');
+else {
+  document.getElementById('loadText').textContent = 'Loading ' + game.title + '…';
+  const frame = document.getElementById('frame');
+  // the loading screen stays until the game says it's ready
+  addEventListener('message', e => { if (e.data === 'game-ready') { document.getElementById('loading').classList.add('done'); window.gameReady = true; } });
+  Account.ready().then(() => { frame.src = game.path; });
+}
+</script>
+</body></html>

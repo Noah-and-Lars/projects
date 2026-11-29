@@ -1181,6 +1181,12 @@ const assetRipperMain = async (launch = {}) => {
     liveLogTimer = setTimeout(() => { if (liveNew) log("Live: +" + liveNew + " new asset(s)", "ok"); liveNew = 0; }, 1500);
   };
 
+  // Same-origin iframes of the page count as the page: a game's own files often load inside a frame
+  // (a site's play page with the game in an iframe), and only after the page itself has finished loading.
+  const ownWin = (w) => {
+    if (w === state.win) return true;
+    try { return w.location.origin === state.win.location.origin && framesOf(state.win).includes(w); } catch { return false; }
+  };
   const storeCaptured = (win, url, blob) => {
     if (!blob || blob.size > CAPTURE_PER_FILE) return;
     const prev = captured.get(url);
@@ -1189,25 +1195,25 @@ const assetRipperMain = async (launch = {}) => {
     captured.set(url, blob);
     capturedBytes += blob.size;
     let it = state.byUrl.get(url);
-    if (!it && win === state.win && !SKIP.test(url)) { it = addItem({ url, source: "cache", size: blob.size, win }); if (it) noteLive(); }
+    if (!it && ownWin(win) && !SKIP.test(url)) { it = addItem({ url, source: "cache", size: blob.size, win: state.win }); if (it) noteLive(); }
     if (it) { it.cached = true; it.size = it.size || blob.size; scheduleRender(); }
   };
 
   const onLiveResource = (win, e) => {
-    if (win !== state.win || !ui.live.checked) return;
+    if (!ui.live.checked || !ownWin(win)) return;
     const url = e.name.split("#")[0];
     if (!isHttp(url) || SKIP.test(url) || ownUrls.has(url)) return;
     if (e.responseStatus >= 400) return; // Chromium exposes the status; skip failed loads
-    if (addItem({ url, source: "live", size: e.decodedBodySize || null, win })) noteLive();
+    if (addItem({ url, source: "live", size: e.decodedBodySize || null, win: state.win })) noteLive();
   };
 
   const onLiveBlob = (win, url, blob) => {
-    if (win !== state.win || !ui.live.checked || !blob.size) return;
+    if (!ui.live.checked || !blob.size || !ownWin(win)) return;
     if (capturedBytes + blob.size > CAPTURE_BUDGET) return;
     capturedBytes += blob.size;
     const n = ++state.blobCounter;
     const known = MIME_EXT[(blob.type || "").split(";")[0]];
-    const it = addItem({ url, source: "blob", size: blob.size, blob, ext: known || "bin", path: "_blobs/blob-" + n + "." + (known || "bin"), win });
+    const it = addItem({ url, source: "blob", size: blob.size, blob, ext: known || "bin", path: "_blobs/blob-" + n + "." + (known || "bin"), win: state.win });
     if (!it) return;
     noteLive();
     if (!known) {
@@ -1625,9 +1631,22 @@ const assetRipperMain = async (launch = {}) => {
     try { win.performance.setResourceTimingBufferSize(100000); } catch {}
     try {
       const po = new win.PerformanceObserver((list) => { for (const e of list.getEntries()) onLiveResource(win, e); });
-      po.observe({ type: "resource" });
+      po.observe(win === state.win ? { type: "resource" } : { type: "resource", buffered: true }); // a frame may have loaded before we saw it
       c.push(() => po.disconnect());
     } catch {}
+    // Hook same-origin iframes as they appear (and again after they navigate: each load is a new window).
+    if (win === state.win) {
+      const mine = new Set();
+      const t = setInterval(() => {
+        const now = framesOf(win);
+        for (const fw of mine) if (!now.includes(fw)) { mine.delete(fw); uninstallHooks(fw); } // gone or navigated away
+        for (const fw of now) {
+          if (fw === win || hookCleanups.has(fw)) continue;
+          try { if (fw.location.origin === win.location.origin && fw.document && fw.location.href !== "about:blank") { installHooks(fw); mine.add(fw); } } catch {}
+        }
+      }, 700);
+      c.push(() => { clearInterval(t); for (const fw of mine) uninstallHooks(fw); });
+    }
     try {
       const U = win.URL, orig = U.createObjectURL;
       U.createObjectURL = function (obj) {
@@ -3298,6 +3317,7 @@ const assetRipperMain = async (launch = {}) => {
 import http.server, os, sys, webbrowser, functools
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
+START = ""  # the ripped page (with its ?query), opened in the browser
 ROOT = os.path.dirname(os.path.abspath(__file__))
 COMPRESSED = (".gz", ".br", ".unityweb")
 
@@ -3345,12 +3365,59 @@ if __name__ == "__main__":
     with http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler) as httpd:
         url = "http://127.0.0.1:%d/" % PORT
         print("Serving", ROOT, "at", url, "(Ctrl+C to stop)")
+        url += START
         try:
             webbrowser.open(url)
         except Exception:
             pass
         httpd.serve_forever()
 `;
+
+  // Windows PCs rarely have Python: start-server.bat falls back to this (PowerShell ships with Windows).
+  const SERVE_PS1 = String.raw`# Local server for this rip, no install needed. Started by start-server.bat when Python is missing.
+param([int]$Port = 8080)
+$root = $PSScriptRoot
+$start = '__START__'
+$types = @{ '.html'='text/html'; '.htm'='text/html'; '.js'='text/javascript'; '.mjs'='text/javascript'; '.css'='text/css'; '.json'='application/json';
+  '.wasm'='application/wasm'; '.png'='image/png'; '.jpg'='image/jpeg'; '.jpeg'='image/jpeg'; '.gif'='image/gif'; '.webp'='image/webp'; '.svg'='image/svg+xml';
+  '.ico'='image/x-icon'; '.mp3'='audio/mpeg'; '.ogg'='audio/ogg'; '.wav'='audio/wav'; '.mp4'='video/mp4'; '.webm'='video/webm'; '.woff'='font/woff';
+  '.woff2'='font/woff2'; '.ttf'='font/ttf'; '.txt'='text/plain'; '.xml'='application/xml'; '.glb'='model/gltf-binary'; '.gltf'='model/gltf+json' }
+$l = New-Object System.Net.HttpListener
+$l.Prefixes.Add("http://127.0.0.1:$Port/")
+$l.Start()
+Write-Host "Serving $root at http://127.0.0.1:$Port/ (close this window to stop)"
+Start-Process "http://127.0.0.1:$Port/$start"
+while ($l.IsListening) {
+  $c = $l.GetContext(); $q = $c.Request; $r = $c.Response
+  try {
+    $rel = [Uri]::UnescapeDataString($q.Url.AbsolutePath).TrimStart('/')
+    if ($rel -eq '' -or $rel.EndsWith('/')) { $rel += 'index.html' }
+    $f = [IO.Path]::GetFullPath((Join-Path $root $rel))
+    if (-not (Test-Path -LiteralPath $f -PathType Leaf) -and (Test-Path -LiteralPath "$f.html" -PathType Leaf)) { $f = "$f.html" }
+    if (-not $f.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $f -PathType Leaf)) { $r.StatusCode = 404; Write-Host "404 $rel" }
+    else {
+      $b = [IO.File]::ReadAllBytes($f); $n = $f
+      foreach ($s in '.gz', '.br', '.unityweb') { if ($n.EndsWith($s)) { $n = $n.Substring(0, $n.Length - $s.Length); break } }
+      $ext = [IO.Path]::GetExtension($n).ToLower()
+      if ($types.ContainsKey($ext)) { $r.ContentType = $types[$ext] } else { $r.ContentType = 'application/octet-stream' }
+      if ($f -match '\.(gz|br|unityweb)$') {
+        if ($b.Length -ge 2 -and $b[0] -eq 0x1f -and $b[1] -eq 0x8b) { $r.AddHeader('Content-Encoding', 'gzip') }
+        elseif ([Text.Encoding]::ASCII.GetString($b, 0, [Math]::Min(128, $b.Length)).Contains('UnityWeb Compressed Content (brotli)')) { $r.AddHeader('Content-Encoding', 'br') }
+      }
+      $r.AddHeader('Cache-Control', 'no-cache'); $r.AddHeader('Cross-Origin-Opener-Policy', 'same-origin'); $r.AddHeader('Cross-Origin-Embedder-Policy', 'credentialless')
+      $r.ContentLength64 = $b.Length
+      if ($q.HttpMethod -ne 'HEAD') { $r.OutputStream.Write($b, 0, $b.Length) }
+    }
+  } catch { try { $r.StatusCode = 500 } catch {} }
+  try { $r.Close() } catch {}
+}
+`;
+  const START_BAT = '@echo off\r\ncd /d "%~dp0"\r\n' +
+    'python -c "import sys" >nul 2>nul && (python serve.py %* & goto end)\r\n' +
+    'py -c "import sys" >nul 2>nul && (py serve.py %* & goto end)\r\n' +
+    'echo Python not found: using the built-in PowerShell server instead.\r\n' +
+    'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0start-server.ps1" %*\r\n' +
+    ':end\r\npause\r\n';
 
   // "Rename files too": a renamed view of each matching item (the original entry is untouched).
   function renameItemPaths(items, opts, log) {
@@ -3417,8 +3484,11 @@ if __name__ == "__main__":
     if (rewrite) html = rewrite(html).replace(/\s(integrity|nonce)=("[^"]*"|'[^']*')/gi, "");
     if (opts.fsButton) html = injectBeforeBodyEnd(html, "<" + "script>" + escScript(FS_SNIPPET) + "</" + "script>");
     await zip.add(pagePath, enc.encode(html));
-    await zip.add("serve.py", enc.encode(SERVE_PY), { mode: 0o755 });
-    await zip.add("start-server.bat", enc.encode('@echo off\r\ncd /d "%~dp0"\r\npython serve.py %* || py serve.py %*\r\npause\r\n'));
+    // The page may need its query (play.html?game=x): the server opens it with it, and the README says it.
+    const startPath = (pagePath === "index.html" ? "" : pagePath) + new URL(pageUrl).search;
+    await zip.add("serve.py", enc.encode(SERVE_PY.replace('START = ""', "START = " + JSON.stringify(startPath).replace(/[^\x20-\x7e]/g, ""))), { mode: 0o755 });
+    await zip.add("start-server.bat", enc.encode(START_BAT));
+    await zip.add("start-server.ps1", enc.encode(SERVE_PS1.replace("__START__", startPath.replace(/'/g, "''")).replace(/\n/g, "\r\n")));
     await zip.add("start-server.sh", enc.encode('#!/usr/bin/env sh\ncd "$(dirname "$0")" && exec python3 serve.py "$@"\n'), { mode: 0o755 });
     await zip.add("README.txt", enc.encode([
       "Ripped from: " + pageUrl,
@@ -3427,9 +3497,9 @@ if __name__ == "__main__":
       "",
       "HOW TO RUN",
       "  Browsers block most games from running off file://, so start the bundled server:",
-      "    Windows:      double-click start-server.bat",
+      "    Windows:      double-click start-server.bat (uses Python if you have it, otherwise PowerShell)",
       "    macOS/Linux:  ./start-server.sh   (or: python3 serve.py)",
-      "  Then open http://127.0.0.1:8080/" + (pagePath === "index.html" ? "" : pagePath),
+      "  Then open http://127.0.0.1:8080/" + startPath,
       "",
       opts.offline ? "URLs inside HTML/CSS/JS/JSON were rewritten to local root-relative paths (/...)." : "URLs were NOT rewritten; the page may still load files from the original site.",
       "Files from other domains are under _external/<host>/.",
@@ -3549,18 +3619,22 @@ if __name__ == "__main__":
   // Runs inside the exported file. Must not reference anything outside itself.
   function vfsBoot(M) {
     "use strict";
+    // An iframe inside the exported page (srcdoc, same origin) uses its parent's file table.
+    const P = M.child ? window.parent.__vfs : null;
     const files = new Map(), byPath = new Map(), byName = new Map(), dupNames = new Set();
     for (const f of M.files) {
       files.set(f.u, f);
       const nq = f.u.split("?")[0];
       if (!byPath.has(nq)) byPath.set(nq, f);
       const nm = nq.slice(nq.lastIndexOf("/") + 1);
-      if (byName.has(nm)) dupNames.add(nm); else byName.set(nm, f);
+      if (!byName.has(nm)) byName.set(nm, f);
+      else if (byName.get(nm).u.split("?")[0] !== nq) dupNames.add(nm); // a.js and a.js?v=2 are the same file
     }
     const raw = {};
     for (const s of document.querySelectorAll("script[data-vfs]")) raw[s.getAttribute("data-vfs")] = s.textContent.trim();
-    const made = new Map(), own = new Set(), building = new Set();
+    const made = new Map(), own = new Map(), building = new Set();
     const createURL = URL.createObjectURL.bind(URL);
+    const SA = Element.prototype.setAttribute;
     const localDir = location.href.split(/[?#]/)[0].replace(/[^/]*$/, "");
     const baseOrigin = new URL(M.base).origin;
 
@@ -3581,8 +3655,23 @@ if __name__ == "__main__":
       abs.hash = "";
       const h = abs.href;
       if (own.has(h)) return null;
+      // A script that builds paths from its own address (document.currentScript.src + "other.js") gets
+      // "blob:…/<id>other.js": resolve the rest against the file that blob stands for.
+      const ob = /^(blob:.*?\/[0-9a-f-]{36})(.+)$/i.exec(h);
+      if (ob && own.has(ob[1])) {
+        const re = resolve(ob[2], own.get(ob[1]));
+        return re ? lookup(re) : null;
+      }
       let f = files.get(h) || byPath.get(h.split("?")[0]);
       if (f) return f;
+      // "blob:…/name.js": a script that took its folder from its blob address. Try the page's folder.
+      if (abs.protocol === "blob:" && !ob) {
+        const inner = h.slice(5); // blob:null/x.js or blob:https://host/x.js
+        const rest = /^https?:\/\//.test(inner) ? inner.replace(/^https?:\/\/[^/]*\//, "") : inner.replace(/^[^/]*\//, "");
+        const re = rest && resolve(rest, M.base);
+        f = re && (files.get(re) || byPath.get(re.split("?")[0]));
+        if (f) return f;
+      }
       if (h.startsWith(localDir)) {
         const re = resolve(h.slice(localDir.length), M.base);
         f = re && (files.get(re) || byPath.get(re.split("?")[0]));
@@ -3609,6 +3698,7 @@ if __name__ == "__main__":
         return pre + q + ((abs && blobFor(abs)) || abs || spec) + q;
       });
     function blobFor(u) {
+      if (P) { let abs; try { abs = new URL(String(u), document.baseURI).href; } catch { return null; } return P.blob(abs); }
       const f = lookup(u);
       if (!f) return null;
       if (made.has(f.u)) return made.get(f.u);
@@ -3620,11 +3710,31 @@ if __name__ == "__main__":
         else if (f.k === "js") body = rewriteJs(new TextDecoder().decode(body), f.u);
         const url = createURL(new Blob([body], { type: f.t }));
         made.set(f.u, url);
-        own.add(url);
-        delete raw[f.i];
+        own.set(url, f.u);
+        if (f.k !== "html") delete raw[f.i]; // pages stay readable for iframes
         return url;
       } finally { building.delete(f.u); }
     }
+    // An iframe whose page is in the file table becomes a srcdoc frame that boots this same file system.
+    const frameDoc = (u) => {
+      if (P) { let abs; try { abs = new URL(String(u), document.baseURI).href; } catch { return null; } return P.frame(abs); }
+      const f = lookup(u);
+      if (!f || f.k !== "html" || raw[f.i] == null) return null;
+      let page = f.u;
+      try { const a = new URL(String(u), document.baseURI); a.hash = ""; page = a.href; } catch {}
+      const html = new TextDecoder().decode(decode(raw[f.i]));
+      const sub = JSON.stringify({ child: 1, html, page, base: page, files: [] }).replace(/</g, "\\u003c");
+      return "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><" + "script>(" + vfsBoot.toString() + ")(" + sub + ");</" + "script></body></html>";
+    };
+    // allow="gamepad" means "for the frame's src origin"; a srcdoc frame has another origin, so open it up.
+    const openAllow = (a) => String(a || "").split(";").map((x) => x.trim()).filter(Boolean).map((x) => (/\s/.test(x) ? x : x + " *")).join("; ");
+    const setFrame = (el, v) => {
+      if (v == null || v === "" || /^(data:|javascript:|about:|blob:)/i.test(String(v))) return;
+      const d = frameDoc(v);
+      if (!d) return;
+      if (el.hasAttribute("allow")) SA.call(el, "allow", openAllow(el.getAttribute("allow")));
+      SA.call(el, "srcdoc", d);
+    };
     const mapUrl = (v) => {
       if (v == null || v === "") return v;
       const s = String(v);
@@ -3663,11 +3773,15 @@ if __name__ == "__main__":
       if (!d || !d.set) continue;
       Object.defineProperty(C.prototype, p, { configurable: true, enumerable: d.enumerable, get: d.get, set(v) { d.set.call(this, mapUrl(v)); } });
     }
-    const SA = Element.prototype.setAttribute;
     Element.prototype.setAttribute = function (name, value) {
       if (attrNames.has(String(name).toLowerCase()) && /^(IMG|SCRIPT|AUDIO|VIDEO|SOURCE|LINK|EMBED|OBJECT|TRACK)$/.test(this.tagName)) value = mapUrl(value);
+      else if (this.tagName === "IFRAME" && String(name).toLowerCase() === "src") setFrame(this, value);
       return SA.call(this, name, value);
     };
+    if (window.HTMLIFrameElement) {
+      const d = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, "src");
+      if (d && d.set) Object.defineProperty(HTMLIFrameElement.prototype, "src", { configurable: true, enumerable: d.enumerable, get: d.get, set(v) { setFrame(this, v); d.set.call(this, v); } });
+    }
     if (window.Worker) {
       const W = window.Worker;
       window.Worker = function (u, o) { return new W(mapUrl(u), o); };
@@ -3678,7 +3792,8 @@ if __name__ == "__main__":
       window.Audio = function (src) { const a = new A(); if (src !== undefined) a.src = src; return a; };
       window.Audio.prototype = A.prototype;
     }
-    window.__vfs = { files: M.files.length, lookup: (u) => !!lookup(u) };
+    window.__vfs = P ? { files: P.files, lookup: P.lookup, blob: P.blob, frame: P.frame }
+      : { files: M.files.length, lookup: (u) => !!lookup(u), blob: (u) => blobFor(u), frame: (u) => frameDoc(u) };
 
     const start = () => {
       const doc = new DOMParser().parseFromString(M.html, "text/html");
@@ -3698,6 +3813,12 @@ if __name__ == "__main__":
       doc.querySelectorAll("script[src],img[src],audio[src],video[src],source[src],embed[src],track[src],input[src]").forEach((n) => fix(n, "src"));
       doc.querySelectorAll("link[href]").forEach((n) => { if (/stylesheet|icon|preload|modulepreload|manifest/i.test(n.rel)) fix(n, "href"); });
       doc.querySelectorAll("object[data]").forEach((n) => fix(n, "data"));
+      doc.querySelectorAll("iframe[src]:not([srcdoc])").forEach((n) => {
+        const d = frameDoc(resolve(n.getAttribute("src"), M.base) || "");
+        if (!d) return;
+        if (n.hasAttribute("allow")) n.setAttribute("allow", openAllow(n.getAttribute("allow")));
+        n.setAttribute("srcdoc", d);
+      });
       doc.querySelectorAll("video[poster]").forEach((n) => fix(n, "poster"));
       doc.querySelectorAll("[style]").forEach((n) => n.setAttribute("style", rewriteCss(n.getAttribute("style"), M.base)));
       doc.querySelectorAll("style").forEach((n) => { n.textContent = rewriteCss(n.textContent, M.base); });
@@ -3705,6 +3826,11 @@ if __name__ == "__main__":
       doc.querySelectorAll("[integrity],[nonce]").forEach((n) => { n.removeAttribute("integrity"); n.removeAttribute("nonce"); });
       if (M.fs) { const fsScript = doc.createElement("script"); fsScript.textContent = M.fs; (doc.body || doc.documentElement).appendChild(fsScript); }
       const html = "<!DOCTYPE html>\n" + doc.documentElement.outerHTML;
+      // Pages often read their settings from the address (play.html?game=x): give the file the original query.
+      if (!P) try {
+        const q = new URL(M.page).search;
+        if (q && !location.search) history.replaceState(history.state, "", location.pathname + q + location.hash);
+      } catch {}
       document.open();
       document.write(html);
       document.close();
@@ -3733,7 +3859,7 @@ if __name__ == "__main__":
         if (txt != null) { const t = stripper.strip(txt, { html: /^html?$/.test(it.inner), base: it.url, ext: it.inner }); if (t !== txt) data = enc.encode(t); }
       }
       bytes += data.length;
-      const k = it.inner === "css" ? "css" : /^(m?js|cjs)$/.test(it.inner) ? "js" : "";
+      const k = it.inner === "css" ? "css" : /^(m?js|cjs)$/.test(it.inner) ? "js" : /^html?$/.test(it.inner) ? "html" : "";
       files[i] = { u: it.url, t: MIME[it.inner] || "application/octet-stream", k, i: String(i) };
       blocks[i] = dataBlock(i, await toB64(data));
     }, signal);
