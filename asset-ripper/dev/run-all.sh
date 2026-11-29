@@ -15,7 +15,7 @@ sleep 1
 n() { printf "%-28s %s\n" "$1" "$(timeout 300 node "$2" "$D" ${3:-} 2>&1 | grep -cE '^PASS')"; }
 echo "== PASS counts (expected in brackets)"
 n "AI chat [28]" test17.js; n "AI agent [20]" test18.js; n "deep flags [38]" test19.js; n "rename [18]" test20.js
-n "tree map [12]" test21.js; n "formal report [10]" test22.js; n "play page standalone [8]" test25.js; n "unity bundles [11]" test26.js; n "engine helpers [15]" test27.js; n "gallery [13]" test28.js; n "source maps [10]" test29.js
+n "tree map [12]" test21.js; n "formal report [10]" test22.js; n "play page standalone [8]" test25.js; n "unity bundles [11]" test26.js; n "engine helpers [15]" test27.js; n "gallery [13]" test28.js; n "source maps [10]" test29.js; n "addressables [8]" test30.js
 echo "== output checks"
 echo "-- deep fixture";  timeout 120 node test12.js "$D" 2>&1 | grep -E "^NEW|hard ones" | tail -2
 echo "-- explore";       timeout 120 node test14.js "$D" 2>&1 | grep -E "after explore|never visited"

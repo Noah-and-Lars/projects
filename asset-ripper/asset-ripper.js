@@ -4318,6 +4318,151 @@ while ($l.IsListening) {
 
 
 
+
+  // ───────────────────────────── Unity Addressables ─────────────────────────────
+  // StreamingAssets/aa/settings.json → catalog.json (m_InternalIds + base64 key / bucket / entry tables) → every bundle
+  // and asset key, including bundles the game never loaded. Bundles are fetched (throttled) and fed to the Unity
+  // unpacker; the catalog's groups and keys go into <catalog>_unpacked/addressables.txt (+ .json) and the cockpit's :aa.
+  const AA_RUNTIME = "{UnityEngine.AddressableAssets.Addressables.RuntimePath}";
+  const aaDecodeKeys = (b64) => {
+    const b = Uint8Array.from(atob(b64 || ""), (c) => c.charCodeAt(0)), dv = new DataView(b.buffer), out = [];
+    if (b.length < 4) return { keys: out, at: new Map() };
+    const n = dv.getInt32(0, true), at = new Map(); let p = 4;
+    const str = (len, utf16) => { const s = utf16 ? new TextDecoder("utf-16le").decode(b.subarray(p, p + len)) : new TextDecoder().decode(b.subarray(p, p + len)); p += len; return s; };
+    for (let i = 0; i < n && p < b.length; i++) {
+      at.set(p, i);
+      const t = b[p++];
+      let v;
+      if (t === 0) { const l = dv.getInt32(p, true); p += 4; v = str(l); }
+      else if (t === 1) { const l = dv.getInt32(p, true); p += 4; v = str(l, true); }
+      else if (t === 2) { v = dv.getUint16(p, true); p += 2; }
+      else if (t === 3) { v = dv.getUint32(p, true); p += 4; }
+      else if (t === 4) { v = dv.getInt32(p, true); p += 4; }
+      else if (t === 5 || t === 6) { const l = b[p++]; v = str(l); }
+      else if (t === 7) { const al = b[p++]; const asm = str(al); const cl = b[p++]; const cls = str(cl); const jl = dv.getInt32(p, true); p += 4; v = { asm, cls, json: str(jl, true) }; }
+      else break;
+      out.push(v);
+    }
+    return { keys: out, at };
+  };
+  const aaDecodeBuckets = (b64) => {
+    const b = Uint8Array.from(atob(b64 || ""), (c) => c.charCodeAt(0)), dv = new DataView(b.buffer), out = [];
+    if (b.length < 4) return out;
+    const n = dv.getInt32(0, true); let p = 4;
+    for (let i = 0; i < n && p + 8 <= b.length; i++) { const off = dv.getInt32(p, true), c = dv.getInt32(p + 4, true); p += 8; const ents = []; for (let k = 0; k < c; k++, p += 4) ents.push(dv.getInt32(p, true)); out.push({ off, ents }); }
+    return out;
+  };
+  const aaDecodeEntries = (b64) => {
+    const b = Uint8Array.from(atob(b64 || ""), (c) => c.charCodeAt(0)), dv = new DataView(b.buffer), out = [];
+    if (b.length < 4) return out;
+    const n = dv.getInt32(0, true); let p = 4;
+    for (let i = 0; i < n && p + 28 <= b.length; i++, p += 28) out.push({ id: dv.getInt32(p, true), provider: dv.getInt32(p + 4, true), depKey: dv.getInt32(p + 8, true), depHash: dv.getInt32(p + 12, true), data: dv.getInt32(p + 16, true), primary: dv.getInt32(p + 20, true), type: dv.getInt32(p + 24, true) });
+    return out;
+  };
+  // → { bundles: [{ id, url, name, group, remote }], assets: [{ id, keys, bundles, type }], providers, unresolved }
+  function decodeCatalog(j, catalogUrl) {
+    const ids = (j.m_InternalIds || []).map((s) => { const m = /^(\d+)#(.*)$/.exec(s); return m && j.m_InternalIdPrefixes && j.m_InternalIdPrefixes[+m[1]] != null ? j.m_InternalIdPrefixes[+m[1]] + m[2] : s; });
+    const { keys, at } = aaDecodeKeys(j.m_KeyDataString), buckets = aaDecodeBuckets(j.m_BucketDataString), entries = aaDecodeEntries(j.m_EntryDataString);
+    const providers = j.m_ProviderIds || [], types = (j.m_resourceTypes || []).map((t) => t.m_ClassName || "");
+    // the folder that holds StreamingAssets/aa (RuntimePath on WebGL = <build>/StreamingAssets/aa)
+    const aaDir = /\/StreamingAssets\/aa\//i.test(catalogUrl) ? catalogUrl.replace(/(\/StreamingAssets\/aa\/).*$/i, "$1").replace(/\/$/, "") : catalogUrl.replace(/[^/]*$/, "").replace(/\/$/, "");
+    const unresolved = new Set();
+    const resolveId = (id) => {
+      let s = id.replace(AA_RUNTIME, aaDir);
+      const v = /\{([^}]+)\}/.exec(s);
+      if (v) { unresolved.add("{" + v[1] + "}"); return { url: null, remote: true, raw: id }; }
+      try { return { url: new URL(s, catalogUrl).href, remote: !s.startsWith(aaDir) && /^https?:/i.test(s) }; } catch { return { url: null, remote: false }; }
+    };
+    const keysOf = new Map(); // entry index → keys pointing at it
+    buckets.forEach((bk, ki) => { const key = keys[at.get(bk.off)] ?? keys[ki]; for (const e of bk.ents) { if (!keysOf.has(e)) keysOf.set(e, []); keysOf.get(e).push(key); } });
+    const bundleIdx = new Map(), bundles = [], assets = [];
+    entries.forEach((e, i) => {
+      const id = ids[e.id] || "", prov = providers[e.provider] || "";
+      if (/AssetBundleProvider/.test(prov) || /\.bundle$|\.unity3d$/i.test(id.split("?")[0])) {
+        const r = resolveId(id), name = id.split(/[\\/]/).pop();
+        const group = name.replace(/\.(bundle|unity3d)$/i, "").replace(/_[0-9a-f]{16,}$/i, "").replace(/_(assets|scenes)_all$/i, "");
+        bundleIdx.set(i, bundles.length);
+        bundles.push({ id, url: r.url, name, group, remote: r.remote });
+      }
+    });
+    entries.forEach((e, i) => {
+      if (bundleIdx.has(i)) return;
+      const id = ids[e.id] || "";
+      const deps = e.depKey >= 0 && buckets[e.depKey] ? buckets[e.depKey].ents.filter((x) => bundleIdx.has(x)).map((x) => bundles[bundleIdx.get(x)].name) : [];
+      const ks = (keysOf.get(i) || []).filter((k) => typeof k === "string" && k !== id);
+      assets.push({ id, keys: [...new Set(ks)], bundles: deps, type: types[e.type] || "" });
+    });
+    return { bundles, assets, providers, unresolved: [...unresolved], locator: j.m_LocatorId || "", version: j.m_BuildResultHash || "" };
+  }
+
+  let aaLast = null;
+  async function runAddressables(ctx, { fetchBundles = true, unpack = true } = {}) {
+    const { log, signal } = ctx, win = state.win;
+    const isCat = (it) => /(^|\/)catalog[^/]*\.json$/i.test(it.path) && !isVirtual(it);
+    let cats = state.items.filter(isCat);
+    let settings = state.items.find((it) => /StreamingAssets\/aa\/settings\.json$/i.test(it.path));
+    // not seen yet: look where Unity WebGL builds keep them
+    if (!cats.length) {
+      const bases = new Set([win.location.href.replace(/[^/]*([?#].*)?$/, "")]);
+      for (const it of state.items) { const m = /^(.*?\/)(Build|StreamingAssets)\//i.exec(it.url); if (m) bases.add(m[1]); }
+      for (const b of bases) {
+        for (const f of ["StreamingAssets/aa/settings.json", "StreamingAssets/aa/catalog.json"]) {
+          const u = b + f;
+          if (state.byUrl.has(u)) continue;
+          try { const r = await realFetch(win, u, { cache: "force-cache", signal }); if (r.ok && /^\s*\{/.test((await r.clone().text()).slice(0, 20))) { const it = addItem({ url: u, source: "aa" }); if (it && /settings/.test(f)) settings = it; } } catch (e) { if (signal && signal.aborted) throw e; }
+        }
+      }
+      cats = state.items.filter(isCat);
+    }
+    if (settings && !cats.length) { // settings.json → catalog location(s)
+      try {
+        const sj = JSON.parse(decodeUtf8(await getData(settings, signal)));
+        for (const loc of sj.m_CatalogLocations || []) {
+          const id = String(loc.m_InternalId || "").replace(AA_RUNTIME, settings.url.replace(/\/settings\.json.*$/i, ""));
+          if (!/\.json$/i.test(id) || /\{/.test(id)) continue;
+          const u = new URL(id, settings.url).href;
+          if (!state.byUrl.has(u)) addItem({ url: u, source: "aa" });
+        }
+      } catch {}
+      cats = state.items.filter(isCat);
+    }
+    if (!cats.length) { const m = "Addressables: no catalog found (StreamingAssets/aa/catalog.json)"; log(m, "warn"); return m; }
+    const report = [], all = { catalogs: [] };
+    let added = 0, bundlesN = 0, assetsN = 0;
+    for (const cat of cats) {
+      let j; try { j = JSON.parse(decodeUtf8(await getData(cat, signal))); } catch { continue; }
+      if (!j.m_InternalIds) { if (j.m_KeyDataString == null) report.push(cat.path + ": not an Addressables content catalog (binary catalogs are not supported yet)"); continue; }
+      const c = decodeCatalog(j, cat.url);
+      all.catalogs.push(Object.assign({ path: cat.path }, c));
+      bundlesN += c.bundles.length; assetsN += c.assets.length;
+      const groups = {};
+      for (const bnd of c.bundles) (groups[bnd.group] = groups[bnd.group] || []).push(bnd);
+      report.push("catalog " + cat.path + (c.locator ? " · " + c.locator : "") + " · " + c.bundles.length + " bundle(s) · " + c.assets.length + " asset key(s)");
+      if (c.unresolved.length) report.push("  remote / profile variables not resolvable offline: " + c.unresolved.join(", "));
+      for (const [g, list] of Object.entries(groups)) {
+        report.push("", "group " + g);
+        for (const bnd of list) {
+          report.push("  ▣ " + bnd.name + (bnd.url ? "" : "   (" + bnd.id + ")") + (bnd.remote ? "  [remote]" : ""));
+          for (const a of c.assets.filter((x) => x.bundles.includes(bnd.name))) report.push("      " + (a.keys[0] || a.id) + (a.keys.length > 1 ? "  [" + a.keys.slice(1).join(", ") + "]" : "") + "  ← " + a.id + (a.type ? "  (" + a.type + ")" : ""));
+        }
+      }
+      const loose = c.assets.filter((a) => !a.bundles.length);
+      if (loose.length) { report.push("", "other entries"); for (const a of loose.slice(0, 500)) report.push("  " + (a.keys[0] || "") + "  ← " + a.id + (a.type ? "  (" + a.type + ")" : "")); }
+      if (fetchBundles) for (const bnd of c.bundles) { if (bnd.url && isHttp(bnd.url) && !state.byUrl.has(bnd.url)) { if (addItem({ url: bnd.url, source: "aa" })) added++; } }
+      await addVirtual(cat.path + "_unpacked/addressables.txt", enc.encode(report.join("\n") + "\n"), "aa", { parentPath: cat.path });
+      await addVirtual(cat.path + "_unpacked/addressables.json", enc.encode(JSON.stringify(c, null, 2)), "aa", { parentPath: cat.path });
+    }
+    aaLast = { text: report.join("\n"), ...all };
+    log("Addressables: " + bundlesN + " bundle(s), " + assetsN + " asset key(s)" + (added ? " · " + added + " bundle(s) the game hadn't loaded added" : ""), "ok");
+    if (unpack) {
+      const bundleUrls = new Set(all.catalogs.flatMap((c) => c.bundles.map((b) => b.url).filter(Boolean)));
+      const list = state.items.filter((it) => bundleUrls.has(it.url));
+      if (list.length) await runUnpack(list, ctx, ["unity"]);
+    }
+    scheduleRender();
+    return "Addressables: " + bundlesN + " bundle(s), " + assetsN + " key(s), " + added + " new bundle(s)\n" + report.join("\n");
+  }
+
   // ───────────────────────────── source maps → original source tree ─────────────────────────────
   // For every script / stylesheet: find its map (//# sourceMappingURL=… comment, inline data: map, SourceMap /
   // X-SourceMap header, or <file>.map next to it), then rebuild the original files from sourcesContent (or fetch the
@@ -5634,6 +5779,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
   ui.treeBtn = btn("download tree", null, "k k-acc", "Build the tree map of the ticked files (or all files) and download it");
   ui.galBtn = btn("gallery", null, "k k-cya", "One offline HTML page showing every ticked file (or all): thumbnails, audio, fonts, 3D models, filters");
   ui.galMode = el("select", { title: "Gallery format" }, [["auto", "auto · one file, folder if > 300 MB"], ["single", "one html file"], ["folder", "folder · zip, lazy"]].map(([v, t]) => el("option", { value: v, textContent: t })));
+  ui.aaBtn = btn("addressables", null, "k k-mag", "Read Unity Addressables catalogs: list every bundle and key, fetch the bundles the game hasn't loaded and unpack them");
   ui.srcBtn = btn("rebuild sources", null, "k k-blu", "Find source maps for the scripts/stylesheets and rebuild the original files under _src/");
   ui.unpackBtn = btn("unpack now", null, "k k-mag", "Unpack bundles in the ticked files (or all files) into virtual files you can preview, flag and download");
   ui.forget = tool("tool", "Forget session", "Clear what is saved for this site: assets, feed, players, settings");
@@ -5721,6 +5867,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
           opt("upPck", "Godot .pck", "list + extract the pack", true),
           opt("upC3", "Construct 3", "data.json → object types + asset references (and fetch those files)", true),
           optRow("Unpack now", "ticked files, or all if none → <file>_unpacked/", ui.unpackBtn),
+          optRow("Unity Addressables", "catalog.json → every bundle + key, fetched + unpacked", ui.aaBtn),
         ]),
         group("Source maps", [
           optRow("Original sources", "maps → _src/<bundle>/… (zip: Include original sources)", ui.srcBtn),
@@ -6790,6 +6937,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
   ui.treeBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing to map yet — scan first", "warn"); return buildTreeMap(treeItems(), treeOpts(), ctx); });
   ui.treeTool.onclick = () => ui.treeBtn.click();
   const unpackKinds = () => [["unity", ui.upUnity], ["rpgmaker", ui.upRpg], ["atlas", ui.upAtlas], ["pck", ui.upPck], ["construct", ui.upC3]].filter(([, c]) => c.checked).map(([k]) => k);
+  ui.aaBtn.onclick = () => run((ctx) => runAddressables(ctx));
   ui.srcBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing scanned yet", "warn"); return rebuildSources(treeItems(), ctx); });
   ui.galBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing to show yet — scan first", "warn"); return buildGallery(treeItems(), Object.assign(opts(), { galMode: ui.galMode.value }), ctx); });
   ui.unpackBtn.onclick = () => run((ctx) => { if (!state.items.length) return ctx.log("Nothing to unpack yet — scan first", "warn"); return runUnpack(treeItems(), ctx, unpackKinds()); });
@@ -7700,6 +7848,8 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
       input_schema: { type: "object", properties: { names: { type: "string" } }, additionalProperties: false } },
     { name: "get_flags", description: "Flag scan results (run flag_files first). Without a path: totals, likely owners, names, domains, licenses, libraries and the highest-scoring files. With a path: every finding in that file (location, category, context, snippet).",
       input_schema: { type: "object", properties: { path: { type: "string" }, category: { type: "string", enum: Object.values(FLAG_CATS).map((x) => x[0]) } }, additionalProperties: false } },
+    { name: "unity_addressables", description: "Read the Unity Addressables catalog (StreamingAssets/aa/settings.json + catalog.json, found by probing if the game hasn't loaded it): lists every group, bundle and asset key (addresses, labels, types), adds the bundles the game never loaded and unpacks them. Returns the listing.",
+      input_schema: { type: "object", properties: { fetch_bundles: { type: "boolean" }, unpack: { type: "boolean" } }, additionalProperties: false } },
     { name: "rebuild_sources", description: "Find source maps for the scripts and stylesheets (sourceMappingURL comments, inline maps, SourceMap headers, <file>.map) and rebuild the original source files as virtual files under _src/<bundle>/… (from sourcesContent, or fetched next to the map). Uses the ticked files (all if none).",
       input_schema: { type: "object", properties: {}, additionalProperties: false } },
     { name: "download_gallery", description: "Download an asset gallery: one offline HTML page with a thumbnail grid of every image, audio players, font previews, a 3D viewer for glb/gltf, search and filters (type, folder, flag, tag) and a detail view. Uses the ticked files (all if none). format=folder makes a zip with the files beside the page (for huge rips). The user is asked first.",
@@ -7876,6 +8026,7 @@ main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(auto-fill,
         return await panelTask((ctx) => flagFiles(state.win, ctx.signal));
       }
       case "tag_files": return await panelTask(aiTagAll);
+      case "unity_addressables": return await panelTask((ctx) => runAddressables(ctx, { fetchBundles: input.fetch_bundles !== false, unpack: input.unpack !== false }));
       case "rebuild_sources": {
         if (!state.items.length) return "Nothing scanned yet.";
         return await panelTask((ctx) => rebuildSources(treeItems(), ctx));

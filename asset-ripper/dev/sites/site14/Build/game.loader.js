@@ -1,0 +1,1 @@
+window.createUnityInstance = function () {};

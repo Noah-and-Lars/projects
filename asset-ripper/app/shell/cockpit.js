@@ -9,8 +9,8 @@ const fmtB = (b) => b == null || b < 0 ? "?" : b < 1024 ? b + "B" : b < 1048576 
 const pad = (s, n) => { s = String(s); return s.length >= n ? s.slice(0, n) : s + " ".repeat(n - s.length); };
 const lpad = (s, n) => { s = String(s); return s.length >= n ? s.slice(-n) : " ".repeat(n - s.length) + s; };
 // sources of virtual files (unpacked / decoded / captured: not plain downloads)
-const VIRT = new Set(["unity", "unpack", "rpgm", "frame", "pck", "c3", "srcmap", "gpu", "runtime", "wayback"]);
-const SRC = { unity: "un", unpack: "up", rpgm: "rp", frame: "fr", pck: "gd", c3: "c3", srcmap: "sm", gpu: "gp", runtime: "rt", wayback: "wb", page: "pg", dom: "dm", live: "lv", blob: "bl", cache: "ch", deep: "dp", manifest: "mf", chunk: "ck", rpgmaker: "rp", spine: "sp", atlas: "at", variant: "vr", guess: "gs", sw: "sw", idb: "db", listing: "ls", explore: "ex" };
+const VIRT = new Set(["aa", "unity", "unpack", "rpgm", "frame", "pck", "c3", "srcmap", "gpu", "runtime", "wayback"]);
+const SRC = { aa: "aa", unity: "un", unpack: "up", rpgm: "rp", frame: "fr", pck: "gd", c3: "c3", srcmap: "sm", gpu: "gp", runtime: "rt", wayback: "wb", page: "pg", dom: "dm", live: "lv", blob: "bl", cache: "ch", deep: "dp", manifest: "mf", chunk: "ck", rpgmaker: "rp", spine: "sp", atlas: "at", variant: "vr", guess: "gs", sw: "sw", idb: "db", listing: "ls", explore: "ex" };
 const CATS = "CTNOKLBUM", CATC = ["#e0605f", "#d6895a", "#d7af5f", "#b38fd6", "#5fc4c0", "#5f9fd7", "#596168", "#7fbf5f", "#a89a6a"];
 const TCOL = { mdl: "#b38fd6", tex: "#7fbf5f", aud: "#d7af5f", vid: "#e0605f", fnt: "#5fc4c0", bin: "#d6895a", js: "#5f9fd7", web: "#c9cdd1", dat: "#5fc4c0", "---": "#596168" };
 const S = {
@@ -499,6 +499,7 @@ COMMANDS
   :xpl [pN] [noplay] explore N pages                 :Φ [names…]  flag scan (names: comma list)
   :ρn "A">"B" [str] [paths]   rename names (str = everywhere in code, paths = rename files)
   :ρn off            stop renaming                    :pk [sN|s0]  zip (sN = split N MB)
+  :aa                Unity Addressables: catalog groups + keys, fetch + unpack every bundle
   :src               source maps → original files under _src/ (zip: :set zip_src on)
   :gal [single|folder]  asset gallery (offline html: thumbnails, audio, fonts, 3D, filters)
   :unpack [rx]       unpack bundles → virtual files (Unity · ticked, or files matching rx)
@@ -553,6 +554,7 @@ async function exec(line) {
     }
     case "pk": case "zip": case "w": { const sN = a.find((x) => /^s\d+$/.test(x)); return run("download_zip", sN ? { split_mb: +sN.slice(1) } : {}); }
     case "sa": return run("download_standalone", {});
+    case "aa": { const t = await run("unity_addressables", {}); if (t) overlay("AA · Unity Addressables", t.replace(/^log: .*\n/gm, "")); return; }
     case "src": case "srcmap": return run("rebuild_sources", {});
     case "gal": case "gallery": return run("download_gallery", a[0] ? { format: a[0] } : {});
     case "unpack": case "up": return run("unpack_files", rest ? { paths: S.items.filter((x) => new RegExp(rest, "i").test(x.path)).map((x) => x.path) } : {});
@@ -637,7 +639,7 @@ $("cmd").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); const line = $("pr").textContent + inp.value; closeCmd(); exec(line); return; }
   if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); S.histI = Math.max(0, Math.min(S.hist.length, S.histI + (e.key === "ArrowUp" ? -1 : 1))); const h = S.hist[S.histI]; inp.value = h ? h.replace(/^[:/]/, "") : ""; return; }
   if (e.key === "Backspace" && !inp.value) { e.preventDefault(); closeCmd(); return; }
-  if (e.key === "Tab") { e.preventDefault(); const w = inp.value; const all = ["open", "reload", "scan", "dp", "xpl", "phi", "ρn", "pk", "sa", "tr", "sel", "sort", "set", "ai", "log", "ls", "panel", "help", "cancel", "ui", "pane", "layout", "au", "mdl", "img", "fnt", "unpack", "gal", "src"]; const m = all.find((c) => c.startsWith(w)); if (m) inp.value = m + " "; return; }
+  if (e.key === "Tab") { e.preventDefault(); const w = inp.value; const all = ["open", "reload", "scan", "dp", "xpl", "phi", "ρn", "pk", "sa", "tr", "sel", "sort", "set", "ai", "log", "ls", "panel", "help", "cancel", "ui", "pane", "layout", "au", "mdl", "img", "fnt", "unpack", "gal", "src", "aa"]; const m = all.find((c) => c.startsWith(w)); if (m) inp.value = m + " "; return; }
 });
 // ── keys ──
 function fkey(k) {
