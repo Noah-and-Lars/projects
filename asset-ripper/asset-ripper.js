@@ -7120,7 +7120,8 @@ function takeover() {
 const PKEY = "__assetRipper.v2";
 const sGet = (k) => { try { return sessionStorage.getItem(PKEY + "." + k); } catch { return null; } };
 const lGet = (k) => { try { return localStorage.getItem(PKEY + "." + k); } catch { return null; } };
-const armed = () => sGet("armed") === "1" || lGet("autoOpen") === "1";
+// Inside the Asset Ripper desktop app the panel always opens, and the app handles reloads itself.
+const armed = () => window.__arApp === true || sGet("armed") === "1" || lGet("autoOpen") === "1";
 
 function installPreHooks() {
   if (window.__arPre) return;
@@ -7219,7 +7220,7 @@ if (document.readyState === "loading") {
 } else {
   let keep = true;
   try { const st = JSON.parse(lGet("settings") || "null"); if (st && st.opts && st.opts.keepAlive === false) keep = false; } catch {}
-  if (keep && !window.__arShell && window.top === window) {
+  if (keep && !window.__arShell && window.top === window && !window.__arApp) {
     if (window.__assetRipper) { try { window.__assetRipper.destroy(); } catch {} } // saves its session first
     takeover();
   }

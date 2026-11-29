@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<title>Asset Ripper</title>
+<link rel="stylesheet" href="shell.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="logo" title="Asset Ripper"><i></i><b>asset-ripper</b></div>
+    <button id="back" class="ib" title="Back (Alt+←)" disabled>‹</button>
+    <button id="fwd" class="ib" title="Forward (Alt+→)" disabled>›</button>
+    <button id="reload" class="ib" title="Reload (Ctrl+R)">↻</button>
+    <form id="urlform" class="url" autocomplete="off">
+      <span class="pr">&gt;</span>
+      <input id="url" type="text" spellcheck="false" placeholder="enter a link to rip — e.g. playthearcade.github.io">
+      <span id="spin" class="spin" hidden></span>
+    </form>
+    <button id="goBtn" class="btn primary" title="Open the link with the ripper (Enter)">rip it</button>
+    <label class="sw" title="Inject the ripper panel into pages (turning it off reloads the page without it)"><input id="rip" type="checkbox" checked><span>rip</span></label>
+    <button id="panel" class="btn k" title="Show / hide the ripper panel (Ctrl+Shift+P)">panel</button>
+    <button id="dl" class="btn q" title="Open the downloads folder (Ctrl+Shift+D)">downloads</button>
+    <span id="toast" class="toast" hidden></span>
+    <button id="home" class="ib" title="Start page">⌂</button>
+  </header>
+
+  <main id="start">
+    <section class="hero">
+      <div class="mark"><i></i><span>asset-ripper</span><em id="ver"></em></div>
+      <h1>rip any web game — enter a link</h1>
+      <form id="bigform" class="big">
+        <span class="pr">&gt;</span>
+        <input id="bigurl" type="text" spellcheck="false" placeholder="https://… or just example.com" autofocus>
+        <button class="btn primary" type="submit">rip it</button>
+      </form>
+      <p class="hint">The site opens below with the ripper panel already running — live capture starts with the very first request.
+        Scan, explore, flag, rename and download from the panel; files are saved to <code id="dlpath">Downloads/Asset Ripper/&lt;site&gt;/</code>.</p>
+
+      <div class="cols">
+        <div class="box">
+          <h5># recent</h5>
+          <div id="recent"><div class="empty">-- nothing yet --</div></div>
+        </div>
+        <div class="box">
+          <h5># options</h5>
+          <label class="opt"><input id="ripOpt" type="checkbox" checked><b>rip_on_load</b><span># open the panel on every page</span></label>
+          <label class="opt"><input id="cspOpt" type="checkbox" checked><b>relax_site_security</b><span># drop CSP headers so the panel's AI works on strict sites</span></label>
+          <div class="opt"><b>downloads</b><span># where rips are saved</span><button id="dl2" class="btn q sm">open folder</button></div>
+          <div class="opt"><b>site_data</b><span># cookies, logins, storage</span><button id="clear" class="btn q sm">clear</button></div>
+          <div class="opt"><b>dev_tools</b><span># the site's own inspector</span><button id="dt" class="btn q sm">F12</button></div>
+        </div>
+      </div>
+      <div class="keys"><b>Ctrl+L</b> link · <b>Enter</b> go · <b>Ctrl+R</b> reload · <b>Alt+←/→</b> back/forward · <b>Ctrl+Shift+P</b> panel · <b>Ctrl+Shift+D</b> downloads · <b>F12</b> site devtools
+        <br>Only rip sites and assets you have the right to use.</div>
+    </section>
+  </main>
+  <script src="shell.js"></script>
+</body>
+</html>

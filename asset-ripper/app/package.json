@@ -1,0 +1,67 @@
+{
+  "name": "asset-ripper",
+  "productName": "Asset Ripper",
+  "version": "3.7.0",
+  "description": "Enter a link: the site opens with the asset-ripper panel built in.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "sync": "node -e \"require('fs').copyFileSync('../asset-ripper.js','asset-ripper.js')\"",
+    "prestart": "npm run sync",
+    "start": "electron .",
+    "predist": "npm run sync",
+    "dist": "electron-builder",
+    "dist:win": "npm run sync && electron-builder --win zip --x64",
+    "dist:mac": "npm run sync && electron-builder --mac dmg zip",
+    "dist:linux": "npm run sync && electron-builder --linux AppImage"
+  },
+  "devDependencies": {
+    "electron": "45.3.2",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "local.assetripper.app",
+    "productName": "Asset Ripper",
+    "artifactName": "Asset-Ripper-${version}-${os}-${arch}.${ext}",
+    "files": [
+      "main.js",
+      "preload-site.js",
+      "preload-shell.js",
+      "shell/**",
+      "asset-ripper.js",
+      "build/icon.png"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "signAndEditExecutable": false
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.developer-tools"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "build/icon.png",
+      "category": "Development"
+    },
+    "publish": null
+  }
+}
