@@ -34,7 +34,7 @@ window.GAMES = [
     path: 'mud-rider/index.html',
     thumb: 'mud-rider/thumb.jpg',
     added: '2026-11-29T12:00:00+11:00',
-    updated: '2026-11-30T14:00:00+11:00',
+    updated: '2026-11-30T18:00:00+11:00',
     stat() { return null; },
   },
   {
@@ -515,6 +515,9 @@ window.COMING_SOON = [
 ];
 
 window.NEWS = [
+  { date: '2026-11-30', game: 'mud-rider', imgs: ['mud-rider/thumb.jpg'], headline: 'MudRider World: leaderboards and time of day', text: 'MudRider World has leaderboards. Press Leaderboard on the home screen to see every course and who leads it, then pick a course to see every rider\'s best score, that run\'s time and when it was set. Every finished run counts, solo or multiplayer. In multiplayer lobbies the host now picks the time of day (day, dusk, night or fog) with a slider, and everyone rides at that time.',
+    post: "🏆 MUDRIDER WORLD: LEADERBOARDS!\n\n📋 Every course has a leaderboard: each rider's best score, the time and the date\n🌙 Multiplayer hosts pick the time of day (day, dusk, night or fog) and everyone rides at that time\n\nPress Leaderboard on the home screen and get your name on top!",
+  },
   { date: '2026-11-30', game: 'mud-rider', imgs: ['mud-rider/thumb.jpg'], headline: 'MudRider World: multiplayer', text: 'MudRider World now has multiplayer. Press Multiplayer on the home screen, make a lobby or join one, and ride the same course with up to 15 riders: you see everyone ride, with no collisions. On courses with a finish line it is a score race, where the most style points by the finish wins (once the first rider finishes, the rest have 60 seconds). Jump Park, Training Hall and Harbour Yard are for riding together. Also fixed: crashing in a bad spot could respawn you in the same spot over and over. Now you are put back on a safe spot nearby.',
     post: "🚵 MUDRIDER WORLD: MULTIPLAYER!\n\n👥 Ride the same course with up to 15 riders\n🏆 Score races: most style points by the finish wins\n🌲 Jump Park, Training Hall and Harbour Yard: just ride together\n🛠️ Fixed the crash-respawn loop: you now respawn on a safe spot nearby\n\nPress Multiplayer on the home screen!",
   },

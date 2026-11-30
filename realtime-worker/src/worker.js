@@ -52,6 +52,7 @@ export default {
     if (url.pathname === '/notice') return siteNotice(req, env);
     if (url.pathname.startsWith('/kd/')) return krill(req, env, url);
     if (url.pathname.startsWith('/ttt/')) return turnBoard(req, env, url);
+    if (url.pathname.startsWith('/mr/')) return mudBoard(req, env, url);
     if (url.pathname.startsWith('/sp/')) return sprout(req, env, url);
     if (url.pathname.startsWith('/ct/')) return closingTime(req, env, url);
     if (url.pathname.startsWith('/clips/')) return clips(req, env, url);
@@ -2031,6 +2032,41 @@ async function turnBoard(req, env, url) {
   }
   return out({ error: 'not_found' }, 404);
 }
+// MudRider World leaderboards (2026-11-30): each player's best score on each course, with that run's time and when it
+// was set. Any finished, non-practice run counts (solo or multiplayer); the game sends it with the account token.
+// One Tally object 'mr-board': 'mr:<course>' = [{ d, sc, ms, cr, at }], best score first (a tie goes to the faster run).
+//   GET  /mr/boards               -> { boards: { <course>: { n, top: { d, sc, ms, at } } } }   (every course, for the list)
+//   GET  /mr/board?s=<course>     -> { list: [{ d, sc, ms, cr, at }], n }   (everyone on it, best first)
+//   POST /mr/run {s, sc, ms, cr}  (Authorization: Bearer <token>) -> { rank, best, n }
+const MR_COURSES = ['ground', 'city', 'shore', 'rampage', 'valparaiso', 'snow', 'natural', 'dream', 'aline', 'skills', 'hall', 'harbor'], MR_KEEP = 500;
+async function mudBoard(req, env, url) {
+  const origin = req.headers.get('Origin') || '';
+  if (!ACCT_ORIGINS.includes(origin)) return new Response('only available on the official website', { status: 403 });
+  const cors = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'content-type, authorization', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Max-Age': '86400', 'Vary': 'Origin' };
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  const out = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { ...cors, 'content-type': 'application/json' } });
+  const route = url.pathname.slice(4), tally = env.TALLY.get(env.TALLY.idFromName('mr-board'));
+  const call = async body => { const r = await tally.fetch(new Request('https://tally/mr-' + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })); return new Response(r.body, { status: r.status, headers: { ...cors, 'content-type': 'application/json' } }); };
+  if (route === 'boards' && req.method === 'GET') return call({});
+  if (route === 'board' && req.method === 'GET') {
+    const s = url.searchParams.get('s') || '';
+    if (!MR_COURSES.includes(s)) return out({ error: 'bad' }, 400);
+    return call({ s });
+  }
+  if (route === 'run' && req.method === 'POST') {
+    if (+(req.headers.get('content-length') || 0) > 1024) return out({ error: 'bad' }, 400);
+    let b; try { b = await req.json(); } catch (e) { return out({ error: 'bad' }, 400); }
+    const auth = req.headers.get('authorization') || '', nm = auth.replace(/^Bearer\s+/i, '').split('.')[0] || '';
+    if (!NAME_RE.test(nm)) return out({ error: 'auth' }, 401);
+    const w = await env.ACCOUNTS.get(env.ACCOUNTS.idFromName('u:' + nm.toLowerCase())).fetch(new Request('https://acct/whoami', { headers: { authorization: auth } }));
+    const who = w.ok ? await w.json().catch(() => ({})) : {};
+    if (!who.name) return out({ error: 'auth' }, 401);
+    const sc = Math.round(+b.sc), ms = Math.round(+b.ms), cr = Math.max(0, Math.min(9999, Math.round(+b.cr || 0)));
+    if (!MR_COURSES.includes(b.s) || !(sc >= 0 && sc <= 1e7) || !(ms >= 1000 && ms <= 7200000)) return out({ error: 'bad' }, 400);
+    return call({ s: b.s, sc, ms, cr, d: who.name });
+  }
+  return out({ error: 'not_found' }, 404);
+}
 export class Tally extends DurableObject {
   async fetch(req) {
     const route = new URL(req.url).pathname.slice(1), S = this.ctx.storage, b = await req.json().catch(() => ({}));
@@ -2106,6 +2142,22 @@ export class Tally extends DurableObject {
       await S.put('lb:' + b.s, list);
       const k = list.findIndex(e => e.d === b.d && e.n === b.n && e.ms === b.ms);
       return j({ rank: k >= 0 ? k + 1 : 0, best: b.ms });
+    }
+    if (route === 'mr-boards') {
+      const m = await S.get(MR_COURSES.map(c => 'mr:' + c)), boards = {};
+      for (const c of MR_COURSES) { const l = m.get('mr:' + c) || []; boards[c] = { n: l.length, top: l[0] || null }; }
+      return j({ boards });
+    }
+    if (route === 'mr-board') { const l = (await S.get('mr:' + b.s)) || []; return j({ list: l, n: l.length }); }
+    if (route === 'mr-run') { // one entry per rider, keeping their best score
+      const list = (await S.get('mr:' + b.s)) || [], me = b.d.toLowerCase(), i = list.findIndex(e => e.d.toLowerCase() === me);
+      if (i >= 0 && (list[i].sc > b.sc || (list[i].sc === b.sc && list[i].ms <= b.ms))) return j({ rank: i + 1, best: list[i].sc, n: list.length });
+      if (i >= 0) list.splice(i, 1);
+      list.push({ d: b.d, sc: b.sc, ms: b.ms, cr: b.cr, at: Date.now() });
+      list.sort((x, y) => y.sc - x.sc || x.ms - y.ms || x.at - y.at); list.length = Math.min(list.length, MR_KEEP);
+      await S.put('mr:' + b.s, list);
+      const k = list.findIndex(e => e.d.toLowerCase() === me);
+      return j({ rank: k + 1, best: b.sc, n: list.length });
     }
     if (route.startsWith('sp-')) return spTally(route.slice(3), b, S, j);
     if (route.startsWith('ct-')) return ctTally(route.slice(3), b, S, j);
