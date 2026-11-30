@@ -34,7 +34,7 @@ window.GAMES = [
     path: 'mud-rider/index.html',
     thumb: 'mud-rider/thumb.jpg',
     added: '2026-11-29T12:00:00+11:00',
-    updated: '2026-11-30T18:00:00+11:00',
+    updated: '2026-11-30T21:00:00+11:00',
     stat() { return null; },
   },
   {
@@ -530,6 +530,9 @@ window.COMING_SOON = [
 ];
 
 window.NEWS = [
+  { date: '2026-11-30', game: 'mud-rider', imgs: ['mud-rider/thumb.jpg'], headline: 'MudRider World: live race scores, all in English', text: 'MudRider World update. Multiplayer: riders who joined a lobby now always get their points. Before, a joiner who pressed START while waiting for the others had their run left out. Now START waits for everyone, and the race panel updates everyone\'s score several times a second, so you can always see if you are ahead or behind. The game is now fully in English: every sign, sponsor board, park name and message, with no language switch. It also loads faster, as a leftover download was taken out of it.',
+    post: "🚵 MUDRIDER WORLD UPDATE\n\n🏁 Multiplayer: everyone who joins a lobby now gets their points\n📊 Live race scores for everyone, several times a second: see if you're ahead or behind\n🔤 Fully in English: every sign, board and message\n⚡ Loads faster\n\nGrab a friend and race!",
+  },
   { date: '2026-11-30', game: 'polytrack', text: 'PolyTrack by Kodub is now on the arcade. Build tracks, race ghosts and shave fractions off your best time in this low-poly precision racer.' },
   { date: '2026-11-30', game: 'mud-rider', imgs: ['mud-rider/thumb.jpg'], headline: 'MudRider World: leaderboards and time of day', text: 'MudRider World has leaderboards. Press Leaderboard on the home screen to see every course and who leads it, then pick a course to see every rider\'s best score, that run\'s time and when it was set. Every finished run counts, solo or multiplayer. In multiplayer lobbies the host now picks the time of day (day, dusk, night or fog) with a slider, and everyone rides at that time.',
     post: "🏆 MUDRIDER WORLD: LEADERBOARDS!\n\n📋 Every course has a leaderboard: each rider's best score, the time and the date\n🌙 Multiplayer hosts pick the time of day (day, dusk, night or fog) and everyone rides at that time\n\nPress Leaderboard on the home screen and get your name on top!",
