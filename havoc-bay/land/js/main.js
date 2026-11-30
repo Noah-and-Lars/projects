@@ -110,6 +110,9 @@ async function boot() {
   } else {
     game.area = await Battleground.create(scene, game.physics, quality, setLoading);
   }
+  if (game.area.atmosphere) {
+    game.graphics.setAtmosphere(game.area.atmosphere);
+  }
   game.puffs = new Puffs(scene, 300);
   game.tracers = new Tracers(scene, 48);
   game.soldier = new Soldier(game.physics, scene);
@@ -457,7 +460,7 @@ function frame(dt) {
   game.puffs.update(dt);
   updateCamera(dt);
   if (game.area.frame) {
-    game.area.frame(game.graphics.camera.position);
+    game.area.frame(game.graphics.camera, dt);
   }
   updateHud(dt);
   if (game.state === 'map' && game.mapView) {
@@ -730,8 +733,9 @@ function exposeTestHooks() {
     render() {
       updateCamera(0);
       if (game.area.frame) {
+        game.graphics.camera.updateMatrixWorld();
         for (let i = 0; i < 40; i++) {
-          game.area.frame(game.graphics.camera.position);
+          game.area.frame(game.graphics.camera, 0);
         }
       }
       updateHud(0);

@@ -8,14 +8,15 @@ and High, then a commit.
 |---|---|---|
 | 1 | Mode setup, test terrain, on-foot player and rifle | Done (owner playtested 2026-11-30) |
 | 2a | Map layout: the ground (terrain, river, roads, bridges, runways, points, spawns) | Built (owner: ground looked too flat; fixed in 2b) |
-| 2b | Map layout: villages, ruined town, base buildings, trees, hedges, ground look | Built, waiting for playtest |
+| 2b | Map layout: villages, ruined town, base buildings, trees, hedges, ground look | Built (owner: too slow, a bit empty; fixed in 2c) |
+| 2c | Speed fix and a war-torn battlefield (craters, wrecks, trenches, smoke) | Built, waiting for playtest |
 | 3 | Humvee | – |
 | 4 | Tank, RPG-7 and repair tool | – |
 | 5 | Jet flight only (test area) | – |
 | 6 | Jet weapons and damage | – |
 | 7 | Objectives and the Red vs Blue loop | – |
 | 8 | Bots | – |
-| 9 | War-torn visuals | – |
+| 9 | Battle effects and polish (static war damage moved to 2c) | – |
 | 10 | Online | – |
 | 11 | Touch controls | – |
 | 12 | Release | – |
@@ -73,6 +74,25 @@ and High, then a commit.
 - Checks still all pass (roads clear, 42 spawn spots clear). Worst case of four spots, draw calls
   / triangles: Low 86 / 589k, Medium 130 / 892k, High 187 / 1.23M (budget 300 / 1.5M).
 - The owner walks it and flies over it with a debug camera.
+
+### 2c. Speed fix and a war-torn battlefield
+
+- Owner's playtest of 2b: under 30 fps on Medium (RTX 3060 Ti, Ryzen 5 5500), and a bit empty;
+  owner wants the map war-torn.
+- The slowness was physics, not graphics: 52,000 separate static box colliders made each Rapier
+  step take 31 ms. They are now merged into 666 triangle-mesh colliders (`Physics.batchBox` /
+  `flushBatches`): 0.25 ms. A whole frame is about 1.5 ms of CPU.
+- War damage, strongest along the river and round the contested points, none at the bases
+  (`war.js` `damageAt`), point-symmetric: 3,400 shell and bomb craters baked into the terrain,
+  scorched and burnt ground, dried grass, shattered trees and stumps, more gaps in the hedges,
+  damaged villages near the front.
+- `warProps.js`: 120 burnt-out wrecks (trucks, APCs, tanks, built from simple shapes) on road
+  verges and in fields, tank traps at the bridge approaches, zig-zag trench berms with sandbags
+  along both banks and round Bramley and Dunmore, barbed wire, foxholes. All keep clear of roads,
+  water, spawns, flags and buildings.
+- 26 smoke columns from wrecks and ruins (`../smoke.js`), and smoky war-time haze and sky.
+- Checks all pass. Worst case draw calls / triangles: Low 100 / 591k, Medium 167 / 892k,
+  High 224 / 1.23M.
 
 ## 3. Humvee
 

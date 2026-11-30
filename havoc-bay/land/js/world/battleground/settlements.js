@@ -476,8 +476,11 @@ export function buildSettlements(scene, terrain, physics) {
       setbackVar: 4,
       type: villageType,
     });
-  const A = village('A', 101);
-  const B = village('B', 202);
+  // Villages nearer the front have taken a beating.
+  const damaged = (list) =>
+    list.map((h) => ({ ...h, ruin: Math.max(h.ruin, Math.min(0.75, terrain.damageAt(h.x, h.z) * 0.9 - 0.12)) }));
+  const A = damaged(village('A', 101));
+  const B = damaged(village('B', 202));
   stats.villages.A = A.length;
   stats.villages.B = B.length;
   build(A, true, 1);
@@ -516,6 +519,7 @@ export function buildSettlements(scene, terrain, physics) {
     }
   }
   stats.houses = all.length;
+  stats.list = all;
   return stats;
 }
 

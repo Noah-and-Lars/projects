@@ -89,23 +89,39 @@ export class Graphics {
     window.addEventListener('resize', () => this.resize());
   }
 
-  makeSky() {
-    const geo = new THREE.SphereGeometry(1, 24, 12);
+  paintSky(geo, top, horizon) {
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
     const c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i);
       const t = Math.pow(Math.max(0, y), 0.55);
-      c.copy(SKY_HORIZON).lerp(SKY_TOP, t);
+      c.copy(horizon).lerp(top, t);
       if (y < 0) {
-        c.copy(SKY_HORIZON);
+        c.copy(horizon);
       }
       colors[i * 3] = c.r;
       colors[i * 3 + 1] = c.g;
       colors[i * 3 + 2] = c.b;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  }
+
+  // A map's own weather: { fog, skyTop, skyHorizon, sun, sunIntensity, hemiSky, hemiGround, hemiIntensity }.
+  setAtmosphere(a) {
+    this.scene.fog.color.set(a.fog);
+    this.scene.background.set(a.fog);
+    this.paintSky(this.sky.geometry, new THREE.Color(a.skyTop), new THREE.Color(a.skyHorizon));
+    this.sun.color.set(a.sun);
+    this.sun.intensity = a.sunIntensity;
+    this.hemi.color.set(a.hemiSky);
+    this.hemi.groundColor.set(a.hemiGround);
+    this.hemi.intensity = a.hemiIntensity;
+  }
+
+  makeSky() {
+    const geo = new THREE.SphereGeometry(1, 24, 12);
+    this.paintSky(geo, SKY_TOP, SKY_HORIZON);
     const mat = new THREE.MeshBasicMaterial({
       vertexColors: true,
       side: THREE.BackSide,

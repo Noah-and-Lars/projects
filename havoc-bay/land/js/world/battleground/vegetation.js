@@ -69,16 +69,36 @@ function makeShapes() {
   hg.translate(0, 0.5, 0);
   hg.computeVertexNormals();
   const hedge = colored(hg, 0x52733a);
-  for (const g of [oak, poplar, pine, hedge]) {
+  // Shell-shattered tree: a bare grey trunk with a couple of broken limbs; and a burnt stump.
+  const limb = (len, r, x, y, z, rz, rx) => {
+    const g = new THREE.CylinderGeometry(r * 0.6, r, len, 5, 1, true);
+    g.translate(0, len / 2, 0);
+    g.rotateZ(rz);
+    g.rotateX(rx);
+    g.translate(x, y, z);
+    return colored(g, 0x4b4741);
+  };
+  const deadTrunk = new THREE.CylinderGeometry(0.16, 0.3, 5.5, 6, 1, true);
+  deadTrunk.translate(0, 2.75, 0);
+  const dead = mergeGeometries([
+    colored(deadTrunk, 0x4b4741),
+    limb(2.2, 0.12, 0, 3.6, 0, 0.9, 0.2),
+    limb(1.6, 0.1, 0, 4.4, 0, -1.0, -0.3),
+    limb(1.2, 0.08, 0, 2.6, 0, 0.3, 1.1),
+  ]);
+  const stumpG = new THREE.CylinderGeometry(0.3, 0.38, 1.4, 6, 1, false);
+  stumpG.translate(0, 0.7, 0);
+  const stump = colored(stumpG, 0x2e2a26);
+  for (const g of [oak, poplar, pine, hedge, dead, stump]) {
     g.computeVertexNormals();
   }
-  return { oak, poplar, pine, hedge };
+  return { oak, poplar, pine, hedge, dead, stump };
 }
 
 // ---------- placement ----------
 
 export class Vegetation {
-  constructor(scene, terrain, physics, quality) {
+  constructor(scene, terrain, physics, quality, extraAvoid) {
     this.scene = scene;
     this.terrain = terrain;
     this.physics = physics;
@@ -91,6 +111,7 @@ export class Vegetation {
       ...SPAWNS.map((s) => ({ x: s.x, z: s.z, r: 14 })),
       ...POINT_SPAWNS.map((s) => ({ x: s.x, z: s.z, r: 10 })),
       ...POINTS.filter((p) => p.flag).map((p) => ({ x: p.flag.x, z: p.flag.z, r: 8 })),
+      ...(extraAvoid || []),
     ];
     this.place();
     this.buildMeshes();
@@ -102,7 +123,7 @@ export class Vegetation {
     const key = ix * 100 + iz;
     let c = this.cells.get(key);
     if (!c) {
-      c = { ix, iz, oak: [], poplar: [], pine: [], hedge: [], meshes: [], cx: -AREA + (ix + 0.5) * CELL, cz: -AREA + (iz + 0.5) * CELL };
+      c = { ix, iz, oak: [], poplar: [], pine: [], dead: [], stump: [], hedge: [], meshes: [], cx: -AREA + (ix + 0.5) * CELL, cz: -AREA + (iz + 0.5) * CELL };
       this.cells.set(key, c);
     }
     return c;
@@ -137,9 +158,15 @@ export class Vegetation {
     if (!this.treeOk(x, z, 3)) {
       return;
     }
+    // Near the front, shellfire has shattered or burnt many trees.
+    const dmg = this.terrain.damageAt(x, z);
+    const r = rand();
+    if (r < dmg * 0.55) {
+      kind = r < dmg * 0.22 ? 'stump' : 'dead';
+    }
     const y = this.terrain.sample(x, z) - 0.15;
     this.cellOf(x, z)[kind].push({ x, y, z, s, ry: rand() * Math.PI * 2, tint: 0.82 + rand() * 0.36 });
-    const trunkH = kind === 'poplar' ? 2.2 : 3.0;
+    const trunkH = kind === 'poplar' ? 2.2 : kind === 'stump' ? 1.4 : kind === 'dead' ? 5 : 3.0;
     this.physics.batchBox(x, y + (trunkH * s) / 2, z, 0.25 * s, (trunkH * s) / 2, 0.25 * s, null, {
       kind: 'static',
       surface: 'wood',
@@ -168,6 +195,10 @@ export class Vegetation {
             const mx = seg.a.x + (seg.b.x - seg.a.x) * ((t0 + t1) / 2);
             const mz = seg.a.z + (seg.b.z - seg.a.z) * ((t0 + t1) / 2);
             if (t.hedgeMask(mx, mz) < 0.5 || !this.treeOk(mx, mz, 6)) {
+              continue;
+            }
+            // Shellfire has torn more gaps in the hedges near the front.
+            if (rand() < t.damageAt(mx, mz) * 0.4) {
               continue;
             }
             const plen = len / n + 0.6;
@@ -252,7 +283,7 @@ export class Vegetation {
     const scl = new THREE.Vector3();
     const col = new THREE.Color();
     for (const c of this.cells.values()) {
-      for (const kind of ['oak', 'poplar', 'pine', 'hedge']) {
+      for (const kind of ['oak', 'poplar', 'pine', 'dead', 'stump', 'hedge']) {
         const list = c[kind];
         if (!list.length) {
           continue;

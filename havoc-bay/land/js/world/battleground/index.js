@@ -11,6 +11,8 @@ import { WORLD, SPAWNS, GROUND_BOUNDS } from './layout.js';
 import { Vegetation } from './vegetation.js';
 import { GrassTufts } from '../grass.js';
 import { buildSettlements } from './settlements.js';
+import { WarProps } from './warProps.js';
+import { SmokeColumns } from '../smoke.js';
 import {
   buildRoadMesh,
   buildBridges,
@@ -40,6 +42,17 @@ export class Battleground {
     const s = SPAWNS.find((p) => p.team === 0 && p.type === 'infantry');
     this.spawn = { x: s.x, z: s.z, yaw: s.yaw };
     this.boundary = Math.max(GROUND_BOUNDS.x, GROUND_BOUNDS.z);
+    // War-time weather: smoky haze, a greyer sky, a weaker, warmer sun.
+    this.atmosphere = {
+      fog: 0xb4ae9f,
+      skyTop: 0x7d8fa0,
+      skyHorizon: 0xc3bcab,
+      sun: 0xffdcb0,
+      sunIntensity: 2.8,
+      hemiSky: 0xb8c0c4,
+      hemiGround: 0x4a4430,
+      hemiIntensity: 0.68,
+    };
     this.titleView = { pos: new THREE.Vector3(700, 300, 1700), target: new THREE.Vector3(-100, 20, 100) };
   }
 
@@ -119,11 +132,25 @@ export class Battleground {
     this.settlements = buildSettlements(this.scene, terrain, this.physics);
     this.timings.settlements = Math.round(performance.now() - t4);
 
+    await tick('Leaving the scars of the fighting…');
+    const t5 = performance.now();
+    this.war = new WarProps(this.scene, terrain, this.physics, quality, this.settlements.list);
+    this.timings.war = Math.round(performance.now() - t5);
+
     await tick('Planting hedgerows and woods…');
     const t3 = performance.now();
-    this.veg = new Vegetation(this.scene, terrain, this.physics, quality);
+    const houseCircles = this.settlements.list.map((h) => ({ x: h.x, z: h.z, r: h.rad + 3 }));
+    this.veg = new Vegetation(this.scene, terrain, this.physics, quality, [...this.war.avoidCircles(), ...houseCircles]);
     this.timings.vegetation = Math.round(performance.now() - t3);
     this.grass = new GrassTufts(this.scene, terrain, quality);
+
+    // Smoke from some of the wrecks and the worst-hit ruins in the town and front villages.
+    const spots = [...this.war.smokeSpots];
+    const ruins = this.settlements.list.filter((h) => h.ruin > 0.55 && h.z > 0).sort((a, b) => b.ruin - a.ruin).slice(0, 5);
+    for (const h of ruins) {
+      spots.push({ x: h.x, y: h.floorY + 3, z: h.z, size: 1.2 }, { x: -h.x, y: h.floorY + 3, z: -h.z, size: 1.2 });
+    }
+    this.smoke = new SmokeColumns(this.scene, spots, quality);
     // Merge all the static boxes into a few triangle-mesh colliders (fast physics).
     this.colliderStats = this.physics.flushBatches();
     this.timings.total = Math.round(performance.now() - t0);
@@ -133,6 +160,8 @@ export class Battleground {
     this.lod.splitK = LOD_SPLIT[q] || LOD_SPLIT.medium;
     this.veg.setQuality(q);
     this.grass.setQuality(q);
+    this.war.setQuality(q);
+    this.smoke.setQuality(q);
   }
 
   heightAt(x, z) {
@@ -150,10 +179,13 @@ export class Battleground {
     // Nothing moves on this map yet.
   }
 
-  // Once per rendered frame: choose terrain detail around the camera.
-  frame(camPos) {
-    this.lod.update(camPos);
-    this.veg.update(camPos);
-    this.grass.update(camPos);
+  // Once per rendered frame: terrain detail, what's in draw range, smoke.
+  frame(camera, dt) {
+    const p = camera.position;
+    this.lod.update(p);
+    this.veg.update(p);
+    this.grass.update(p);
+    this.war.update(p);
+    this.smoke.update(dt || 0, camera);
   }
 }

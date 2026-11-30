@@ -834,6 +834,11 @@ check `npx wrangler deployments status --name arcade-realtime` against the repo:
   hedges instanced per 600 m cell, draw distances in `VEG_DIST`), `../grass.js` (tufts round the camera), `../groundDetail.js`
   (canvas detail and normal maps on the terrain material), `settlements.js` (villages A and B mirrored to E and D, the town's
   south bank mirrored to the north, base buildings, perimeter walls with road gaps). Point spawns are point-symmetric too.
+  Phase 2c: static colliders go through `Physics.batchBox` and are merged by `flushBatches()` into triangle meshes (52k
+  separate boxes made each physics step 31 ms; never add thousands of individual colliders). War damage: `war.js`
+  (`damageAt`, craters baked into the height function), `warProps.js` (wrecks, tank traps, trench berms, wire, foxholes),
+  `../smoke.js` (one-draw-call smoke columns with vertex alpha), and `Battleground.atmosphere` applied by
+  `Graphics.setAtmosphere`.
 - `turn-turn-turn/`: Turn! Turn! TURN! (1.0, 2026-11-08), a two-player co-op dirt rally (Three.js r128 copied from Havoc Bay).
   1.3 (2026-11-12): 10 long stages in `STAGES` (`long: 1`, 6.2-8.6 km) with their own hill model in buildStage: `relief`,
   `wave`, `trend` (overall climb/drop), `grade` (max slope), `crests` (gaussian brows, added to `jumps` so they're called

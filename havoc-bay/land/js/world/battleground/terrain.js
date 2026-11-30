@@ -7,6 +7,7 @@ import { makeNoise2D, fbm, smoothstep, clamp, lerp } from '../../core/mathx.js';
 import { smoothPoints, resample, LineIndex } from '../polyline.js';
 import { WORLD, BASES, POINTS, RIVER, allRoads } from './layout.js';
 import { fieldAt, hedgeDistance, WOODLAND } from './fields.js';
+import { damageAt, makeCraters } from './war.js';
 
 const WATER = WORLD.waterY;
 const BANK = WATER + 2.2;
@@ -55,6 +56,12 @@ export class BattleTerrain {
     this.buildRiver();
     this.buildZones();
     this.buildRoads();
+    // Shell craters (they keep clear of roads, spawns and the river).
+    this.craters = makeCraters(this);
+  }
+
+  damageAt(x, z) {
+    return damageAt(this, x, z);
   }
 
   // ---------- the height function, in layers ----------
@@ -150,6 +157,7 @@ export class BattleTerrain {
     let h = this.withValley(x, z, this.withZones(x, z, this.natural(x, z)), d);
     const r = this.roadIndex.nearest(x, z, ROAD_FADE, this.notBridge);
     h += this.bank(x, z, r, d);
+    h += this.craters.height(x, z);
     if (r) {
       const road = r.line;
       const half = road.width / 2;
@@ -516,6 +524,20 @@ export class BattleTerrain {
     if (f.crop !== WOODLAND && Math.min(f.eu, f.ev) < 3.5) {
       mix(out, MARGIN, 0.85);
     }
+    // War: trampled, dried-out ground along the front, burnt patches, scorched craters.
+    const dmg = this.damageAt(x, z);
+    if (dmg > 0.05) {
+      mix(out, DRY, dmg * 0.35);
+      const patch = this.nB(x / 85 + 3.3, z / 85 - 1.7) * 0.5 + 0.5;
+      const burnt = smoothstep(0.58, 0.72, patch) * smoothstep(0.25, 0.6, dmg);
+      if (burnt > 0) {
+        mix(out, BURNT, burnt * 0.85);
+      }
+    }
+    const sc = this.craters.scorch(x, z);
+    if (sc > 0) {
+      mix(out, CRATER, sc * 0.9);
+    }
     // Mown grass at bases, villages and the town.
     let mown = 0;
     for (const zn of this.zones) {
@@ -525,7 +547,8 @@ export class BattleTerrain {
       }
     }
     if (mown > 0) {
-      mix(out, MOWN, mown * 0.85);
+      // Fought-over villages and the town aren't neat lawns any more.
+      mix(out, MOWN, mown * 0.85 * (1 - dmg * 0.8));
     }
     // River banks: mud and reeds.
     const dr = this.riverDist(x, z);
@@ -573,9 +596,12 @@ const SOIL = [0.45, 0.38, 0.26];
 const ROCK = [0.45, 0.43, 0.38];
 const FAR = [0.3, 0.38, 0.22];
 const RIVERBED = [0.3, 0.27, 0.2];
+const DRY = [0.47, 0.45, 0.29];
+const BURNT = [0.2, 0.18, 0.14];
+const CRATER = [0.27, 0.22, 0.16];
 
 // The palette above is written as screen (sRGB) colours; the renderer works in linear light.
-for (const list of [CROPS, [MARGIN, MOWN, MUD, REEDS, VERGE, SOIL, ROCK, FAR, RIVERBED]]) {
+for (const list of [CROPS, [MARGIN, MOWN, MUD, REEDS, VERGE, SOIL, ROCK, FAR, RIVERBED, DRY, BURNT, CRATER]]) {
   for (const c of list) {
     for (let i = 0; i < 3; i++) {
       c[i] = Math.pow(c[i], 2.2);
