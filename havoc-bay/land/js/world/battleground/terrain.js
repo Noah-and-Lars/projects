@@ -6,6 +6,7 @@
 import { makeNoise2D, fbm, smoothstep, clamp, lerp } from '../../core/mathx.js';
 import { smoothPoints, resample, LineIndex } from '../polyline.js';
 import { WORLD, BASES, POINTS, RIVER, allRoads } from './layout.js';
+import { fieldAt, hedgeDistance, WOODLAND } from './fields.js';
 
 const WATER = WORLD.waterY;
 const BANK = WATER + 2.2;
@@ -13,10 +14,12 @@ const DECK = BANK + 0.8;
 const ROAD_FADE = 16;
 const MAX_GRADE = 0.1;
 const BRIDGE_PAD = 7;
+const BANK_H = 0.75;
 
 const RIDGES = [
   { ax: -1950, az: 950, bx: -850, bz: 620, h: 16, w: 170 },
   { ax: 700, az: 900, bx: 1500, bz: 1250, h: 12, w: 150 },
+  { ax: -2100, az: 1700, bx: -1300, bz: 2050, h: 18, w: 140 },
 ];
 
 export const TERRAIN_CONST = { WATER, BANK, DECK, ROAD_FADE, MAX_GRADE };
@@ -47,6 +50,8 @@ export class BattleTerrain {
     this.coarseN = WORLD.size / WORLD.coarseCell;
     this.coarseHalf = WORLD.size / 2;
 
+    this.field = {};
+    this.zoneW = 0;
     this.buildRiver();
     this.buildZones();
     this.buildRoads();
@@ -56,7 +61,7 @@ export class BattleTerrain {
 
   noiseHalf(x, z) {
     let h = fbm(this.nA, x / 1500, z / 1500, 4) * 56;
-    h += fbm(this.nB, x / 380, z / 380, 3) * 9;
+    h += fbm(this.nB, x / 380, z / 380, 3) * 13;
     h += this.nC(x / 90, z / 90) * 1.1;
     return h;
   }
@@ -82,6 +87,7 @@ export class BattleTerrain {
   }
 
   withZones(x, z, h) {
+    let strongest = 0;
     for (const zn of this.zones) {
       let d;
       if (zn.rect) {
@@ -92,8 +98,12 @@ export class BattleTerrain {
       if (d < zn.fade) {
         const w = 1 - smoothstep(0, zn.fade, d);
         h = lerp(h, zn.h, w);
+        if (w > strongest) {
+          strongest = w;
+        }
       }
     }
+    this.zoneW = strongest;
     return h;
   }
 
@@ -139,6 +149,7 @@ export class BattleTerrain {
     const d = this.riverDist(x, z);
     let h = this.withValley(x, z, this.withZones(x, z, this.natural(x, z)), d);
     const r = this.roadIndex.nearest(x, z, ROAD_FADE, this.notBridge);
+    h += this.bank(x, z, r, d);
     if (r) {
       const road = r.line;
       const half = road.width / 2;
@@ -147,6 +158,50 @@ export class BattleTerrain {
       h = lerp(h, rh, w);
     }
     return Math.min(h, this.channel(d));
+  }
+
+  // Earth bank under a hedgerow: a 0.75 m ridge about 4 m wide, kept off roads, villages,
+  // bases and the river (where there are no hedges either; see hedgeMask).
+  bank(x, z, road, riverD) {
+    if (Math.abs(x) > this.fineHalf - 20 || Math.abs(z) > this.fineHalf - 20) {
+      return 0;
+    }
+    if (this.zoneW > 0.02 || riverD < 70) {
+      return 0;
+    }
+    const f = fieldAt(x, z, this.field);
+    if (f.eu > 3 && f.ev > 3) {
+      return 0;
+    }
+    const hd = hedgeDistance(f);
+    if (hd > 2.6) {
+      return 0;
+    }
+    let k = 1 - smoothstep(0.7, 2.6, hd);
+    if (road) {
+      k *= smoothstep(10, ROAD_FADE, road.d);
+    }
+    k *= smoothstep(70, 100, riverD);
+    return BANK_H * k;
+  }
+
+  // 1 where a hedge may stand at (x, z), 0 where it mustn't (roads, villages, bases, river).
+  hedgeMask(x, z) {
+    if (Math.abs(x) > this.fineHalf - 20 || Math.abs(z) > this.fineHalf - 20) {
+      return 0;
+    }
+    this.withZones(x, z, 0);
+    if (this.zoneW > 0.02) {
+      return 0;
+    }
+    if (this.riverDist(x, z) < 100) {
+      return 0;
+    }
+    const r = this.roadIndex.nearest(x, z, ROAD_FADE + 2);
+    if (r && r.d < 12) {
+      return 0;
+    }
+    return 1;
   }
 
   // ---------- river ----------
@@ -446,34 +501,19 @@ export class BattleTerrain {
 
   colorAt(x, z, h, ny, out) {
     const nF = this.nF;
-    // Patchwork fields: a rotated grid per 900 m region, one crop per field.
-    const rx = Math.floor(x / 900);
-    const rz = Math.floor(z / 900);
-    const ang = (((rx * 73856093) ^ (rz * 19349663)) & 1023) / 1023 * 0.9 - 0.45;
-    const ca = Math.cos(ang);
-    const sa = Math.sin(ang);
-    const u = x * ca - z * sa;
-    const v = x * sa + z * ca;
-    const fw = 170;
-    const fd = 115;
-    const fi = Math.floor(u / fw);
-    const fj = Math.floor(v / fd);
-    const hash = ((fi * 92837111) ^ (fj * 689287499) ^ (rx * 283923481)) >>> 0;
-    const crop = hash % 7;
-    const pal = CROPS[crop];
+    const f = fieldAt(x, z, this.field);
+    const pal = CROPS[f.crop];
     out.r = pal[0];
     out.g = pal[1];
     out.b = pal[2];
     // Furrows and wear inside the field.
-    const stripe = crop === 3 || crop === 4 ? 0.06 * Math.sin(u * 1.6) : 0;
+    const stripe = f.crop === 3 || f.crop === 4 ? 0.06 * Math.sin(f.u * 1.6) : 0;
     const wear = nF(x / 30, z / 30) * 0.07 + stripe;
     out.r *= 1 + wear;
     out.g *= 1 + wear;
     out.b *= 1 + wear;
-    // Field margins (grass strips where hedges will stand).
-    const eu = Math.min(u - fi * fw, (fi + 1) * fw - u);
-    const ev = Math.min(v - fj * fd, (fj + 1) * fd - v);
-    if (Math.min(eu, ev) < 3.5) {
+    // Field margins (grass strips along the edges), except round woods.
+    if (f.crop !== WOODLAND && Math.min(f.eu, f.ev) < 3.5) {
       mix(out, MARGIN, 0.85);
     }
     // Mown grass at bases, villages and the town.
@@ -522,6 +562,7 @@ const CROPS = [
   [0.52, 0.47, 0.3],
   [0.33, 0.45, 0.2],
   [0.48, 0.5, 0.24],
+  [0.24, 0.31, 0.15],
 ];
 const MARGIN = [0.3, 0.4, 0.19];
 const MOWN = [0.42, 0.55, 0.26];

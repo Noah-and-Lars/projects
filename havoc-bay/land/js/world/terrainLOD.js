@@ -18,6 +18,8 @@ export class TerrainLOD {
     this.splitK = opts.splitK || 1.6;
     this.buildsPerFrame = opts.buildsPerFrame || 3;
     this.material = opts.material;
+    // Detail texture repeats every 1 / uvScale metres.
+    this.uvScale = opts.uvScale || 1 / 7;
     this.cache = new Map();
     this.queue = [];
     this.queued = new Set();
@@ -172,6 +174,8 @@ export class TerrainLOD {
     const pos = new Float32Array(total * 3);
     const nrm = new Float32Array(total * 3);
     const col = new Float32Array(total * 3);
+    const uvs = new Float32Array(total * 2);
+    const uvK = this.uvScale;
     const heights = new Float32Array(n * n);
     let minY = Infinity;
     let maxY = -Infinity;
@@ -215,9 +219,16 @@ export class TerrainLOD {
         nrm[v + 1] = ny;
         nrm[v + 2] = nz;
         src.colorAt(x, z, heights[j * n + i], ny, c, e);
-        col[v] = c.r;
-        col[v + 1] = c.g;
-        col[v + 2] = c.b;
+        // Hollows a little darker, crests a little lighter: reads as depth from any angle.
+        const h0 = heights[j * n + i];
+        const lap = (hl + hr + hd + hu - 4 * h0) / cell;
+        const shade = 1 - Math.max(-0.08, Math.min(0.22, lap * 0.6));
+        col[v] = c.r * shade;
+        col[v + 1] = c.g * shade;
+        col[v + 2] = c.b * shade;
+        const w = (j * n + i) * 2;
+        uvs[w] = x * uvK;
+        uvs[w + 1] = z * uvK;
       }
     }
     const idx = [];
@@ -247,6 +258,8 @@ export class TerrainLOD {
         col[d] = col[s];
         col[d + 1] = col[s + 1];
         col[d + 2] = col[s + 2];
+        uvs[sv * 2] = uvs[vi * 2];
+        uvs[sv * 2 + 1] = uvs[vi * 2 + 1];
         sv++;
       }
       for (let k = 0; k < list.length - 1; k++) {
@@ -276,6 +289,7 @@ export class TerrainLOD {
     geo.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, sv * 3), 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(nrm.subarray(0, sv * 3), 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col.subarray(0, sv * 3), 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs.subarray(0, sv * 2), 2));
     geo.setIndex(idx);
     geo.computeBoundingSphere();
     geo.computeBoundingBox();

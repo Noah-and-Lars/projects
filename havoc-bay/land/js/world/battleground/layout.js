@@ -207,21 +207,30 @@ export const SPAWNS = [
   ...blueSpawns().map((s) => ({ ...s, team: 1, ...mirror(s), yaw: mirrorYaw(s.yaw) })),
 ];
 
-// Infantry spawn spots at each capture point (used once a team holds it).
-export const POINT_SPAWNS = POINTS.flatMap((p) => {
+// Infantry spawn spots at each capture point (used once a team holds it). Like everything
+// else they are point-symmetric: Red's points get Blue's spots turned round.
+function pointSpawns(p) {
   if (p.kind === 'town') {
-    // The town sits on the river: one spot on each bank, one by the bridge.
+    // The town sits on the river: spots on each bank.
     return [
-      { point: p.id, type: 'infantry', x: -40, z: 85, radius: 2 },
-      { point: p.id, type: 'infantry', x: 40, z: -85, radius: 2 },
-      { point: p.id, type: 'infantry', x: 75, z: 70, radius: 2 },
+      { x: -40, z: 85 },
+      { x: 75, z: 70 },
+      { x: 40, z: -85 },
+      { x: -75, z: -70 },
     ];
   }
-  const r = 55;
   return [0, 1, 2].map((k) => {
     const a = (k / 3) * Math.PI * 2 + 0.6;
-    return { point: p.id, type: 'infantry', x: p.x + Math.cos(a) * r, z: p.z + Math.sin(a) * r, radius: 2 };
+    return { x: p.x + Math.cos(a) * 55, z: p.z + Math.sin(a) * 55 };
   });
+}
+
+const POINT_MIRROR = { D: 'B', E: 'A' };
+
+export const POINT_SPAWNS = POINTS.flatMap((p) => {
+  const src = POINT_MIRROR[p.id] ? POINTS.find((q) => q.id === POINT_MIRROR[p.id]) : p;
+  const spots = pointSpawns(src).map((s) => (src === p ? s : mirror(s)));
+  return spots.map((s) => ({ point: p.id, type: 'infantry', x: s.x, z: s.z, radius: 2 }));
 });
 
 // Typical speeds for the contact-time estimate (metres per second, on roads).

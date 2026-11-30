@@ -7,8 +7,8 @@ and High, then a commit.
 | # | Phase | Status |
 |---|---|---|
 | 1 | Mode setup, test terrain, on-foot player and rifle | Done (owner playtested 2026-11-30) |
-| 2a | Map layout: the ground (terrain, river, roads, bridges, runways, points, spawns) | Built, waiting for playtest |
-| 2b | Map layout: villages, ruined town, base buildings, trees and hedges | – |
+| 2a | Map layout: the ground (terrain, river, roads, bridges, runways, points, spawns) | Built (owner: ground looked too flat; fixed in 2b) |
+| 2b | Map layout: villages, ruined town, base buildings, trees, hedges, ground look | Built, waiting for playtest |
 | 3 | Humvee | – |
 | 4 | Tank, RPG-7 and repair tool | – |
 | 5 | Jet flight only (test area) | – |
@@ -53,12 +53,25 @@ and High, then a commit.
 - Travel by road from a base gate: nearest point 0.82 km (humvee 33 s), centre town 2.25 km
   (humvee 90 s, tank 3 min), the same for both teams.
 
-### 2b. What stands on it
+### 2b. What stands on it, and a less flat-looking ground
 
-- Villages at the capture points and the ruined town at Millbridge (enterable houses, walls with
-  gates where roads pass), base buildings and fences with gates, trees, copses and hedgerows.
-- The same checks again (roads still clear, spawns still clear), plus draw calls and triangles
-  within budget.
+- Ground look (the owner found 2a "very 2D"): a tiling grass-and-soil detail texture with a normal
+  map, hollows shaded darker, a lower sun with less flat sky light, earth banks under hedgerows,
+  a third ridge on each side and more medium-scale relief, grass tufts round the player (Medium
+  and High).
+- Farmland (`fields.js`): rotated field grids per 900 m region, crops, woods (about 1 field in 29),
+  hedgerows on 60% of field edges with gateway gaps.
+- About 20,000 trees (woods, hedgerow trees, poplar-lined roads, riverside trees, lone trees) and
+  23,000 hedge pieces, instanced per 600 m cell with solid trunks and hedges.
+- Villages (`settlements.js`): Ashford 16 buildings, Bramley 15 (Elmsworth and Dunmore are them
+  turned round): cottages, two-storey houses with stairs, barns, garden walls with gates. Every
+  building is checked against roads, water, spawns, flags and slope before it's placed.
+- Millbridge: 98 ruined town houses in rows along the streets on both banks, and a church with a
+  tower on each bank. The bridge ends and squares are kept open.
+- Bases: HQ, barracks, three hangars, a control tower, fuel tanks, and a perimeter blast wall with
+  gaps wherever a road passes (14 per base).
+- Checks still all pass (roads clear, 42 spawn spots clear). Worst case of four spots, draw calls
+  / triangles: Low 86 / 589k, Medium 130 / 892k, High 187 / 1.23M (budget 300 / 1.5M).
 - The owner walks it and flies over it with a debug camera.
 
 ## 3. Humvee

@@ -829,6 +829,11 @@ check `npx wrangler deployments status --name arcade-realtime` against the repo:
   gotchas found here: a vertical ray exactly through a heightfield vertex misses (`Physics.groundY` nudges and retries), and
   new colliders are invisible to queries until `updateSceneQueries` (`Physics.ensureQueries`). Flat strips (roads, water)
   must be wound facing up (`geomUtil.faceUp`); double-sided materials draw a downward-wound strip black.
+  Phase 2b: `fields.js` (farmland grid per 900 m region; the same hedge decision drives the earth banks in
+  `terrain.bank` and the hedges in `vegetation.js`, so pieces are clipped to their region), `vegetation.js` (trees and
+  hedges instanced per 600 m cell, draw distances in `VEG_DIST`), `../grass.js` (tufts round the camera), `../groundDetail.js`
+  (canvas detail and normal maps on the terrain material), `settlements.js` (villages A and B mirrored to E and D, the town's
+  south bank mirrored to the north, base buildings, perimeter walls with road gaps). Point spawns are point-symmetric too.
 - `turn-turn-turn/`: Turn! Turn! TURN! (1.0, 2026-11-08), a two-player co-op dirt rally (Three.js r128 copied from Havoc Bay).
   1.3 (2026-11-12): 10 long stages in `STAGES` (`long: 1`, 6.2-8.6 km) with their own hill model in buildStage: `relief`,
   `wave`, `trend` (overall climb/drop), `grade` (max slope), `crests` (gaussian brows, added to `jumps` so they're called

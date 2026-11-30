@@ -5,8 +5,12 @@
 import * as THREE from 'three';
 import { BattleTerrain } from './terrain.js';
 import { TerrainLOD } from '../terrainLOD.js';
+import { makeGroundDetail, DETAIL_MEAN } from '../groundDetail.js';
 import { StaticBuilder } from '../staticBuilder.js';
 import { WORLD, SPAWNS, GROUND_BOUNDS } from './layout.js';
+import { Vegetation } from './vegetation.js';
+import { GrassTufts } from '../grass.js';
+import { buildSettlements } from './settlements.js';
 import {
   buildRoadMesh,
   buildBridges,
@@ -60,7 +64,17 @@ export class Battleground {
     this.timings.physics = Math.round(performance.now() - t1);
 
     await tick('Drawing the ground…');
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+    const detail = makeGroundDetail(8);
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 1,
+      metalness: 0,
+      map: detail.map,
+      normalMap: detail.normalMap,
+      normalScale: new THREE.Vector2(0.4, 0.4),
+    });
+    // The detail texture darkens on average; the material colour makes up for it.
+    mat.color.setScalar(1 / DETAIL_MEAN);
     this.lod = new TerrainLOD(this.scene, terrain, {
       // 240 m x 2^7: covers the 20 km world; vertices line up with the 5 m physics grid.
       rootSize: 30720,
@@ -99,11 +113,24 @@ export class Battleground {
       this.scene.add(markMesh);
     }
     this.ammo = this.ammoCrates[0];
+
+    await tick('Building villages and the town…');
+    const t4 = performance.now();
+    this.settlements = buildSettlements(this.scene, terrain, this.physics);
+    this.timings.settlements = Math.round(performance.now() - t4);
+
+    await tick('Planting hedgerows and woods…');
+    const t3 = performance.now();
+    this.veg = new Vegetation(this.scene, terrain, this.physics, quality);
+    this.timings.vegetation = Math.round(performance.now() - t3);
+    this.grass = new GrassTufts(this.scene, terrain, quality);
     this.timings.total = Math.round(performance.now() - t0);
   }
 
   setQuality(q) {
     this.lod.splitK = LOD_SPLIT[q] || LOD_SPLIT.medium;
+    this.veg.setQuality(q);
+    this.grass.setQuality(q);
   }
 
   heightAt(x, z) {
@@ -124,5 +151,7 @@ export class Battleground {
   // Once per rendered frame: choose terrain detail around the camera.
   frame(camPos) {
     this.lod.update(camPos);
+    this.veg.update(camPos);
+    this.grass.update(camPos);
   }
 }

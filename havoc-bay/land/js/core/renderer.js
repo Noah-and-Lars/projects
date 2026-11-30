@@ -61,10 +61,11 @@ export class Graphics {
     this.scene.add(this.camera);
 
     // Lights.
-    this.hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a5236, 1.1);
+    // A fairly low sun and modest sky light, so slopes and objects show light and shade.
+    this.hemi = new THREE.HemisphereLight(0xc4d8f0, 0x4a4430, 0.72);
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xfff1d6, 2.6);
-    this.sunDir = new THREE.Vector3(-0.45, 0.75, 0.35).normalize();
+    this.sun = new THREE.DirectionalLight(0xffe9c8, 3.1);
+    this.sunDir = new THREE.Vector3(-0.62, 0.52, 0.45).normalize();
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.04;
     this.scene.add(this.sun);
