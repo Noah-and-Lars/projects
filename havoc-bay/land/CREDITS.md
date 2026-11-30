@@ -50,6 +50,7 @@ are the doors.
 Scale and clean-up notes for when the buildings and props are placed (D2), from the inspector:
 - Centimetre units, about 100x too big: old oil tank (660 m), Desert Houses (also a huge ground
   box), Desert house 01 FREE (also a 3 km sand ground plane to remove).
+- Far too big: Hesco Barrier PBR (72 x 66 m; a real cage is about 1-1.4 m, so roughly 50x).
 - About 100x too small: Concrete Barrier / Drum Barrel / Fences (8 cm).
 - Probably too small: Desert House 01 (1.8 m tall), Fishing boat (2 m long).
 - Probably too big: Military Set 01 (63 m tall), harbour crane (64 m), Desert House by Avgust9 (14 m).
