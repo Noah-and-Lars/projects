@@ -31,6 +31,7 @@ export class Extras {
     this.cells = new Map();
     this.crates = [];
     this.newHouses = [];
+    this.sites = [];
     this.labels = new LabelAtlas();
     this.signGeos = [];
     this.counts = { farms: 0, bunkers: 0, landmarks: 0, cars: 0, junk: 0, poles: 0, signs: 0, bales: 0, crates: 0 };
@@ -384,6 +385,8 @@ export class Extras {
   // ---------- building ----------
 
   build(j, rand) {
+    // Kept for tests and the map (where everything ended up).
+    this.sites.push({ kind: j.kind, x: j.x, z: j.z, yaw: j.yaw });
     const sb = this.sb(j.x, j.z);
     const y = this.g(j.x, j.z);
     switch (j.kind) {

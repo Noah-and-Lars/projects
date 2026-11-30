@@ -414,6 +414,45 @@ export class ParticleFX {
     this.smoke.spawn({ x, y: y + 3, z, vy: 2, life: 6, s0: 10 * s, s1: 30 * s, c0: [0.3, 0.28, 0.26], c1: [0.45, 0.43, 0.4], a: 0.35, wind: true, drag: 0.2 });
   }
 
+  // One anti-aircraft tracer round, fired from (x, y, z) along (dx, dy, dz).
+  tracer(x, y, z, dx, dy, dz, speed) {
+    this.glow.spawn({
+      x,
+      y,
+      z,
+      vx: dx * speed,
+      vy: dy * speed,
+      vz: dz * speed,
+      life: 2.6,
+      s0: 2.6,
+      s1: 2.2,
+      c0: [3, 1.1, 0.35],
+      c1: [2.2, 0.6, 0.15],
+      a: 1,
+      rise: -4,
+    });
+  }
+
+  // A flak shell bursting high up: a quick flash and a black puff that hangs in the sky.
+  flak(x, y, z) {
+    this.glow.spawn({ x, y, z, life: 0.12, s0: 8, s1: 12, c0: [3, 2.2, 1.2], c1: [1.5, 0.6, 0.2], a: 1 });
+    for (let i = 0; i < 3; i++) {
+      this.smoke.spawn({
+        x: x + (Math.random() - 0.5) * 6,
+        y: y + (Math.random() - 0.5) * 6,
+        z: z + (Math.random() - 0.5) * 6,
+        life: 6 + Math.random() * 3,
+        s0: 5,
+        s1: 16,
+        c0: [0.08, 0.08, 0.08],
+        c1: [0.3, 0.3, 0.3],
+        a: 0.7,
+        wind: true,
+        drag: 0.5,
+      });
+    }
+  }
+
   // Steady flames at a spot (burning wrecks and buildings).
   addFire(x, y, z, s) {
     this.fires.push({ x, y, z, s });

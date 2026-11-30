@@ -192,6 +192,21 @@
     opacity: 0;
     transition: opacity 0.3s;
   }
+  #edgeWarn {
+    position: absolute;
+    left: 50%;
+    top: 18%;
+    transform: translateX(-50%);
+    padding: 10px 18px;
+    text-align: center;
+    background: rgba(90, 12, 8, 0.7);
+    border: 1px solid rgba(255, 120, 100, 0.6);
+    border-radius: 4px;
+    letter-spacing: 0.12em;
+    text-shadow: 0 1px 2px #000;
+  }
+  #edgeWarn b { display: block; font-size: 16px; }
+  #edgeWarn span { display: block; font-size: 30px; font-weight: 700; margin-top: 2px; }
   #capture {
     position: absolute;
     left: 50%;
@@ -292,6 +307,7 @@
   </div>
   <div id="msg"></div>
   <div id="capture" class="hidden">Click the game to capture the mouse</div>
+  <div id="edgeWarn" class="hidden"><b>RETURN TO THE BATTLEFIELD</b><span id="edgeTime">10</span></div>
 </div>
 <div id="debug" class="hidden"></div>
 

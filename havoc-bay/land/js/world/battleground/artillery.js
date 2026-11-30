@@ -18,7 +18,9 @@ export class Artillery {
     this.nextGun = 1;
     this.time = 0;
     this.enabled = true;
-    this.stats = { shells: 0, splashes: 0, guns: 0 };
+    this.stats = { shells: 0, splashes: 0, guns: 0, aaBursts: 0, flak: 0 };
+    this.nextAA = 3;
+    this.aaQueue = [];
   }
 
   // Somewhere along the front (weighted by damage), or now and then near the player.
@@ -85,6 +87,55 @@ export class Artillery {
       const d = Math.hypot(x - player.x, z - player.z);
       this.audio.explosion(d, 1.6);
       this.stats.guns++;
+    }
+
+    // Anti-aircraft guns behind each side's lines hosing tracers into the sky, and flak
+    // bursting over the battlefield.
+    this.nextAA -= dt;
+    if (this.nextAA <= 0) {
+      this.nextAA = 2.5 + Math.random() * 5;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const gx = (Math.random() * 2 - 1) * 2200;
+      const gz = side * (1400 + Math.random() * 1000);
+      const gy = this.t.sample(gx, gz) + 2;
+      // Aim roughly over the middle of the map, high up.
+      const tx = (Math.random() * 2 - 1) * 1500;
+      const tz = (Math.random() * 2 - 1) * 900;
+      const ty = 500 + Math.random() * 500;
+      let dx = tx - gx;
+      let dy = ty - gy;
+      let dz = tz - gz;
+      const l = Math.hypot(dx, dy, dz);
+      dx /= l;
+      dy /= l;
+      dz /= l;
+      const n = 10 + Math.floor(Math.random() * 16);
+      for (let k = 0; k < n; k++) {
+        this.aaQueue.push({ at: this.time + k * 0.09, gx, gy, gz, dx: dx + (Math.random() - 0.5) * 0.04, dy, dz: dz + (Math.random() - 0.5) * 0.04, k });
+      }
+      // A few flak bursts near where the stream is going.
+      const bursts = 2 + Math.floor(Math.random() * 4);
+      for (let k = 0; k < bursts; k++) {
+        this.aaQueue.push({ at: this.time + 1 + Math.random() * 3, flak: true, x: tx + (Math.random() - 0.5) * 300, y: ty + (Math.random() - 0.5) * 150, z: tz + (Math.random() - 0.5) * 300 });
+      }
+      this.stats.aaBursts++;
+    }
+    for (let i = this.aaQueue.length - 1; i >= 0; i--) {
+      const a = this.aaQueue[i];
+      if (this.time < a.at) {
+        continue;
+      }
+      this.aaQueue.splice(i, 1);
+      if (a.flak) {
+        this.fx.flak(a.x, a.y, a.z);
+        this.audio.explosion(Math.hypot(a.x - player.x, a.y - player.y, a.z - player.z), 0.35);
+        this.stats.flak++;
+      } else {
+        this.fx.tracer(a.gx, a.gy, a.gz, a.dx, a.dy, a.dz, 320);
+        if (a.k % 4 === 0) {
+          this.audio.explosion(Math.hypot(a.gx - player.x, a.gz - player.z), 0.12);
+        }
+      }
     }
 
     for (let i = this.queue.length - 1; i >= 0; i--) {

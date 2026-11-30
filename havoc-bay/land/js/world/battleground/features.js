@@ -289,10 +289,11 @@ function nearRoad(terrain, x, z, dist) {
   return !!hit && hit.d < hit.line.width / 2 + dist;
 }
 
-// Invisible walls keeping ground units in the battle zone (jets will ignore them later).
+// The battlefield edge is a warning (see main.js); these invisible walls 300 m further out
+// are only a backstop. Jets will ignore them later.
 export function buildGroundBounds(physics) {
-  const X = GROUND_BOUNDS.x;
-  const Z = GROUND_BOUNDS.z;
+  const X = GROUND_BOUNDS.x + 300;
+  const Z = GROUND_BOUNDS.z + 300;
   const info = { kind: 'static', surface: 'grass', boundary: true };
   physics.addBox(0, 150, -Z - 1, X + 2, 400, 1, null, info);
   physics.addBox(0, 150, Z + 1, X + 2, 400, 1, null, info);

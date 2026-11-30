@@ -10,7 +10,8 @@ and High, then a commit.
 | 2a | Map layout: the ground (terrain, river, roads, bridges, runways, points, spawns) | Built (owner: ground looked too flat; fixed in 2b) |
 | 2b | Map layout: villages, ruined town, base buildings, trees, hedges, ground look | Built (owner: too slow, a bit empty; fixed in 2c) |
 | 2c | Speed fix and a war-torn battlefield (craters, wrecks, trenches, smoke) | Built (owner: steady fps on Medium; wants more going on) |
-| 2d | Artillery barrages, horizon guns, many more smoke columns and fires | Built, waiting for playtest |
+| 2d | Artillery barrages, horizon guns, many more smoke columns and fires | Built |
+| 2e | Fords, farms, woods, walls, bunkers, landmarks, industrial yard, worn roads, roadside wrecks, edge warning, ambience, AA fire | Built, waiting for playtest |
 | 3 | Humvee | – |
 | 4 | Tank, RPG-7 and repair tool | – |
 | 5 | Jet flight only (test area) | – |
@@ -109,6 +110,27 @@ and High, then a commit.
   whistle in first and shake the camera when the blast arrives.
 - 78 smoke columns (wrecks, ruins, burning fields, big fires on the horizon), 68 with flames,
   near-black at the base and rising tall. Effects cost about 0.3 ms of CPU a frame.
+
+### 2e. More to fight over, and a lived-in countryside
+
+- Owner asked for everything suggested plus worn, cracked roads and destroyed cars by the roads.
+- Fords: four shallow crossings (0.75 m), with bowl-shaped approaches and banks that meet the
+  ground; a dirt track crosses one on each side (tracks may be 1 in 7.7, checked at 15%).
+- Cover: farmsteads with walled yards, dry-stone walls on a fifth of the field edges, two big woods
+  a side. Bunkers at the bridges and on the ridges. Ammo crates at every capture point.
+- Landmarks: windmill, water tower, radio mast, manor house (each side). Industrial yard with a
+  factory, warehouses, chimney and a railway siding with wagons. A full railway line was left
+  out: it would cross most roads at level crossings (heights, drivability); ask if wanted later.
+- Roads: canvas-drawn worn asphalt (cracks, crazing, patches, potholes, faded line, crumbling
+  edges) with a normal map, mud near the front. Verges: civilian car and van wrecks (some
+  overturned), carts, drums, rubble, telegraph poles with wires (some snapped), village signs.
+  Haystacks in the fields.
+- Battlefield edge: a 10 s "Return to the battlefield" countdown, then back to base (the walls are
+  now a backstop 300 m further out).
+- Ambient sound (wind gusts, distant small-arms and machine-gun fire, crows) and anti-aircraft
+  tracer streams with flak bursts over the battlefield.
+- All checks pass; worst case Low 90 / 564k, Medium 150 / 906k, High 194 / 1.17M; about 2 ms
+  of CPU a frame.
 
 ## 3. Humvee
 

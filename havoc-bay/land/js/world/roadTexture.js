@@ -83,7 +83,8 @@ export function makeRoadTextures(anisotropy) {
     g.moveTo(x, y);
     hg.moveTo(x, y);
     for (let s = 0; s < len; s += 6) {
-      ang += (rand() - 0.5) * 0.9;
+      // Mostly straight with small kinks, like real cracks.
+      ang += (rand() - 0.5) * 0.35 + (rand() < 0.08 ? (rand() - 0.5) * 1.2 : 0);
       x += Math.cos(ang) * 6;
       y += Math.sin(ang) * 6;
       g.lineTo(x, y);
@@ -105,7 +106,8 @@ export function makeRoadTextures(anisotropy) {
     const cx = rand() * W;
     const cy = rand() * H;
     for (let i = 0; i < 14; i++) {
-      crack(cx + (rand() - 0.5) * 40, cy + (rand() - 0.5) * 60, rand() * Math.PI * 2, 18 + rand() * 20, 1, 35);
+      // Crazing: short criss-crossing cracks in one patch.
+      crack(cx + (rand() - 0.5) * 40, cy + (rand() - 0.5) * 60, (rand() < 0.5 ? 0 : Math.PI / 2) + (rand() - 0.5) * 0.6, 14 + rand() * 16, 0.9, 35);
     }
   }
 

@@ -205,6 +205,80 @@ export class Audio {
     o.stop(t1 + 0.05);
   }
 
+  // Background sound of the battlefield: wind, distant small-arms fire, the odd crow.
+  ambience(dt) {
+    if (!this.ready) {
+      return;
+    }
+    const c = this.ctx;
+    if (!this.wind) {
+      const src = c.createBufferSource();
+      src.buffer = this.noiseBuf;
+      src.loop = true;
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 380;
+      bp.Q.value = 0.5;
+      const g = c.createGain();
+      g.gain.value = 0.045;
+      // Gusts: a slow wobble on the volume.
+      const lfo = c.createOscillator();
+      lfo.frequency.value = 0.08;
+      const lfoGain = c.createGain();
+      lfoGain.gain.value = 0.025;
+      lfo.connect(lfoGain);
+      lfoGain.connect(g.gain);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.master);
+      src.start();
+      lfo.start();
+      this.wind = { src, g };
+      this.nextArms = 1;
+      this.nextCrow = 12;
+    }
+    this.nextArms -= dt;
+    if (this.nextArms <= 0) {
+      this.nextArms = 0.6 + Math.random() * 3;
+      const d = 300 + Math.random() * 1400;
+      const mg = Math.random() < 0.45;
+      const n = mg ? 4 + Math.floor(Math.random() * 10) : 1 + Math.floor(Math.random() * 3);
+      const gap = mg ? 0.07 + Math.random() * 0.04 : 0.25 + Math.random() * 0.6;
+      const vol = 0.16 / (1 + d / 250);
+      const cut = 500 + 2500 / (1 + d / 400);
+      const t0 = c.currentTime + d / 343;
+      for (let k = 0; k < n; k++) {
+        this.noise(t0 + k * gap, 0.12, vol * (0.7 + Math.random() * 0.5), 'lowpass', cut, 0.8, 0.08);
+      }
+    }
+    this.nextCrow -= dt;
+    if (this.nextCrow <= 0) {
+      this.nextCrow = 18 + Math.random() * 30;
+      const t0 = c.currentTime;
+      const caws = 2 + Math.floor(Math.random() * 3);
+      for (let k = 0; k < caws; k++) {
+        const t = t0 + k * (0.35 + Math.random() * 0.15);
+        const o = c.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(560, t);
+        o.frequency.exponentialRampToValueAtTime(430, t + 0.22);
+        const f = c.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = 1150;
+        f.Q.value = 3;
+        const g = c.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.05, t + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+        o.connect(f);
+        f.connect(g);
+        g.connect(this.master);
+        o.start(t);
+        o.stop(t + 0.3);
+      }
+    }
+  }
+
   breath(strength) {
     if (!this.ready) {
       return;

@@ -57,7 +57,11 @@ const game = {
   autoplay: false,
   shake: 0,
   shakes: [],
+  outT: 0,
 };
+
+// How long you may stay outside the battlefield before being sent back to base.
+const EDGE_SECONDS = 10;
 
 const _eye = new THREE.Vector3();
 const _back = new THREE.Vector3();
@@ -466,6 +470,9 @@ function frame(dt) {
     game.rifle.frame(dt, game.soldier, game.lookFrame, game.tracers);
   }
   game.puffs.update(dt);
+  if (game.area.kind === 'battleground' && (game.state === 'playing' || game.state === 'title')) {
+    game.audio.ambience(dt);
+  }
   updateCamera(dt);
   if (game.area.frame) {
     game.area.frame(game.graphics.camera, dt);
@@ -550,6 +557,17 @@ function simStep(dt) {
   });
   game.area.update(dt);
   game.physics.step();
+
+  // Outside the battlefield: a countdown, then back to base.
+  if (game.area.kind === 'battleground') {
+    const out = Math.abs(soldier.feet.x) > GROUND_BOUNDS.x || Math.abs(soldier.feet.z) > GROUND_BOUNDS.z;
+    game.outT = out ? game.outT + dt : 0;
+    if (game.outT > EDGE_SECONDS) {
+      game.outT = 0;
+      respawn();
+      message('Sent back to base: you left the battlefield');
+    }
+  }
 
   const crates = game.area.ammoCrates || (game.area.ammo ? [game.area.ammo] : []);
   for (const a of crates) {
@@ -684,6 +702,11 @@ function updateHud(dt) {
   $('chR').style.transform = 'translate(' + gap + 'px, 0)';
   $('chT').style.transform = 'translate(0, ' + (-gap - 8) + 'px)';
   $('chB').style.transform = 'translate(0, ' + gap + 'px)';
+
+  $('edgeWarn').classList.toggle('hidden', !(game.outT > 0) || flying);
+  if (game.outT > 0) {
+    $('edgeTime').textContent = Math.ceil(EDGE_SECONDS - game.outT);
+  }
 
   const showCapture = game.state === 'playing' && !game.input.locked && !game.autoplay;
   $('capture').classList.toggle('hidden', !showCapture);
