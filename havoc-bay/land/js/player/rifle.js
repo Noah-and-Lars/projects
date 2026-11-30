@@ -183,6 +183,9 @@ function buildViewmodel() {
 }
 
 const HIP_POS = new THREE.Vector3(0.15, -0.13, -0.32);
+// Muzzle flash size and brightness while aiming (1 = same as from the hip).
+const FLASH_AIM_SCALE = 0.32;
+const FLASH_AIM_OPACITY = 0.6;
 const AIM_POS = new THREE.Vector3(0, 0, -0.27);
 
 export class Rifle {
@@ -217,6 +220,7 @@ export class Rifle {
     const vm = buildViewmodel();
     this.vm = vm.mesh;
     this.flash = vm.flash;
+    this.flashMat = vm.flash.children[0].material;
     this.g.vmCamera.add(this.vm);
     this.vm.position.copy(HIP_POS);
   }
@@ -435,14 +439,15 @@ export class Rifle {
     this.lagY = lerp(this.lagY, clamp(look.y * 1.6, -0.06, 0.06), damp(12, dt));
     this.kick = Math.max(0, this.kick - dt * 9);
     this.flashT -= dt;
-    // Looking through the sight, the flash sits right in the sight picture, so it's only
-    // shown from the hip (and fades out as the rifle comes up).
-    const flashK = 1 - clamp(this.aim / 0.5, 0, 1);
-    this.flash.visible = this.flashT > 0 && !this.thirdPerson && flashK > 0;
+    // Through the sight the flash shrinks and dims so it flickers below the red dot
+    // without hiding the target.
+    const aimK = clamp(this.aim, 0, 1);
+    this.flash.visible = this.flashT > 0 && !this.thirdPerson;
     if (this.flash.visible) {
       this.flash.rotation.z = Math.random() * Math.PI;
-      const s = (0.8 + Math.random() * 0.6) * flashK;
+      const s = (0.8 + Math.random() * 0.6) * lerp(1, FLASH_AIM_SCALE, aimK);
       this.flash.scale.set(s, s, s);
+      this.flashMat.opacity = lerp(0.95, FLASH_AIM_OPACITY, aimK);
     }
 
     const aimE = this.aim * this.aim * (3 - 2 * this.aim);

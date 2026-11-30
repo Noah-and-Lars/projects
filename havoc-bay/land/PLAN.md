@@ -79,7 +79,7 @@ owner sends, checked like every other model), better muzzle flash and smoke, the
 and the soldier, tank and humvee models wherever placeholders are still in use.
 
 Playtest notes from phase 1: movement and gun handling feel right. Muzzle flash covered the sight
-while aiming (fixed: no flash in the sight picture).
+while aiming (fixed: a smaller, dimmer flash below the red dot).
 
 ## 10. Online
 
