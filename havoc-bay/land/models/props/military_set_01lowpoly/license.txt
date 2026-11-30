@@ -1,0 +1,11 @@
+Model Information:
+* title:	Military Set 01(LowPoly)
+* source:	https://sketchfab.com/3d-models/military-set-01lowpoly-94b71a3bb3514fb991eccc66b714769f
+* author:	numaan.k99 (https://sketchfab.com/numaan.k99)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Military Set 01(LowPoly)" (https://sketchfab.com/3d-models/military-set-01lowpoly-94b71a3bb3514fb991eccc66b714769f) by numaan.k99 (https://sketchfab.com/numaan.k99) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

@@ -1,0 +1,11 @@
+Model Information:
+* title:	Harbour crane KPP-10.12.5
+* source:	https://sketchfab.com/3d-models/harbour-crane-kpp-10125-965188af6132410189a2eb1210f9095c
+* author:	Randonavt (https://sketchfab.com/Randonavt)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Harbour crane KPP-10.12.5" (https://sketchfab.com/3d-models/harbour-crane-kpp-10125-965188af6132410189a2eb1210f9095c) by Randonavt (https://sketchfab.com/Randonavt) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

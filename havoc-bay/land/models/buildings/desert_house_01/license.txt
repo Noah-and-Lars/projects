@@ -1,0 +1,11 @@
+Model Information:
+* title:	Desert House 01
+* source:	https://sketchfab.com/3d-models/desert-house-01-7649a03206864931a3c118ec14d8ac3c
+* author:	tori.cane (https://sketchfab.com/torricane)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Desert House 01" (https://sketchfab.com/3d-models/desert-house-01-7649a03206864931a3c118ec14d8ac3c) by tori.cane (https://sketchfab.com/torricane) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
