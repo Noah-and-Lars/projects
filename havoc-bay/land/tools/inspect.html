@@ -71,7 +71,9 @@ async function loadGltf(url) {
     if (ti === undefined) return null;
     const key = ti.index + (srgb ? 's' : 'l');
     if (!texCache.has(key)) {
-      const t = texLoader.load(images[g.textures[ti.index].source]);
+      const tx = g.textures[ti.index];
+      const src = tx.source !== undefined ? tx.source : tx.extensions && tx.extensions.EXT_texture_webp ? tx.extensions.EXT_texture_webp.source : undefined;
+      const t = texLoader.load(images[src]);
       t.flipY = false;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
