@@ -36,6 +36,9 @@ export class Input {
     this.enabled = false;
     this.onLockChange = null;
     this.onEscape = null;
+    this.lockUnavailable = false;
+    this.cursorX = 0.5;
+    this.cursorY = 0.5;
     // Simulated input for tests (window.HBLand); merged with real input.
     this.sim = {};
     this.padState = { moveX: 0, moveY: 0, lookX: 0, lookY: 0, fire: false, aim: false, buttons: [] };
@@ -53,8 +56,12 @@ export class Input {
         return;
       }
       e.preventDefault();
-      if (this.locked) {
+      if (this.locked || this.lockUnavailable) {
         this.mouseButtons.add(e.button);
+        if (e.button === 0) {
+          // Remembered so a click shorter than one physics step still fires.
+          this.pressQueue.add('fire');
+        }
       } else {
         // Not captured yet: this click (a fresh user gesture) asks again instead of firing.
         this.requestLock();
@@ -74,6 +81,12 @@ export class Input {
         this.lookX += e.movementX || 0;
         this.lookY += e.movementY || 0;
       }
+      this.cursorX = e.clientX / Math.max(1, window.innerWidth);
+      this.cursorY = e.clientY / Math.max(1, window.innerHeight);
+    });
+    document.addEventListener('mouseleave', () => {
+      this.cursorX = 0.5;
+      this.cursorY = 0.5;
     });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === this.canvas;
@@ -112,13 +125,21 @@ export class Input {
   // Asks for mouse capture. The answer arrives as a pointerlockchange (or pointerlockerror)
   // event; a refusal is never an error here, the game simply carries on uncaptured.
   requestLock() {
+    const noted = (err) => {
+      // Some windows can never capture the mouse (the Claude app's browser pane, some
+      // embedded views). Then clicks fire instead of asking again.
+      const name = err && err.name;
+      if (name === 'WrongDocumentError' || name === 'NotSupportedError') {
+        this.lockUnavailable = true;
+      }
+    };
     try {
       const req = this.canvas.requestPointerLock();
       if (req && req.catch) {
-        req.catch(() => {});
+        req.catch(noted);
       }
     } catch (err) {
-      // Old browsers throw instead of returning a promise; same handling.
+      noted(err);
     }
   }
 

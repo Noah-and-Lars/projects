@@ -283,10 +283,23 @@ export class Rifle {
     this.spread = spread;
 
     this.cooldown = Math.max(-SIM_DT, this.cooldown - dt);
-    const firing = input.held('fire') && this.sprintT < 0.3 && this.reloading <= 0;
-    if (!input.held('fire')) {
+    const held = input.held('fire');
+    const tapped = input.consumePress('fire');
+    const ready = this.sprintT < 0.3 && this.reloading <= 0;
+    if (!held && !tapped) {
       this.dryLatch = false;
     }
+    // A quick click that was already released still fires one round.
+    if (tapped && !held && ready && this.cooldown <= 0) {
+      if (this.mag > 0) {
+        this.shoot(soldier, ctx);
+        this.cooldown += 60 / RIFLE.rpm;
+      } else {
+        this.audio.dryFire();
+        this.startReload();
+      }
+    }
+    const firing = held && ready;
     while (firing && this.cooldown <= 0) {
       if (this.mag <= 0) {
         if (!this.dryLatch) {

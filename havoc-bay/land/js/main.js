@@ -16,6 +16,7 @@ import { Rifle, RIFLE } from './player/rifle.js';
 const STEP = 1 / 60;
 const MOUSE_RAD_PER_PX = 0.0022;
 const PAD_LOOK_RATE = 3.2;
+const EDGE_TURN = 2.4;
 
 const $ = (id) => document.getElementById(id);
 
@@ -328,6 +329,22 @@ function applyLook(dt) {
   if (input.sim.lookX) {
     dx += input.sim.lookX * dt;
   }
+  // Mouse not captured: holding the cursor near an edge keeps turning that way.
+  if (!input.locked && !game.autoplay) {
+    const edge = 0.1;
+    const cx = input.cursorX;
+    const cy = input.cursorY;
+    if (cx < edge) {
+      dx -= EDGE_TURN * ((edge - cx) / edge) * dt * s.sensitivity;
+    } else if (cx > 1 - edge) {
+      dx += EDGE_TURN * ((cx - (1 - edge)) / edge) * dt * s.sensitivity;
+    }
+    if (cy < edge) {
+      dy -= EDGE_TURN * 0.5 * ((edge - cy) / edge) * dt * s.sensitivity * inv;
+    } else if (cy > 1 - edge) {
+      dy += EDGE_TURN * 0.5 * ((cy - (1 - edge)) / edge) * dt * s.sensitivity * inv;
+    }
+  }
   game.soldier.look(dx, dy);
   game.lookFrame.x = dx;
   game.lookFrame.y = dy;
@@ -443,7 +460,17 @@ function updateHud(dt) {
   $('chT').style.transform = 'translate(0, ' + (-gap - 8) + 'px)';
   $('chB').style.transform = 'translate(0, ' + gap + 'px)';
 
-  $('capture').classList.toggle('hidden', game.state !== 'playing' || game.input.locked || game.autoplay);
+  const showCapture = game.state === 'playing' && !game.input.locked && !game.autoplay;
+  $('capture').classList.toggle('hidden', !showCapture);
+  if (showCapture) {
+    const text = game.input.lockUnavailable
+      ? "This window can't capture the mouse. Hold the cursor near an edge to keep turning, or open " +
+        location.host + location.pathname + ' in Chrome for the real feel.'
+      : 'Click the game to capture the mouse';
+    if ($('capture').textContent !== text) {
+      $('capture').textContent = text;
+    }
+  }
 
   game.hitT = Math.max(0, game.hitT - dt);
   $('hitmarker').style.opacity = game.hitT > 0 ? '1' : '0';
