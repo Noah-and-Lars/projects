@@ -1,15 +1,17 @@
-// Top-down map of the battleground (M): hill-shaded ground, river, roads and bridges, bases,
+// Top-down map of a big map (M): hill-shaded ground, water, roads and bridges, wadis, bases,
 // capture points, spawns, the player, and any problems the map checks found.
 // Clicking the map can teleport the player (a test-build tool).
-
-import { WORLD, BASES, POINTS, SPAWNS, POINT_SPAWNS, GROUND_BOUNDS, RIVER } from '../world/battleground/layout.js';
+// The map passes its layout as opts.layout ({ WORLD, BASES, POINTS, SPAWNS, POINT_SPAWNS,
+// GROUND_BOUNDS, RIVER? }) and opts.palette ('farmland' or 'desert').
 
 const SIZE = 720;
 
 export class MapView {
   constructor(container, terrain, opts) {
     this.terrain = terrain;
-    this.extent = WORLD.fineSize;
+    this.L = opts.layout;
+    this.palette = opts.palette || 'farmland';
+    this.extent = this.L.WORLD.fineSize;
     this.half = this.extent / 2;
     this.scale = SIZE / this.extent;
     this.onTeleport = opts.onTeleport || null;
@@ -64,6 +66,9 @@ export class MapView {
   }
 
   drawBase() {
+    const { WORLD, BASES, POINTS, SPAWNS, POINT_SPAWNS, GROUND_BOUNDS, RIVER } = this.L;
+    const waterY = WORLD.waterY !== undefined ? WORLD.waterY : WORLD.seaY;
+    const desert = this.palette === 'desert';
     const t = this.terrain;
     const g = this.base.getContext('2d');
     const img = g.createImageData(SIZE, SIZE);
@@ -81,10 +86,17 @@ export class MapView {
         let r = (88 + tint * 50) * k;
         let gg = (112 + tint * 22) * k;
         let b = (62 + tint * 18) * k;
-        if (h < WORLD.waterY + 0.2) {
-          r = 62;
-          gg = 104;
-          b = 128;
+        if (desert) {
+          const dt = Math.max(0, Math.min(1, h / 40));
+          r = (196 - dt * 30) * k;
+          gg = (170 - dt * 36) * k;
+          b = (124 - dt * 34) * k;
+        }
+        if (h < waterY + 0.2) {
+          const deep = Math.max(0, Math.min(1, (waterY - h) / 20));
+          r = 62 - deep * 20;
+          gg = 118 - deep * 30;
+          b = 138 - deep * 20;
         }
         const i = (py * SIZE + px) * 4;
         img.data[i] = r;
@@ -95,20 +107,32 @@ export class MapView {
     }
     g.putImageData(img, 0, 0);
 
-    // River.
-    g.strokeStyle = '#4b7f96';
-    g.lineWidth = Math.max(2, RIVER.halfWidth * 2 * this.scale);
+    // River (the battleground) or dry wadis (the desert).
+    const line = (pts) => {
+      g.beginPath();
+      pts.forEach((p, i) => {
+        const [x, y] = this.toPx(p.x, p.z);
+        if (i === 0) {
+          g.moveTo(x, y);
+        } else {
+          g.lineTo(x, y);
+        }
+      });
+      g.stroke();
+    };
     g.lineCap = 'round';
-    g.beginPath();
-    t.riverPts.forEach((p, i) => {
-      const [x, y] = this.toPx(p.x, p.z);
-      if (i === 0) {
-        g.moveTo(x, y);
-      } else {
-        g.lineTo(x, y);
+    if (t.riverPts && RIVER) {
+      g.strokeStyle = '#4b7f96';
+      g.lineWidth = Math.max(2, RIVER.halfWidth * 2 * this.scale);
+      line(t.riverPts);
+    }
+    if (t.wadiPts) {
+      g.strokeStyle = 'rgba(120, 92, 62, 0.75)';
+      g.lineWidth = 4;
+      for (const pts of t.wadiPts) {
+        line(pts);
       }
-    });
-    g.stroke();
+    }
 
     // Roads, with bridges drawn darker.
     for (const road of t.roads) {

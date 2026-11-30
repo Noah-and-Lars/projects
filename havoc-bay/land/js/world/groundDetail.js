@@ -9,7 +9,9 @@ const N = 512;
 // Average brightness of the detail texture; the material colour makes up for it.
 export const DETAIL_MEAN = 0.84;
 
-export function makeGroundDetail(anisotropy) {
+// opts.style 'sand' (the desert): no grass blades; soft wind ripples instead.
+export function makeGroundDetail(anisotropy, opts) {
+  const sand = !!(opts && opts.style === 'sand');
   const rand = mulberry32(99);
   const height = new Float32Array(N * N);
   // Soil grain: value noise on lattices that wrap at the texture edge, so it tiles cleanly.
@@ -46,8 +48,21 @@ export function makeGroundDetail(anisotropy) {
       }
     }
   }
+  if (sand) {
+    // Wind ripples: whole waves across the tile (so it still tiles), bent by the grain noise.
+    const grain = height.slice();
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const warp = grain[y * N + x] * 9;
+        const ph = ((x * 8 + y * 22) / N) * Math.PI * 2 + warp;
+        // Ripples are steeper on the lee side.
+        const w = Math.sin(ph);
+        height[y * N + x] = grain[y * N + x] * 0.6 + (w > 0 ? w * 0.42 : w * 0.26);
+      }
+    }
+  }
   // Grass blades: short bright strokes leaning in random directions.
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < (sand ? 0 : 9000); i++) {
     const x0 = rand() * N;
     const y0 = rand() * N;
     const len = 4 + rand() * 9;

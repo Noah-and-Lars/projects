@@ -8,7 +8,7 @@ import { TerrainLOD } from '../terrainLOD.js';
 import { makeGroundDetail, DETAIL_MEAN } from '../groundDetail.js';
 import { makeRoadTextures } from '../roadTexture.js';
 import { StaticBuilder } from '../staticBuilder.js';
-import { WORLD, SPAWNS, GROUND_BOUNDS } from './layout.js';
+import { WORLD, SPAWNS, GROUND_BOUNDS, POINT_SPAWNS, POINTS, BASES, TRAVEL, RIVER } from './layout.js';
 import { Vegetation } from './vegetation.js';
 import { GrassTufts } from '../grass.js';
 import { buildSettlements } from './settlements.js';
@@ -48,6 +48,9 @@ export class Battleground {
     const s = SPAWNS.find((p) => p.team === 0 && p.type === 'infantry');
     this.spawn = { x: s.x, z: s.z, yaw: s.yaw };
     this.boundary = Math.max(GROUND_BOUNDS.x, GROUND_BOUNDS.z);
+    this.bounds = GROUND_BOUNDS;
+    // For the shared map checks and map screen.
+    this.layout = { WORLD, SPAWNS, POINT_SPAWNS, POINTS, BASES, TRAVEL, GROUND_BOUNDS, RIVER };
     // War-time weather: smoky haze, a greyer sky, a weaker, warmer sun.
     this.atmosphere = {
       fog: 0xb4ae9f,

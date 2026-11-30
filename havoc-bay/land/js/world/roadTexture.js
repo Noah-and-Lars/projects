@@ -9,7 +9,9 @@ import { mulberry32 } from '../core/mathx.js';
 const W = 256;
 const H = 1024;
 
-export function makeRoadTextures(anisotropy) {
+// opts.patches false (the desert): no dark repair patches, which read as holes on pale roads.
+export function makeRoadTextures(anisotropy, opts) {
+  const patches = !(opts && opts.patches === false);
   const rand = mulberry32(1234);
   const c = document.createElement('canvas');
   c.width = W;
@@ -55,7 +57,11 @@ export function makeRoadTextures(anisotropy) {
     const h = (40 + rand() * 160);
     const x = rand() * (W - w);
     const y = rand() * (H - h);
-    g.fillStyle = 'rgba(38,37,35,' + (0.45 + rand() * 0.3) + ')';
+    const alpha = 0.45 + rand() * 0.3;
+    if (!patches) {
+      continue;
+    }
+    g.fillStyle = 'rgba(38,37,35,' + alpha + ')';
     g.fillRect(x, y, w, h);
     g.strokeStyle = 'rgba(20,20,20,0.5)';
     g.lineWidth = 1.5;

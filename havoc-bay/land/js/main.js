@@ -10,8 +10,9 @@ import { Puffs, Tracers } from './core/fx.js';
 import { loadSettings, saveSettings, qualityFromUrl, isLocalhost, QUALITIES } from './core/settings.js';
 import { clamp, DEG } from './core/mathx.js';
 import { TestArea } from './world/testArea.js';
+import { Desert } from './world/desert/index.js';
+import { runChecks } from './world/mapChecks.js';
 // The battleground (js/world/battleground/) is only loaded when BATTLEGROUND_ENABLED is on.
-import { GROUND_BOUNDS } from './world/battleground/layout.js';
 import { Soldier } from './player/soldier.js';
 import { Rifle, RIFLE } from './player/rifle.js';
 import { FlyCam } from './player/flycam.js';
@@ -23,15 +24,19 @@ const PAD_LOOK_RATE = 3.2;
 const EDGE_TURN = 2.4;
 // Test-build tools (fly camera, teleport from the map). Off for the release.
 const DEV_TOOLS = true;
-// The 20 km battleground (phases 2a-2e) is switched off for now (the owner's choice, 2026-11-30):
-// the files are kept and load again, with the ?map= picker on the title screen, when this is true.
+// The 20 km farmland battleground (phases 2a-2e) is switched off (the owner's choice, 2026-11-30):
+// the files are kept and it loads again with ?map=battle (and a title-screen button) when this is true.
+// The desert (?map=desert, the default) replaced it; ?map=test is the phase 1 test area.
 const BATTLEGROUND_ENABLED = false;
+const MAPS = BATTLEGROUND_ENABLED ? ['desert', 'test', 'battle'] : ['desert', 'test'];
+// Ground-unit bounds on maps that don't set their own (the 1.6 km test area).
+const TEST_BOUNDS = { x: 790, z: 790 };
 
 const $ = (id) => document.getElementById(id);
 
 const game = {
   state: 'loading',
-  mapName: 'test',
+  mapName: 'desert',
   settings: null,
   graphics: null,
   physics: null,
@@ -45,7 +50,6 @@ const game = {
   fly: new FlyCam(),
   mapView: null,
   checks: null,
-  runChecks: null,
   thirdPerson: false,
   acc: 0,
   alpha: 0,
@@ -93,7 +97,7 @@ async function boot() {
   const urlQ = qualityFromUrl();
   const quality = urlQ || game.settings.quality;
   game.autoplay = isLocalhost() && params.has('autoplay');
-  game.mapName = BATTLEGROUND_ENABLED && params.get('map') !== 'test' ? 'battle' : 'test';
+  game.mapName = MAPS.includes(params.get('map')) ? params.get('map') : 'desert';
 
   const canvas = $('view');
   try {
@@ -116,6 +120,8 @@ async function boot() {
     setLoading('Building the test area…');
     await nextFrame();
     game.area = new TestArea(scene, game.physics);
+  } else if (game.mapName === 'desert') {
+    game.area = await Desert.create(scene, game.physics, quality, setLoading);
   } else {
     setLoading('Loading the battleground…');
     const { Battleground } = await import('./world/battleground/index.js');
@@ -138,16 +144,16 @@ async function boot() {
   respawn();
   game.physics.step();
 
-  if (game.area.kind === 'battleground') {
+  if (game.area.layout) {
     setLoading('Checking the map…');
     await nextFrame();
-    const { runChecks } = await import('./world/battleground/checks.js');
-    game.runChecks = runChecks;
     const t = performance.now();
     game.checks = runChecks(game.area);
     game.checks.ms = Math.round(performance.now() - t);
     game.mapView = new MapView(document.body, game.area.terrain, {
       onTeleport: DEV_TOOLS ? teleportFromMap : null,
+      layout: game.area.layout,
+      palette: game.area.mapPalette,
     });
     game.mapView.setIssues(game.checks.issues);
     game.mapView.setReport(checksHtml(game.checks));
@@ -209,10 +215,12 @@ function checksHtml(c) {
     '<p>' + c.roads.length + ' roads, ' + km.toFixed(1) + ' km. Steepest ' + (worstGrade * 100).toFixed(1) +
       '% (limit 12.5%), most tilt ' + (worstTilt * 100).toFixed(1) + '%.</p>',
   );
-  rows.push(
-    '<p>' + c.bridges.length + ' bridges, ' + c.bridges[0].width + ' m wide, longest ' +
-      Math.max(...c.bridges.map((b) => b.lengthM)) + ' m.</p>',
-  );
+  if (c.bridges.length) {
+    rows.push(
+      '<p>' + c.bridges.length + ' bridges, ' + c.bridges[0].width + ' m wide, longest ' +
+        Math.max(...c.bridges.map((b) => b.lengthM)) + ' m.</p>',
+    );
+  }
   rows.push('<p>' + c.spawns.checked + ' spawn spots checked, ' + c.spawns.problems + ' problems.</p>');
   const blue = c.contact.filter((r) => r.from === 'Blue gate');
   rows.push('<table><tr><th>From Blue gate</th><th>km</th><th>Humvee</th><th>Tank</th></tr>');
@@ -299,7 +307,12 @@ function closeMap() {
   startPlaying();
 }
 
+function groundBounds() {
+  return game.area.bounds || TEST_BOUNDS;
+}
+
 function teleportFromMap(x, z) {
+  const GROUND_BOUNDS = groundBounds();
   const cx = clamp(x, -GROUND_BOUNDS.x + 5, GROUND_BOUNDS.x - 5);
   const cz = clamp(z, -GROUND_BOUNDS.z + 5, GROUND_BOUNDS.z - 5);
   if (game.fly.active) {
@@ -322,6 +335,7 @@ function toggleFly() {
   } else {
     fly.active = false;
     game.rifle.hidden = false;
+    const GROUND_BOUNDS = groundBounds();
     const x = clamp(fly.pos.x, -GROUND_BOUNDS.x + 5, GROUND_BOUNDS.x - 5);
     const z = clamp(fly.pos.z, -GROUND_BOUNDS.z + 5, GROUND_BOUNDS.z - 5);
     const y = game.physics.groundY(x, z, Math.max(fly.pos.y, 50) + 5);
@@ -371,28 +385,33 @@ function wireMenus() {
     respawn();
     setState('title');
   });
-  $('mapRow').classList.toggle('hidden', !BATTLEGROUND_ENABLED);
   for (const b of $('mapSeg').querySelectorAll('button')) {
+    b.classList.toggle('hidden', !MAPS.includes(b.dataset.map));
     b.classList.toggle('on', b.dataset.map === game.mapName);
     b.addEventListener('click', () => {
       if (b.dataset.map === game.mapName) {
         return;
       }
       const p = new URLSearchParams(location.search);
-      if (b.dataset.map === 'test') {
-        p.set('map', 'test');
-      } else {
+      if (b.dataset.map === 'desert') {
         p.delete('map');
+      } else {
+        p.set('map', b.dataset.map);
       }
       const qs = p.toString();
       location.search = qs ? '?' + qs : '';
     });
   }
-  $('playBtn').textContent = game.mapName === 'test' ? 'Play test area' : 'Play battleground';
-  $('mapNote').textContent =
-    game.mapName === 'test'
-      ? 'Walk the test area, climb the hill road and the ramps, explore the building and shoot the range targets (25 to 400 m).'
-      : 'The battleground: press M for the map and V to fly.';
+  const PLAY = { desert: 'Play desert', test: 'Play test area', battle: 'Play battleground' };
+  const NOTES = {
+    desert:
+      'Phase D1: the desert ground. Coast, bays, wadis, ridges, the old town hill, roads and both bases. ' +
+      'No buildings yet. Press M for the map and V to fly.',
+    test: 'Walk the test area, climb the hill road and the ramps, explore the building and shoot the range targets (25 to 400 m).',
+    battle: 'The farmland battleground (switched off). Press M for the map and V to fly.',
+  };
+  $('playBtn').textContent = PLAY[game.mapName];
+  $('mapNote').textContent = NOTES[game.mapName];
   for (const b of document.querySelectorAll('[data-open]')) {
     b.addEventListener('click', () => openMenu(b.dataset.open));
   }
@@ -567,8 +586,9 @@ function simStep(dt) {
   game.physics.step();
 
   // Outside the battlefield: a countdown, then back to base.
-  if (game.area.kind === 'battleground') {
-    const out = Math.abs(soldier.feet.x) > GROUND_BOUNDS.x || Math.abs(soldier.feet.z) > GROUND_BOUNDS.z;
+  if (game.area.bounds) {
+    const B = game.area.bounds;
+    const out = Math.abs(soldier.feet.x) > B.x || Math.abs(soldier.feet.z) > B.z;
     game.outT = out ? game.outT + dt : 0;
     if (game.outT > EDGE_SECONDS) {
       game.outT = 0;
@@ -824,7 +844,7 @@ function exposeTestHooks() {
       };
     },
     checkMap() {
-      return game.area.kind === 'battleground' ? game.runChecks(game.area) : null;
+      return game.area.layout ? runChecks(game.area) : null;
     },
     // Compare the physics ground with the map's own height function at a few points.
     selfTest() {

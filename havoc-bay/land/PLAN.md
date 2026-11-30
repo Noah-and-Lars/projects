@@ -11,7 +11,10 @@ and High, then a commit.
 | 2b | Map layout: villages, ruined town, base buildings, trees, hedges, ground look | Built (owner: too slow, a bit empty; fixed in 2c) |
 | 2c | Speed fix and a war-torn battlefield (craters, wrecks, trenches, smoke) | Built (owner: steady fps on Medium; wants more going on) |
 | 2d | Artillery barrages, horizon guns, many more smoke columns and fires | Built |
-| 2e | Fords, farms, woods, walls, bunkers, landmarks, industrial yard, worn roads, roadside wrecks, edge warning, ambience, AA fire | Built, waiting for playtest |
+| 2e | Fords, farms, woods, walls, bunkers, landmarks, industrial yard, worn roads, roadside wrecks, edge warning, ambience, AA fire | Built; then switched off (owner, 2026-11-30): files kept behind `BATTLEGROUND_ENABLED` |
+| D1 | Desert map: the ground (coast, bays, wadis, ridges, town hill, roads, bases, points, spawns) | Built, waiting for playtest |
+| D2 | Desert map: old town, ports, villages, refinery, base buildings | – |
+| D3 | Desert map: scrub (owner's shrub models), palms, rocks, war damage, smoke and artillery | – |
 | 3 | Humvee | – |
 | 4 | Tank, RPG-7 and repair tool | – |
 | 5 | Jet flight only (test area) | – |
@@ -131,6 +134,31 @@ and High, then a commit.
   tracer streams with flak bursts over the battlefield.
 - All checks pass; worst case Low 90 / 564k, Medium 150 / 906k, High 194 / 1.17M; about 2 ms
   of CPU a frame.
+
+## D. The desert map (replaces the farmland battleground, owner's choice 2026-11-30)
+
+The owner switched the farmland battleground off (kept in `js/world/battleground/`, back on with
+`BATTLEGROUND_ENABLED` in `main.js`) and chose a coastal desert: it suits the humvee, tank,
+F/A-18 and A-10, ties in with Havoc Bay's sea modes, needs far fewer trees and hedges (faster),
+and its flat-roofed buildings, walls and containers are quick to build well.
+
+### D1. The ground (`js/world/desert/`)
+
+- 20 x 20 km world. The ground fight is on an isthmus about 3.5 km wide with the sea on both
+  sides (`eastCoast(z)`; the west coast is it turned round), opening into open desert to the
+  north and south: dune fields, flat-topped mesas, mountains on the horizon, for the jets.
+- Point-symmetric like the battleground. Bases 2.66 km apart (Blue south, Red north), each with a
+  1.15 km east-west runway behind it, apron, two taxiways and a vehicle depot.
+- Five points: A Palm Wells and E Date Grove (oasis villages near each base), B West Harbour and
+  D East Harbour (ports in the two bays, quays levelled out into the water), C Old Town (on a
+  16 m flat-topped hill in the middle).
+- Three ridges a side (the ridge outpost over the old town, a rocky rise, a low spur), two wadis
+  (dry beds 3.6 m deep that run to the sea; roads dip through them), beaches and low cliffs.
+- 11.3 km of roads, all within 10% grade. Shared map checks (`js/world/mapChecks.js`) all pass;
+  road contact from a base gate: nearest point 0.73 km (humvee 29 s), old town 1.62 km (65 s).
+- Sand ground with wind ripples (`groundDetail` style 'sand'), gravel plains, scrub, packed earth
+  at bases and points, pale wadi floors, beach and wet sand. Hazy desert light.
+- Worst case seen: Low 51 / 269k, High 95 / 486k draw calls / triangles.
 
 ## 3. Humvee
 
