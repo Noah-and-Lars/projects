@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Model inspector (Land Battle test tool)</title>
+<style>
+  body { margin: 0; background: #20232a; color: #e8e6df; font: 13px/1.4 Segoe UI, Arial, sans-serif; }
+  #view { display: block; width: 100vw; height: 62vh; }
+  #side { display: block; width: 100vw; height: 26vh; border-top: 1px solid #444; }
+  #info { position: absolute; top: 6px; left: 8px; white-space: pre; background: rgba(0,0,0,0.55); padding: 6px 8px; max-height: 58vh; overflow: auto; }
+  #label { position: absolute; left: 8px; top: calc(62vh + 6px); color: #bbb; }
+</style>
+</head>
+<body>
+<!--
+  Test tool: loads glTF models (?m=path1,path2 relative to this page's folder's parent) and shows
+  triangles, parts, materials and real size, beside a 1.8 m person-sized post, with a marker arrow
+  pointing to -z (the game's forward). The lower view is a level side view (orthographic).
+  Example: tools/inspect.html?m=models/incoming/date_palm/scene.gltf
+-->
+<canvas id="view"></canvas>
+<canvas id="side"></canvas>
+<div id="info">Loading…</div>
+<div id="label">Level side view (orthographic, from +z). Grey post = 1.8 m, red arrow = the game's forward (-z). Grid = 1 m.</div>
+<script type="importmap">{ "imports": { "three": "../lib/three.module.min.js" } }</script>
+<script type="module">
+import * as THREE from 'three';
+
+const params = new URLSearchParams(location.search);
+const paths = (params.get('m') || '').split(',').filter(Boolean);
+const info = document.getElementById('info');
+const out = [];
+
+const TYPES = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+const COMP = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+
+async function loadGltf(url) {
+  const base = url.slice(0, url.lastIndexOf('/') + 1);
+  const g = await fetch('../' + url).then((r) => r.json());
+  const bins = await Promise.all(g.buffers.map((b) => fetch('../' + base + b.uri).then((r) => r.arrayBuffer())));
+  const texLoader = new THREE.TextureLoader();
+  const images = (g.images || []).map((im) => '../' + base + im.uri);
+  const read = (ai) => {
+    const a = g.accessors[ai];
+    const v = g.bufferViews[a.bufferView];
+    const n = TYPES[a.type];
+    const C = COMP[a.componentType];
+    const off = (v.byteOffset || 0) + (a.byteOffset || 0);
+    const stride = v.byteStride || n * C.BYTES_PER_ELEMENT;
+    const out = new C(a.count * n);
+    const src = new DataView(bins[v.buffer]);
+    const getter = { 1: 'getInt8', 2: 'getInt16', 4: 'getFloat32' };
+    for (let i = 0; i < a.count; i++) {
+      for (let k = 0; k < n; k++) {
+        const p = off + i * stride + k * C.BYTES_PER_ELEMENT;
+        if (C === Float32Array) out[i * n + k] = src.getFloat32(p, true);
+        else if (C === Uint16Array) out[i * n + k] = src.getUint16(p, true);
+        else if (C === Uint32Array) out[i * n + k] = src.getUint32(p, true);
+        else if (C === Uint8Array) out[i * n + k] = src.getUint8(p);
+        else out[i * n + k] = src[getter[C.BYTES_PER_ELEMENT]](p, true);
+      }
+    }
+    if (a.normalized && C !== Float32Array) {
+      const max = C === Uint8Array ? 255 : C === Uint16Array ? 65535 : C === Int8Array ? 127 : 32767;
+      return Float32Array.from(out, (x) => x / max);
+    }
+    return out;
+  };
+  const texCache = new Map();
+  const tex = (ti, srgb) => {
+    if (ti === undefined) return null;
+    const key = ti.index + (srgb ? 's' : 'l');
+    if (!texCache.has(key)) {
+      const t = texLoader.load(images[g.textures[ti.index].source]);
+      t.flipY = false;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      texCache.set(key, t);
+    }
+    return texCache.get(key);
+  };
+  const mats = (g.materials || []).map((m) => {
+    const pbr = m.pbrMetallicRoughness || {};
+    const mat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color().fromArray((pbr.baseColorFactor || [1, 1, 1, 1]).slice(0, 3)),
+      map: tex(pbr.baseColorTexture, true),
+      normalMap: tex(m.normalTexture, false),
+      roughness: pbr.roughnessFactor === undefined ? 1 : pbr.roughnessFactor,
+      metalness: pbr.metallicFactor === undefined ? 1 : pbr.metallicFactor,
+      roughnessMap: tex(pbr.metallicRoughnessTexture, false),
+      metalnessMap: tex(pbr.metallicRoughnessTexture, false),
+      side: m.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
+      alphaTest: m.alphaMode === 'MASK' ? (m.alphaCutoff === undefined ? 0.5 : m.alphaCutoff) : 0,
+      transparent: m.alphaMode === 'BLEND',
+    });
+    mat.name = m.name;
+    return mat;
+  });
+  const root = new THREE.Group();
+  const stats = { tris: 0, verts: 0, parts: [] };
+  const build = (ni, parent) => {
+    const n = g.nodes[ni];
+    const o = new THREE.Group();
+    o.name = n.name || '';
+    if (n.matrix) {
+      o.matrix.fromArray(n.matrix);
+      o.matrix.decompose(o.position, o.quaternion, o.scale);
+    } else {
+      if (n.translation) o.position.fromArray(n.translation);
+      if (n.rotation) o.quaternion.fromArray(n.rotation);
+      if (n.scale) o.scale.fromArray(n.scale);
+    }
+    parent.add(o);
+    if (n.mesh !== undefined) {
+      for (const p of g.meshes[n.mesh].primitives) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(read(p.attributes.POSITION), 3));
+        if (p.attributes.NORMAL !== undefined) geo.setAttribute('normal', new THREE.BufferAttribute(read(p.attributes.NORMAL), 3));
+        if (p.attributes.TEXCOORD_0 !== undefined) geo.setAttribute('uv', new THREE.BufferAttribute(read(p.attributes.TEXCOORD_0), 2));
+        if (p.attributes.TANGENT !== undefined) geo.setAttribute('tangent', new THREE.BufferAttribute(read(p.attributes.TANGENT), 4));
+        if (p.indices !== undefined) geo.setIndex(new THREE.BufferAttribute(read(p.indices), 1));
+        if (!geo.attributes.normal) geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, p.material !== undefined ? mats[p.material] : new THREE.MeshStandardMaterial());
+        mesh.name = (n.name || 'mesh') + '';
+        o.add(mesh);
+        const t = geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3;
+        stats.tris += t;
+        stats.verts += geo.attributes.position.count;
+        stats.parts.push({ mesh, name: n.name, mat: mesh.material.name, tris: t });
+      }
+    }
+    for (const c of n.children || []) build(c, o);
+  };
+  for (const r of g.scenes[g.scene || 0].nodes) build(r, root);
+  root.updateMatrixWorld(true);
+  return { g, root, stats, mats, images };
+}
+
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
+const side = new THREE.WebGLRenderer({ canvas: document.getElementById('side'), antialias: true });
+for (const r of [renderer, side]) {
+  r.setPixelRatio(Math.min(2, devicePixelRatio));
+  r.outputColorSpace = THREE.SRGBColorSpace;
+}
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fb4c7);
+scene.add(new THREE.HemisphereLight(0xdfe8f0, 0x6b5a44, 1.2));
+const sun = new THREE.DirectionalLight(0xfff2dc, 2.6);
+sun.position.set(30, 50, 20);
+scene.add(sun);
+
+let x = 0;
+const items = [];
+for (const p of paths) {
+  try {
+    const m = await loadGltf(p);
+    const box = new THREE.Box3().setFromObject(m.root);
+    const size = box.getSize(new THREE.Vector3());
+    const holder = new THREE.Group();
+    holder.add(m.root);
+    // Stand it on the ground at its own x slot, centred on its footprint.
+    const c = box.getCenter(new THREE.Vector3());
+    m.root.position.x -= c.x;
+    m.root.position.z -= c.z;
+    m.root.position.y -= box.min.y;
+    holder.position.x = x + size.x / 2;
+    scene.add(holder);
+    items.push({ p, m, size, box, holder });
+    x += size.x + 2;
+    const parts = m.stats.parts.map((q) => '    ' + q.name + ' [' + q.mat + '] ' + q.tris + ' tris').join('\n');
+    out.push(
+      p.split('/').slice(-2, -1)[0] + ': ' + m.stats.tris + ' tris, ' + m.stats.verts + ' verts, ' + m.stats.parts.length + ' parts\n' +
+        '  size x ' + size.x.toFixed(2) + ' y ' + size.y.toFixed(2) + ' z ' + size.z.toFixed(2) + ' m' +
+        '  (raw min y ' + box.min.y.toFixed(2) + ', centre ' + c.x.toFixed(2) + ', ' + c.z.toFixed(2) + ')\n' +
+        '  materials: ' + m.g.materials.map((q) => q.name + (q.alphaMode ? ' ' + q.alphaMode : '') + (q.doubleSided ? ' 2-sided' : '')).join('; ') + '\n' +
+        parts,
+    );
+  } catch (err) {
+    out.push(p + ': FAILED ' + err);
+    console.error(err);
+  }
+}
+info.textContent = out.join('\n\n');
+window.__inspect = { items: items.map((i) => ({ p: i.p, tris: i.m.stats.tris, size: i.size.toArray().map((v) => +v.toFixed(2)), parts: i.m.stats.parts.length })) };
+
+// Ground grid, person-sized post at the start, arrow pointing -z (the game's forward).
+const width = Math.max(4, x);
+const grid = new THREE.GridHelper(Math.ceil(width) + 6, Math.ceil(width) + 6, 0x555555, 0x777777);
+grid.position.x = width / 2 - 1;
+scene.add(grid);
+const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.8, 0.25), new THREE.MeshStandardMaterial({ color: 0x777777 }));
+post.position.set(-1.2, 0.9, 0);
+scene.add(post);
+const arrow = new THREE.ArrowHelper(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1.2, 0.05, 1), 2, 0xff3030, 0.5, 0.3);
+scene.add(arrow);
+
+const tallest = Math.max(1.8, ...items.map((i) => i.size.y));
+const cam = new THREE.PerspectiveCamera(40, 1, 0.05, 2000);
+cam.position.set(width / 2 - 1, tallest * 0.9 + 1, Math.max(width * 0.75, tallest * 2) + 3);
+cam.lookAt(width / 2 - 1, tallest * 0.4, 0);
+const sideCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -1000, 1000);
+sideCam.position.set(width / 2 - 1, tallest / 2, 100);
+sideCam.lookAt(width / 2 - 1, tallest / 2, 0);
+
+function resize() {
+  for (const [r, c] of [[renderer, cam], [side, sideCam]]) {
+    const el = r.domElement;
+    r.setSize(el.clientWidth, el.clientHeight, false);
+    const asp = el.clientWidth / el.clientHeight;
+    if (c.isPerspectiveCamera) {
+      c.aspect = asp;
+    } else {
+      const h = tallest * 0.65 + 0.5;
+      c.top = h;
+      c.bottom = -h;
+      c.left = -h * asp;
+      c.right = h * asp;
+    }
+    c.updateProjectionMatrix();
+  }
+}
+addEventListener('resize', resize);
+resize();
+let t = 0;
+function frame() {
+  requestAnimationFrame(frame);
+  t += 0.003;
+  renderer.render(scene, cam);
+  side.render(scene, sideCam);
+}
+frame();
+</script>
+</body>
+</html>
