@@ -1,0 +1,169 @@
+// Sound effects synthesised with Web Audio (no sound files).
+
+export class Audio {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.volume = 0.8;
+    this.noiseBuf = null;
+  }
+
+  // Must be called from a click or key press (browsers block audio until then).
+  unlock() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) {
+        return;
+      }
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.volume;
+      this.master.connect(this.ctx.destination);
+      const len = this.ctx.sampleRate * 2;
+      this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        d[i] = Math.random() * 2 - 1;
+      }
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  setVolume(v) {
+    this.volume = v;
+    if (this.master) {
+      this.master.gain.value = v;
+    }
+  }
+
+  get ready() {
+    return !!this.ctx && this.ctx.state === 'running';
+  }
+
+  noise(t0, dur, gain, filterType, freq, q, decay) {
+    const c = this.ctx;
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.playbackRate.value = 0.8 + Math.random() * 0.4;
+    const f = c.createBiquadFilter();
+    f.type = filterType;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(gain, t0 + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.master);
+    src.start(t0, Math.random() * 1.5);
+    src.stop(t0 + dur);
+  }
+
+  tone(t0, freq, gain, decay, type, endFreq) {
+    const c = this.ctx;
+    const o = c.createOscillator();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(freq, t0);
+    if (endFreq) {
+      o.frequency.exponentialRampToValueAtTime(endFreq, t0 + decay);
+    }
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(gain, t0 + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+    o.connect(g);
+    g.connect(this.master);
+    o.start(t0);
+    o.stop(t0 + decay + 0.05);
+  }
+
+  rifleShot() {
+    if (!this.ready) {
+      return;
+    }
+    const t = this.ctx.currentTime;
+    this.noise(t, 0.25, 0.9, 'lowpass', 5200, 0.7, 0.13);
+    this.noise(t, 0.1, 0.5, 'bandpass', 1600, 1.2, 0.05);
+    this.tone(t, 150, 0.6, 0.12, 'sine', 45);
+    // Echo off the hills.
+    this.noise(t + 0.18, 0.6, 0.12, 'lowpass', 900, 0.5, 0.45);
+  }
+
+  dryFire() {
+    if (!this.ready) {
+      return;
+    }
+    const t = this.ctx.currentTime;
+    this.noise(t, 0.05, 0.25, 'highpass', 3000, 1, 0.03);
+  }
+
+  footstep(surface, loud) {
+    if (!this.ready) {
+      return;
+    }
+    const t = this.ctx.currentTime;
+    const g = 0.13 * (loud || 1);
+    if (surface === 'concrete' || surface === 'metal') {
+      this.noise(t, 0.08, g, 'bandpass', 2400, 1.4, 0.05);
+      this.tone(t, 120, g * 0.6, 0.05, 'sine', 70);
+    } else if (surface === 'wood') {
+      this.noise(t, 0.08, g, 'bandpass', 900, 1.5, 0.06);
+      this.tone(t, 180, g * 0.8, 0.07, 'triangle', 110);
+    } else {
+      this.noise(t, 0.12, g, 'lowpass', 900, 0.6, 0.09);
+    }
+  }
+
+  land(strength) {
+    if (!this.ready) {
+      return;
+    }
+    const t = this.ctx.currentTime;
+    this.noise(t, 0.2, 0.15 + 0.25 * strength, 'lowpass', 500, 0.6, 0.15);
+    this.tone(t, 90, 0.2 * strength, 0.12, 'sine', 50);
+  }
+
+  // A steel target ringing at `distance` metres: sound arrives after distance / 343 s.
+  ding(distance) {
+    if (!this.ready) {
+      return;
+    }
+    const t = this.ctx.currentTime + distance / 343;
+    const g = Math.max(0.05, 0.5 / (1 + distance / 60));
+    this.tone(t, 1750, g, 0.5, 'sine');
+    this.tone(t, 2730, g * 0.45, 0.35, 'sine');
+    this.tone(t, 4400, g * 0.2, 0.2, 'sine');
+  }
+
+  hitTick() {
+    if (!this.ready) {
+      return;
+    }
+    const t = this.ctx.currentTime;
+    this.tone(t, 2600, 0.12, 0.04, 'square');
+  }
+
+  reload(empty) {
+    if (!this.ready) {
+      return;
+    }
+    const t = this.ctx.currentTime;
+    this.noise(t + 0.25, 0.06, 0.25, 'bandpass', 1800, 2, 0.05);
+    this.noise(t + 1.3, 0.06, 0.35, 'bandpass', 2200, 2, 0.05);
+    if (empty) {
+      this.noise(t + 1.95, 0.06, 0.35, 'bandpass', 2600, 2.5, 0.05);
+      this.noise(t + 2.1, 0.06, 0.3, 'bandpass', 3000, 2.5, 0.04);
+    }
+  }
+
+  breath(strength) {
+    if (!this.ready) {
+      return;
+    }
+    const t = this.ctx.currentTime;
+    this.noise(t, 0.7, 0.05 * strength, 'bandpass', 700, 0.8, 0.6);
+  }
+}

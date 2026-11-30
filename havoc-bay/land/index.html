@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Havoc Bay: Land Battle (test)</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="../thumb.svg">
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.min.js" } }
+</script>
+<style>
+  :root {
+    --ink: #e8e6dc;
+    --dim: #a9a796;
+    --panel: rgba(18, 21, 17, 0.86);
+    --line: rgba(232, 230, 220, 0.18);
+    --accent: #d9a441;
+    --blue: #4f86d9;
+    --red: #d9534f;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #1b1f19;
+    color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+
+  /* Menus */
+  .screen {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: linear-gradient(90deg, rgba(10, 12, 9, 0.82) 0%, rgba(10, 12, 9, 0.35) 60%, rgba(10, 12, 9, 0.1) 100%);
+  }
+  .panel {
+    width: min(420px, 100%);
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 22px 22px 18px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
+  }
+  .screen.left { justify-content: flex-start; padding-left: max(16px, 6vw); }
+  .kicker { letter-spacing: 0.32em; font-size: 12px; color: var(--accent); font-weight: 700; }
+  h1 { margin: 4px 0 2px; font-size: 40px; letter-spacing: 0.04em; line-height: 1; }
+  h2 { margin: 0 0 14px; font-size: 20px; letter-spacing: 0.06em; }
+  .tag {
+    display: inline-block;
+    margin: 8px 0 18px;
+    padding: 3px 8px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    font-size: 12px;
+    color: var(--dim);
+  }
+  button.btn {
+    display: block;
+    width: 100%;
+    margin: 8px 0;
+    padding: 12px 14px;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-align: left;
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  button.btn:hover, button.btn:focus-visible { background: rgba(255, 255, 255, 0.13); outline: none; }
+  button.btn.primary { background: var(--accent); color: #1a1a12; border-color: var(--accent); }
+  button.btn.primary:hover { background: #e6b65a; }
+  .note { font-size: 13px; color: var(--dim); line-height: 1.45; margin: 10px 0 0; }
+  .warn { color: #f0c46a; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; font-size: 14px; }
+  .row input[type=range] { width: 55%; accent-color: var(--accent); }
+  .seg { display: flex; gap: 4px; }
+  .seg button {
+    font: inherit;
+    font-size: 13px;
+    padding: 6px 10px;
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .seg button.on { background: var(--accent); color: #1a1a12; border-color: var(--accent); }
+  table.keys { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.keys td { padding: 5px 0; border-bottom: 1px solid var(--line); }
+  table.keys td:first-child { color: var(--accent); font-weight: 600; width: 42%; }
+  .credits p { font-size: 13px; line-height: 1.5; color: var(--dim); margin: 6px 0; }
+
+  #loading { background: #161a14; flex-direction: column; gap: 10px; text-align: center; }
+  #loadingText { color: var(--dim); font-size: 14px; }
+  #loadingError { color: #ff9b8a; font-size: 13px; max-width: 520px; white-space: pre-wrap; }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+  #crosshair i {
+    position: absolute;
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
+  }
+  #crosshair i.h { width: 8px; height: 2px; top: -1px; }
+  #crosshair i.v { width: 2px; height: 8px; left: -1px; }
+  #crosshair .dot { width: 2px; height: 2px; left: -1px; top: -1px; }
+  #reddot {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 5px;
+    height: 5px;
+    margin: -2.5px 0 0 -2.5px;
+    border-radius: 50%;
+    background: #ff3b2f;
+    box-shadow: 0 0 6px 1px rgba(255, 60, 40, 0.8);
+  }
+  #hitmarker { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; }
+  #hitmarker i {
+    position: absolute;
+    width: 10px;
+    height: 2px;
+    background: #fff;
+    box-shadow: 0 0 2px #000;
+  }
+  #ammo {
+    position: absolute;
+    right: 28px;
+    bottom: 24px;
+    text-align: right;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  }
+  #ammo .mag { font-size: 38px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #ammo .res { font-size: 18px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  #ammo .wpn { font-size: 12px; letter-spacing: 0.2em; color: var(--dim); }
+  #ammo .reload { font-size: 13px; color: var(--accent); letter-spacing: 0.15em; height: 16px; }
+  #stance {
+    position: absolute;
+    left: 28px;
+    bottom: 24px;
+    font-size: 13px;
+    letter-spacing: 0.18em;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  }
+  #staminaBar {
+    width: 160px;
+    height: 5px;
+    margin-top: 8px;
+    background: rgba(0, 0, 0, 0.45);
+    border-radius: 3px;
+    overflow: hidden;
+    transition: opacity 0.4s;
+  }
+  #staminaFill { height: 100%; width: 100%; background: #e8e6dc; }
+  #compass {
+    position: absolute;
+    left: 50%;
+    top: 14px;
+    transform: translateX(-50%);
+    font-size: 14px;
+    letter-spacing: 0.1em;
+    padding: 3px 10px;
+    background: rgba(0, 0, 0, 0.35);
+    border-radius: 3px;
+    font-variant-numeric: tabular-nums;
+  }
+  #msg {
+    position: absolute;
+    left: 50%;
+    bottom: 22%;
+    transform: translateX(-50%);
+    font-size: 15px;
+    letter-spacing: 0.08em;
+    text-shadow: 0 1px 3px #000;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  #hint {
+    position: absolute;
+    left: 28px;
+    top: 14px;
+    font-size: 12px;
+    color: rgba(232, 230, 220, 0.75);
+    text-shadow: 0 1px 2px #000;
+    line-height: 1.5;
+  }
+  #debug {
+    position: fixed;
+    right: 8px;
+    top: 8px;
+    padding: 8px 10px;
+    font: 12px/1.45 Consolas, Menlo, monospace;
+    background: rgba(0, 0, 0, 0.6);
+    border-radius: 4px;
+    white-space: pre;
+    pointer-events: none;
+  }
+  @media (max-width: 600px) {
+    h1 { font-size: 30px; }
+    #ammo { right: 16px; bottom: 16px; }
+    #stance { left: 16px; bottom: 16px; }
+    #hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="compass">N 000</div>
+  <div id="hint">WASD move · Shift sprint · Space jump · Ctrl crouch/prone<br>Right mouse aim · R reload · C camera · F3 stats · Esc pause</div>
+  <div id="crosshair">
+    <i class="h" id="chL"></i><i class="h" id="chR"></i><i class="v" id="chT"></i><i class="v" id="chB"></i><i class="dot"></i>
+  </div>
+  <div id="reddot" class="hidden"></div>
+  <div id="hitmarker">
+    <i style="transform: translate(4px, 4px) rotate(45deg)"></i>
+    <i style="transform: translate(-14px, 4px) rotate(-45deg)"></i>
+    <i style="transform: translate(4px, -6px) rotate(-45deg)"></i>
+    <i style="transform: translate(-14px, -6px) rotate(45deg)"></i>
+  </div>
+  <div id="stance">
+    <div id="stanceText">STANDING</div>
+    <div id="staminaBar"><div id="staminaFill"></div></div>
+  </div>
+  <div id="ammo">
+    <div class="reload" id="reloadText"></div>
+    <div><span class="mag" id="magText">30</span> <span class="res" id="resText">/ 210</span></div>
+    <div class="wpn">RIFLE · 5.56</div>
+  </div>
+  <div id="msg"></div>
+</div>
+<div id="debug" class="hidden"></div>
+
+<div id="loading" class="screen">
+  <div class="kicker">HAVOC BAY</div>
+  <div id="loadingText">Loading…</div>
+  <div id="loadingError"></div>
+</div>
+
+<div id="title" class="screen left hidden">
+  <div class="panel">
+    <div class="kicker">HAVOC BAY</div>
+    <h1>LAND BATTLE</h1>
+    <div class="tag">Test build · Phase 1: on foot</div>
+    <button class="btn primary" id="playBtn">Play test area</button>
+    <button class="btn" data-open="settings">Settings</button>
+    <button class="btn" data-open="controls">Controls</button>
+    <button class="btn" data-open="credits">Credits</button>
+    <p class="note">Walk the test area, climb the hill road and the ramps, explore the building and shoot the range targets (25 to 400 m).</p>
+    <p class="note warn hidden" id="touchNote">This test needs a keyboard and mouse. Touch controls come in a later phase.</p>
+  </div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <div class="panel">
+    <h2>PAUSED</h2>
+    <button class="btn primary" id="resumeBtn">Resume</button>
+    <button class="btn" id="respawnBtn">Back to the spawn pad</button>
+    <button class="btn" data-open="settings">Settings</button>
+    <button class="btn" data-open="controls">Controls</button>
+    <button class="btn" id="quitBtn">Quit to title</button>
+    <p class="note" id="resumeNote"></p>
+  </div>
+</div>
+
+<div id="settings" class="screen hidden">
+  <div class="panel">
+    <h2>SETTINGS</h2>
+    <div class="row"><span>Graphics</span>
+      <div class="seg" id="qualitySeg">
+        <button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button>
+      </div>
+    </div>
+    <div class="row"><span>Mouse sensitivity <b id="sensVal"></b></span><input type="range" id="sens" min="0.2" max="3" step="0.05"></div>
+    <div class="row"><span>Field of view <b id="fovVal"></b></span><input type="range" id="fov" min="60" max="95" step="1"></div>
+    <div class="row"><span>Volume <b id="volVal"></b></span><input type="range" id="vol" min="0" max="1" step="0.05"></div>
+    <div class="row"><span>Invert mouse Y</span><input type="checkbox" id="invertY"></div>
+    <button class="btn" data-back>Back</button>
+  </div>
+</div>
+
+<div id="controls" class="screen hidden">
+  <div class="panel">
+    <h2>CONTROLS</h2>
+    <table class="keys">
+      <tr><td>W A S D</td><td>Move</td></tr>
+      <tr><td>Mouse</td><td>Look</td></tr>
+      <tr><td>Shift</td><td>Sprint (uses stamina)</td></tr>
+      <tr><td>Space</td><td>Jump · stand up</td></tr>
+      <tr><td>Ctrl</td><td>Crouch, then prone, then stand</td></tr>
+      <tr><td>Left mouse</td><td>Fire</td></tr>
+      <tr><td>Right mouse</td><td>Aim down sights</td></tr>
+      <tr><td>R</td><td>Reload</td></tr>
+      <tr><td>C</td><td>First / third person</td></tr>
+      <tr><td>F3</td><td>Performance stats</td></tr>
+      <tr><td>Esc</td><td>Pause</td></tr>
+      <tr><td>Gamepad</td><td>Sticks move and look, RT fire, LT aim, A jump, B crouch, X reload, Y camera, L3 sprint</td></tr>
+    </table>
+    <p class="note">The rifle is zeroed at 100 m: aim a little high past that (about 0.1 m at 200 m, 0.9 m at 400 m). Walk up to the ammo crate on the spawn pad to refill.</p>
+    <button class="btn" data-back>Back</button>
+  </div>
+</div>
+
+<div id="credits" class="screen hidden">
+  <div class="panel credits">
+    <h2>CREDITS</h2>
+    <p>Made for The Arcade.</p>
+    <p>Three.js r169 (MIT licence).</p>
+    <p>Rapier physics engine 0.14 by Dimforge (Apache 2.0 licence).</p>
+    <p>All sounds are made in the browser. No models are used yet.</p>
+    <button class="btn" data-back>Back</button>
+  </div>
+</div>
+
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

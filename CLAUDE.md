@@ -806,6 +806,19 @@ check `npx wrangler deployments status --name arcade-realtime` against the repo:
   ticket from /acct/hbcheat that every screen checks. `LOCAL_ONLY` (lars) also opens it when the server says no but its
   admin route answers for that account (until a Worker deploy adds lars): no ticket, so it works on their own screen only
   (practice, or online as host); other screens ignore their orders.
+- `havoc-bay/land/`: Havoc Bay: Land Battle (working title), the combined-arms Red vs Blue land mode being rebuilt
+  from scratch, one phase at a time (`SPEC.md`, `PLAN.md`; branch `claude/havoc-land`). It replaces Island Front
+  (`havoc-bay/front/` on `claude/island-front-rework`), which stays untouched until the owner says otherwise. Not linked
+  from anywhere until version 1; Havoc Bay's `index.html` is not changed before then. Its own page with ES modules (no
+  globals; `window.HBLand` test hooks on localhost only), Three.js r169 and the Rapier physics engine 0.14 pinned in
+  `lib/` with their licences. Phase 1: a 1.6 km test area (`js/world/testArea.js`: heightfield terrain matched by a
+  Rapier heightfield, spiral hill road, range with targets at 25-400 m, a two-storey house, ramps, step blocks, an
+  obstacle course), the on-foot soldier (`js/player/soldier.js`, Rapier kinematic character controller plus its own
+  step-up in `moveWithSteps`, because Rapier's autostep stalls on box edges) and the rifle (`js/player/rifle.js`, real
+  bullets with drag and drop, zeroed at 100 m). Test it at http://localhost:8765/havoc-bay/land/ (`.claude/launch.json`
+  entry `havoc-land`); `?q=low|medium|high` forces a graphics level and `?autoplay` (localhost) starts without pointer
+  lock for `HBLand.step()` tests. Headless tests only catch errors: the owner playtests every phase. Models must be
+  CC BY / BY-SA / BY-NC by their maker, never ND or game rips (the T-90 uploads look ripped and model 4 "Rocks" is ND).
 - `turn-turn-turn/`: Turn! Turn! TURN! (1.0, 2026-11-08), a two-player co-op dirt rally (Three.js r128 copied from Havoc Bay).
   1.3 (2026-11-12): 10 long stages in `STAGES` (`long: 1`, 6.2-8.6 km) with their own hill model in buildStage: `relief`,
   `wave`, `trend` (overall climb/drop), `grade` (max slope), `crests` (gaussian brows, added to `jumps` so they're called
