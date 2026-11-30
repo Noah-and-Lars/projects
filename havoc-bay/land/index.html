@@ -192,6 +192,19 @@
     opacity: 0;
     transition: opacity 0.3s;
   }
+  #capture {
+    position: absolute;
+    left: 50%;
+    top: 38%;
+    transform: translateX(-50%);
+    padding: 8px 14px;
+    font-size: 14px;
+    letter-spacing: 0.06em;
+    background: rgba(0, 0, 0, 0.55);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    text-shadow: 0 1px 2px #000;
+  }
   #hint {
     position: absolute;
     left: 28px;
@@ -246,6 +259,7 @@
     <div class="wpn">RIFLE · 5.56</div>
   </div>
   <div id="msg"></div>
+  <div id="capture" class="hidden">Click the game to capture the mouse</div>
 </div>
 <div id="debug" class="hidden"></div>
 

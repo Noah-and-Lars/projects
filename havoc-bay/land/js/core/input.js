@@ -35,6 +35,7 @@ export class Input {
     this.locked = false;
     this.enabled = false;
     this.onLockChange = null;
+    this.onEscape = null;
     // Simulated input for tests (window.HBLand); merged with real input.
     this.sim = {};
     this.padState = { moveX: 0, moveY: 0, lookX: 0, lookY: 0, fire: false, aim: false, buttons: [] };
@@ -48,9 +49,15 @@ export class Input {
       this.mouseButtons.clear();
     });
     canvas.addEventListener('mousedown', (e) => {
+      if (!this.enabled) {
+        return;
+      }
+      e.preventDefault();
       if (this.locked) {
         this.mouseButtons.add(e.button);
-        e.preventDefault();
+      } else {
+        // Not captured yet: this click (a fresh user gesture) asks again instead of firing.
+        this.requestLock();
       }
     });
     window.addEventListener('mouseup', (e) => {
@@ -61,10 +68,11 @@ export class Input {
         e.preventDefault();
       }
     });
+    // Without capture the mouse still turns the view (until the cursor reaches the edge).
     document.addEventListener('mousemove', (e) => {
-      if (this.locked) {
-        this.lookX += e.movementX;
-        this.lookY += e.movementY;
+      if (this.locked || this.enabled) {
+        this.lookX += e.movementX || 0;
+        this.lookY += e.movementY || 0;
       }
     });
     document.addEventListener('pointerlockchange', () => {
@@ -85,6 +93,12 @@ export class Input {
     if (PREVENT.has(e.code)) {
       e.preventDefault();
     }
+    // Esc only reaches the page when the mouse isn't captured (otherwise the browser uses it
+    // to release the mouse, which pauses through pointerlockchange).
+    if (e.code === 'Escape' && !this.locked && this.onEscape) {
+      this.onEscape();
+      return;
+    }
     if (!e.repeat) {
       for (const action of Object.keys(BINDINGS)) {
         if (BINDINGS[action].includes(e.code)) {
@@ -95,13 +109,17 @@ export class Input {
     this.keys.add(e.code);
   }
 
+  // Asks for mouse capture. The answer arrives as a pointerlockchange (or pointerlockerror)
+  // event; a refusal is never an error here, the game simply carries on uncaptured.
   requestLock() {
-    const req = this.canvas.requestPointerLock({ unadjustedMovement: true });
-    if (req && req.catch) {
-      // Some browsers refuse unadjustedMovement, and Chrome refuses a quick re-lock after Esc.
-      return req.catch(() => this.canvas.requestPointerLock());
+    try {
+      const req = this.canvas.requestPointerLock();
+      if (req && req.catch) {
+        req.catch(() => {});
+      }
+    } catch (err) {
+      // Old browsers throw instead of returning a promise; same handling.
     }
-    return Promise.resolve();
   }
 
   exitLock() {

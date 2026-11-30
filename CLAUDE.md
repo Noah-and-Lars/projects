@@ -815,9 +815,11 @@ check `npx wrangler deployments status --name arcade-realtime` against the repo:
   Rapier heightfield, spiral hill road, range with targets at 25-400 m, a two-storey house, ramps, step blocks, an
   obstacle course), the on-foot soldier (`js/player/soldier.js`, Rapier kinematic character controller plus its own
   step-up in `moveWithSteps`, because Rapier's autostep stalls on box edges) and the rifle (`js/player/rifle.js`, real
-  bullets with drag and drop, zeroed at 100 m). Test it at http://localhost:8765/havoc-bay/land/ (`.claude/launch.json`
-  entry `havoc-land`); `?q=low|medium|high` forces a graphics level and `?autoplay` (localhost) starts without pointer
-  lock for `HBLand.step()` tests. Headless tests only catch errors: the owner playtests every phase. Models must be
+  bullets with drag and drop, zeroed at 100 m). Test it at http://localhost:8765/havoc-bay/land/, served by
+  `python havoc-bay/land/tools/serve.py` (sends no-store so reloads get new files; `.claude/launch.json` entry
+  `havoc-land`); `?q=low|medium|high` forces a graphics level and `?autoplay` (localhost) starts without pointer
+  lock for `HBLand.step()` tests. Play never waits for mouse capture: a refused pointer lock (the Claude app's browser
+  pane always refuses) leaves the game running, and clicking the view asks again. Headless tests only catch errors: the owner playtests every phase. Models must be
   CC BY / BY-SA / BY-NC by their maker, never ND or game rips (the T-90 uploads look ripped and model 4 "Rocks" is ND).
 - `turn-turn-turn/`: Turn! Turn! TURN! (1.0, 2026-11-08), a two-player co-op dirt rally (Three.js r128 copied from Havoc Bay).
   1.3 (2026-11-12): 10 long stages in `STAGES` (`long: 1`, 6.2-8.6 km) with their own hill model in buildStage: `relief`,

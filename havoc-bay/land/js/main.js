@@ -83,6 +83,7 @@ async function boot() {
   game.audio.setVolume(game.settings.volume);
   game.input = new Input(canvas);
   game.input.onLockChange = onLockChange;
+  game.input.onEscape = onEscape;
 
   setLoading('Starting physics…');
   await nextFrame();
@@ -161,23 +162,29 @@ function setState(state) {
   game.input.pressQueue.clear();
 }
 
+// The game starts at once. Capturing the mouse is asked for at the same time, but a browser
+// that refuses (or is slow) doesn't block play: clicking the game asks again.
 function startPlaying() {
   game.audio.unlock();
-  game.input.enabled = true;
-  if (game.autoplay) {
-    setState('playing');
-    return;
+  setState('playing');
+  if (!game.autoplay) {
+    game.input.requestLock();
   }
-  $('resumeNote').textContent = '';
-  game.input.requestLock().catch(() => {
-    $('resumeNote').textContent = 'Click Resume again to capture the mouse.';
-  });
 }
 
 function onLockChange(locked) {
   if (locked) {
-    setState('playing');
+    if (game.state !== 'playing') {
+      setState('playing');
+    }
   } else if (game.state === 'playing' && !game.autoplay) {
+    // Esc released the mouse.
+    setState('paused');
+  }
+}
+
+function onEscape() {
+  if (game.state === 'playing' && !game.autoplay) {
     setState('paused');
   }
 }
@@ -435,6 +442,8 @@ function updateHud(dt) {
   $('chR').style.transform = 'translate(' + gap + 'px, 0)';
   $('chT').style.transform = 'translate(0, ' + (-gap - 8) + 'px)';
   $('chB').style.transform = 'translate(0, ' + gap + 'px)';
+
+  $('capture').classList.toggle('hidden', game.state !== 'playing' || game.input.locked || game.autoplay);
 
   game.hitT = Math.max(0, game.hitT - dt);
   $('hitmarker').style.opacity = game.hitT > 0 ? '1' : '0';
