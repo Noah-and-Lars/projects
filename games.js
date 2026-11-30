@@ -34,7 +34,7 @@ window.GAMES = [
     path: 'mud-rider/index.html',
     thumb: 'mud-rider/thumb.jpg',
     added: '2026-11-29T12:00:00+11:00',
-    updated: '2026-11-30T21:00:00+11:00',
+    updated: '2026-12-01T15:00:00+11:00',
     stat() { return null; },
   },
   {
@@ -530,6 +530,8 @@ window.COMING_SOON = [
 ];
 
 window.NEWS = [
+  { date: '2026-12-01', game: 'mud-rider', imgs: ['mud-rider/thumb.jpg'], headline: 'MudRider World multiplayer fixes: see every rider and their score', text: "MudRider World multiplayer fixes. Other riders' bikes and live scores now show up reliably: they come straight from each rider's live position updates, so a slow or dropped player list no longer hides anyone. Riders who join a lobby no longer get stuck on Waiting for riders after the host starts: if the start signal goes missing, they start as soon as anyone else is riding (the host also repeats it for 30 seconds), so nobody has to respawn to get going.",
+    post: "🚵 MUDRIDER WORLD: MULTIPLAYER FIXES\n\n👀 You can see every other rider's bike again\n🏆 Live scores for everyone on the race panel\n🏁 Joiners no longer get stuck at the start: no more respawning to get moving\n\nGrab a friend and race!" },
   { date: '2026-12-01', game: 'mile-zero', imgs: ['mile-zero/thumb.jpg'], headline: 'Mile Zero Beta 1.4.1: get a stuck car back on its wheels', text: "Mile Zero Beta 1.4.1. Fixed: the car could sink into the ground at random and get stuck there for good. Now, when the car is stuck or on its side with you in the driver's seat, a prompt comes up: press Y to put it back on its wheels, level with the ground, right where it is. Nothing is repaired or lost when you do: damage, missing parts, fuel, fluids, the boot, welded-on things and a hitched trailer all stay as they were.",
     post: "🛠️ Mile Zero Beta 1.4.1\n\n🚗 FIXED: the car sinking into the ground and getting stuck for good\n⬆️ Stuck or on its side? Press Y in the driver's seat to put it back on its wheels\n🔧 Damage, parts, fuel and cargo stay exactly as they were" },
   { date: '2026-11-30', game: 'mud-rider', imgs: ['mud-rider/thumb.jpg'], headline: 'MudRider World: live race scores, all in English', text: 'MudRider World update. Multiplayer: riders who joined a lobby now always get their points. Before, a joiner who pressed START while waiting for the others had their run left out. Now START waits for everyone, and the race panel updates everyone\'s score several times a second, so you can always see if you are ahead or behind. The game is now fully in English: every sign, sponsor board, park name and message, with no language switch. It also loads faster, as a leftover download was taken out of it.',
