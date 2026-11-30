@@ -113,6 +113,7 @@ export class TestArea {
     }
     this.buildSigns();
     this.buildTrees();
+    this.physics.flushBatches();
   }
 
   // ---------- terrain ----------
@@ -790,7 +791,7 @@ export class TestArea {
       crowns.setMatrixAt(i, m);
       col.setHSL(0.24 + rand() * 0.05, 0.38 + rand() * 0.15, 0.24 + rand() * 0.08);
       crowns.setColorAt(i, col);
-      this.physics.addBox(t.x, gy + trunkH / 2, t.z, 0.22 * t.s, trunkH / 2, 0.22 * t.s, null, {
+      this.physics.batchBox(t.x, gy + trunkH / 2, t.z, 0.22 * t.s, trunkH / 2, 0.22 * t.s, null, {
         kind: 'static',
         surface: 'wood',
       });

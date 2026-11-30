@@ -140,7 +140,7 @@ export class Vegetation {
     const y = this.terrain.sample(x, z) - 0.15;
     this.cellOf(x, z)[kind].push({ x, y, z, s, ry: rand() * Math.PI * 2, tint: 0.82 + rand() * 0.36 });
     const trunkH = kind === 'poplar' ? 2.2 : 3.0;
-    this.physics.addBox(x, y + (trunkH * s) / 2, z, 0.25 * s, (trunkH * s) / 2, 0.25 * s, null, {
+    this.physics.batchBox(x, y + (trunkH * s) / 2, z, 0.25 * s, (trunkH * s) / 2, 0.25 * s, null, {
       kind: 'static',
       surface: 'wood',
       tree: true,
@@ -175,7 +175,7 @@ export class Vegetation {
             const w = 1.4 + rand() * 0.5;
             const y = t.sample(mx, mz) - 0.2;
             this.cellOf(mx, mz).hedge.push({ x: mx, y, z: mz, ry: ry + (rand() - 0.5) * 0.04, len: plen, h, w, tint: 0.8 + rand() * 0.4 });
-            this.physics.addBox(
+            this.physics.batchBox(
               mx,
               y + h / 2,
               mz,

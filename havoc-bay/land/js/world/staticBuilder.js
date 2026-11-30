@@ -45,7 +45,7 @@ export class StaticBuilder {
     geo.deleteAttribute('uv');
     this.geos.push(geo);
     if (o.collide !== false) {
-      this.physics.addBox(
+      this.physics.batchBox(
         x,
         y,
         z,
@@ -129,7 +129,7 @@ export class StaticBuilder {
     geo.translate(x, y, z);
     this.addGeometry(geo, o.color === undefined ? 0x9a9a92 : o.color, o.noShade);
     if (o.collide !== false) {
-      this.physics.addBox(x, y, z, r * 0.9, h / 2, r * 0.9, null, { kind: 'static', surface: o.surface || 'metal' });
+      this.physics.batchBox(x, y, z, r * 0.9, h / 2, r * 0.9, null, { kind: 'static', surface: o.surface || 'metal' });
       this.colliders++;
     }
   }

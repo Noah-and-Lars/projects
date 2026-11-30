@@ -124,6 +124,8 @@ export class Battleground {
     this.veg = new Vegetation(this.scene, terrain, this.physics, quality);
     this.timings.vegetation = Math.round(performance.now() - t3);
     this.grass = new GrassTufts(this.scene, terrain, quality);
+    // Merge all the static boxes into a few triangle-mesh colliders (fast physics).
+    this.colliderStats = this.physics.flushBatches();
     this.timings.total = Math.round(performance.now() - t0);
   }
 
