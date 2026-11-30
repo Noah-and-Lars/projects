@@ -38,6 +38,9 @@ geometry is unchanged. All CC BY 4.0 (http://creativecommons.org/licenses/by/4.0
 | Fences / Concretes / Metal / Desert / Old / Pack | `models/props/fences__concretes__metal__desert__old__pack/` | Erroratten (formerly yadrogames) | https://sketchfab.com/3d-models/fences-concretes-metal-desert-old-pack-0cbf546419cf499cbabfee3af0916215 |
 | Fishing boat | `models/props/fishing_boat/` | Pabooklas | https://sketchfab.com/3d-models/fishing-boat-f4b38ccf5ffb46018aa7931c0e106654 |
 | old oil tank .1 | `models/props/old_oil_tank_.1/` | Kwon_Hyuk | https://sketchfab.com/3d-models/old-oil-tank-1-2771d6fa8d2d4582b3d8d551fd83dbcc |
+| Arab house model | `models/buildings/arab_house_model/` | 123a9el | https://sketchfab.com/3d-models/arab-house-model-83ba2c68075d4d0f862b0069edadb83b |
+| Sandbag [Low Poly Realist] | `models/props/sandbag_low_poly_realist/` | Islide | https://sketchfab.com/3d-models/sandbag-low-poly-realist-7d52600a15c747749d845d9f906045cf |
+| Port crane "Sokol" | `models/props/port_crane_sokol/` | Vitaliy Kovalchuk (Domender) | https://sketchfab.com/3d-models/port-crane-sokol-4964eaa7634e47c9bac4c2a74fa91c20 |
 
 Not placed in the game yet (plants in phase D3, props in D2). The container is a 20 ft one
 modelled about 2.2x real size (12.85 x 5.93 m; real 6.06 x 2.59 m) and most of its 11k triangles
@@ -49,7 +52,7 @@ Scale and clean-up notes for when the buildings and props are placed (D2), from 
 - About 100x too small: Concrete Barrier / Drum Barrel / Fences (8 cm).
 - Probably too small: Desert House 01 (1.8 m tall), Fishing boat (2 m long).
 - Probably too big: Military Set 01 (63 m tall), harbour crane (64 m), Desert House by Avgust9 (14 m).
-- About right: Arab house model 2, Low poly desert builing, Shanty, the mud/concrete set, the fences
+- About right: Arab house model (9.5 x 6.5 m), the sandbag (0.86 m), the Sokol crane (42 m), Arab house model 2, Low poly desert builing, Shanty, the mud/concrete set, the fences
   pack (has a ground plane), the storage tanks, the container ship (247 m), the classic container.
 - Several are off-centre in their files; all are recentred and stood on the ground when placed. Known fixes for then: desert plant and dune branch are
 modelled 10x too big; dry grass and sagebrush use blended transparency (to become cut-outs).

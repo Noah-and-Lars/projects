@@ -1,0 +1,11 @@
+Model Information:
+* title:	Arab house model
+* source:	https://sketchfab.com/3d-models/arab-house-model-83ba2c68075d4d0f862b0069edadb83b
+* author:	123a9el (https://sketchfab.com/123a9el)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Arab house model" (https://sketchfab.com/3d-models/arab-house-model-83ba2c68075d4d0f862b0069edadb83b) by 123a9el (https://sketchfab.com/123a9el) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
