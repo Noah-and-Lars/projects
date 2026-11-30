@@ -41,6 +41,7 @@ geometry is unchanged. All CC BY 4.0 (http://creativecommons.org/licenses/by/4.0
 | Arab house model | `models/buildings/arab_house_model/` | 123a9el | https://sketchfab.com/3d-models/arab-house-model-83ba2c68075d4d0f862b0069edadb83b |
 | Sandbag [Low Poly Realist] | `models/props/sandbag_low_poly_realist/` | Islide | https://sketchfab.com/3d-models/sandbag-low-poly-realist-7d52600a15c747749d845d9f906045cf |
 | Port crane "Sokol" | `models/props/port_crane_sokol/` | Vitaliy Kovalchuk (Domender) | https://sketchfab.com/3d-models/port-crane-sokol-4964eaa7634e47c9bac4c2a74fa91c20 |
+| Hesco Barrier PBR | `models/props/hesco_barrier_pbr/` | polbrainstorm | https://sketchfab.com/3d-models/hesco-barrier-pbr-ab21217481094e9a84f989e71fd56a59 |
 
 Not placed in the game yet (plants in phase D3, props in D2). The container is a 20 ft one
 modelled about 2.2x real size (12.85 x 5.93 m; real 6.06 x 2.59 m) and most of its 11k triangles
