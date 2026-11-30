@@ -10,8 +10,7 @@ import { Puffs, Tracers } from './core/fx.js';
 import { loadSettings, saveSettings, qualityFromUrl, isLocalhost, QUALITIES } from './core/settings.js';
 import { clamp, DEG } from './core/mathx.js';
 import { TestArea } from './world/testArea.js';
-import { Battleground } from './world/battleground/index.js';
-import { runChecks } from './world/battleground/checks.js';
+// The battleground (js/world/battleground/) is only loaded when BATTLEGROUND_ENABLED is on.
 import { GROUND_BOUNDS } from './world/battleground/layout.js';
 import { Soldier } from './player/soldier.js';
 import { Rifle, RIFLE } from './player/rifle.js';
@@ -24,12 +23,15 @@ const PAD_LOOK_RATE = 3.2;
 const EDGE_TURN = 2.4;
 // Test-build tools (fly camera, teleport from the map). Off for the release.
 const DEV_TOOLS = true;
+// The 20 km battleground (phases 2a-2e) is switched off for now (the owner's choice, 2026-11-30):
+// the files are kept and load again, with the ?map= picker on the title screen, when this is true.
+const BATTLEGROUND_ENABLED = false;
 
 const $ = (id) => document.getElementById(id);
 
 const game = {
   state: 'loading',
-  mapName: 'battle',
+  mapName: 'test',
   settings: null,
   graphics: null,
   physics: null,
@@ -43,6 +45,7 @@ const game = {
   fly: new FlyCam(),
   mapView: null,
   checks: null,
+  runChecks: null,
   thirdPerson: false,
   acc: 0,
   alpha: 0,
@@ -90,7 +93,7 @@ async function boot() {
   const urlQ = qualityFromUrl();
   const quality = urlQ || game.settings.quality;
   game.autoplay = isLocalhost() && params.has('autoplay');
-  game.mapName = params.get('map') === 'test' ? 'test' : 'battle';
+  game.mapName = BATTLEGROUND_ENABLED && params.get('map') !== 'test' ? 'battle' : 'test';
 
   const canvas = $('view');
   try {
@@ -114,6 +117,8 @@ async function boot() {
     await nextFrame();
     game.area = new TestArea(scene, game.physics);
   } else {
+    setLoading('Loading the battleground…');
+    const { Battleground } = await import('./world/battleground/index.js');
     game.area = await Battleground.create(scene, game.physics, quality, setLoading);
   }
   if (game.area.atmosphere) {
@@ -136,6 +141,8 @@ async function boot() {
   if (game.area.kind === 'battleground') {
     setLoading('Checking the map…');
     await nextFrame();
+    const { runChecks } = await import('./world/battleground/checks.js');
+    game.runChecks = runChecks;
     const t = performance.now();
     game.checks = runChecks(game.area);
     game.checks.ms = Math.round(performance.now() - t);
@@ -364,6 +371,7 @@ function wireMenus() {
     respawn();
     setState('title');
   });
+  $('mapRow').classList.toggle('hidden', !BATTLEGROUND_ENABLED);
   for (const b of $('mapSeg').querySelectorAll('button')) {
     b.classList.toggle('on', b.dataset.map === game.mapName);
     b.addEventListener('click', () => {
@@ -384,7 +392,7 @@ function wireMenus() {
   $('mapNote').textContent =
     game.mapName === 'test'
       ? 'Walk the test area, climb the hill road and the ramps, explore the building and shoot the range targets (25 to 400 m).'
-      : 'Phase 2a: the battleground ground layout. Press M for the map and V to fly. No buildings or trees yet.';
+      : 'The battleground: press M for the map and V to fly.';
   for (const b of document.querySelectorAll('[data-open]')) {
     b.addEventListener('click', () => openMenu(b.dataset.open));
   }
@@ -816,7 +824,7 @@ function exposeTestHooks() {
       };
     },
     checkMap() {
-      return game.area.kind === 'battleground' ? runChecks(game.area) : null;
+      return game.area.kind === 'battleground' ? game.runChecks(game.area) : null;
     },
     // Compare the physics ground with the map's own height function at a few points.
     selfTest() {
