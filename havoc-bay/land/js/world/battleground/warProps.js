@@ -26,7 +26,7 @@ const COL = {
 
 // ---------- placement rules ----------
 
-class Rules {
+export class Rules {
   constructor(terrain, houses) {
     this.t = terrain;
     this.avoid = [

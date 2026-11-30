@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from '../../../lib/BufferGeometryUtils.js';
 import { mulberry32 } from '../../core/mathx.js';
 import { FIELD, regionHedges, regionWoods, toWorld } from './fields.js';
-import { SPAWNS, POINT_SPAWNS, POINTS, RIVER } from './layout.js';
+import { SPAWNS, POINT_SPAWNS, POINTS, RIVER, WOODS } from './layout.js';
 
 const CELL = 600;
 const AREA = 3000;
@@ -89,10 +89,14 @@ function makeShapes() {
   const stumpG = new THREE.CylinderGeometry(0.3, 0.38, 1.4, 6, 1, false);
   stumpG.translate(0, 0.7, 0);
   const stump = colored(stumpG, 0x2e2a26);
-  for (const g of [oak, poplar, pine, hedge, dead, stump]) {
+  // Dry-stone field wall (unit box, scaled per piece).
+  const wg = new THREE.BoxGeometry(1, 1, 1);
+  wg.translate(0, 0.5, 0);
+  const wall = colored(wg, 0x8f897c);
+  for (const g of [oak, poplar, pine, hedge, dead, stump, wall]) {
     g.computeVertexNormals();
   }
-  return { oak, poplar, pine, hedge, dead, stump };
+  return { oak, poplar, pine, hedge, dead, stump, wall };
 }
 
 // ---------- placement ----------
@@ -123,7 +127,7 @@ export class Vegetation {
     const key = ix * 100 + iz;
     let c = this.cells.get(key);
     if (!c) {
-      c = { ix, iz, oak: [], poplar: [], pine: [], dead: [], stump: [], hedge: [], meshes: [], cx: -AREA + (ix + 0.5) * CELL, cz: -AREA + (iz + 0.5) * CELL };
+      c = { ix, iz, oak: [], poplar: [], pine: [], dead: [], stump: [], hedge: [], wall: [], meshes: [], cx: -AREA + (ix + 0.5) * CELL, cz: -AREA + (iz + 0.5) * CELL };
       this.cells.set(key, c);
     }
     return c;
@@ -202,9 +206,27 @@ export class Vegetation {
               continue;
             }
             const plen = len / n + 0.6;
+            const y = t.sample(mx, mz) - 0.2;
+            // About one field edge in five is a dry-stone wall instead of a hedge.
+            const edgeHash = Math.abs(Math.sin(Math.round(seg.a.x) * 12.9898 + Math.round(seg.a.z) * 78.233) * 43758.5453) % 1;
+            if (edgeHash < 0.2) {
+              const wh = 1.05 + rand() * 0.2;
+              this.cellOf(mx, mz).wall.push({ x: mx, y: y - 0.1, z: mz, ry, len: plen, h: wh, w: 0.65, tint: 0.85 + rand() * 0.3 });
+              this.physics.batchBox(
+                mx,
+                y - 0.1 + wh / 2,
+                mz,
+                0.33,
+                wh / 2,
+                plen / 2,
+                { x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) },
+                { kind: 'static', surface: 'concrete' },
+              );
+              this.counts.walls = (this.counts.walls || 0) + 1;
+              continue;
+            }
             const h = 1.7 + rand() * 0.8;
             const w = 1.4 + rand() * 0.5;
-            const y = t.sample(mx, mz) - 0.2;
             this.cellOf(mx, mz).hedge.push({ x: mx, y, z: mz, ry: ry + (rand() - 0.5) * 0.04, len: plen, h, w, tint: 0.8 + rand() * 0.4 });
             this.physics.batchBox(
               mx,
@@ -232,6 +254,22 @@ export class Vegetation {
               this.addTree(rand() < 0.72 ? 'oak' : 'pine', p.x, p.z, 0.75 + rand() * 0.55, rand);
             }
           }
+        }
+      }
+    }
+
+    // The two big woods on each side.
+    for (const wd of WOODS) {
+      const c = Math.cos(wd.ang);
+      const sn = Math.sin(wd.ang);
+      for (let u = -wd.hw + 4; u < wd.hw - 4; u += 8) {
+        for (let v = -wd.hd + 4; v < wd.hd - 4; v += 8) {
+          const uu = u + (rand() - 0.5) * 6;
+          const vv = v + (rand() - 0.5) * 6;
+          // Inverse of woodAt's turn: world = centre + R(-ang) (u, v).
+          const x = wd.x + uu * c + vv * sn;
+          const z = wd.z - uu * sn + vv * c;
+          this.addTree(rand() < 0.6 ? 'oak' : 'pine', x, z, 0.8 + rand() * 0.6, rand);
         }
       }
     }
@@ -283,14 +321,14 @@ export class Vegetation {
     const scl = new THREE.Vector3();
     const col = new THREE.Color();
     for (const c of this.cells.values()) {
-      for (const kind of ['oak', 'poplar', 'pine', 'dead', 'stump', 'hedge']) {
+      for (const kind of ['oak', 'poplar', 'pine', 'dead', 'stump', 'hedge', 'wall']) {
         const list = c[kind];
         if (!list.length) {
           continue;
         }
         const mesh = new THREE.InstancedMesh(this.shapes[kind], this.material, list.length);
         list.forEach((it, i) => {
-          if (kind === 'hedge') {
+          if (kind === 'hedge' || kind === 'wall') {
             e.set(0, it.ry, 0);
             scl.set(it.w, it.h, it.len);
           } else {
@@ -327,7 +365,8 @@ export class Vegetation {
       const dz = Math.max(Math.abs(cam.z - c.cz) - CELL / 2, 0);
       const d = Math.hypot(dx, dz, Math.max(0, cam.y - 300) * 0.5);
       for (const mesh of c.meshes) {
-        const limit = mesh.userData.kind === 'hedge' ? this.dist.hedges : this.dist.trees;
+        const k = mesh.userData.kind;
+        const limit = k === 'hedge' || k === 'wall' ? this.dist.hedges : this.dist.trees;
         mesh.visible = d < limit;
         if (mesh.visible) {
           visible++;

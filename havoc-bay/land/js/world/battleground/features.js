@@ -9,19 +9,24 @@ import { faceUp } from '../geomUtil.js';
 
 const ROAD_LIFT = 0.07;
 
-// Road surfaces: one ribbon mesh for the whole network, heights read back from physics so the
-// tarmac sits exactly on what wheels and feet touch. Bridge spans are left to the bridges.
-export function buildRoadMesh(terrain, physics) {
-  const positions = [];
-  const colors = [];
-  const index = [];
-  const base = new THREE.Color(0x8a877f);
-  const edge = new THREE.Color(0x99958a);
+// Road surfaces: ribbons for the whole network, heights read back from physics so the surface
+// sits exactly on what wheels and feet touch. Bridge spans are left to the bridges.
+// Tarmac roads get the worn asphalt texture (and mud near the front); dirt tracks are plain.
+export function buildRoadMesh(terrain, physics, roadTex) {
+  const parts = { tarmac: newPart(), track: newPart() };
+  const mud = new THREE.Color(0x6a5a44);
+  const dirt = new THREE.Color(0x7a6a50);
+  const c = new THREE.Color();
   for (const road of terrain.roads) {
+    const part = road.track ? parts.track : parts.tarmac;
     const pts = road.pts;
     const half = road.width / 2;
     let prev = -1;
+    let dist = 0;
     for (let i = 0; i < pts.length; i++) {
+      if (i > 0) {
+        dist += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+      }
       if (road.bridge[i]) {
         prev = -1;
         continue;
@@ -35,16 +40,23 @@ export function buildRoadMesh(terrain, physics) {
       tz /= tl;
       const nx = -tz;
       const nz = tx;
-      const row = positions.length / 3;
+      const row = part.pos.length / 3;
+      const dmg = terrain.damageAt(pts[i].x, pts[i].z);
       // Three vertices across: edge, middle, edge (the middle follows a crowned road).
       for (const s of [-1, 0, 1]) {
         const x = pts[i].x + nx * half * s;
         const z = pts[i].z + nz * half * s;
         const y = physics.groundY(x, z, road.h[i] + 30) + ROAD_LIFT + (s === 0 ? 0.03 : 0);
-        positions.push(x, y, z);
-        const c = s === 0 ? base : edge;
-        const k = 0.92 + ((i * 7919 + s * 31) % 17) / 170;
-        colors.push(c.r * k, c.g * k, c.b * k);
+        part.pos.push(x, y, z);
+        part.uv.push((s + 1) / 2, dist / roadTex.tileLength);
+        const k = 0.9 + (((i * 7919 + s * 31) % 17) / 17) * 0.18;
+        if (road.track) {
+          c.copy(dirt).multiplyScalar(k);
+        } else {
+          // Near the front the tarmac is caked with mud from the fields.
+          c.setRGB(k, k, k).lerp(mud, dmg * 0.45 * (s === 0 ? 0.7 : 1));
+        }
+        part.col.push(c.r, c.g, c.b);
       }
       if (prev >= 0) {
         for (let k = 0; k < 2; k++) {
@@ -52,29 +64,45 @@ export function buildRoadMesh(terrain, physics) {
           const a1 = prev + k + 1;
           const b0 = row + k;
           const b1 = row + k + 1;
-          index.push(a0, b0, a1, a1, b0, b1);
+          part.idx.push(a0, b0, a1, a1, b0, b1);
         }
       }
       prev = row;
     }
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geo.setIndex(index);
-  faceUp(geo);
-  const mat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.95,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
-  return mesh;
+  const group = new THREE.Group();
+  for (const [name, part] of Object.entries(parts)) {
+    if (!part.idx.length) {
+      continue;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(part.pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(part.col, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(part.uv, 2));
+    geo.setIndex(part.idx);
+    faceUp(geo);
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: name === 'tarmac' ? 0.9 : 1,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    if (name === 'tarmac') {
+      mat.map = roadTex.map;
+      mat.normalMap = roadTex.normalMap;
+      mat.normalScale = new THREE.Vector2(0.8, 0.8);
+    }
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
 }
 
+function newPart() {
+  return { pos: [], col: [], uv: [], idx: [] };
+}
 
 // Concrete bridges: a deck in short straight pieces following the road, railings, piers.
 export function buildBridges(terrain, sb) {

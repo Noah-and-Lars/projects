@@ -5,7 +5,7 @@
 
 import { makeNoise2D, fbm, smoothstep, clamp, lerp } from '../../core/mathx.js';
 import { smoothPoints, resample, LineIndex } from '../polyline.js';
-import { WORLD, BASES, POINTS, RIVER, allRoads } from './layout.js';
+import { WORLD, BASES, POINTS, RIVER, FORDS, WOODS, INDUSTRY, allRoads } from './layout.js';
 import { fieldAt, hedgeDistance, WOODLAND } from './fields.js';
 import { damageAt, makeCraters } from './war.js';
 
@@ -14,8 +14,12 @@ const BANK = WATER + 2.2;
 const DECK = BANK + 0.8;
 const ROAD_FADE = 16;
 const MAX_GRADE = 0.1;
+const TRACK_GRADE = 0.13;
 const BRIDGE_PAD = 7;
 const BANK_H = 0.75;
+const FORD_DEPTH = 0.75;
+const FORD_BANK = 40;
+const FORD_REACH = 45;
 
 const RIDGES = [
   { ax: -1950, az: 950, bx: -850, bz: 620, h: 16, w: 170 },
@@ -133,12 +137,15 @@ export class BattleTerrain {
     return h;
   }
 
-  channel(d) {
+  // River bed profile at distance d from the centre line. At a ford (fw = 1) the water is
+  // shallow and the banks run out long and gentle so vehicles can drive down and across.
+  channel(d, fw) {
     const hw = RIVER.halfWidth;
-    const bw = RIVER.bankWidth;
+    const depth = lerp(RIVER.depth, FORD_DEPTH, fw || 0);
+    const bw = lerp(RIVER.bankWidth, FORD_BANK, fw || 0);
     if (d < hw) {
       const k = d / hw;
-      return WATER - RIVER.depth + (RIVER.depth - 0.3) * k * k;
+      return WATER - depth + (depth - 0.3) * k * k;
     }
     if (d < hw + bw) {
       return lerp(WATER - 0.3, BANK, smoothstep(hw, hw + bw, d));
@@ -146,15 +153,77 @@ export class BattleTerrain {
     return Infinity;
   }
 
+  // Round each ford the land falls gently towards the water (a shallow bowl, about 9% at
+  // most), so the way down to the crossing is a long slope rather than a drop.
+  fordApproach(x, z, h) {
+    for (const f of this.fords) {
+      const d = Math.hypot(x - f.x, z - f.z);
+      if (d < 380) {
+        const bowl = BANK + 0.4 + Math.max(0, d - 62) * 0.09;
+        const w = 1 - smoothstep(250, 380, d);
+        h = lerp(h, Math.min(h, bowl), w);
+      }
+    }
+    return h;
+  }
+
+  // 1 on the crossing line of a ford, falling off along the river (not away from it, so the
+  // bank keeps the same gentle slope all the way up).
+  // Ground height h carved by the river at distance d: the bank rises from the water's edge
+  // to meet whatever ground is beside it (no ledge at the top).
+  carve(h, d, fw) {
+    const hw = RIVER.halfWidth;
+    const depth = lerp(RIVER.depth, FORD_DEPTH, fw || 0);
+    const bw = lerp(RIVER.bankWidth, FORD_BANK, fw || 0);
+    if (d < hw) {
+      const k = d / hw;
+      return Math.min(h, WATER - depth + (depth - 0.3) * k * k);
+    }
+    if (d < hw + bw) {
+      return Math.min(h, lerp(WATER - 0.3, h, smoothstep(hw, hw + bw, d)));
+    }
+    return h;
+  }
+
+  fordWeight(x, z) {
+    let w = 0;
+    for (const f of this.fords) {
+      const dx = x - f.x;
+      const dz = z - f.z;
+      if (Math.abs(dx) > 200 || Math.abs(dz) > 200) {
+        continue;
+      }
+      const along = dx * f.ux + dz * f.uz;
+      w = Math.max(w, Math.exp(-(along / FORD_REACH) * (along / FORD_REACH)));
+    }
+    return w;
+  }
+
+  // Inside one of the big woods?
+  woodAt(x, z) {
+    for (const w of WOODS) {
+      const c = Math.cos(w.ang);
+      const sn = Math.sin(w.ang);
+      const dx = x - w.x;
+      const dz = z - w.z;
+      const u = dx * c - dz * sn;
+      const v = dx * sn + dz * c;
+      if (Math.abs(u) < w.hw && Math.abs(v) < w.hd) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   // Ground before roads are cut in (used for road profiles).
   beforeRoads(x, z) {
     const d = this.riverDist(x, z);
-    return this.withValley(x, z, this.withZones(x, z, this.natural(x, z)), d);
+    return this.fordApproach(x, z, this.withValley(x, z, this.withZones(x, z, this.natural(x, z)), d));
   }
 
   heightAt(x, z) {
     const d = this.riverDist(x, z);
-    let h = this.withValley(x, z, this.withZones(x, z, this.natural(x, z)), d);
+    let h = this.fordApproach(x, z, this.withValley(x, z, this.withZones(x, z, this.natural(x, z)), d));
     const r = this.roadIndex.nearest(x, z, ROAD_FADE, this.notBridge);
     h += this.bank(x, z, r, d);
     h += this.craters.height(x, z);
@@ -165,7 +234,7 @@ export class BattleTerrain {
       const rh = lerp(road.h[r.seg], road.h[r.seg + 1], r.t);
       h = lerp(h, rh, w);
     }
-    return Math.min(h, this.channel(d));
+    return this.carve(h, d, this.fordWeight(x, z));
   }
 
   // Earth bank under a hedgerow: a 0.75 m ridge about 4 m wide, kept off roads, villages,
@@ -216,6 +285,19 @@ export class BattleTerrain {
 
   buildRiver() {
     this.riverPts = smoothPoints(RIVER.control, 24, 20);
+    // Each ford sits on the river centre line at its x.
+    this.fords = FORDS.map((f) => {
+      let bi = 0;
+      this.riverPts.forEach((p, i) => {
+        if (Math.abs(p.x - f.x) < Math.abs(this.riverPts[bi].x - f.x)) {
+          bi = i;
+        }
+      });
+      const a = this.riverPts[Math.max(0, bi - 1)];
+      const b = this.riverPts[Math.min(this.riverPts.length - 1, bi + 1)];
+      const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      return { x: this.riverPts[bi].x, z: this.riverPts[bi].z, ux: (b.x - a.x) / l, uz: (b.z - a.z) / l };
+    });
     this.riverIndex = new LineIndex(100);
     this.riverIndex.add({ pts: this.riverPts });
     // A 40 m grid of rough distances so far-away points skip the exact search.
@@ -283,6 +365,11 @@ export class BattleTerrain {
         name: 'runway',
       });
     }
+    for (const y of INDUSTRY) {
+      const h = this.natural(y.x, y.z);
+      y.level = h;
+      z.push({ rect: { x0: y.x - y.hw, x1: y.x + y.hw, z0: y.z - y.hd, z1: y.z + y.hd }, fade: 60, h, name: 'industry' });
+    }
     for (const p of POINTS) {
       if (p.kind === 'town') {
         p.level = BANK + 2.2;
@@ -300,7 +387,7 @@ export class BattleTerrain {
   buildRoads() {
     const roads = allRoads().map((r) => {
       const pts = smoothPoints(r.pts, 20, 2);
-      return { ...r, pts, h: new Float32Array(pts.length), bridge: new Uint8Array(pts.length) };
+      return { ...r, pts, h: new Float32Array(pts.length), bridge: new Uint8Array(pts.length), ford: new Uint8Array(pts.length) };
     });
 
     // Raw profile: the ground along the road, smoothed. Bridge spans sit at deck height.
@@ -311,7 +398,14 @@ export class BattleTerrain {
         const p = road.pts[i];
         raw[i] = this.beforeRoads(p.x, p.z);
         const d = this.riverDist(p.x, p.z);
-        if (d < RIVER.halfWidth + RIVER.bankWidth + BRIDGE_PAD) {
+        if (road.track) {
+          // Tracks go through the fords: follow the river bed instead of bridging.
+          const fw = this.fordWeight(p.x, p.z);
+          if (fw > 0.2 && d < RIVER.halfWidth + FORD_BANK + 4) {
+            road.ford[i] = 1;
+            raw[i] = this.carve(raw[i], d, fw);
+          }
+        } else if (d < RIVER.halfWidth + RIVER.bankWidth + BRIDGE_PAD) {
           road.bridge[i] = 1;
         }
       }
@@ -320,10 +414,14 @@ export class BattleTerrain {
         let sum = 0;
         let cnt = 0;
         for (let j = Math.max(0, i - win); j <= Math.min(n - 1, i + win); j++) {
+          // The river bed under a ford mustn't drag the road down before it gets there.
+          if (road.ford[j]) {
+            continue;
+          }
           sum += raw[j];
           cnt++;
         }
-        road.h[i] = road.bridge[i] ? DECK : sum / cnt;
+        road.h[i] = road.bridge[i] ? DECK : road.ford[i] || cnt === 0 ? raw[i] : sum / cnt;
       }
     }
 
@@ -349,11 +447,44 @@ export class BattleTerrain {
         pinned[end] = 1;
       }
       for (let i = 0; i < road.pts.length; i++) {
-        if (road.bridge[i]) {
+        if (road.bridge[i] || road.ford[i]) {
           pinned[i] = 1;
         }
       }
+      road.pinned = pinned;
       this.limitGrade(road, pinned);
+    }
+    // Roads that end on the side of another road (not at its end) meet it at its height.
+    for (const road of roads) {
+      let changed = false;
+      for (const end of [0, road.pts.length - 1]) {
+        const nd = nodes.get(nodeKey(road.pts[end]));
+        if (nd.n > 1) {
+          continue;
+        }
+        const p = road.pts[end];
+        let best = null;
+        let bd = 8;
+        for (const other of roads) {
+          if (other === road) {
+            continue;
+          }
+          for (let i = 0; i < other.pts.length; i++) {
+            const d = Math.hypot(other.pts[i].x - p.x, other.pts[i].z - p.z);
+            if (d < bd) {
+              bd = d;
+              best = other.h[i];
+            }
+          }
+        }
+        if (best !== null) {
+          road.h[end] = best;
+          changed = true;
+        }
+      }
+      if (changed) {
+        this.limitGrade(road, road.pinned);
+      }
     }
 
     this.roads = roads;
@@ -361,7 +492,8 @@ export class BattleTerrain {
     for (const road of roads) {
       this.roadIndex.add(road);
     }
-    this.notBridge = (line, seg) => !(line.bridge[seg] && line.bridge[seg + 1]);
+    // Bridge decks and fords don't reshape the ground (the deck is built, the ford is the bed).
+    this.notBridge = (line, seg) => !(line.bridge[seg] && line.bridge[seg + 1]) && !(line.ford[seg] && line.ford[seg + 1]);
 
     // Bridge spans (runs of bridge samples).
     this.bridges = [];
@@ -385,17 +517,19 @@ export class BattleTerrain {
   limitGrade(road, pinned) {
     const n = road.pts.length;
     const hs = road.h;
+    // Dirt tracks may be a little steeper than the main roads (still easy for a tank).
+    const grade = road.track ? TRACK_GRADE : MAX_GRADE;
     const step = (i) => Math.hypot(road.pts[i].x - road.pts[i - 1].x, road.pts[i].z - road.pts[i - 1].z);
     for (let pass = 0; pass < 6; pass++) {
       for (let i = 1; i < n; i++) {
         if (!pinned[i]) {
-          const m = MAX_GRADE * step(i);
+          const m = grade * step(i);
           hs[i] = clamp(hs[i], hs[i - 1] - m, hs[i - 1] + m);
         }
       }
       for (let i = n - 2; i >= 0; i--) {
         if (!pinned[i]) {
-          const m = MAX_GRADE * step(i + 1);
+          const m = grade * step(i + 1);
           hs[i] = clamp(hs[i], hs[i + 1] - m, hs[i + 1] + m);
         }
       }
@@ -510,6 +644,9 @@ export class BattleTerrain {
   colorAt(x, z, h, ny, out) {
     const nF = this.nF;
     const f = fieldAt(x, z, this.field);
+    if (this.woodAt(x, z)) {
+      f.crop = WOODLAND;
+    }
     const pal = CROPS[f.crop];
     out.r = pal[0];
     out.g = pal[1];

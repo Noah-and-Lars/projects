@@ -6,6 +6,7 @@ import { SPAWNS, POINT_SPAWNS, POINTS, BASES, TRAVEL, GROUND_BOUNDS } from './la
 
 export const LIMITS = {
   grade: 0.125, // 1 in 8 along the road
+  trackGrade: 0.15, // dirt tracks: 1 in 6.7
   cross: 0.08, // sideways tilt across the road
   junctionCross: 0.12, // within 14 m of where roads meet
   clearWidth: 4.6, // tank 3.7 m plus room
@@ -74,7 +75,7 @@ export function runChecks(bg) {
         if (g > maxGrade) {
           maxGrade = g;
         }
-        if (g > LIMITS.grade) {
+        if (g > (road.track ? LIMITS.trackGrade : LIMITS.grade)) {
           fails++;
           issues.push({ kind: 'road-grade', road: road.id, x: p.x, z: p.z, value: +g.toFixed(3) });
         }

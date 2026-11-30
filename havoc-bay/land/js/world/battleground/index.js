@@ -6,12 +6,14 @@ import * as THREE from 'three';
 import { BattleTerrain } from './terrain.js';
 import { TerrainLOD } from '../terrainLOD.js';
 import { makeGroundDetail, DETAIL_MEAN } from '../groundDetail.js';
+import { makeRoadTextures } from '../roadTexture.js';
 import { StaticBuilder } from '../staticBuilder.js';
 import { WORLD, SPAWNS, GROUND_BOUNDS } from './layout.js';
 import { Vegetation } from './vegetation.js';
 import { GrassTufts } from '../grass.js';
 import { buildSettlements } from './settlements.js';
 import { WarProps } from './warProps.js';
+import { Extras } from './extras.js';
 import { SmokeColumns } from '../smoke.js';
 import { ParticleFX } from '../particles.js';
 import { Artillery } from './artillery.js';
@@ -105,7 +107,7 @@ export class Battleground {
     this.timings.lodPrebuild = Math.round(performance.now() - t2);
 
     await tick('Laying roads and bridges…');
-    this.scene.add(buildRoadMesh(terrain, this.physics));
+    this.scene.add(buildRoadMesh(terrain, this.physics, makeRoadTextures(8)));
     this.scene.add(buildWater(terrain));
     const sb = new StaticBuilder(this.physics);
     const marks = new StaticBuilder(this.physics);
@@ -141,9 +143,16 @@ export class Battleground {
     this.war = new WarProps(this.scene, terrain, this.physics, quality, this.settlements.list);
     this.timings.war = Math.round(performance.now() - t5);
 
+    await tick('Farms, bunkers, landmarks and roadside wrecks…');
+    const t6 = performance.now();
+    this.extras = new Extras(this.scene, terrain, this.physics, quality, this.war.rules);
+    this.ammoCrates.push(...this.extras.crates);
+    this.timings.extras = Math.round(performance.now() - t6);
+
     await tick('Planting hedgerows and woods…');
     const t3 = performance.now();
-    const houseCircles = this.settlements.list.map((h) => ({ x: h.x, z: h.z, r: h.rad + 3 }));
+    const houseCircles = [...this.settlements.list, ...this.extras.newHouses].map((h) => ({ x: h.x, z: h.z, r: h.rad + 3 }));
+    // war.rules now also holds everything the extras placed.
     this.veg = new Vegetation(this.scene, terrain, this.physics, quality, [...this.war.avoidCircles(), ...houseCircles]);
     this.timings.vegetation = Math.round(performance.now() - t3);
     this.grass = new GrassTufts(this.scene, terrain, quality);
@@ -205,6 +214,7 @@ export class Battleground {
     this.veg.setQuality(q);
     this.grass.setQuality(q);
     this.war.setQuality(q);
+    this.extras.setQuality(q);
     this.smoke.setQuality(q);
     this.fx.setQuality(q);
   }
@@ -236,6 +246,7 @@ export class Battleground {
     this.veg.update(p);
     this.grass.update(p);
     this.war.update(p);
+    this.extras.update(p);
     this.smoke.update(dt || 0, camera);
     if (this.artillery && dt > 0) {
       this.artillery.update(dt, p);

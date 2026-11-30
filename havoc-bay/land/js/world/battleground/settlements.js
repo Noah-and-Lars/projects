@@ -28,7 +28,7 @@ function pick(rand, list) {
 // A house record: { x, z, yaw, type, w, d, storeys, ruin, wallColor, roofColor, floorY, groundY }.
 // Local frame: +z is the front (towards the road), +x to the right.
 
-class Frame {
+export class Frame {
   constructor(h) {
     this.h = h;
     this.c = Math.cos(h.yaw);
@@ -41,7 +41,7 @@ class Frame {
   }
 }
 
-function buildHouse(sb, h, rand) {
+export function buildHouse(sb, h, rand) {
   const f = new Frame(h);
   const { w, d } = h;
   const y0 = h.floorY;

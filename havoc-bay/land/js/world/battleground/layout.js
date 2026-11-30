@@ -174,16 +174,57 @@ export const ROADS = [
   },
 ];
 
+// A dirt track across the ford between Bramley and Millbridge (and its mirror image).
+ROADS.push({
+  id: 'ford-track',
+  mirror: true,
+  width: 5,
+  track: true,
+  pts: [
+    // Starts and ends exactly on the roads it joins.
+    { x: -734.08, z: 321.4 },
+    { x: -716, z: 160 },
+    { x: -700, z: 3 },
+    { x: -745, z: -170 },
+    { x: -960, z: -420 },
+    { x: -1259.51, z: -650.84 },
+  ],
+});
+
 export function allRoads() {
   const out = [];
   for (const r of ROADS) {
-    out.push({ id: r.id, width: r.width, team: 0, pts: r.pts });
+    out.push({ id: r.id, width: r.width, team: 0, pts: r.pts, track: !!r.track });
     if (r.mirror) {
-      out.push({ id: r.id + '-red', width: r.width, team: 1, pts: r.pts.map(mirror) });
+      out.push({ id: r.id + '-red', width: r.width, team: 1, pts: r.pts.map(mirror), track: !!r.track });
     }
   }
   return out;
 }
+
+// ---------- fords, woods, the industrial yard, landmarks ----------
+// Fords: shallow gravel crossings (about 0.75 m of water) where vehicles and soldiers can wade.
+const FORDS_BLUE = [{ x: -700 }, { x: -2050 }];
+export const FORDS = [...FORDS_BLUE, ...FORDS_BLUE.map((f) => ({ x: -f.x }))];
+
+// Big woods: rotated rectangles (centre, half sizes, angle).
+const WOODS_BLUE = [
+  { x: -1750, z: 1150, hw: 220, hd: 140, ang: 0.3 },
+  { x: 350, z: 1150, hw: 180, hd: 120, ang: -0.2 },
+];
+export const WOODS = [...WOODS_BLUE, ...WOODS_BLUE.map((w) => ({ ...w, x: -w.x, z: -w.z }))];
+
+// Industrial yard on each side's flank: factory, warehouses, chimney, a railway siding.
+const INDUSTRY_BLUE = { x: 950, z: 1650, hw: 110, hd: 60, ang: 0 };
+export const INDUSTRY = [INDUSTRY_BLUE, { ...INDUSTRY_BLUE, x: -INDUSTRY_BLUE.x, z: -INDUSTRY_BLUE.z }];
+
+// Landmarks you can spot from anywhere (Blue's; Red gets the same turned round).
+export const LANDMARKS_BLUE = [
+  { kind: 'windmill', x: -1400, z: 790 },
+  { kind: 'watertower', x: -540, z: 1440 },
+  { kind: 'mast', x: 1100, z: 1080 },
+  { kind: 'manor', x: -1700, z: 1880 },
+];
 
 // ---------- spawns ----------
 // yaw: 0 faces north (-z). Blue faces north, Red faces south.
