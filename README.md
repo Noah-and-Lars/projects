@@ -27,6 +27,7 @@ The Social tab (`social.html`) is the arcade's Instagram: clip the last 30 secon
 | [Havoc Bay](havoc-bay/) | Red vs Blue sea battle with warships, planes and islands, online or against bots | Keyboard + mouse or touch |
 | [Turn! Turn! TURN!](turn-turn-turn/) | Co-op dirt rally: one drives with no map, the other reads the route and calls the turns (online crews or solo with an AI co-driver) | Keyboard + mouse or Xbox controller |
 | [Krill Dive](krill-dive/) | Daily rarity trivia: seven prompts, 25 seconds each, the rarer the answer the deeper you dive | Keyboard or touch |
+| [PolyTrack](polytrack/) | Low-poly precision time-trial racing with a track editor, by Kodub | Keyboard or touch |
 
 ## Adding a game
 

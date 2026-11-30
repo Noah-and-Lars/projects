@@ -329,10 +329,26 @@ window.GAMES = [
     badge: 'DISCONTINUED',
     stat() { const w = readSave('blockcraft-worlds', true); return w && w.length ? w.length + (w.length === 1 ? ' world' : ' worlds') : null; },
   },
+  {
+    id: 'polytrack',
+    title: 'PolyTrack',
+    category: 'Racing',
+    tagline: 'Build a track, set a time, beat it. Low-poly precision racing by Kodub.',
+    description: 'PolyTrack is a low-poly time-trial racing game by Kodub. Drive through loops, jumps and hairpins, build your own tracks in the editor, and race against your ghost to shave fractions off your best time. Includes a campaign and community tracks.',
+    controls: 'Keyboard or touch',
+    keys: [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake / reverse'], ['A D / ← →', 'Steer'],
+           ['Space', 'Handbrake'], ['R', 'Restart from start'], ['Enter', 'Return to last checkpoint'], ['Esc', 'Pause']],
+    path: 'polytrack/index.html',
+    thumb: 'polytrack/thumb.svg',
+    added: '2026-11-30T12:00:00+11:00',
+    updated: '2026-11-30T12:00:00+11:00',
+    stat() { return null; },
+  },
 ];
 
 // What's new on the home page, newest first
 window.NEWS = [
+  { date: '2026-11-30', game: 'polytrack', text: 'PolyTrack by Kodub is now on the arcade. Build tracks, race ghosts and shave fractions off your best time in this low-poly precision racer.' },
   { date: '2026-11-13', href: 'app/', imgs: ['news/app-download.jpg', 'icon-512.png'], headline: 'The Arcade app is here', text: 'The Arcade app is here for Mac and Windows: every game, your account and your progress in their own window. Download it from the banner at the top of the site, for Mac with Apple Silicon or Intel, and Windows 64-bit or ARM.',
     post: '🎮 The Arcade app is here!\n\n💻 Play every game in its own window on your Mac or PC.\n🍎 Mac: Apple Silicon (M1 to M4) or Intel.\n🪟 Windows: 64-bit or ARM.\n⚡ Only a few MB, and new games and updates arrive by themselves.\n💾 Log in with your Arcade account and all your progress is there.\n\nHit Download on the banner at the top of the site to get it.' },
   { date: '2026-11-13', game: 'chess', imgs: ['chess/thumb.svg'], headline: 'Chess 1.6.2 emergency update', text: 'Chess 1.6.2, emergency update: whoever leaves the table now always loses the Elo, and the Elo bugs that let people farm lots of Elo by repeating games are fixed.' },
