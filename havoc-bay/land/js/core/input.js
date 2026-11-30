@@ -11,6 +11,8 @@ const BINDINGS = {
   camera: ['KeyC'],
   reload: ['KeyR'],
   debug: ['F3'],
+  map: ['KeyM'],
+  fly: ['KeyV'],
 };
 
 // Gamepad (standard mapping) buttons per action.

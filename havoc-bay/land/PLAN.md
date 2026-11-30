@@ -7,7 +7,8 @@ and High, then a commit.
 | # | Phase | Status |
 |---|---|---|
 | 1 | Mode setup, test terrain, on-foot player and rifle | Done (owner playtested 2026-11-30) |
-| 2 | Full map layout | – |
+| 2a | Map layout: the ground (terrain, river, roads, bridges, runways, points, spawns) | Built, waiting for playtest |
+| 2b | Map layout: villages, ruined town, base buildings, trees and hedges | – |
 | 3 | Humvee | – |
 | 4 | Tank, RPG-7 and repair tool | – |
 | 5 | Jet flight only (test area) | – |
@@ -31,13 +32,33 @@ and High, then a commit.
 - Rifle: real bullets with drop (zeroed at 100 m), aiming down sights, recoil and sway, reloads,
   targets that fall and reset, hit markers.
 
-## 2. Full map layout
+## 2. Full map layout (split in two playtests)
 
-- 20 x 20 km terrain with a 4 x 4 km battle zone: farmland, villages, river and bridges, ruined
-  town, bases with runways, 5 capture points, spawns.
-- Chunked terrain with levels of detail; instanced trees, hedges and buildings.
-- Automatic checks: every road's grade, width and clearance; bridge widths; spawns clear of props;
-  draw calls and triangles within budget.
+### 2a. The ground
+
+- 20 x 20 km world, point-symmetric (Red's half is Blue's turned 180 degrees). Ground units stay in
+  a 4.6 x 5.8 km box round the battle zone; the rest is farmland and far mountains for jets.
+- Terrain baked from one height function into a 6 km fine heightmap (5 m cells, matched by a
+  Rapier heightfield) and a 20 km coarse one (40 m), drawn by a quadtree of chunks.
+- River across the middle with three 12 m concrete bridges (Bramley, Millbridge, Dunmore) and
+  swimming. Blue base south, Red base north, 4.5 km apart, each with a 1.9 km runway, apron,
+  taxiway and a depot with painted vehicle bays. Five capture points (A Ashford, B Bramley,
+  C Millbridge, D Dunmore, E Elmsworth) with flags and marker posts.
+- 15.9 km of roads (11 roads), grade at most 1 in 10.
+- Automatic checks (`js/world/battleground/checks.js`), run on every load and shown on the map:
+  road grade (12.5% limit), sideways tilt (8%, 12% at junctions), a 4.6 x 3.2 m clear gap along
+  every road, bridge width and end steps, 41 spawn spots (flat, dry, unobstructed), road travel
+  times from each base to each point. All pass.
+- Map screen (M, click to teleport) and fly camera (V) as test-build tools.
+- Travel by road from a base gate: nearest point 0.82 km (humvee 33 s), centre town 2.25 km
+  (humvee 90 s, tank 3 min), the same for both teams.
+
+### 2b. What stands on it
+
+- Villages at the capture points and the ruined town at Millbridge (enterable houses, walls with
+  gates where roads pass), base buildings and fences with gates, trees, copses and hedgerows.
+- The same checks again (roads still clear, spawns still clear), plus draw calls and triangles
+  within budget.
 - The owner walks it and flies over it with a debug camera.
 
 ## 3. Humvee

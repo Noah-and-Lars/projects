@@ -31,6 +31,9 @@ export const MOVE = {
   staminaRegen: 1 / 4.5,
   staminaDelay: 0.9,
   jumpCost: 0.08,
+  swim: 1.5,
+  swimFast: 2.2,
+  swimDepth: 1.45,
 };
 
 const _v = new THREE.Vector3();
@@ -63,6 +66,9 @@ export class Soldier {
     this.wallNormals = [];
     this.wish = null;
     this.stepSmooth = 0;
+    this.swimming = false;
+    // Set by the map: (x, z) => water surface height there, or null.
+    this.waterAt = null;
 
     const st = STANCES.stand;
     this.body = physics.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 5, 0));
@@ -187,6 +193,18 @@ export class Soldier {
     this.prevFeet.copy(this.feet);
     const st = this.stanceInfo;
 
+    // Deep water: swim at the surface (stand, slow, no jumping or shooting).
+    const water = this.waterAt ? this.waterAt(this.feet.x, this.feet.z) : null;
+    const wasSwimming = this.swimming;
+    this.swimming = water !== null && this.feet.y < water - (wasSwimming ? 1.15 : 1.3);
+    if (this.swimming) {
+      if (this.stance !== 'stand') {
+        this.trySetStance('stand');
+      }
+      input.consumePress('stance');
+      input.consumePress('jump');
+    }
+
     if (input.consumePress('stance')) {
       this.cycleStance();
     }
@@ -217,6 +235,9 @@ export class Soldier {
     const rx = Math.cos(this.yaw);
     const rz = -Math.sin(this.yaw);
     let speed = this.sprinting ? MOVE.sprint : lerp(st.speed, st.aimSpeed, aim);
+    if (this.swimming) {
+      speed = input.held('sprint') ? MOVE.swimFast : MOVE.swim;
+    }
     let my = mv.y;
     if (my < 0) {
       my *= MOVE.backFactor;
@@ -270,7 +291,11 @@ export class Soldier {
 
     // Vertical.
     const vyBefore = this.vy;
-    if (this.grounded && this.vy <= 0) {
+    if (this.swimming) {
+      // Float with the head just above the surface.
+      const targetFeet = water - MOVE.swimDepth;
+      this.vy = clamp((targetFeet - this.feet.y) * 3, -2, 2.5);
+    } else if (this.grounded && this.vy <= 0) {
       this.vy = -1.5;
     } else {
       this.vy -= MOVE.gravity * dt;

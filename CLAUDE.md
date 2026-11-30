@@ -821,6 +821,14 @@ check `npx wrangler deployments status --name arcade-realtime` against the repo:
   lock for `HBLand.step()` tests. Play never waits for mouse capture: a refused pointer lock (the Claude app's browser
   pane always refuses) leaves the game running, and clicking the view asks again. Headless tests only catch errors: the owner playtests every phase. Models must be
   CC BY / BY-SA / BY-NC by their maker, never ND or game rips (the T-90 uploads look ripped and model 4 "Rocks" is ND).
+  Phase 2a adds the battleground (`js/world/battleground/`: `layout.js` is the plain-data layout, point-symmetric so
+  Red's half is Blue's turned 180 degrees; `terrain.js` bakes one height function into a 6 km fine heightmap at 5 m and a
+  20 km coarse one at 40 m, both Rapier heightfields; `features.js` roads, bridges, water, runways, flags; `checks.js` road
+  grade/tilt/clearance, bridges, spawns and travel times, run on every load and shown on the map screen) and
+  `js/world/terrainLOD.js` (quadtree chunks, 240 m leaves of 48 x 48 cells). `?map=test` loads the phase 1 test area. Rapier
+  gotchas found here: a vertical ray exactly through a heightfield vertex misses (`Physics.groundY` nudges and retries), and
+  new colliders are invisible to queries until `updateSceneQueries` (`Physics.ensureQueries`). Flat strips (roads, water)
+  must be wound facing up (`geomUtil.faceUp`); double-sided materials draw a downward-wound strip black.
 - `turn-turn-turn/`: Turn! Turn! TURN! (1.0, 2026-11-08), a two-player co-op dirt rally (Three.js r128 copied from Havoc Bay).
   1.3 (2026-11-12): 10 long stages in `STAGES` (`long: 1`, 6.2-8.6 km) with their own hill model in buildStage: `relief`,
   `wave`, `trend` (overall climb/drop), `grade` (max slope), `crests` (gaussian brows, added to `jumps` so they're called

@@ -22,7 +22,17 @@ export class Physics {
 
   tag(collider, info) {
     this.tags.set(collider.handle, info);
+    // New colliders aren't visible to ray and shape queries until the scene queries are
+    // updated (normally by world.step); see ensureQueries.
+    this.queriesDirty = true;
     return collider;
+  }
+
+  ensureQueries() {
+    if (this.queriesDirty) {
+      this.world.updateSceneQueries();
+      this.queriesDirty = false;
+    }
   }
 
   tagOf(collider) {
@@ -59,6 +69,7 @@ export class Physics {
   // Ray from `origin` along unit vector `dir`. Returns { distance, point, normal, collider, tag } or null.
   // `staticOnly` skips moving bodies (soldiers, vehicles).
   raycast(origin, dir, maxDist, excludeCollider, staticOnly) {
+    this.ensureQueries();
     const ray = new RAPIER.Ray(origin, dir);
     const flags = staticOnly
       ? RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC | RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC
@@ -87,11 +98,25 @@ export class Physics {
   // Height of the static world (ground, buildings) under (x, z), searching down from `fromY`.
   groundY(x, z, fromY) {
     const top = fromY === undefined ? 1000 : fromY;
-    const hit = this.raycast({ x, y: top, z }, { x: 0, y: -1, z: 0 }, top + 1000, null, true);
-    return hit ? hit.point.y : 0;
+    // A vertical ray exactly through a heightfield vertex slips through (a Rapier quirk),
+    // and round-number positions often land on one: nudge it off by a millimetre.
+    // Rarely a ray also slips along a triangle edge, so a miss is retried a little aside.
+    const nudges = [
+      [0.00113, 0.00071],
+      [0.0371, -0.0213],
+      [-0.0517, 0.0443],
+    ];
+    for (const [dx, dz] of nudges) {
+      const hit = this.raycast({ x: x + dx, y: top, z: z + dz }, { x: 0, y: -1, z: 0 }, top + 1000, null, true);
+      if (hit && hit.point.y > -250) {
+        return hit.point.y;
+      }
+    }
+    return 0;
   }
 
   step() {
     this.world.step();
+    this.queriesDirty = false;
   }
 }

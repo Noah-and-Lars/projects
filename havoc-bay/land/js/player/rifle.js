@@ -216,6 +216,7 @@ export class Rifle {
     this.spread = RIFLE.hipSpread;
     this.dryLatch = false;
     this.thirdPerson = false;
+    this.hidden = false;
 
     const vm = buildViewmodel();
     this.vm = vm.mesh;
@@ -255,7 +256,8 @@ export class Rifle {
 
   // Fixed-rate update: aiming, firing, bullets.
   step(dt, input, soldier, ctx) {
-    const sprinting = soldier.sprinting;
+    // Sprinting or swimming: rifle down, no aiming or firing.
+    const sprinting = soldier.sprinting || soldier.swimming;
     const wantAim = input.held('aim') && !sprinting && this.reloading <= 0;
     this.aim = approach(this.aim, wantAim ? 1 : 0, dt / RIFLE.aimTime);
     this.sprintT = approach(this.sprintT, sprinting ? 1 : 0, dt * 5);
@@ -452,7 +454,7 @@ export class Rifle {
 
     const aimE = this.aim * this.aim * (3 - 2 * this.aim);
     const vm = this.vm;
-    vm.visible = !this.thirdPerson;
+    vm.visible = !this.thirdPerson && !this.hidden;
     vm.position.lerpVectors(HIP_POS, AIM_POS, aimE);
     const bobP = soldier.stepPhase * Math.PI * 2;
     const bob = soldier.bobAmp * (1 - aimE * 0.85);

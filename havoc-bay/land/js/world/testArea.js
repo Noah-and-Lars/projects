@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { mulberry32, makeNoise2D, fbm, smoothstep, clamp, lerp, DEG } from '../core/mathx.js';
 import { StaticBuilder } from './staticBuilder.js';
 import { LabelAtlas } from './labels.js';
+import { faceUp } from './geomUtil.js';
 
 const SIZE = 1600;
 const CELLS = 320;
@@ -391,21 +392,13 @@ export class TestArea {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.setIndex(idx);
-    geo.computeVertexNormals();
-    // Make sure every normal faces up whichever way the strip was wound.
-    const nrm = geo.attributes.normal;
-    for (let i = 0; i < nrm.count; i++) {
-      if (nrm.getY(i) < 0) {
-        nrm.setXYZ(i, -nrm.getX(i), -nrm.getY(i), -nrm.getZ(i));
-      }
-    }
+    faceUp(geo);
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 1,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
-      side: THREE.DoubleSide,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;

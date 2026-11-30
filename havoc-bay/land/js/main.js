@@ -1,5 +1,5 @@
-// Havoc Bay: Land Battle. Phase 1: test area, soldier on foot, rifle.
-// Boot, the fixed-step game loop, menus and HUD.
+// Havoc Bay: Land Battle (test build).
+// Boot, map choice, the fixed-step game loop, menus, HUD, map screen and fly camera.
 
 import * as THREE from 'three';
 import { Graphics } from './core/renderer.js';
@@ -10,18 +10,26 @@ import { Puffs, Tracers } from './core/fx.js';
 import { loadSettings, saveSettings, qualityFromUrl, isLocalhost, QUALITIES } from './core/settings.js';
 import { clamp, DEG } from './core/mathx.js';
 import { TestArea } from './world/testArea.js';
+import { Battleground } from './world/battleground/index.js';
+import { runChecks } from './world/battleground/checks.js';
+import { GROUND_BOUNDS } from './world/battleground/layout.js';
 import { Soldier } from './player/soldier.js';
 import { Rifle, RIFLE } from './player/rifle.js';
+import { FlyCam } from './player/flycam.js';
+import { MapView } from './ui/mapView.js';
 
 const STEP = 1 / 60;
 const MOUSE_RAD_PER_PX = 0.0022;
 const PAD_LOOK_RATE = 3.2;
 const EDGE_TURN = 2.4;
+// Test-build tools (fly camera, teleport from the map). Off for the release.
+const DEV_TOOLS = true;
 
 const $ = (id) => document.getElementById(id);
 
 const game = {
   state: 'loading',
+  mapName: 'battle',
   settings: null,
   graphics: null,
   physics: null,
@@ -32,6 +40,9 @@ const game = {
   rifle: null,
   puffs: null,
   tracers: null,
+  fly: new FlyCam(),
+  mapView: null,
+  checks: null,
   thirdPerson: false,
   acc: 0,
   alpha: 0,
@@ -69,9 +80,11 @@ function nextFrame() {
 
 async function boot() {
   game.settings = loadSettings();
+  const params = new URLSearchParams(location.search);
   const urlQ = qualityFromUrl();
   const quality = urlQ || game.settings.quality;
-  game.autoplay = isLocalhost() && new URLSearchParams(location.search).has('autoplay');
+  game.autoplay = isLocalhost() && params.has('autoplay');
+  game.mapName = params.get('map') === 'test' ? 'test' : 'battle';
 
   const canvas = $('view');
   try {
@@ -80,7 +93,6 @@ async function boot() {
     showError('This browser could not start WebGL 2, which the game needs.\n\n' + err);
     return;
   }
-  game.graphics.settingsQuality = quality;
   game.audio.setVolume(game.settings.volume);
   game.input = new Input(canvas);
   game.input.onLockChange = onLockChange;
@@ -90,16 +102,37 @@ async function boot() {
   await nextFrame();
   game.physics = await Physics.create();
 
-  setLoading('Building the test area…');
-  await nextFrame();
   const scene = game.graphics.scene;
-  game.area = new TestArea(scene, game.physics);
+  if (game.mapName === 'test') {
+    setLoading('Building the test area…');
+    await nextFrame();
+    game.area = new TestArea(scene, game.physics);
+  } else {
+    game.area = await Battleground.create(scene, game.physics, quality, setLoading);
+  }
   game.puffs = new Puffs(scene, 300);
   game.tracers = new Tracers(scene, 48);
   game.soldier = new Soldier(game.physics, scene);
+  game.soldier.waterAt = (x, z) => (game.area.waterAt ? game.area.waterAt(x, z) : null);
   game.rifle = new Rifle(game.graphics, game.physics, game.puffs, game.audio);
   respawn();
   game.physics.step();
+
+  if (game.area.kind === 'battleground') {
+    setLoading('Checking the map…');
+    await nextFrame();
+    const t = performance.now();
+    game.checks = runChecks(game.area);
+    game.checks.ms = Math.round(performance.now() - t);
+    game.mapView = new MapView(document.body, game.area.terrain, {
+      onTeleport: DEV_TOOLS ? teleportFromMap : null,
+    });
+    game.mapView.setIssues(game.checks.issues);
+    game.mapView.setReport(checksHtml(game.checks));
+    if (isLocalhost()) {
+      console.log('Map checks', game.checks.ok ? 'passed' : 'found ' + game.checks.issues.length + ' problems', game.checks);
+    }
+  }
 
   wireMenus();
   if (matchMedia('(pointer: coarse)').matches) {
@@ -107,9 +140,16 @@ async function boot() {
   }
   // Holding W while pressing Ctrl (crouch) can trigger Ctrl+W, which closes the tab.
   window.addEventListener('beforeunload', (e) => {
-    if (!game.autoplay && (game.state === 'playing' || game.state === 'paused')) {
+    if (!game.autoplay && (game.state === 'playing' || game.state === 'paused' || game.state === 'map')) {
       e.preventDefault();
       e.returnValue = '';
+    }
+  });
+  // M and Esc close the map (the game's own key handling is off while it's open).
+  window.addEventListener('keydown', (e) => {
+    if (game.state === 'map' && (e.code === 'KeyM' || e.code === 'Escape')) {
+      e.preventDefault();
+      closeMap();
     }
   });
 
@@ -129,10 +169,39 @@ async function boot() {
 
 function respawn() {
   const s = game.area.spawn;
-  const y = game.physics.groundY(s.x, s.z, 50);
+  const y = game.physics.groundY(s.x, s.z, 300);
   game.soldier.spawn(s.x, y + 0.05, s.z, s.yaw);
   game.rifle.mag = RIFLE.magazine;
   game.rifle.reserve = RIFLE.reserve;
+  game.fly.active = false;
+  game.rifle.hidden = false;
+}
+
+function checksHtml(c) {
+  const rows = [];
+  rows.push('<h3>Map checks: ' + (c.ok ? '<span class="ok">all passed</span>' : '<span class="bad">' + c.issues.length + ' problems</span>') + '</h3>');
+  const worstGrade = Math.max(...c.roads.map((r) => r.maxGrade));
+  const worstTilt = Math.max(...c.roads.map((r) => r.maxTilt));
+  const km = c.roads.reduce((s, r) => s + r.lengthM, 0) / 1000;
+  rows.push(
+    '<p>' + c.roads.length + ' roads, ' + km.toFixed(1) + ' km. Steepest ' + (worstGrade * 100).toFixed(1) +
+      '% (limit 12.5%), most tilt ' + (worstTilt * 100).toFixed(1) + '%.</p>',
+  );
+  rows.push(
+    '<p>' + c.bridges.length + ' bridges, ' + c.bridges[0].width + ' m wide, longest ' +
+      Math.max(...c.bridges.map((b) => b.lengthM)) + ' m.</p>',
+  );
+  rows.push('<p>' + c.spawns.checked + ' spawn spots checked, ' + c.spawns.problems + ' problems.</p>');
+  const blue = c.contact.filter((r) => r.from === 'Blue gate');
+  rows.push('<table><tr><th>From Blue gate</th><th>km</th><th>Humvee</th><th>Tank</th></tr>');
+  for (const r of blue) {
+    rows.push('<tr><td>' + r.to + '</td><td>' + r.roadKm + '</td><td>' + r.humveeSec + ' s</td><td>' + r.tankSec + ' s</td></tr>');
+  }
+  rows.push('</table>');
+  if (!c.ok) {
+    rows.push('<p class="bad">' + c.issues.slice(0, 6).map((i) => i.kind + ' ' + (i.road || i.type || '')).join('<br>') + '</p>');
+  }
+  return rows.join('');
 }
 
 // ---------- states and menus ----------
@@ -151,6 +220,9 @@ function setState(state) {
   const playing = state === 'playing';
   $('hud').classList.toggle('hidden', !playing && state !== 'paused');
   game.input.enabled = playing;
+  if (game.mapView && state !== 'map') {
+    game.mapView.show(false);
+  }
   if (state === 'title') {
     showScreen('title');
     game.soldier.showBody(false, 1);
@@ -175,7 +247,7 @@ function startPlaying() {
 
 function onLockChange(locked) {
   if (locked) {
-    if (game.state !== 'playing') {
+    if (game.state !== 'playing' && game.state !== 'map') {
       setState('playing');
     }
   } else if (game.state === 'playing' && !game.autoplay) {
@@ -187,6 +259,52 @@ function onLockChange(locked) {
 function onEscape() {
   if (game.state === 'playing' && !game.autoplay) {
     setState('paused');
+  }
+}
+
+function openMap() {
+  if (!game.mapView) {
+    message('No map on the test area');
+    return;
+  }
+  setState('map');
+  game.input.exitLock();
+  game.mapView.show(true);
+}
+
+function closeMap() {
+  game.mapView.show(false);
+  startPlaying();
+}
+
+function teleportFromMap(x, z) {
+  const cx = clamp(x, -GROUND_BOUNDS.x + 5, GROUND_BOUNDS.x - 5);
+  const cz = clamp(z, -GROUND_BOUNDS.z + 5, GROUND_BOUNDS.z - 5);
+  if (game.fly.active) {
+    game.fly.pos.set(x, game.physics.groundY(x, z, 2000) + 60, z);
+  } else {
+    const y = game.physics.groundY(cx, cz, 2000);
+    game.soldier.spawn(cx, y + 0.05, cz, game.soldier.yaw);
+  }
+  closeMap();
+}
+
+function toggleFly() {
+  const fly = game.fly;
+  const s = game.soldier;
+  if (!fly.active) {
+    s.eyePosition(1, _eye);
+    fly.enter(_eye, s.yaw, s.pitch);
+    game.rifle.hidden = true;
+    message('Fly camera: WASD, Space up, Ctrl down, Shift fast. V to land.');
+  } else {
+    fly.active = false;
+    game.rifle.hidden = false;
+    const x = clamp(fly.pos.x, -GROUND_BOUNDS.x + 5, GROUND_BOUNDS.x - 5);
+    const z = clamp(fly.pos.z, -GROUND_BOUNDS.z + 5, GROUND_BOUNDS.z - 5);
+    const y = game.physics.groundY(x, z, Math.max(fly.pos.y, 50) + 5);
+    s.spawn(x, y + 0.05, z, fly.yaw);
+    s.pitch = clamp(fly.pitch, -0.6, 0.6);
   }
 }
 
@@ -231,6 +349,27 @@ function wireMenus() {
     respawn();
     setState('title');
   });
+  for (const b of $('mapSeg').querySelectorAll('button')) {
+    b.classList.toggle('on', b.dataset.map === game.mapName);
+    b.addEventListener('click', () => {
+      if (b.dataset.map === game.mapName) {
+        return;
+      }
+      const p = new URLSearchParams(location.search);
+      if (b.dataset.map === 'test') {
+        p.set('map', 'test');
+      } else {
+        p.delete('map');
+      }
+      const qs = p.toString();
+      location.search = qs ? '?' + qs : '';
+    });
+  }
+  $('playBtn').textContent = game.mapName === 'test' ? 'Play test area' : 'Play battleground';
+  $('mapNote').textContent =
+    game.mapName === 'test'
+      ? 'Walk the test area, climb the hill road and the ramps, explore the building and shoot the range targets (25 to 400 m).'
+      : 'Phase 2a: the battleground ground layout. Press M for the map and V to fly. No buildings or trees yet.';
   for (const b of document.querySelectorAll('[data-open]')) {
     b.addEventListener('click', () => openMenu(b.dataset.open));
   }
@@ -246,6 +385,9 @@ function wireMenus() {
       game.settings.quality = q;
       saveSettings(game.settings);
       game.graphics.setQuality(q);
+      if (game.area.setQuality) {
+        game.area.setQuality(q);
+      }
       syncSettingsUI();
     });
   }
@@ -293,6 +435,11 @@ function frame(dt) {
   }
 
   if (game.state === 'playing') {
+    if (input.consumePress('map')) {
+      openMap();
+    }
+  }
+  if (game.state === 'playing') {
     applyLook(dt);
     game.acc += dt;
     let steps = 0;
@@ -309,7 +456,15 @@ function frame(dt) {
   }
   game.puffs.update(dt);
   updateCamera(dt);
+  if (game.area.frame) {
+    game.area.frame(game.graphics.camera.position);
+  }
   updateHud(dt);
+  if (game.state === 'map' && game.mapView) {
+    const p = game.fly.active ? game.fly.pos : game.soldier.feet;
+    const yaw = game.fly.active ? game.fly.yaw : game.soldier.yaw;
+    game.mapView.drawOverlay(p.x, p.z, yaw);
+  }
   game.graphics.render();
   if (game.debug) {
     updateDebug();
@@ -319,7 +474,7 @@ function frame(dt) {
 function applyLook(dt) {
   const s = game.settings;
   const input = game.input;
-  const fovK = game.rifle.fovScale();
+  const fovK = game.fly.active ? 1 : game.rifle.fovScale();
   const look = input.takeLook();
   const inv = s.invertY ? -1 : 1;
   let dx = look.x * MOUSE_RAD_PER_PX * s.sensitivity * fovK;
@@ -345,7 +500,11 @@ function applyLook(dt) {
       dy += EDGE_TURN * 0.5 * ((cy - (1 - edge)) / edge) * dt * s.sensitivity * inv;
     }
   }
-  game.soldier.look(dx, dy);
+  if (game.fly.active) {
+    game.fly.look(dx, dy);
+  } else {
+    game.soldier.look(dx, dy);
+  }
   game.lookFrame.x = dx;
   game.lookFrame.y = dy;
 }
@@ -353,6 +512,20 @@ function applyLook(dt) {
 function simStep(dt) {
   const input = game.input;
   const soldier = game.soldier;
+  if (DEV_TOOLS && input.consumePress('fly')) {
+    toggleFly();
+  }
+  if (game.fly.active) {
+    game.fly.step(dt, input);
+    input.consumePress('jump');
+    input.consumePress('stance');
+    input.consumePress('reload');
+    input.consumePress('camera');
+    input.consumePress('fire');
+    game.area.update(dt);
+    game.physics.step();
+    return;
+  }
   if (input.consumePress('camera')) {
     game.thirdPerson = !game.thirdPerson;
     game.rifle.thirdPerson = game.thirdPerson;
@@ -367,10 +540,12 @@ function simStep(dt) {
   game.area.update(dt);
   game.physics.step();
 
-  const a = game.area.ammo;
-  if (Math.hypot(soldier.feet.x - a.x, soldier.feet.z - a.z) < 2.4) {
-    if (game.rifle.refill()) {
-      message('Ammo refilled');
+  const crates = game.area.ammoCrates || (game.area.ammo ? [game.area.ammo] : []);
+  for (const a of crates) {
+    if (Math.hypot(soldier.feet.x - a.x, soldier.feet.z - a.z) < 2.4) {
+      if (game.rifle.refill()) {
+        message('Ammo refilled');
+      }
     }
   }
 }
@@ -384,7 +559,7 @@ function message(text) {
   const el = $('msg');
   el.textContent = text;
   el.style.opacity = '1';
-  game.msgT = 2;
+  game.msgT = 2.5;
 }
 
 function updateCamera(dt) {
@@ -393,14 +568,36 @@ function updateCamera(dt) {
   const soldier = game.soldier;
 
   if (game.state === 'title') {
-    // Slow flyover of the test area behind the menu.
+    const tv = game.area.titleView;
     const t = game.time * 0.03;
-    cam.position.set(Math.sin(t) * 160 - 40, 42, Math.cos(t) * 160 - 60);
-    _camTarget.set(-10, 4, -90);
+    if (tv) {
+      // Slow drift round the centre of the battleground.
+      const off = tv.pos.clone().sub(tv.target);
+      off.applyAxisAngle(THREE.Object3D.DEFAULT_UP, Math.sin(t) * 0.35);
+      cam.position.copy(tv.target).add(off);
+      _camTarget.copy(tv.target);
+    } else {
+      cam.position.set(Math.sin(t) * 160 - 40, 42, Math.cos(t) * 160 - 60);
+      _camTarget.set(-10, 4, -90);
+    }
     cam.lookAt(_camTarget);
-    cam.fov = game.settings.fov;
-    cam.updateProjectionMatrix();
+    if (cam.fov !== game.settings.fov) {
+      cam.fov = game.settings.fov;
+      cam.updateProjectionMatrix();
+    }
     g.followSun(_camTarget);
+    return;
+  }
+
+  if (game.fly.active) {
+    cam.position.copy(game.fly.pos);
+    cam.rotation.set(game.fly.pitch, game.fly.yaw, 0, 'YXZ');
+    if (cam.fov !== game.settings.fov) {
+      cam.fov = game.settings.fov;
+      cam.updateProjectionMatrix();
+    }
+    soldier.showBody(true, 1);
+    g.followSun(game.fly.pos);
     return;
   }
 
@@ -435,23 +632,31 @@ function updateHud(dt) {
   }
   const s = game.soldier;
   const r = game.rifle;
+  const flying = game.fly.active;
   $('magText').textContent = r.mag;
   $('resText').textContent = '/ ' + r.reserve;
   $('reloadText').textContent = r.reloadTotal > 0 ? 'RELOADING' : r.mag === 0 ? 'R TO RELOAD' : '';
   const stanceNames = { stand: 'STANDING', crouch: 'CROUCHING', prone: 'PRONE' };
-  $('stanceText').textContent = (s.sprinting ? 'SPRINTING' : stanceNames[s.stance]) + (s.exhausted ? ' · OUT OF BREATH' : '');
+  let stanceText = (s.sprinting ? 'SPRINTING' : s.swimming ? 'SWIMMING' : stanceNames[s.stance]) + (s.exhausted ? ' · OUT OF BREATH' : '');
+  if (flying) {
+    const ground = game.physics.groundY(game.fly.pos.x, game.fly.pos.z, game.fly.pos.y + 1);
+    stanceText = 'FLYING · ' + Math.round(game.fly.pos.y - ground) + ' m up · ' + Math.round(game.fly.speed * 3.6) + ' km/h';
+  }
+  $('stanceText').textContent = stanceText;
   $('staminaFill').style.width = Math.round(s.stamina * 100) + '%';
-  $('staminaBar').style.opacity = s.stamina < 0.995 ? '1' : '0';
+  $('staminaBar').style.opacity = s.stamina < 0.995 && !flying ? '1' : '0';
 
-  let heading = ((-s.yaw / DEG) % 360 + 360) % 360;
+  const yawNow = flying ? game.fly.yaw : s.yaw;
+  const heading = ((-yawNow / DEG) % 360 + 360) % 360;
   const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   const dname = dirs[Math.round(heading / 45) % 8];
   $('compass').textContent = dname + ' ' + String(Math.round(heading) % 360).padStart(3, '0');
 
   // Crosshair gap shows the current spread; it gives way to the red dot when aiming.
   const aiming = r.aim > 0.6 && !game.thirdPerson;
-  $('crosshair').style.opacity = aiming ? '0' : '1';
-  $('reddot').classList.toggle('hidden', !(r.aim > 0.85 && !game.thirdPerson));
+  $('crosshair').style.opacity = aiming || flying ? '0' : '1';
+  $('reddot').classList.toggle('hidden', !(r.aim > 0.85 && !game.thirdPerson) || flying);
+  $('ammo').style.opacity = flying ? '0' : '1';
   const cam = game.graphics.camera;
   const pxPerRad = window.innerHeight / (cam.fov * DEG);
   const gap = clamp(4 + r.spread * pxPerRad, 4, 80);
@@ -485,6 +690,7 @@ function updateHud(dt) {
 function updateDebug() {
   const info = game.graphics.renderer.info;
   const s = game.soldier;
+  const p = game.fly.active ? game.fly.pos : s.feet;
   const lines = [
     'fps        ' + game.fps.toFixed(0),
     'quality    ' + game.graphics.quality,
@@ -492,12 +698,15 @@ function updateDebug() {
     'triangles  ' + info.render.triangles.toLocaleString(),
     'programs   ' + info.programs.length,
     'textures   ' + info.memory.textures,
-    'pos        ' + s.feet.x.toFixed(1) + ', ' + s.feet.y.toFixed(1) + ', ' + s.feet.z.toFixed(1),
+    'pos        ' + p.x.toFixed(1) + ', ' + p.y.toFixed(1) + ', ' + p.z.toFixed(1),
     'speed      ' + s.speed.toFixed(2) + ' m/s',
-    'stance     ' + s.stance + (s.grounded ? ' (ground)' : ' (air)'),
+    'stance     ' + s.stance + (s.grounded ? ' (ground)' : ' (air)') + (s.swimming ? ' swimming' : ''),
     'stamina    ' + (s.stamina * 100).toFixed(0) + '%',
     'surface    ' + s.groundSurface,
   ];
+  if (game.area.lod) {
+    lines.push('terrain    ' + game.area.lod.visibleCount + ' chunks, ' + game.area.lod.cache.size + ' cached');
+  }
   $('debug').textContent = lines.join('\n');
 }
 
@@ -520,6 +729,11 @@ function exposeTestHooks() {
     },
     render() {
       updateCamera(0);
+      if (game.area.frame) {
+        for (let i = 0; i < 40; i++) {
+          game.area.frame(game.graphics.camera.position);
+        }
+      }
       updateHud(0);
       game.graphics.render();
       const info = game.graphics.renderer.info.render;
@@ -532,7 +746,7 @@ function exposeTestHooks() {
       game.input.press(action);
     },
     teleport(x, z, yaw) {
-      const y = game.physics.groundY(x, z, 200);
+      const y = game.physics.groundY(x, z, 2000);
       game.soldier.spawn(x, y + 0.05, z, yaw === undefined ? game.soldier.yaw : yaw);
       game.physics.step();
       return hooks.status();
@@ -550,13 +764,17 @@ function exposeTestHooks() {
         speed: +s.speed.toFixed(3),
         stance: s.stance,
         grounded: s.grounded,
+        swimming: s.swimming,
         stamina: +s.stamina.toFixed(3),
         mag: game.rifle.mag,
         reserve: game.rifle.reserve,
         eye: +s.eye.toFixed(3),
       };
     },
-    // Compare the physics ground with the terrain function at a few points.
+    checkMap() {
+      return game.area.kind === 'battleground' ? runChecks(game.area) : null;
+    },
+    // Compare the physics ground with the map's own height function at a few points.
     selfTest() {
       const out = [];
       const pts = [
@@ -565,9 +783,11 @@ function exposeTestHooks() {
         [300, 150],
         [-55.5, 600.1],
         [512.3, -12.8],
+        [-1777.7, 2222.2],
+        [6000, -4000],
       ];
       for (const [x, z] of pts) {
-        const phys = game.physics.groundY(x, z, 300);
+        const phys = game.physics.groundY(x, z, 3000);
         const fn = game.area.heightAt(x, z);
         out.push({ x, z, phys: +phys.toFixed(3), fn: +fn.toFixed(3), diff: +(phys - fn).toFixed(3) });
       }
