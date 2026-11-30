@@ -853,6 +853,12 @@ check `npx wrangler deployments status --name arcade-realtime` against the repo:
   default; `?map=test` is the test area): an isthmus between two bays (`eastCoast(z)`), same interface as the
   battleground (`layout`, `bounds`). Shared now: `js/world/mapChecks.js` (the old battleground/checks.js) and
   `js/world/roadMesh.js`; `MapView` takes `opts.layout` and `opts.palette`.
+  Desert D2: the owner's CC BY Sketchfab models in `havoc-bay/land/models/` (each with license.txt; `CREDITS.md`
+  and the in-game Credits list them), loaded by `js/world/models.js` (`MODEL_DEFS`: file, parts, real-size scale,
+  collision; `ModelField`: instanced per model/material/group, distance culling `DIST`, batched box colliders) and
+  placed point-symmetrically by `js/world/desert/dressing.js`. Every file the owner hands over is committed and
+  pushed to `claude/havoc-land` the same turn (backup); textures shrunk with Blender (scratchpad scripts), never
+  Sketchfab Standard-licensed files (public repo). `tools/inspect.html?m=<path>` inspects a model.
 - `turn-turn-turn/`: Turn! Turn! TURN! (1.0, 2026-11-08), a two-player co-op dirt rally (Three.js r128 copied from Havoc Bay).
   1.3 (2026-11-12): 10 long stages in `STAGES` (`long: 1`, 6.2-8.6 km) with their own hill model in buildStage: `relief`,
   `wave`, `trend` (overall climb/drop), `grade` (max slope), `crests` (gaussian brows, added to `jumps` so they're called

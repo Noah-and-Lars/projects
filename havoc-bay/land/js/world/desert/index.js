@@ -16,6 +16,8 @@ import { buildRoadMesh } from '../roadMesh.js';
 import { StaticBuilder } from '../staticBuilder.js';
 import { WORLD, SPAWNS, POINT_SPAWNS, POINTS, BASES, TRAVEL, GROUND_BOUNDS } from './layout.js';
 import { buildSea, buildBases, buildPointMarkers, buildGroundBounds } from './features.js';
+import { ModelField } from '../models.js';
+import { dressDesert } from './dressing.js';
 
 export const LOD_SPLIT = { low: 1.1, medium: 1.35, high: 1.75 };
 
@@ -124,6 +126,17 @@ export class Desert {
       this.scene.add(markMesh);
     }
     this.ammo = this.ammoCrates[0];
+
+    await tick('Loading buildings, props and plants…');
+    const t3 = performance.now();
+    this.models = new ModelField(this.scene, this.physics, quality);
+    await this.models.load();
+    this.timings.modelLoad = Math.round(performance.now() - t3);
+    await tick('Building the town, ports and bases…');
+    const t4 = performance.now();
+    this.dressing = dressDesert(terrain, this.models);
+    this.models.build();
+    this.timings.dressing = Math.round(performance.now() - t4);
     // Merge the static boxes into a few triangle-mesh colliders (fast physics).
     this.colliderStats = this.physics.flushBatches();
     this.timings.total = Math.round(performance.now() - t0);
@@ -131,6 +144,7 @@ export class Desert {
 
   setQuality(q) {
     this.lod.splitK = LOD_SPLIT[q] || LOD_SPLIT.medium;
+    this.models.setQuality(q);
   }
 
   heightAt(x, z) {
@@ -151,5 +165,6 @@ export class Desert {
   // Once per rendered frame: terrain detail.
   frame(camera) {
     this.lod.update(camera.position);
+    this.models.update(camera.position);
   }
 }

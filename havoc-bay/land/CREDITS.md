@@ -43,7 +43,7 @@ geometry is unchanged. All CC BY 4.0 (http://creativecommons.org/licenses/by/4.0
 | Port crane "Sokol" | `models/props/port_crane_sokol/` | Vitaliy Kovalchuk (Domender) | https://sketchfab.com/3d-models/port-crane-sokol-4964eaa7634e47c9bac4c2a74fa91c20 |
 | Hesco Barrier PBR | `models/props/hesco_barrier_pbr/` | polbrainstorm | https://sketchfab.com/3d-models/hesco-barrier-pbr-ab21217481094e9a84f989e71fd56a59 |
 
-Not placed in the game yet (plants in phase D3, props in D2). The container is a 20 ft one
+All are placed on the desert map (phase D2) except the concrete barrier pack. The container is a 20 ft one
 modelled about 2.2x real size (12.85 x 5.93 m; real 6.06 x 2.59 m) and most of its 11k triangles
 are the doors.
 

@@ -22,7 +22,12 @@
 	"nodes":[
 		{
 			"mesh":0,
-			"name":"HescoBarrier_LOW_Material #25_0"
+			"name":"HescoBarrier_LOW_Material #25_0",
+			"translation":[
+				0,
+				2.322104137419956e-06,
+				0
+			]
 		},
 		{
 			"children":[
@@ -30,9 +35,9 @@
 			],
 			"name":"Object_4",
 			"translation":[
-				15.368631362915039,
-				24.141258239746094,
-				-20.305461883544922
+				15.368632316589355,
+				24.14126205444336,
+				-20.305463790893555
 			]
 		},
 		{
@@ -49,7 +54,7 @@
 			"translation":[
 				-1.0407485961914062,
 				19.425884246826172,
-				-3.1034817695617676
+				-3.1034815311431885
 			]
 		},
 		{
@@ -76,10 +81,10 @@
 			],
 			"name":"Sketchfab_model",
 			"rotation":[
-				-0.7071069478988647,
+				-0.7071070075035095,
 				0,
 				0,
-				0.7071066498756409
+				0.7071065902709961
 			],
 			"scale":[
 				1.6215344667434692,
@@ -176,61 +181,61 @@
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":6694,
+			"count":680,
 			"max":[
-				7.006319999694824,
-				-1.8053417205810547,
-				40.80839157104492
+				6.921504974365234,
+				-1.8941842317581177,
+				40.87820053100586
 			],
 			"min":[
-				-37.791587829589844,
-				-46.38758087158203,
-				0.2799110412597656
+				-37.704322814941406,
+				-46.297977447509766,
+				0.2705867290496826
 			],
 			"type":"VEC3"
 		},
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":6694,
+			"count":680,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":6694,
+			"count":680,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5123,
-			"count":20868,
+			"count":2082,
 			"type":"SCALAR"
 		}
 	],
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":80328,
+			"byteLength":8160,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":80328,
-			"byteOffset":80328,
+			"byteLength":8160,
+			"byteOffset":8160,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":53552,
-			"byteOffset":160656,
+			"byteLength":5440,
+			"byteOffset":16320,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":41736,
-			"byteOffset":214208,
+			"byteLength":4164,
+			"byteOffset":21760,
 			"target":34963
 		}
 	],
@@ -242,7 +247,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":255944,
+			"byteLength":25924,
 			"uri":"scene.bin"
 		}
 	]

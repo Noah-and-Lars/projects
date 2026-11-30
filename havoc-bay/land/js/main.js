@@ -405,8 +405,8 @@ function wireMenus() {
   const PLAY = { desert: 'Play desert', test: 'Play test area', battle: 'Play battleground' };
   const NOTES = {
     desert:
-      'Phase D1: the desert ground. Coast, bays, wadis, ridges, the old town hill, roads and both bases. ' +
-      'No buildings yet. Press M for the map and V to fly.',
+      'The desert map: the old town, two oasis villages, two ports, refineries, both bases and plants everywhere. ' +
+      'Press M for the map and V to fly.',
     test: 'Walk the test area, climb the hill road and the ramps, explore the building and shoot the range targets (25 to 400 m).',
     battle: 'The farmland battleground (switched off). Press M for the map and V to fly.',
   };

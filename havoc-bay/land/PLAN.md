@@ -13,8 +13,8 @@ and High, then a commit.
 | 2d | Artillery barrages, horizon guns, many more smoke columns and fires | Built |
 | 2e | Fords, farms, woods, walls, bunkers, landmarks, industrial yard, worn roads, roadside wrecks, edge warning, ambience, AA fire | Built; then switched off (owner, 2026-11-30): files kept behind `BATTLEGROUND_ENABLED` |
 | D1 | Desert map: the ground (coast, bays, wadis, ridges, town hill, roads, bases, points, spawns) | Built, waiting for playtest |
-| D2 | Desert map: old town, ports, villages, refinery, base buildings | – |
-| D3 | Desert map: scrub (owner's shrub models), palms, rocks, war damage, smoke and artillery | – |
+| D2 | Desert map with the owner's models: old town, villages, ports, refineries, base defences, plants | Built (owner said "just make the map" before playtesting D1), waiting for playtest |
+| D3 | Desert map: war damage, smoke and artillery, rocks | – |
 | 3 | Humvee | – |
 | 4 | Tank, RPG-7 and repair tool | – |
 | 5 | Jet flight only (test area) | – |
@@ -159,6 +159,27 @@ and its flat-roofed buildings, walls and containers are quick to build well.
 - Sand ground with wind ripples (`groundDetail` style 'sand'), gravel plains, scrub, packed earth
   at bases and points, pale wadi floors, beach and wet sand. Hazy desert light.
 - Worst case seen: Low 51 / 269k, High 95 / 486k draw calls / triangles.
+
+### D2. Buildings, props and plants (`js/world/models.js`, `js/world/desert/dressing.js`)
+
+- 28 CC BY models from Sketchfab (credits in `CREDITS.md` and the in-game Credits screen); 27 used
+  (the concrete barrier pack is kept but unused). Textures shrunk to 1024 px WebP; containers,
+  Hesco cages, acacia, palm, driftwood and the oil tank simplified in Blender for repeating.
+- `MODEL_DEFS` (models.js) gives each model its file, the parts used, the real-size scale (several
+  were in centimetres or 10x/50x too big) and how it collides (one box, a box per part, a trunk).
+  `ModelField` draws one InstancedMesh per model, material and group, hides groups by distance
+  (`DIST` per graphics level) and adds merged box colliders.
+- `dressDesert` places on Blue's half and copies everything turned round (point-symmetric):
+  old town on the hill (about 230 houses with streets on both axes and a palm square), the two
+  oasis villages (16 houses, a well, 34 palms each), the ports (container ship, two cranes,
+  about 175 containers in colours, sheds, oil tanks, fishing boats, driftwood on the beaches), the
+  refineries (storage tanks, oil tanks, fences, towers), the bases (T-wall front with a gate gap,
+  fences, watchtowers, barracks, containers, crates, sandbag positions), cover at the points, and
+  plants (about 31,000 sagebrush, 30,000 dry grass clumps, 2,500 agaves, 370 acacias, palms
+  along the wadis). Nothing on roads, spawns, flags, runways, aprons or depots; all map checks pass.
+- Buildings are solid (no interiors yet): walls stop soldiers and bullets.
+- Worst views measured (draw calls / triangles): Low 158 / 838k, Medium 248 / 1.29M,
+  High 305 / 1.68M (town street; most other views 1.1-1.2M). Loading about 3.3 s.
 
 ## 3. Humvee
 
