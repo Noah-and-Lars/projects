@@ -9,14 +9,15 @@ and High, then a commit.
 | 1 | Mode setup, test terrain, on-foot player and rifle | Done (owner playtested 2026-11-30) |
 | 2a | Map layout: the ground (terrain, river, roads, bridges, runways, points, spawns) | Built (owner: ground looked too flat; fixed in 2b) |
 | 2b | Map layout: villages, ruined town, base buildings, trees, hedges, ground look | Built (owner: too slow, a bit empty; fixed in 2c) |
-| 2c | Speed fix and a war-torn battlefield (craters, wrecks, trenches, smoke) | Built, waiting for playtest |
+| 2c | Speed fix and a war-torn battlefield (craters, wrecks, trenches, smoke) | Built (owner: steady fps on Medium; wants more going on) |
+| 2d | Artillery barrages, horizon guns, many more smoke columns and fires | Built, waiting for playtest |
 | 3 | Humvee | – |
 | 4 | Tank, RPG-7 and repair tool | – |
 | 5 | Jet flight only (test area) | – |
 | 6 | Jet weapons and damage | – |
 | 7 | Objectives and the Red vs Blue loop | – |
 | 8 | Bots | – |
-| 9 | Battle effects and polish (static war damage moved to 2c) | – |
+| 9 | Battle effects and polish (war damage moved to 2c, artillery and smoke to 2d) | – |
 | 10 | Online | – |
 | 11 | Touch controls | – |
 | 12 | Release | – |
@@ -93,6 +94,21 @@ and High, then a commit.
 - 26 smoke columns from wrecks and ruins (`../smoke.js`), and smoky war-time haze and sky.
 - Checks all pass. Worst case draw calls / triangles: Low 100 / 591k, Medium 167 / 892k,
   High 224 / 1.23M.
+
+### 2d. Artillery and smoke everywhere
+
+- Owner: steady fps on Medium, but still looks empty; wants lots of explosions from random
+  artillery and smoke from different spots.
+- `artillery.js`: salvos of 3-7 shells every 1.5-5 s, mostly along the front, sometimes 150-650 m
+  from the player (never within 70 m: no health yet, so it's scenery), about 1.5 impacts a
+  second; shells in the river throw up spray. Guns flash on the horizon beyond the map.
+- `../particles.js`: pooled billboard layers (smoke and dust; additive flashes and flames, one
+  draw call each) and instanced dirt clods. Each impact: flash, fireball, earth fountain, dust
+  ring, lingering smoke, clods.
+- Sound reaches you at 343 m/s, muffled with distance, with a rolling rumble; close shells
+  whistle in first and shake the camera when the blast arrives.
+- 78 smoke columns (wrecks, ruins, burning fields, big fires on the horizon), 68 with flames,
+  near-black at the base and rising tall. Effects cost about 0.3 ms of CPU a frame.
 
 ## 3. Humvee
 

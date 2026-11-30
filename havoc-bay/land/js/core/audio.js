@@ -46,6 +46,7 @@ export class Audio {
     const c = this.ctx;
     const src = c.createBufferSource();
     src.buffer = this.noiseBuf;
+    src.loop = true;
     src.playbackRate.value = 0.8 + Math.random() * 0.4;
     const f = c.createBiquadFilter();
     f.type = filterType;
@@ -157,6 +158,51 @@ export class Audio {
       this.noise(t + 1.95, 0.06, 0.35, 'bandpass', 2600, 2.5, 0.05);
       this.noise(t + 2.1, 0.06, 0.3, 'bandpass', 3000, 2.5, 0.04);
     }
+  }
+
+  // A shell exploding `distance` metres away. The sound arrives at 343 m/s; far away it's a
+  // dull thump (high frequencies die off), close up a sharp crack, and it rolls on afterwards.
+  explosion(distance, scale) {
+    if (!this.ready) {
+      return;
+    }
+    const t = this.ctx.currentTime + distance / 343;
+    const s = scale || 1;
+    const vol = Math.min(1.2, (1.4 * s) / (1 + distance / 70));
+    if (vol < 0.01) {
+      return;
+    }
+    const cut = 300 + 7000 / (1 + distance / 120);
+    this.noise(t, 0.5, vol * (distance < 200 ? 1 : 0.5), 'lowpass', cut, 0.7, 0.35);
+    this.tone(t, 70, vol * 0.9, 0.7, 'sine', 28);
+    // Rumble rolling round the hills.
+    this.noise(t + 0.08, 2.6, vol * 0.35, 'lowpass', Math.min(cut, 500), 0.4, 2.2);
+  }
+
+  // The scream of a shell coming in, ending at the moment it lands (`delay` seconds from now).
+  whistle(delay, distance) {
+    if (!this.ready) {
+      return;
+    }
+    const c = this.ctx;
+    const t1 = c.currentTime + delay;
+    const t0 = t1 - 1.1;
+    if (t0 < c.currentTime) {
+      return;
+    }
+    const vol = Math.min(0.25, 0.3 / (1 + distance / 120));
+    const o = c.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(1500, t0);
+    o.frequency.exponentialRampToValueAtTime(420, t1);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t1);
+    o.connect(g);
+    g.connect(this.master);
+    o.start(t0);
+    o.stop(t1 + 0.05);
   }
 
   breath(strength) {

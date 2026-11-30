@@ -11,7 +11,7 @@ export const SMOKE = {
   high: { puffs: 26, range: 3500 },
 };
 const MAX_PUFFS = 26;
-const LIFE = 16;
+const LIFE = 24;
 const WIND = new THREE.Vector3(1.4, 0, 0.5);
 
 function smokeTexture() {
@@ -105,10 +105,13 @@ export class SmokeColumns {
         const t = ((this.time / LIFE + s.phase + k / this.cfg.puffs) % 1 + 1) % 1;
         const age = t * LIFE;
         const wob = Math.sin(s.seed + k * 2.3 + this.time * 0.3) * 2;
-        c.set(s.x + WIND.x * age + wob, s.y + age * 2.1, s.z + WIND.z * age - wob * 0.5);
-        const size = (1.6 + age * 0.75) * (s.size || 1);
-        const alpha = Math.min(1, t * 12) * (1 - t) * 0.6;
-        const shade = 0.16 + t * 0.32;
+        // Rises fast at first, then slows and spreads as it cools.
+        const rise = 4.2 * age - 0.045 * age * age;
+        c.set(s.x + WIND.x * age * 1.6 + wob, s.y + rise, s.z + WIND.z * age * 1.6 - wob * 0.5);
+        const size = (2 + age * 1.05) * (s.size || 1);
+        const alpha = Math.min(1, t * 14) * (1 - t) * 0.7;
+        // Near-black where it burns, thinning to grey higher up (linear-light values).
+        const shade = 0.012 + t * t * 0.11;
         const rot = s.seed + k * 1.7 + this.time * 0.05;
         const cr = Math.cos(rot) * size;
         const sr = Math.sin(rot) * size;

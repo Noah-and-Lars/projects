@@ -13,6 +13,10 @@ import { GrassTufts } from '../grass.js';
 import { buildSettlements } from './settlements.js';
 import { WarProps } from './warProps.js';
 import { SmokeColumns } from '../smoke.js';
+import { ParticleFX } from '../particles.js';
+import { Artillery } from './artillery.js';
+import { mulberry32 } from '../../core/mathx.js';
+import { GROUND_BOUNDS as GB } from './layout.js';
 import {
   buildRoadMesh,
   buildBridges,
@@ -144,11 +148,51 @@ export class Battleground {
     this.timings.vegetation = Math.round(performance.now() - t3);
     this.grass = new GrassTufts(this.scene, terrain, quality);
 
-    // Smoke from some of the wrecks and the worst-hit ruins in the town and front villages.
-    const spots = [...this.war.smokeSpots];
-    const ruins = this.settlements.list.filter((h) => h.ruin > 0.55 && h.z > 0).sort((a, b) => b.ruin - a.ruin).slice(0, 5);
+    // Explosions, splashes and flames.
+    this.fx = new ParticleFX(this.scene, (x, z) => terrain.sample(x, z), quality);
+
+    // Smoke columns all over: burning wrecks, the worst-hit ruins, burning fields along the
+    // front, and big fires far off on the horizon. Many have flames at the bottom.
+    const spots = [];
+    const fire = (x, y, z, s) => this.fx.addFire(x, y, z, s);
+    for (const sp of this.war.smokeSpots) {
+      spots.push(sp);
+      fire(sp.x, sp.y - 0.5, sp.z, 1.2);
+    }
+    const ruins = this.settlements.list.filter((h) => h.ruin > 0.5 && h.z > 0).sort((a, b) => b.ruin - a.ruin).slice(0, 10);
     for (const h of ruins) {
-      spots.push({ x: h.x, y: h.floorY + 3, z: h.z, size: 1.2 }, { x: -h.x, y: h.floorY + 3, z: -h.z, size: 1.2 });
+      for (const k of [1, -1]) {
+        spots.push({ x: h.x * k, y: h.floorY + 3, z: h.z * k, size: 1.3 });
+        fire(h.x * k, h.floorY + 1.2, h.z * k, 1.6);
+      }
+    }
+    const rand = mulberry32(777);
+    let fields = 0;
+    for (let i = 0; i < 400 && fields < 16; i++) {
+      const x = (rand() * 2 - 1) * (GB.x - 100);
+      const z = 60 + rand() * 1700;
+      if (rand() > terrain.damageAt(x, z) || terrain.waterAt(x, z) !== null) {
+        continue;
+      }
+      const near = terrain.roadIndex.nearest(x, z, 20);
+      if (near && near.d < 12) {
+        continue;
+      }
+      fields++;
+      for (const k of [1, -1]) {
+        const y = terrain.sample(x * k, z * k);
+        spots.push({ x: x * k, y: y + 1, z: z * k, size: 1.1 + rand() * 0.6 });
+        fire(x * k, y + 0.3, z * k, 1.3);
+      }
+    }
+    for (let i = 0; i < 5; i++) {
+      const a = rand() * Math.PI * 2;
+      const r = 3800 + rand() * 3500;
+      for (const k of [1, -1]) {
+        const x = Math.cos(a) * r * k;
+        const z = Math.sin(a) * r * k;
+        spots.push({ x, y: terrain.sample(x, z) + 4, z, size: 3 + rand() * 1.5 });
+      }
     }
     this.smoke = new SmokeColumns(this.scene, spots, quality);
     // Merge all the static boxes into a few triangle-mesh colliders (fast physics).
@@ -162,6 +206,12 @@ export class Battleground {
     this.grass.setQuality(q);
     this.war.setQuality(q);
     this.smoke.setQuality(q);
+    this.fx.setQuality(q);
+  }
+
+  // Sound and camera shake come from main; the barrages start once these are set.
+  attachEffects(audio, onShake) {
+    this.artillery = new Artillery(this.terrain, this.fx, audio, onShake);
   }
 
   heightAt(x, z) {
@@ -187,5 +237,9 @@ export class Battleground {
     this.grass.update(p);
     this.war.update(p);
     this.smoke.update(dt || 0, camera);
+    if (this.artillery && dt > 0) {
+      this.artillery.update(dt, p);
+    }
+    this.fx.update(dt || 0, camera);
   }
 }

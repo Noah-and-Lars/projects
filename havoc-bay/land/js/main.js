@@ -55,6 +55,8 @@ const game = {
   menuStack: [],
   lookFrame: { x: 0, y: 0 },
   autoplay: false,
+  shake: 0,
+  shakes: [],
 };
 
 const _eye = new THREE.Vector3();
@@ -112,6 +114,12 @@ async function boot() {
   }
   if (game.area.atmosphere) {
     game.graphics.setAtmosphere(game.area.atmosphere);
+  }
+  if (game.area.attachEffects) {
+    // The blast reaches you a moment after the flash, shaking the view.
+    game.area.attachEffects(game.audio, (amp, delay) => {
+      game.shakes.push({ at: game.time + delay, amp });
+    });
   }
   game.puffs = new Puffs(scene, 300);
   game.tracers = new Tracers(scene, 48);
@@ -606,8 +614,17 @@ function updateCamera(dt) {
 
   soldier.eyePosition(game.alpha, _eye);
   const r = game.rifle;
-  const pitch = soldier.pitch + r.recoilP + r.swayP;
-  const yaw = soldier.yaw + r.recoilY + r.swayY;
+  // Camera shake from nearby explosions.
+  for (let i = game.shakes.length - 1; i >= 0; i--) {
+    if (game.time >= game.shakes[i].at) {
+      game.shake = Math.min(1.5, game.shake + game.shakes[i].amp);
+      game.shakes.splice(i, 1);
+    }
+  }
+  game.shake *= Math.exp(-dt * 5);
+  const sk = game.shake * game.shake * 0.02;
+  const pitch = soldier.pitch + r.recoilP + r.swayP + (Math.random() - 0.5) * sk;
+  const yaw = soldier.yaw + r.recoilY + r.swayY + (Math.random() - 0.5) * sk;
   cam.rotation.set(pitch, yaw, soldier.bobRoll(), 'YXZ');
   if (game.thirdPerson) {
     // Over the right shoulder, pulled in if a wall is behind.

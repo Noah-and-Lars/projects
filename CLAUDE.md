@@ -839,6 +839,10 @@ check `npx wrangler deployments status --name arcade-realtime` against the repo:
   (`damageAt`, craters baked into the height function), `warProps.js` (wrecks, tank traps, trench berms, wire, foxholes),
   `../smoke.js` (one-draw-call smoke columns with vertex alpha), and `Battleground.atmosphere` applied by
   `Graphics.setAtmosphere`.
+  Phase 2d: `artillery.js` (cosmetic background barrages, never within 70 m of the player, started by
+  `Battleground.attachEffects(audio, onShake)`), `../particles.js` (`ParticleFX`: pooled billboard layers with vertex
+  alpha plus instanced debris; smoke colours are sRGB and converted, flame colours are light values), `Audio.explosion`
+  and `Audio.whistle`.
 - `turn-turn-turn/`: Turn! Turn! TURN! (1.0, 2026-11-08), a two-player co-op dirt rally (Three.js r128 copied from Havoc Bay).
   1.3 (2026-11-12): 10 long stages in `STAGES` (`long: 1`, 6.2-8.6 km) with their own hill model in buildStage: `relief`,
   `wave`, `trend` (overall climb/drop), `grade` (max slope), `crests` (gaussian brows, added to `jumps` so they're called
