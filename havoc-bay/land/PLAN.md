@@ -6,7 +6,7 @@ and High, then a commit.
 
 | # | Phase | Status |
 |---|---|---|
-| 1 | Mode setup, test terrain, on-foot player and rifle | Built, waiting for playtest |
+| 1 | Mode setup, test terrain, on-foot player and rifle | Done (owner playtested 2026-11-30) |
 | 2 | Full map layout | – |
 | 3 | Humvee | – |
 | 4 | Tank, RPG-7 and repair tool | – |
@@ -71,9 +71,15 @@ scoreboard, end screen. Time to first contact measured (target: about 2 minutes)
 
 Soldier, humvee, tank and jet bots (jets take off and land), filling each team to about 12.
 
-## 9. War-torn visuals
+## 9. War-torn visuals and polish
 
 Craters, ruins, wrecks, smoke and fire, distant shelling, prop models. Budget checked again.
+Polish: a real first-person rifle model and hands in place of the placeholder (from a model the
+owner sends, checked like every other model), better muzzle flash and smoke, the RPG-7 model,
+and the soldier, tank and humvee models wherever placeholders are still in use.
+
+Playtest notes from phase 1: movement and gun handling feel right. Muzzle flash covered the sight
+while aiming (fixed: no flash in the sight picture).
 
 ## 10. Online
 

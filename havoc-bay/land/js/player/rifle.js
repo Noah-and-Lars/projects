@@ -435,10 +435,13 @@ export class Rifle {
     this.lagY = lerp(this.lagY, clamp(look.y * 1.6, -0.06, 0.06), damp(12, dt));
     this.kick = Math.max(0, this.kick - dt * 9);
     this.flashT -= dt;
-    this.flash.visible = this.flashT > 0 && !this.thirdPerson;
+    // Looking through the sight, the flash sits right in the sight picture, so it's only
+    // shown from the hip (and fades out as the rifle comes up).
+    const flashK = 1 - clamp(this.aim / 0.5, 0, 1);
+    this.flash.visible = this.flashT > 0 && !this.thirdPerson && flashK > 0;
     if (this.flash.visible) {
       this.flash.rotation.z = Math.random() * Math.PI;
-      const s = 0.8 + Math.random() * 0.6;
+      const s = (0.8 + Math.random() * 0.6) * flashK;
       this.flash.scale.set(s, s, s);
     }
 
