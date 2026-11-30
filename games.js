@@ -95,11 +95,11 @@ window.GAMES = [
     tagline: 'Build an old car from parts, then drive an endless desert road. Scavenge, survive, convoy with friends. Beta.',
     description: 'A road-trip survival game. Build an old car from parts in a junk garage, then drive an endless desert road, scavenging places and fighting off squatters, raiders and coyotes. Play solo or convoy online with up to 4 friends in one car.',
     controls: 'Keyboard and mouse, gamepad or steering wheel',
-    keys: [['W A S D', 'Walk · drive'], ['Mouse', 'Look'], ['E', 'Use · hold for tools · drag doors'], ['F', 'Get in / out'], ['Hold I', 'Start the engine'], ['Space', 'Handbrake'], ['L / K / R', 'Headlights / wipers / radio'], ['Click (empty hands)', 'Punch'], ['Hold U', 'Rub your eyes'], ['Hold R', 'Take a part off · weld'], ['Tab', 'Pockets'], ['B', 'Craft'], ['Z', 'Sleep in the car'], ['Esc', 'Pause']],
+    keys: [['W A S D', 'Walk · drive'], ['Mouse', 'Look'], ['E', 'Use · hold for tools · drag doors'], ['F', 'Get in / out'], ['Hold I', 'Start the engine'], ['Space', 'Handbrake'], ['L / K / R', 'Headlights / wipers / radio'], ['Click (empty hands)', 'Punch'], ['Hold U', 'Rub your eyes'], ['Hold R', 'Take a part off · weld'], ['Tab', 'Pockets'], ['B', 'Craft'], ['Y', 'Car stuck: put it back on its wheels'], ['Z', 'Sleep in the car'], ['Esc', 'Pause']],
     path: 'mile-zero/index.html',
     thumb: 'mile-zero/thumb.jpg',
     added: '2026-11-23T08:55:00+11:00',
-    updated: '2026-11-28T12:10:00+11:00',
+    updated: '2026-12-01T12:00:00+11:00',
     // 1.3: separate solo and convoy bests (the game's Furthest driven board reads this line; a convoy's code groups its crew)
     // 1.4: each best carries its details "(day 3, v1.4, 28 Nov 2026)" and a convoy everyone who was in it ("with Ann, Bob");
     // runs recorded by older copies of the game after 1.4 came out are not counted (no version stamp, newer than the release)
@@ -530,6 +530,8 @@ window.COMING_SOON = [
 ];
 
 window.NEWS = [
+  { date: '2026-12-01', game: 'mile-zero', imgs: ['mile-zero/thumb.jpg'], headline: 'Mile Zero Beta 1.4.1: get a stuck car back on its wheels', text: "Mile Zero Beta 1.4.1. Fixed: the car could sink into the ground at random and get stuck there for good. Now, when the car is stuck or on its side with you in the driver's seat, a prompt comes up: press Y to put it back on its wheels, level with the ground, right where it is. Nothing is repaired or lost when you do: damage, missing parts, fuel, fluids, the boot, welded-on things and a hitched trailer all stay as they were.",
+    post: "🛠️ Mile Zero Beta 1.4.1\n\n🚗 FIXED: the car sinking into the ground and getting stuck for good\n⬆️ Stuck or on its side? Press Y in the driver's seat to put it back on its wheels\n🔧 Damage, parts, fuel and cargo stay exactly as they were" },
   { date: '2026-11-30', game: 'mud-rider', imgs: ['mud-rider/thumb.jpg'], headline: 'MudRider World: live race scores, all in English', text: 'MudRider World update. Multiplayer: riders who joined a lobby now always get their points. Before, a joiner who pressed START while waiting for the others had their run left out. Now START waits for everyone, and the race panel updates everyone\'s score several times a second, so you can always see if you are ahead or behind. The game is now fully in English: every sign, sponsor board, park name and message, with no language switch. It also loads faster, as a leftover download was taken out of it.',
     post: "🚵 MUDRIDER WORLD UPDATE\n\n🏁 Multiplayer: everyone who joins a lobby now gets their points\n📊 Live race scores for everyone, several times a second: see if you're ahead or behind\n🔤 Fully in English: every sign, board and message\n⚡ Loads faster\n\nGrab a friend and race!",
   },
