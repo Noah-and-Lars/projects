@@ -27,14 +27,14 @@ window.GAMES = [
     id: 'mud-rider',
     title: 'MudRider World',
     category: 'Sports',
-    tagline: 'Dirt bike tricks and mud on a fully 3D course — pull off stunts or eat dirt.',
+    tagline: 'Dirt bike tricks and mud on a fully 3D course — pull off stunts or eat dirt. Now with multiplayer for up to 15 riders.',
     description: 'Take your dirt bike through muddy trails and obstacle courses. Pull wheelies, jumps and stunts in a detailed 3D world. Unlock new bikes and gear as you ride.',
     controls: 'Keyboard',
     keys: [['Arrow keys / WASD', 'Steer and lean'], ['Space', 'Brake'], ['1–6', 'Tricks']],
     path: 'mud-rider/index.html',
     thumb: 'mud-rider/thumb.jpg',
     added: '2026-11-29T12:00:00+11:00',
-    updated: '2026-11-29T12:00:00+11:00',
+    updated: '2026-11-30T14:00:00+11:00',
     stat() { return null; },
   },
   {
@@ -515,6 +515,9 @@ window.COMING_SOON = [
 ];
 
 window.NEWS = [
+  { date: '2026-11-30', game: 'mud-rider', imgs: ['mud-rider/thumb.jpg'], headline: 'MudRider World: multiplayer', text: 'MudRider World now has multiplayer. Press Multiplayer on the home screen, make a lobby or join one, and ride the same course with up to 15 riders: you see everyone ride, with no collisions. On courses with a finish line it is a score race, where the most style points by the finish wins (once the first rider finishes, the rest have 60 seconds). Jump Park, Training Hall and Harbour Yard are for riding together. Also fixed: crashing in a bad spot could respawn you in the same spot over and over. Now you are put back on a safe spot nearby.',
+    post: "🚵 MUDRIDER WORLD: MULTIPLAYER!\n\n👥 Ride the same course with up to 15 riders\n🏆 Score races: most style points by the finish wins\n🌲 Jump Park, Training Hall and Harbour Yard: just ride together\n🛠️ Fixed the crash-respawn loop: you now respawn on a safe spot nearby\n\nPress Multiplayer on the home screen!",
+  },
   { date: '2026-11-30', game: 'krill-dive', imgs: ['krill-dive/thumb.svg'], headline: 'Krill Dive versus: everyone answers together', text: 'Krill Dive 1.7: in versus lobbies nobody races ahead any more. After you answer, you wait until every diver has answered that prompt (or run out of time), then the next prompt starts for everyone at once. Lobbies now hold up to 15 divers, up from 8.',
     post: "🦐 KRILL DIVE 1.7: VERSUS, TOGETHER!\n\n⏳ Everyone answers each prompt before the next one starts\n🏁 The next prompt starts for the whole lobby at the same time\n👥 Lobbies now hold up to 15 divers (up from 8)\n\nMake a lobby, share the code and dive!",
   },
