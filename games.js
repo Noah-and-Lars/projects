@@ -505,6 +505,21 @@ window.GAMES = [
     updated: '2026-11-28T12:00:00+11:00',
     stat() { return null; },
   },
+  {
+    id: 'polytrack',
+    title: 'PolyTrack',
+    category: 'Racing',
+    tagline: 'Build a track, set a time, beat it. Low-poly precision racing by Kodub.',
+    description: 'PolyTrack is a low-poly time-trial racing game by Kodub. Drive through loops, jumps and hairpins, build your own tracks in the editor, and race against your ghost to shave fractions off your best time. Includes a campaign and community tracks.',
+    controls: 'Keyboard or touch',
+    keys: [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake / reverse'], ['A D / ← →', 'Steer'],
+           ['Space', 'Handbrake'], ['R', 'Restart from start'], ['Enter', 'Return to last checkpoint'], ['Esc', 'Pause']],
+    path: 'polytrack/index.html',
+    thumb: 'polytrack/thumb.svg',
+    added: '2026-11-30T12:00:00+11:00',
+    updated: '2026-11-30T12:00:00+11:00',
+    stat() { return null; },
+  },
 ];
 
 // What's new on the home page, newest first
@@ -515,6 +530,7 @@ window.COMING_SOON = [
 ];
 
 window.NEWS = [
+  { date: '2026-11-30', game: 'polytrack', text: 'PolyTrack by Kodub is now on the arcade. Build tracks, race ghosts and shave fractions off your best time in this low-poly precision racer.' },
   { date: '2026-11-30', game: 'mud-rider', imgs: ['mud-rider/thumb.jpg'], headline: 'MudRider World: leaderboards and time of day', text: 'MudRider World has leaderboards. Press Leaderboard on the home screen to see every course and who leads it, then pick a course to see every rider\'s best score, that run\'s time and when it was set. Every finished run counts, solo or multiplayer. In multiplayer lobbies the host now picks the time of day (day, dusk, night or fog) with a slider, and everyone rides at that time.',
     post: "🏆 MUDRIDER WORLD: LEADERBOARDS!\n\n📋 Every course has a leaderboard: each rider's best score, the time and the date\n🌙 Multiplayer hosts pick the time of day (day, dusk, night or fog) and everyone rides at that time\n\nPress Leaderboard on the home screen and get your name on top!",
   },
