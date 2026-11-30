@@ -1,6 +1,6 @@
 // Worn country-road asphalt drawn on a canvas at load: grain, wheel-polished tracks, a faded
-// broken centre line, cracks (long and crazed), dark repair patches, potholes and crumbling
-// gravel edges. A matching normal map makes cracks and potholes catch the light.
+// broken centre line, cracks (long and crazed), dark repair patches and crumbling gravel
+// edges. A matching normal map makes the cracks catch the light.
 // One tile is 8 m across (the road's width) and 32 m along it.
 
 import * as THREE from 'three';
@@ -109,29 +109,6 @@ export function makeRoadTextures(anisotropy) {
       // Crazing: short criss-crossing cracks in one patch.
       crack(cx + (rand() - 0.5) * 40, cy + (rand() - 0.5) * 60, (rand() < 0.5 ? 0 : Math.PI / 2) + (rand() - 0.5) * 0.6, 14 + rand() * 16, 0.9, 35);
     }
-  }
-
-  // Potholes: dark ragged hollows with a lighter broken rim.
-  for (let i = 0; i < 5; i++) {
-    const x = (0.15 + rand() * 0.7) * W;
-    const y = rand() * H;
-    const r = 6 + rand() * 12;
-    g.fillStyle = 'rgba(120,114,104,0.6)';
-    g.beginPath();
-    g.ellipse(x, y, r * 1.35, r * 1.1, rand(), 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = 'rgba(28,24,20,0.95)';
-    g.beginPath();
-    g.ellipse(x, y, r, r * 0.8, rand(), 0, Math.PI * 2);
-    g.fill();
-    const grd = hg.createRadialGradient(x, y, 0, x, y, r * 1.2);
-    grd.addColorStop(0, 'rgb(40,40,40)');
-    grd.addColorStop(0.8, 'rgb(110,110,110)');
-    grd.addColorStop(1, 'rgba(128,128,128,0)');
-    hg.fillStyle = grd;
-    hg.beginPath();
-    hg.arc(x, y, r * 1.2, 0, Math.PI * 2);
-    hg.fill();
   }
 
   // Crumbling edges: gravel and dirt eating into the tarmac, raggedly.

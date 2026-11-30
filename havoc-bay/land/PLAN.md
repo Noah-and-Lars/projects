@@ -121,7 +121,7 @@ and High, then a commit.
 - Landmarks: windmill, water tower, radio mast, manor house (each side). Industrial yard with a
   factory, warehouses, chimney and a railway siding with wagons. A full railway line was left
   out: it would cross most roads at level crossings (heights, drivability); ask if wanted later.
-- Roads: canvas-drawn worn asphalt (cracks, crazing, patches, potholes, faded line, crumbling
+- Roads: canvas-drawn worn asphalt (cracks, crazing, patches, faded line, crumbling
   edges) with a normal map, mud near the front. Verges: civilian car and van wrecks (some
   overturned), carts, drums, rubble, telegraph poles with wires (some snapped), village signs.
   Haystacks in the fields.
