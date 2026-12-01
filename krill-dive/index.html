@@ -166,6 +166,9 @@
   .tierTable div { display: flex; align-items: center; gap: 10px; font-size: 14px; }
   .tierTable .chip { width: 120px; text-align: center; }
   .tierTable b { margin-left: auto; }
+  .xmasBtn { background: linear-gradient(135deg, #c8202a, #1f7a3a) !important; color: #fff !important; }
+  .xmasBtn small { opacity: .85; font-weight: 700; margin-left: 4px; }
+  #xboard { justify-content: center; }
   @media (max-width: 520px) { .statsGrid b { font-size: 18px; } .prompt { font-size: 24px; } .verdict b { font-size: 18px; } }
 </style>
 </head>
@@ -181,6 +184,7 @@
     <button class="btn" id="dailyBtn">Start today's dive</button>
     <button class="btn alt" id="practiceBtn">Practice dive (random prompts)</button>
     <button class="btn alt" id="vsBtn">⚔️ Versus lobby</button>
+    <button class="btn xmasBtn" id="xmasBtn" hidden>🎄 Christmas Challenge <small id="xmasBest"></small></button>
     <div class="statsGrid">
       <div><b id="stBest">0</b><span>Best m</span></div>
       <div><b id="stPlayed">0</b><span>Dives</span></div>
@@ -188,7 +192,16 @@
       <div><b id="stAvg">0</b><span>Avg m</span></div>
     </div>
     <button class="lbMini" id="lbMini"></button>
-    <div class="links"><button class="link" id="boardBtn">Leaderboard</button><button class="link" id="howBtn">How to play</button><button class="link" id="muteBtn">Sound: on</button></div>
+    <div class="links"><button class="link" id="boardBtn">Leaderboard</button><button class="link" id="xBoardBtn" hidden>🎄 Christmas board</button><button class="link" id="howBtn">How to play</button><button class="link" id="muteBtn">Sound: on</button></div>
+  </div>
+</section>
+
+<section id="xboard" class="screen">
+  <div class="howCard panel">
+    <h2>🎄 Christmas board</h2>
+    <p class="lbNote" style="margin:0 0 10px">Everyone's deepest Christmas Challenge dive, all December. Seven Christmas prompts each go, picked from 100. Your best counts once you're signed in.</p>
+    <div id="xboardBody"><div class="lbNote">Loading…</div></div>
+    <div class="resBtns" style="margin-top:12px"><button class="btn" id="xPlayBtn">🎄 Christmas dive</button><button class="btn alt" id="xBack">Back</button></div>
   </div>
 </section>
 
@@ -1578,10 +1591,78 @@ window.KD_DATA = (() => {
   return { lists: C, prompts: P, cuts: CUTS };
 })();
 </script>
+<script id="kd-xmas-data">
+// Krill Dive 1.8 (2026-12-01, the owner's request): the Christmas Challenge. Eight Christmas answer lists (most familiar
+// first, like the others) and 100 Christmas prompts, marked xmas: 1 so the daily and practice dives never pick them.
+// Prompts are made from candidates in order, keeping only ones with at least 6 answers, until there are 100.
+(function () {
+  var D = window.KD_DATA; if (!D) return;
+  var L = function (s) { return s.trim().split(/\s*\|\s*/).filter(Boolean); };
+  var C = D.lists;
+  C.xmasFoods = L(`Turkey | Mince Pie/Mince Pies | Christmas Pudding/Plum Pudding/Figgy Pudding | Gingerbread/Gingerbread Man/Gingerbread Men | Candy Cane/Candy Canes | Eggnog/Egg Nog | Ham/Christmas Ham/Glazed Ham | Roast Potatoes | Stuffing | Cranberry Sauce/Cranberries | Brussels Sprouts/Sprouts | Christmas Cake/Fruitcake/Fruit Cake | Yule Log/Chocolate Log/Buche de Noel | Pigs in Blankets | Hot Chocolate/Hot Cocoa/Cocoa | Mulled Wine/Gluhwein | Chocolate Coins | Panettone | Stollen | Trifle | Pavlova | Roast Beef | Gravy | Chestnuts/Roast Chestnuts | Sugar Cookies/Christmas Cookies | Shortbread | Fudge | Peppermint Bark | Pumpkin Pie | Pecan Pie | Goose/Roast Goose | Prawns/Shrimp | Candied Yams/Sweet Potatoes | Parsnips | Carrots | Mashed Potatoes/Mash | Yorkshire Pudding | Lebkuchen | Pfeffernusse | Tamales | Turron | Saffron Buns/Lussekatter | Marzipan | Panforte | Bread Sauce | Pork Crackling/Crackling | Bacalhau | Kutia | Melomakarona | Kourabiedes | Rumballs/Rum Balls | Christmas Crackers | Spiced Cider/Cider | Clementines/Satsumas/Tangerines | Cheese Board | Smoked Salmon | Duck | Pork | Lamb | Snowball Cookies | Peppermint | Toffee | Nougat | Mince Tart`);
+  C.xmasSongs = L(`Jingle Bells | Silent Night | White Christmas | Rudolph the Red-Nosed Reindeer/Rudolph | We Wish You a Merry Christmas | Deck the Halls | Joy to the World | Santa Claus Is Coming to Town/Santa Claus Is Comin' to Town | All I Want for Christmas Is You | Frosty the Snowman | Last Christmas | O Holy Night | Let It Snow | Feliz Navidad | Jingle Bell Rock | Rockin' Around the Christmas Tree/Rocking Around the Christmas Tree | Hark the Herald Angels Sing | O Come All Ye Faithful/Adeste Fideles | Away in a Manger | The Twelve Days of Christmas/Twelve Days of Christmas | Have Yourself a Merry Little Christmas | It's Beginning to Look a Lot Like Christmas | The Little Drummer Boy/Little Drummer Boy | Do They Know It's Christmas | Winter Wonderland | Sleigh Ride | Blue Christmas | Mary's Boy Child | God Rest Ye Merry Gentlemen | O Christmas Tree/O Tannenbaum | Santa Baby | Here Comes Santa Claus | The First Noel/First Noel | It's the Most Wonderful Time of the Year | Happy Xmas/Happy Xmas War Is Over | Merry Christmas Everyone | Step into Christmas | Wonderful Christmastime | Fairytale of New York | Driving Home for Christmas | Underneath the Tree | Christmas Baby Please Come Home | Run Rudolph Run | Carol of the Bells | Good King Wenceslas | Ding Dong Merrily on High | In the Bleak Midwinter | O Little Town of Bethlehem | Do You Hear What I Hear | Mary Did You Know | I Saw Mommy Kissing Santa Claus | Grandma Got Run Over by a Reindeer | Mistletoe and Wine | Merry Xmas Everybody | Lonely This Christmas | Stop the Cavalry | Christmas Lights | Santa Tell Me | Holly Jolly Christmas/A Holly Jolly Christmas | Silver Bells | The Christmas Song/Chestnuts Roasting on an Open Fire | Let It Snow Let It Snow Let It Snow | Baby It's Cold Outside | Jingle Bell Rock | Hallelujah | Angels We Have Heard on High | We Three Kings | Once in Royal David's City | It Came Upon the Midnight Clear | Coventry Carol | Silent Night Holy Night`);
+  C.xmasMovies = L(`Home Alone | Elf | The Grinch/How the Grinch Stole Christmas/Grinch | The Polar Express/Polar Express | A Christmas Carol | It's a Wonderful Life | The Santa Clause/Santa Clause | Miracle on 34th Street | Love Actually | The Nightmare Before Christmas/Nightmare Before Christmas | A Christmas Story | Frosty the Snowman | The Muppet Christmas Carol/Muppet Christmas Carol | Home Alone 2/Home Alone 2 Lost in New York | Jingle All the Way | Klaus | Arthur Christmas | Die Hard | The Holiday | Scrooged | National Lampoon's Christmas Vacation/Christmas Vacation | Gremlins | Fred Claus | Four Christmases | The Christmas Chronicles/Christmas Chronicles | Noelle | Krampus | Last Christmas | Jack Frost | Deck the Halls | Christmas with the Kranks | Surviving Christmas | The Snowman | Mickey's Christmas Carol | Prep and Landing | Olaf's Frozen Adventure | Nativity | Get Santa | Spirited | Red One | Office Christmas Party | Holiday Inn | Scrooge | Santa Claus The Movie | Ernest Saves Christmas | Eight Crazy Nights | The Star | Shrek the Halls | Robbie the Reindeer | The Bishop's Wife | White Christmas | Little Women | The Night Before | A Boy Called Christmas | Single All the Way | Happiest Season | The Princess Switch | A Christmas Prince | Dashing Through the Snow | Jingle Jangle | Santa Paws | The Christmas Shoes | Christmas Eve | Unaccompanied Minors | Elliot the Littlest Reindeer`);
+  C.reindeer = L(`Rudolph | Dasher | Dancer | Prancer | Vixen | Comet | Cupid | Donner/Donder/Dunder | Blitzen/Blixem | Olive | Clarice | Sven`);
+  C.xmasDeco = L(`Tinsel | Baubles/Bauble/Ornaments/Ornament | Fairy Lights/Christmas Lights/Lights | Star | Angel | Wreath | Stocking/Stockings | Candy Cane | Garland | Mistletoe | Holly | Nativity Scene/Nativity/Crib/Manger | Snow Globe | Advent Calendar | Christmas Tree/Tree | Bells/Bell | Candles/Candle | Poinsettia | Ribbon/Bows/Bow | Pine Cones/Pine Cone | Paper Chains | Snowflakes/Snowflake | Icicle Lights/Icicles | Nutcracker | Reindeer | Tree Skirt | Crackers/Christmas Crackers | Gingerbread House | Elf on the Shelf | Advent Wreath | Inflatable Santa/Inflatables | Lanterns/Lantern | Popcorn Garland/Popcorn String | Straw Star | Moravian Star | Kissing Ball | Tree Topper | Christmas Village | Window Stickers | Pickle Ornament/Christmas Pickle | Sleigh Bells | Santa Hat | Doormat | Table Runner | Christmas Cards/Cards | Fake Snow | Glitter | Pine Branches/Evergreen | Yule Log | Gnomes/Christmas Gnomes | Tree Stand`);
+  C.xmasPeople = L(`Santa Claus/Santa/Father Christmas/Saint Nick/St Nick/Kris Kringle/Saint Nicholas | Rudolph | Frosty the Snowman/Frosty | The Grinch/Grinch | Mrs. Claus/Mrs Claus | Ebenezer Scrooge/Scrooge | Jesus/Baby Jesus | Mary | Joseph | Buddy the Elf/Buddy | Kevin McCallister/Kevin | Jack Frost | Tiny Tim | Krampus | Jack Skellington | Cindy Lou Who | The Nutcracker/Nutcracker | Clara | Bob Cratchit | Jacob Marley/Marley | Ghost of Christmas Past | Ghost of Christmas Present | Ghost of Christmas Yet to Come | Hermey | Bumble/Abominable Snowman | Clarice | Yukon Cornelius | Max | Sinterklaas | La Befana/Befana | Ded Moroz/Grandfather Frost | Snegurochka/Snow Maiden | Nisse/Tomte/Julenisse | Three Wise Men/Wise Men/Magi/Three Kings | Melchior | Caspar/Gaspar | Balthazar | Angel Gabriel/Gabriel | King Herod/Herod | The Shepherds/Shepherds | The Little Drummer Boy/Little Drummer Boy | Sugar Plum Fairy | Mouse King | Charlie Brown | Ralphie | Scott Calvin | Arthur | Klaus | Jesper | Hermie | Olive the Reindeer | Zuzu | George Bailey | Clarence | Elf | Mrs Cratchit | Fezziwig | Belle | Fred`);
+  C.winter = L(`Snow | Snowman | Snowflake | Sleigh | Ice | Mittens | Scarf | Hat/Beanie/Woolly Hat | Sledge/Sled | Ice Skates/Skates | Snowball | Icicle | Fireplace | Chimney | Hot Chocolate | Blizzard | Frost | Gloves | Boots | Jumper/Sweater/Christmas Jumper | Igloo | Penguin | Polar Bear | Skis/Skiing | Snowboard | Fire | Blanket | Earmuffs | Toboggan | Sleet | Hail | Snow Angel | Snowplough/Snowplow | Ice Rink | Northern Lights/Aurora | Hibernation | Wool | Log Fire | Solstice | Snowdrift | Avalanche | Snowshoes | Ice Fishing | Hot Water Bottle | Fleece | Thermals | Frostbite | Robin | Reindeer | Arctic Fox | Snowy Owl | Pine Tree | Cold | Windchill | Black Ice | Slush | Hoarfrost | Rime`);
+  C.gifts = L(`Teddy Bear/Teddy | Doll | Bike/Bicycle | Video Game | Lego | Socks | Book | Chocolate | Toy Car | Jigsaw/Puzzle | Board Game | Phone | Tablet/iPad | Headphones | Perfume | Train Set | Scooter | Watch | Gift Card/Voucher | Games Console/Console | Football | Skateboard | Kite | Rubik's Cube | Drone | Slippers | Pyjamas/Pajamas | Candle | Jewellery/Jewelry | Bath Bombs | Mug | Robot | Action Figure | Nerf Gun | Play-Doh | Barbie | Yo-yo | Slime | Stuffed Animal/Plushie/Soft Toy | Rocking Horse | Paint Set | Camera | Guitar | Smartwatch | Snow Globe | Calendar | Wallet | Hot Wheels | Tamagotchi | Spinning Top | Marbles | Hoodie | Trainers/Sneakers | Backpack | Selection Box | Lip Balm | Water Bottle | Speaker | Keyboard | Microscope | Telescope | Chemistry Set | Roller Skates | Trampoline | Dollhouse/Doll's House | Walkie-Talkies | Kaleidoscope`);
+  var first = function (s) { return String(s).split('/')[0]; };
+  var lead = function (s) { return String(s).replace(/^the\s+/i, '').charAt(0).toUpperCase(); };
+  var cand = [];
+  var add = function (q, list, f) { cand.push({ q: q, list: list, filter: f || null, xmas: 1 }); };
+  add('Name a Christmas food', 'xmasFoods'); add('Name a Christmas song or carol', 'xmasSongs'); add('Name a Christmas film', 'xmasMovies');
+  add("Name one of Santa's reindeer", 'reindeer'); add('Name a Christmas decoration', 'xmasDeco'); add('Name a Christmas character', 'xmasPeople');
+  add('Name something wintry', 'winter'); add('Name a Christmas present', 'gifts');
+  add("Name a Christmas song with 'Christmas' in the title", 'xmasSongs', function (a) { return /christmas|xmas/i.test(a); });
+  add("Name a Christmas film with 'Christmas' in the title", 'xmasMovies', function (a) { return /christmas/i.test(a); });
+  add("Name a Christmas song with 'Santa' or 'Snow' in the title", 'xmasSongs', function (a) { return /santa|snow/i.test(a); });
+  add('Name a Christmas song with a one or two word title', 'xmasSongs', function (a) { return a.trim().split(/\s+/).length <= 2; });
+  add('Name a Christmas carol that mentions angels, kings or shepherds', 'xmasSongs', function (a) { return /angel|king|herald|holy|bethlehem|manger|noel|faithful|wenceslas|midnight|royal|night/i.test(a); });
+  add('Name a Christmas food that is sweet', 'xmasFoods', function (a) { return /pie|pudding|gingerbread|cane|cake|log|cookie|shortbread|fudge|bark|chocolate|panettone|stollen|trifle|pavlova|lebkuchen|pfeffer|turron|marzipan|panforte|melomakarona|kourabiedes|rum|toffee|nougat|tart|peppermint|bun|coins|snowball/i.test(a); });
+  add('Name a Christmas food that is savoury', 'xmasFoods', function (a) { return /turkey|ham|potato|stuffing|sauce|sprout|blanket|beef|gravy|chestnut|goose|prawn|shrimp|yam|parsnip|carrot|mash|yorkshire|tamale|crackling|bacalhau|kutia|cheese|salmon|duck|pork|lamb/i.test(a); });
+  add('Name a Christmas character from a film or book', 'xmasPeople', function (a) { return /grinch|scrooge|buddy|kevin|tiny tim|skellington|cindy|clara|cratchit|marley|ghost|hermey|bumble|clarice|yukon|max|mouse king|charlie|ralphie|scott|arthur|klaus|jesper|hermie|zuzu|george|clarence|fezziwig|belle|fred|nutcracker|sugar plum/i.test(a); });
+  add('Name a Christmas present a child might ask for', 'gifts');
+  add('Name a winter animal', 'winter', function (a) { return /penguin|polar|robin|reindeer|fox|owl/i.test(a); });
+  add('Name something you wear in winter', 'winter', function (a) { return /mitten|scarf|hat|beanie|boot|glove|jumper|sweater|earmuff|fleece|thermal|wool/i.test(a); });
+  var LETTERS = 'ABCDEFGHIJKLMNOPRSTWY'.split('');
+  var NOUN = { xmasFoods: 'Christmas food', xmasSongs: 'Christmas song or carol', xmasMovies: 'Christmas film', xmasDeco: 'Christmas decoration', xmasPeople: 'Christmas character', winter: 'wintry thing', gifts: 'Christmas present' };
+  ['xmasFoods', 'xmasSongs', 'xmasMovies', 'gifts', 'xmasDeco', 'xmasPeople', 'winter'].forEach(function (k) {
+    LETTERS.forEach(function (ch) { add('Name a ' + NOUN[k] + ' starting with ' + ch, k, function (a) { return lead(a) === ch; }); });
+  });
+  // anything Christmassy: every Christmas list together
+  var seenAny = {};
+  C.xmasAny = [].concat(C.xmasFoods, C.xmasDeco, C.gifts, C.xmasPeople, C.xmasSongs, C.xmasMovies, C.winter, C.reindeer).filter(function (e) { var k = first(e).toLowerCase(); if (seenAny[k]) return false; seenAny[k] = 1; return true; });
+  'ABCDEFGHIJKLMNOPQRSTUVWY'.split('').forEach(function (ch) { add('Name anything Christmassy starting with ' + ch, 'xmasAny', function (a) { return lead(a) === ch; }); });
+  var words = function (a) { return a.replace(/^the\s+/i, '').trim().split(/\s+/).length; };
+  ['xmasFoods', 'xmasDeco', 'gifts', 'xmasPeople', 'winter', 'xmasMovies'].forEach(function (k) {
+    add('Name a ' + NOUN[k] + ' that is one word', k, function (a) { return words(a) === 1; });
+    add('Name a ' + NOUN[k] + ' of two or more words', k, function (a) { return words(a) >= 2; });
+  });
+  'SEYTDRN'.split('').forEach(function (ch) { add('Name anything Christmassy ending in ' + ch, 'xmasAny', function (a) { return new RegExp(ch + '$', 'i').test(a.trim()); }); });
+  [4, 5, 6, 7, 8].forEach(function (n) { add('Name anything Christmassy with exactly ' + n + ' letters', 'xmasAny', function (a) { return /^[a-z]+$/i.test(a) && a.length === n; }); });
+  add('Name a Christmas song with three words or more', 'xmasSongs', function (a) { return words(a) >= 3; });
+  add('Name a Christmas film with one or two words', 'xmasMovies', function (a) { return words(a) <= 2; });
+  add('Name a Christmas food you might eat for dessert', 'xmasFoods', function (a) { return /pie|pudding|cake|log|trifle|pavlova|fudge|tart|panettone|stollen|cookie|shortbread|nougat|toffee|marzipan|panforte/i.test(a); });
+  add('Name a Christmas character who is not Santa', 'xmasPeople', function (a) { return !/santa|father christmas|nick|kringle|nicholas/i.test(a); });
+  add('Name a Christmas decoration you hang on the tree', 'xmasDeco', function (a) { return /tinsel|bauble|ornament|light|star|angel|garland|candy cane|bell|ribbon|bow|pine cone|paper chain|snowflake|icicle|popcorn|straw|topper|pickle|glitter/i.test(a); });
+  add('Name a Christmas present that runs on batteries or electricity', 'gifts', function (a) { return /video game|phone|tablet|ipad|headphones|console|drone|robot|camera|smartwatch|tamagotchi|speaker|keyboard|walkie|watch/i.test(a); });
+  add('Name a Christmas present for a grown-up', 'gifts', function (a) { return /perfume|watch|jewel|wallet|candle|mug|slippers|pyjama|pajama|socks|gift card|voucher|bath bomb|lip balm|speaker|book|chocolate|hoodie|scarf|headphones|camera|guitar/i.test(a); });
+  add('Name a Christmas carol you might sing in church', 'xmasSongs', function (a) { return /silent night|holy night|hark|faithful|fideles|manger|joy to the world|noel|three kings|royal david|midnight clear|little town|bleak|wenceslas|ding dong|angels we have|coventry|god rest/i.test(a); });
+  add('Name a Christmas pop song', 'xmasSongs', function (a) { return /all i want|last christmas|santa tell me|underneath the tree|step into|wonderful christmastime|happy xmas|merry christmas everyone|driving home|do they know|fairytale|christmas lights|merry xmas everybody|lonely this|stop the cavalry|mistletoe|santa baby|rockin|jingle bell rock|blue christmas/i.test(a); });
+  add('Name an animated Christmas film', 'xmasMovies', function (a) { return /polar express|grinch|nightmare|klaus|arthur christmas|the snowman|mickey|prep and landing|olaf|the star|shrek|robbie|frosty|eight crazy|elliot|christmas carol|jingle jangle/i.test(a); });
+  add('Name a wintry weather word', 'winter', function (a) { return /^(snow|blizzard|frost|sleet|hail|ice|black ice|slush|hoarfrost|rime|windchill|cold|avalanche|snowdrift|icicle|northern lights|aurora)$/i.test(a); });
+  // keep the first 100 prompts that have at least 6 answers
+  var answers = function (p) { var n = 0; C[p.list].forEach(function (e) { if (!p.filter || e.split('/').some(function (x) { return x.trim() && p.filter(x.trim()); })) n++; }); return n; };
+  var kept = 0;
+  for (var i = 0; i < cand.length && kept < 100; i++) if (answers(cand[i]) >= 6) { D.prompts.push(cand[i]); kept++; }
+  D.xmasCount = kept;
+})();
+</script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const VERSION = '1.7';
+const VERSION = '1.8';
 const MAX_DEPTH = 7000, PER_POINT = 10, READ_S = 3, ANSWER_S = 25, ROUNDS = 7;
 const TIERS = [
   { name: 'Plankton', what: 'Common' }, { name: 'Shallows', what: 'Uncommon' }, { name: 'Reef', what: 'Rare' },
@@ -1683,8 +1764,16 @@ function hash(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.ch
 // that day's prompts again): [first prompt index of the batch, first UTC day it can be picked].
 // 1.5 added prompts 72-271 from 14 Nov; 1.6 added the prompts from 272 on, from 20 Nov.
 const STAGES = [[72, '2026-11-14'], [272, '2026-11-20']];
+// 1.8: the Christmas Challenge picks 7 of the 100 Christmas prompts at random, no two from the same list where it can
+const XMAS_ON = /[?&]xmas=1/.test(location.search) || (new Date().getMonth() === 11 && !/[?&]xmas=0/.test(location.search));
+function pickXmas() {
+  const pool = KD_DATA.prompts.map((p, i) => ({ p, i })).filter(x => x.p.xmas && answersFor(x.p).length >= 6), out = [], used = new Set();
+  let guard = 0;
+  while (out.length < ROUNDS && pool.length && guard++ < 500) { const x = pool.splice(Math.floor(Math.random() * pool.length), 1)[0]; if (used.has(x.p.list) && pool.some(y => !used.has(y.p.list))) { pool.push(x); continue; } used.add(x.p.list); out.push(x.i); }
+  return out;
+}
 function pickPrompts(r, d) {
-  const pool = KD_DATA.prompts.map((p, i) => ({ p, i })).filter(x => answersFor(x.p).length >= 6 && !(d && STAGES.some(([i0, from]) => x.i >= i0 && d < from))), out = [], used = new Set();
+  const pool = KD_DATA.prompts.map((p, i) => ({ p, i })).filter(x => !x.p.xmas && answersFor(x.p).length >= 6 && !(d && STAGES.some(([i0, from]) => x.i >= i0 && d < from))), out = [], used = new Set();
   while (out.length < ROUNDS && pool.length) { const k = Math.floor(r() * pool.length), x = pool.splice(k, 1)[0]; if (used.has(x.p.list)) continue; used.add(x.p.list); out.push(x.i); }
   return out;
 }
@@ -1789,14 +1878,15 @@ function refreshHome() {
   $('stAvg').textContent = save.played ? Math.round(save.total / save.played * PER_POINT).toLocaleString() : 0;
   $('muteBtn').textContent = 'Sound: ' + (save.mute ? 'off' : 'on');
   if (!RUN) SEA.depth = 160; // the home screen sits just under the waves
+  if (typeof xmasHome === 'function') xmasHome();
 }
 
 // ---------- a dive ----------
 let RUN = null, ticker = 0;
-function startDive(daily, vsIds) {
+function startDive(daily, vsIds, xmas) {
   Sound.init();
-  const d = today(), ids = vsIds || (daily ? pickPrompts(rng(hash('krill-dive:' + d)), d) : pickPrompts(Math.random));
-  RUN = { daily, vs: !!vsIds, date: d, ids, i: -1, res: [], score: 0 };
+  const d = today(), ids = vsIds || (xmas ? pickXmas() : daily ? pickPrompts(rng(hash('krill-dive:' + d)), d) : pickPrompts(Math.random));
+  RUN = { daily, vs: !!vsIds, xmas: !!xmas, date: d, ids, i: -1, res: [], score: 0 };
   $('vsStrip').hidden = !vsIds; if (vsIds) vsDraw();
   SEA.depth = 0; SEA.shown = 0;
   $('pips').innerHTML = ids.map(() => '<i></i>').join('');
@@ -1893,12 +1983,15 @@ function finish() {
     const keys = Object.keys(save.days).sort(); while (keys.length > 120) delete save.days[keys.shift()];
   }
   if (R.vs) vsProgress(true);
-  save.played++; save.total += R.score; save.best = Math.max(save.best, R.score); if (!R.daily) save.practiceBest = Math.max(save.practiceBest, R.score); persist();
+  if (R.xmas) { save.xmasBest = Math.max(save.xmasBest || 0, R.score); save.xmasPlayed = (save.xmasPlayed || 0) + 1; }
+  save.played++; save.total += R.score; save.best = Math.max(save.best, R.score); if (!R.daily && !R.xmas) save.practiceBest = Math.max(save.practiceBest, R.score); persist();
   showResults(R);
 }
 function showResults(R) {
   const m = R.score * PER_POINT;
-  $('resKind').textContent = R.daily ? 'Dive #' + dayNo(R.date) + ' · today\'s prompts' : R.vs ? 'Versus dive · lobby ' + VS.code : 'Practice dive';
+  $('resKind').textContent = R.xmas ? '🎄 Christmas Challenge' : R.daily ? 'Dive #' + dayNo(R.date) + ' · today\'s prompts' : R.vs ? 'Versus dive · lobby ' + VS.code : 'Practice dive';
+  $('againBtn').textContent = R.xmas ? '🎄 Christmas dive again' : 'Practice dive'; $('againBtn').onclick = () => startDive(false, null, R.xmas);
+  $('resBoardBtn').onclick = R.xmas ? openXBoard : openBoard;
   $('vsStand').hidden = !R.vs; $('resLobbyBtn').hidden = !R.vs; $('againBtn').hidden = !!R.vs;
   $('resDepth').textContent = m.toLocaleString() + ' m'; $('resZone').textContent = zoneAt(m);
   $('resScore').textContent = `${R.score} of ${R.ids.length * 100} rarity points` + (m >= MAX_DEPTH ? ' · a perfect dive!' : '');
@@ -1906,6 +1999,7 @@ function showResults(R) {
   bindShares($('resList'), R.res.filter(r => r.a));
   RUN = null; show('results'); SEA.depth = m; if (R.vs) vsDraw();
   $('resRank').hidden = true;
+  if (R.xmas) { $('resRank').hidden = false; $('resRank').textContent = account() ? `Your Christmas best: ${metres(save.xmasBest || 0)}. It goes on the Christmas board.` : 'Sign in to the arcade to put your Christmas best on the Christmas board.'; }
   if (R.daily && R.date === today()) {
     if (!account()) { $('resRank').hidden = false; $('resRank').textContent = 'Sign in to the arcade to put your dive on today\'s leaderboard.'; }
     else postScore(R.date).then(() => kdPost('lb', { d: R.date })).then(b => {
@@ -1915,7 +2009,7 @@ function showResults(R) {
   }
   $('shareBtn').onclick = () => {
     const sq = ['⬜', '🟦', '🟥', '🟪', '🟨'], line = R.res.map(r => r.tier >= 0 ? sq[r.tier] : '⬛').join('');
-    const txt = `🦐 Krill Dive ${R.daily ? '#' + dayNo(R.date) : '(practice)'}: ${m.toLocaleString()} m\n${line}\n${zoneAt(m)}`;
+    const txt = `🦐 Krill Dive ${R.xmas ? '🎄 Christmas Challenge' : R.daily ? '#' + dayNo(R.date) : '(practice)'}: ${m.toLocaleString()} m\n${line}\n${zoneAt(m)}`;
     (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('Copied! Paste it to your friends.')).catch(() => { prompt('Copy your dive:', txt); });
   };
 }
@@ -2158,6 +2252,25 @@ $('vsStartBtn').onclick = () => {
 $('resLobbyBtn').onclick = () => { VS.state = 'lobby'; vsTrack(); $('vsStand').hidden = true; openLobby(); };
 
 // ---------- buttons and keys ----------
+// the Christmas board: the arcade's per-game board, from each player's best sent with their profile as "Best N m"
+function openXBoard() {
+  show('xboard');
+  const a = account(), me = a && a.name.toLowerCase();
+  fetch('https://arcade-realtime.arcade-realtime.workers.dev/acct/top?g=krill-dive-xmas').then(r => r.ok ? r.json() : Promise.reject()).then(d => {
+    const list = (d.top || []).map(e => ({ n: e.n, s: Math.round(+((String(e.s).match(/([\d,]+)\s*m/) || [0, '0'])[1].replace(/,/g, '')) / PER_POINT) })).filter(e => e.s > 0);
+    if (a && save.xmasBest && !list.some(e => e.n.toLowerCase() === me)) list.push({ n: a.name, s: save.xmasBest }); // yours shows straight away, before the next sync sends it
+    list.sort((x, y) => y.s - x.s);
+    $('xboardBody').innerHTML = podium(list, me) + (list.length ? '<div class="lbList">' + rows(list, me, 0) + '</div>' : '<div class="lbNote">Nobody on the Christmas board yet. Be the first!</div>');
+  }, () => { $('xboardBody').innerHTML = '<div class="lbNote">Couldn\'t load the Christmas board. It works on the arcade website.</div>'; });
+}
+function xmasHome() {
+  $('xmasBtn').hidden = $('xBoardBtn').hidden = !XMAS_ON;
+  $('xmasBest').textContent = save.xmasBest ? '· best ' + metres(save.xmasBest) : '';
+}
+$('xmasBtn').onclick = () => startDive(false, null, true);
+$('xBoardBtn').onclick = openXBoard;
+$('xPlayBtn').onclick = () => startDive(false, null, true);
+$('xBack').onclick = () => { refreshHome(); show('home'); };
 $('dailyBtn').onclick = () => { Sound.init(); if (save.days[today()]) showSaved(today()); else startDive(true); };
 $('practiceBtn').onclick = () => startDive(false);
 $('againBtn').onclick = () => startDive(false);

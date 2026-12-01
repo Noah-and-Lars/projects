@@ -99,7 +99,7 @@ window.GAMES = [
     path: 'mile-zero/index.html',
     thumb: 'mile-zero/thumb.jpg',
     added: '2026-11-23T08:55:00+11:00',
-    updated: '2026-12-01T12:00:00+11:00',
+    updated: '2026-12-01T18:00:00+11:00',
     // 1.3: separate solo and convoy bests (the game's Furthest driven board reads this line; a convoy's code groups its crew)
     // 1.4: each best carries its details "(day 3, v1.4, 28 Nov 2026)" and a convoy everyone who was in it ("with Ann, Bob");
     // runs recorded by older copies of the game after 1.4 came out are not counted (no version stamp, newer than the release)
@@ -136,7 +136,7 @@ window.GAMES = [
     path: 'closing-time/index.html',
     thumb: 'closing-time/thumb.jpg',
     added: '2026-11-23T08:55:00+11:00',
-    updated: '2026-11-28T14:36:00+11:00',
+    updated: '2026-12-01T18:00:00+11:00',
     stat() { const s = readSave('es-stats', true); return s && s.best ? 'Best ' + s.best + (s.best === 1 ? ' night' : ' nights') : null; },
   },
   {
@@ -207,7 +207,7 @@ window.GAMES = [
     path: 'turn-turn-turn/index.html',
     thumb: 'turn-turn-turn/thumb.jpg',
     added: '2026-11-08T22:00:00+11:00',
-    updated: '2026-11-19T23:30:00+11:00',
+    updated: '2026-12-01T18:00:00+11:00',
     stat() { const s = readSave('turnturnturn.save', true); if (!s || !s.best) return null; const n = Object.keys(s.best).filter(k => s.best[k].solo || s.best[k].crew).length; return n ? n + (n === 1 ? ' stage' : ' stages') + ' finished' : null; },
   },
   {
@@ -221,8 +221,10 @@ window.GAMES = [
     path: 'krill-dive/index.html',
     thumb: 'krill-dive/thumb.svg',
     added: '2026-11-07T08:00:00+11:00',
-    updated: '2026-11-30T11:00:00+11:00',
+    updated: '2026-12-01T18:00:00+11:00',
     stat() { const s = readSave('krilldive', true); return s && s.played ? 'Best ' + ((s.best || 0) * 10).toLocaleString() + ' m' : null; },
+    // 1.8: the Christmas Challenge's best goes with the profile as its own line, for the Christmas board (/acct/top?g=krill-dive-xmas)
+    extra() { const s = readSave('krilldive', true); return s && s.xmasBest ? { 'krill-dive-xmas': 'Best ' + (s.xmasBest * 10).toLocaleString('en-US') + ' m' } : null; },
   },
   {
     id: 'card-royale',
@@ -307,7 +309,7 @@ window.GAMES = [
     path: 'havoc-bay/index.html',
     thumb: 'havoc-bay/thumb.jpg?v=3',
     added: '2026-10-18T20:55:00+11:00',
-    updated: '2026-11-19T22:30:00+11:00',
+    updated: '2026-12-01T18:00:00+11:00',
     stat() { const p = readSave('havocbay.profile.v1', true); return p && p.matches ? p.wins + (p.wins === 1 ? ' win' : ' wins') : null; },
   },
   {
@@ -423,7 +425,7 @@ window.GAMES = [
     path: 'cube-assault/index.html',
     thumb: 'cube-assault/thumb.jpg?v=4',
     added: '2026-10-13T11:03:05+11:00',
-    updated: '2026-11-07T08:00:00+11:00',
+    updated: '2026-12-01T18:00:00+11:00',
     stat() { const p = readSave('cubeAssaultProfile', true); return p && p.best ? 'Best wave ' + p.best : null; },
   },
   {
@@ -530,6 +532,18 @@ window.COMING_SOON = [
 ];
 
 window.NEWS = [
+  { date: '2026-12-01', game: 'krill-dive', imgs: ['krill-dive/thumb.svg'], headline: 'Krill Dive 1.8: the Christmas Challenge', text: "Krill Dive 1.8: the Christmas Challenge, all December. Press the 🎄 Christmas Challenge button for a dive of seven Christmas prompts picked from 100: Christmas foods, songs and carols, films, Santa's reindeer, decorations, characters, presents and wintry things. The rarer your answer, the deeper you sink, like always. Your best Christmas dive goes on its own 🎄 Christmas board. Christmas prompts never turn up in the daily dive.",
+    post: "🎄 KRILL DIVE: THE CHRISTMAS CHALLENGE!\n\n🎁 100 Christmas prompts: foods, carols, films, reindeer, presents and more\n🦐 7 per dive, picked at random every time\n🏆 Your best dive goes on the Christmas board\n\nHow deep can you sink this Christmas?" },
+  { date: '2026-12-01', game: 'mile-zero', imgs: ['mile-zero/thumb.jpg'], headline: 'Mile Zero Beta 1.5: Christmas on the road', text: "Mile Zero Beta 1.5: Christmas! All through December the garage and every stop down the road are decorated, with Christmas trees with baubles and gold stars round the lot, piles of presents, snowmen, strings of blinking lights and snow on the ground. Snow falls all around you as you drive.",
+    post: "🎄 Mile Zero Beta 1.5: CHRISTMAS ON THE ROAD!\n\n🌲 Christmas trees, lights and presents at every stop\n⛄ Snowmen at the gas stations\n❄️ Snow falling as you drive" },
+  { date: '2026-12-01', game: 'cube-assault', imgs: ['cube-assault/thumb.jpg'], headline: 'Cube Assault 3.1: Christmas on every map', text: "Cube Assault 3.1: Christmas! All through December every map is decorated, with Christmas trees round the arena, piles of presents, snowmen, strings of blinking lights between the trees and along the rooftops, and snow on the ground. Snow falls all around you while you fight.",
+    post: "🎄 Cube Assault 3.1: CHRISTMAS ON EVERY MAP!\n\n🌲 Trees, presents and snowmen round the arena\n💡 Blinking lights along the rooftops\n❄️ Snow falling while you fight" },
+  { date: '2026-12-01', game: 'havoc-bay', imgs: ['havoc-bay/thumb.jpg'], headline: 'Havoc Bay 1.6: Christmas on the islands', text: "Havoc Bay 1.6: Christmas! All through December every island and both harbors are decorated, with Christmas trees, piles of presents, snowmen, strings of lights and snow on the ground. Snow falls over the bay while you battle.",
+    post: "🎄 Havoc Bay 1.6: CHRISTMAS ON THE ISLANDS!\n\n🌲 Christmas trees and presents on every island\n⛄ Snowmen at the harbors\n❄️ Snow falling over the bay" },
+  { date: '2026-12-01', game: 'turn-turn-turn', imgs: ['turn-turn-turn/thumb.jpg'], headline: 'Turn! Turn! TURN! 1.7: Christmas stages', text: "Turn! Turn! TURN! 1.7: Christmas! All through December every stage is decorated: Christmas trees with baubles and gold stars line the road, arches of blinking lights hang over it, and the start and the finish have presents and snowmen. Snow falls all around you as you drive.",
+    post: "🎄 Turn! Turn! TURN! 1.7: CHRISTMAS STAGES!\n\n🌲 Christmas trees along every stage\n💡 Arches of lights over the road\n❄️ Snow falling as you rally" },
+  { date: '2026-12-01', game: 'closing-time', imgs: ['closing-time/thumb.jpg'], headline: 'Closing Time 1.3: Christmas in the store', text: "Closing Time 1.3: Christmas! All through December the store is decorated, with a Christmas tree and presents in every section, now and then a snowman, and garlands of blinking lights strung between the pillars.",
+    post: "🎄 Closing Time 1.3: CHRISTMAS IN THE STORE!\n\n🌲 A Christmas tree in every section of the store\n🎁 Presents under the trees\n💡 Garlands of lights between the pillars" },
   { date: '2026-12-01', game: 'mud-rider', imgs: ['mud-rider/thumb.jpg'], headline: 'MudRider World multiplayer fixes: see every rider and their score', text: "MudRider World multiplayer fixes. Other riders' bikes and live scores now show up reliably: they come straight from each rider's live position updates, so a slow or dropped player list no longer hides anyone. Riders who join a lobby no longer get stuck on Waiting for riders after the host starts: if the start signal goes missing, they start as soon as anyone else is riding (the host also repeats it for 30 seconds), so nobody has to respawn to get going.",
     post: "🚵 MUDRIDER WORLD: MULTIPLAYER FIXES\n\n👀 You can see every other rider's bike again\n🏆 Live scores for everyone on the race panel\n🏁 Joiners no longer get stuck at the start: no more respawning to get moving\n\nGrab a friend and race!" },
   { date: '2026-12-01', game: 'mile-zero', imgs: ['mile-zero/thumb.jpg'], headline: 'Mile Zero Beta 1.4.1: get a stuck car back on its wheels', text: "Mile Zero Beta 1.4.1. Fixed: the car could sink into the ground at random and get stuck there for good. Now, when the car is stuck or on its side with you in the driver's seat, a prompt comes up: press Y to put it back on its wheels, level with the ground, right where it is. Nothing is repaired or lost when you do: damage, missing parts, fuel, fluids, the boot, welded-on things and a hitched trailer all stay as they were.",

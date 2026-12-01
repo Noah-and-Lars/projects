@@ -785,7 +785,7 @@ body.touch #throttle{top:40%}
    Havoc Bay: a Red vs Blue sea battle.
    One file: engine setup, models, world, vehicles, bots, player, HUD, flow.
    ========================================================================== */
-const VERSION = '1.5.2';
+const VERSION = '1.6'; // 1.6 (2026-12-01): Christmas on every island all December (the xmas script at the end of the page)
 // Online play lives in the hb-net script at the end of the page, which fills this in.
 // NET.on is true during an online match; NET.host on the screen that runs it, NET.client on everyone else's.
 const NET = { on: false, host: false, client: false, inRoom: () => false, inWorld: () => false };
@@ -12617,6 +12617,200 @@ requestAnimationFrame(loop);
 })();
 </script>
 <!-- hb-reel:end -->
+<script id="xmas">
+/* Christmas 2026 (the owner's request): from 1 to 31 December this game's map gets Christmas trees with baubles and a
+   star, presents, snowmen, strings of blinking lights, snow on the ground and falling snow. ?xmas=0 turns it off,
+   ?xmas=1 turns it on outside December (tests). Every kind of thing is one InstancedMesh, so a whole map of
+   decorations costs a handful of draw calls. */
+function xmasKit(THREE) {
+  var q = location.search, d = new Date();
+  var on = /[?&]xmas=0/.test(q) ? false : /[?&]xmas=1/.test(q) ? true : d.getMonth() === 11;
+  var lists = {}, seed = 7;
+  var rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  var put = function (k, x, y, z, sx, sy, sz, ry, col) { (lists[k] || (lists[k] = [])).push([x, y, z, sx, sy, sz, ry || 0, col]); };
+  var BAUBLE = [0xd42a2a, 0xf2c230, 0x2a6fd4, 0xf4f4fa, 0xc23ab8, 0x2fb05a];
+  var LIGHT = [0xff3030, 0x30ff60, 0x30a8ff, 0xffd030, 0xff70e0];
+  var PRESENT = [0xc8202a, 0x1f7a3a, 0x2456b8, 0xe0b020, 0x7a2cb8, 0xeeeeee];
+  var kit = {
+    on: on,
+    rnd: rnd,
+    // a fir about 6*s metres tall with baubles, a gold star and a ring of snow round its foot
+    tree: function (x, y, z, s) {
+      put('trunk', x, y + 0.45 * s, z, 0.55 * s, 0.9 * s, 0.55 * s);
+      put('cone', x, y + 1.9 * s, z, 2.5 * s, 2.3 * s, 2.5 * s, rnd() * 6);
+      put('cone', x, y + 3.2 * s, z, 1.95 * s, 2.0 * s, 1.95 * s, rnd() * 6);
+      put('cone', x, y + 4.35 * s, z, 1.35 * s, 1.7 * s, 1.35 * s, rnd() * 6);
+      put('star', x, y + 5.35 * s, z, 0.34 * s, 0.34 * s, 0.34 * s, rnd() * 6);
+      for (var i = 0; i < 10; i++) {
+        var lv = i % 3, h = [1.35, 2.65, 3.85][lv], r = [1.08, 0.83, 0.56][lv] * s, a = rnd() * 6.283;
+        put('bauble', x + Math.cos(a) * r, y + (h + rnd() * 0.35) * s, z + Math.sin(a) * r, 0.17 * s, 0.17 * s, 0.17 * s, 0, BAUBLE[i % BAUBLE.length]);
+      }
+      put('snow', x, y + 0.04, z, 1.9 * s, 1, 1.9 * s);
+    },
+    present: function (x, y, z, s, ry) {
+      ry = ry == null ? rnd() * 6 : ry;
+      put('box', x, y + 0.5 * s, z, s, s, s, ry, PRESENT[(rnd() * PRESENT.length) | 0]);
+      put('ribbon', x, y + 0.5 * s, z, s * 1.03, s * 1.03, s * 0.2, ry);
+      put('ribbon', x, y + 0.5 * s, z, s * 0.2, s * 1.03, s * 1.03, ry);
+      put('bow', x, y + 1.04 * s, z, s * 0.22, s * 0.22, s * 0.22, ry);
+    },
+    // a few presents in a heap
+    pile: function (x, y, z, s) { var n = 3 + ((rnd() * 3) | 0); for (var i = 0; i < n; i++) { var a = rnd() * 6.283, r = rnd() * 0.9 * s, k = (0.45 + rnd() * 0.45) * s; kit.present(x + Math.cos(a) * r, y, z + Math.sin(a) * r, k); } },
+    snowman: function (x, y, z, s, ry) {
+      ry = ry == null ? rnd() * 6 : ry;
+      put('ball', x, y + 0.55 * s, z, 0.62 * s, 0.6 * s, 0.62 * s);
+      put('ball', x, y + 1.38 * s, z, 0.46 * s, 0.45 * s, 0.46 * s);
+      put('ball', x, y + 2.0 * s, z, 0.33 * s, 0.33 * s, 0.33 * s);
+      put('nose', x + Math.sin(ry) * 0.33 * s, y + 2.0 * s, z + Math.cos(ry) * 0.33 * s, 0.07 * s, 0.07 * s, 0.32 * s, ry);
+      put('hat', x, y + 2.38 * s, z, 0.24 * s, 0.32 * s, 0.24 * s);
+      put('brim', x, y + 2.24 * s, z, 0.4 * s, 0.03 * s, 0.4 * s);
+      for (var i = -1; i <= 1; i++) put('coal', x + Math.sin(ry) * 0.47 * s + Math.cos(ry) * 0 , y + (1.38 + i * 0.16) * s, z + Math.cos(ry) * 0.47 * s, 0.05 * s, 0.05 * s, 0.05 * s);
+      put('snow', x, y + 0.04, z, 1.2 * s, 1, 1.2 * s);
+    },
+    // a string of bulbs from a to b, hanging down by sag in the middle
+    lights: function (a, b, n, sag, size) {
+      size = size || 0.12;
+      for (var i = 0; i <= n; i++) {
+        var t = i / n, dy = Math.sin(t * Math.PI) * (sag || 0);
+        put(i % 2 ? 'bulbB' : 'bulbA', a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - dy, a.z + (b.z - a.z) * t, size, size, size, 0, LIGHT[i % LIGHT.length]);
+      }
+    },
+    snowPatch: function (x, y, z, r) { put('snow', x, y + 0.04, z, r, 1, r); },
+    count: function () { var n = 0; for (var k in lists) n += lists[k].length; return n; },
+    // turn everything queued so far into InstancedMeshes under parent (positions are in parent's space)
+    build: function (parent, opt) {
+      opt = opt || {};
+      var std = function (c, o) { var m = new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.8, metalness: 0 }, o || {})); return m; };
+      var G = {
+        trunk: [function () { return new THREE.CylinderGeometry(0.5, 0.6, 1, 7); }, function () { return std(0x6b4a2b); }],
+        cone: [function () { return new THREE.ConeGeometry(0.5, 1, 9); }, function () { return std(0x1e6a34, { flatShading: true }); }],
+        star: [function () { return new THREE.OctahedronGeometry(1, 0); }, function () { return new THREE.MeshBasicMaterial({ color: 0xffd94a }); }],
+        bauble: [function () { return new THREE.SphereGeometry(1, 10, 8); }, function () { return std(0xffffff, { roughness: 0.25, metalness: 0.35 }); }],
+        snow: [function () { var g = new THREE.CircleGeometry(1, 18); g.rotateX(-Math.PI / 2); return g; }, function () { return std(0xf3f7ff, { roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); }],
+        box: [function () { return new THREE.BoxGeometry(1, 1, 1); }, function () { return std(0xffffff, { roughness: 0.6 }); }],
+        ribbon: [function () { return new THREE.BoxGeometry(1, 1, 1); }, function () { return std(0xf2d36b, { roughness: 0.4, metalness: 0.3 }); }],
+        bow: [function () { return new THREE.TorusKnotGeometry(0.6, 0.22, 24, 4); }, function () { return std(0xf2d36b, { roughness: 0.4, metalness: 0.3 }); }],
+        ball: [function () { return new THREE.SphereGeometry(1, 14, 10); }, function () { return std(0xf6f8ff, { roughness: 0.95 }); }],
+        nose: [function () { var g = new THREE.ConeGeometry(0.5, 1, 8); g.rotateX(Math.PI / 2); g.translate(0, 0, 0.5); return g; }, function () { return std(0xf07818); }],
+        hat: [function () { return new THREE.CylinderGeometry(1, 1, 1, 12); }, function () { return std(0x1a1a1a); }],
+        brim: [function () { return new THREE.CylinderGeometry(1, 1, 1, 14); }, function () { return std(0x1a1a1a); }],
+        coal: [function () { return new THREE.SphereGeometry(1, 6, 5); }, function () { return std(0x151515); }],
+        bulbA: [function () { return new THREE.SphereGeometry(1, 6, 5); }, function () { return new THREE.MeshBasicMaterial({ color: 0xffffff }); }],
+        bulbB: [function () { return new THREE.SphereGeometry(1, 6, 5); }, function () { return new THREE.MeshBasicMaterial({ color: 0xffffff }); }]
+      };
+      var group = new THREE.Group(); group.name = 'xmas';
+      var M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
+      var made = {};
+      for (var k in lists) {
+        var L = lists[k]; if (!L.length || !G[k]) continue;
+        var mesh = new THREE.InstancedMesh(G[k][0](), G[k][1](), L.length);
+        for (var i = 0; i < L.length; i++) {
+          var e = L[i]; P.set(e[0], e[1], e[2]); S.set(e[3], e[4], e[5]); Q.setFromEuler(E.set(0, e[6], 0)); M.compose(P, Q, S); mesh.setMatrixAt(i, M);
+          if (e[7] != null && mesh.setColorAt) mesh.setColorAt(i, C.setHex(e[7]));
+        }
+        mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        mesh.frustumCulled = false; // instances are spread over the map, the base geometry's bounds say nothing about them
+        var solid = k === 'cone' || k === 'trunk' || k === 'ball' || k === 'box';
+        mesh.castShadow = !!opt.shadows && solid; mesh.receiveShadow = !!opt.shadows && (k === 'snow' || k === 'cone');
+        if (opt.layer != null) mesh.layers.set(opt.layer);
+        mesh.name = 'xmas-' + k; group.add(mesh); made[k] = mesh;
+      }
+      lists = {};
+      parent.add(group);
+      // the two halves of every light string take turns being bright
+      if (made.bulbA || made.bulbB) kit.blinkers.push([made.bulbA, made.bulbB]);
+      return group;
+    },
+    blinkers: [],
+    // falling snow in a box that follows the camera
+    snowfall: function (scene, getCam, opt) {
+      opt = opt || {};
+      var N = opt.count || 1800, R = opt.radius || 38, H = opt.height || 26, size = opt.size || 0.16;
+      var pos = new Float32Array(N * 3), drift = new Float32Array(N);
+      for (var i = 0; i < N; i++) { pos[i * 3] = (Math.random() * 2 - 1) * R; pos[i * 3 + 1] = Math.random() * H - H * 0.35; pos[i * 3 + 2] = (Math.random() * 2 - 1) * R; drift[i] = Math.random() * 6.283; }
+      var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      var c = document.createElement('canvas'); c.width = c.height = 32; var x = c.getContext('2d'), gr = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
+      var tex = new THREE.CanvasTexture(c);
+      var m = new THREE.PointsMaterial({ size: size, map: tex, transparent: true, depthWrite: false, color: 0xffffff, opacity: 0.95, sizeAttenuation: true });
+      var pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.name = 'xmas-snowfall';
+      if (opt.layer != null) pts.layers.set(opt.layer);
+      scene.add(pts);
+      kit.flakes = { pts: pts, pos: pos, drift: drift, N: N, R: R, H: H, getCam: getCam, speed: opt.speed || 1.4 };
+      return pts;
+    },
+    start: function () {
+      if (kit.started) return; kit.started = true;
+      var last = performance.now();
+      var loop = function (now) {
+        requestAnimationFrame(loop);
+        var dt = Math.min(0.1, (now - last) / 1000); last = now;
+        var on = Math.floor(now / 650) % 2;
+        for (var i = 0; i < kit.blinkers.length; i++) { var b = kit.blinkers[i]; if (b[0]) b[0].material.color.setScalar(on ? 1 : 0.28); if (b[1]) b[1].material.color.setScalar(on ? 0.28 : 1); }
+        var f = kit.flakes; if (!f) return;
+        var cam = f.getCam(); if (!cam) return;
+        var cp = cam.getWorldPosition ? cam.getWorldPosition(new THREE.Vector3()) : cam.position;
+        f.pts.position.set(cp.x, cp.y, cp.z);
+        var p = f.pos, t = now / 1000;
+        for (var j = 0; j < f.N; j++) {
+          var k3 = j * 3;
+          p[k3 + 1] -= f.speed * dt * (0.7 + (j % 5) * 0.12);
+          p[k3] += Math.sin(t * 0.7 + f.drift[j]) * 0.25 * dt;
+          if (p[k3 + 1] < -f.H * 0.35) { p[k3 + 1] += f.H; p[k3] = (Math.random() * 2 - 1) * f.R; p[k3 + 2] = (Math.random() * 2 - 1) * f.R; }
+        }
+        f.pts.geometry.attributes.position.needsUpdate = true;
+      };
+      requestAnimationFrame(loop);
+    }
+  };
+  return kit;
+}
+
+// Havoc Bay: every island gets Christmas trees (with presents under some), snowmen, lights strung between nearby
+// trees, snow on the ground, and snow falls round the camera.
+(function () {
+  var X = xmasKit(THREE); if (!X.on) return;
+  function clear(I, wx, wz, m) {
+    try { for (var B of collidersIn(wx - m, wz - m, wx + m, wz + m)) if (B.solid && wx > B.minX - m && wx < B.maxX + m && wz > B.minZ - m && wz < B.maxZ + m) return false; } catch (e) {}
+    try { for (var P of PADS) if (Math.hypot(P.pos.x - wx, P.pos.z - wz) < m + 8) return false; } catch (e) {}
+    try { if (onRunway(wx, wz, m + 2)) return false; } catch (e) {}
+    if (I.type !== 'harbor' && Math.hypot(wx - I.x, wz - I.z) < 16) return false;
+    return true;
+  }
+  function deco(I) {
+    var r = I.r, harbor = I.type === 'harbor', spots = [];
+    var want = Math.max(4, Math.round(r / (harbor ? 9 : 11)));
+    for (var t = 0; spots.length < want && t < want * 30; t++) {
+      var a = X.rnd() * 6.283, d = harbor ? 120 + X.rnd() * 110 : r * Math.sqrt(X.rnd()) * 0.85, wx = I.x + Math.cos(a) * d, wz = I.z + Math.sin(a) * d, h = landH(wx, wz);
+      if (h < 1.6 || !clear(I, wx, wz, 4)) continue;
+      if (!spots.every(function (s) { return Math.hypot(s[0] - wx, s[2] - wz) > 9; })) continue;
+      spots.push([wx, h, wz]);
+    }
+    spots.forEach(function (s, i) {
+      var k = 1 + X.rnd() * 0.6; X.tree(s[0], s[1] - 0.25, s[2], k);
+      if (i % 2 === 0) { var px = s[0] + 2.4 * k, pz = s[2] + 0.8 * k; X.pile(px, landH(px, pz) - 0.05, pz, 0.8); }
+      if (i % 4 === 1) { var sx = s[0] - 3.2 * k, sz = s[2] + 2.2 * k, sh = landH(sx, sz); if (sh > 1.2 && clear(I, sx, sz, 1.5)) X.snowman(sx, sh - 0.05, sz, 1.15); }
+    });
+    for (var i = 0; i < spots.length; i++) for (var j = i + 1; j < spots.length; j++) {
+      var p = spots[i], q = spots[j], dd = Math.hypot(p[0] - q[0], p[2] - q[2]);
+      if (dd < 26) X.lights({ x: p[0], y: p[1] + 3.6, z: p[2] }, { x: q[0], y: q[1] + 3.6, z: q[2] }, Math.max(6, Math.round(dd / 1.1)), 1.3, 0.16);
+    }
+    for (var n = 0, t2 = 0; n < Math.round(r / 3) && t2 < r; t2++) {
+      var a2 = X.rnd() * 6.283, d2 = harbor ? 100 + X.rnd() * 140 : r * Math.sqrt(X.rnd()) * 0.9, wx2 = I.x + Math.cos(a2) * d2, wz2 = I.z + Math.sin(a2) * d2, h2 = landH(wx2, wz2);
+      if (h2 < 1.0) continue; X.snowPatch(wx2, h2 - 0.02, wz2, 2 + X.rnd() * 4); n++;
+    }
+  }
+  var go = function () {
+    if (typeof ISLES === 'undefined' || typeof scene === 'undefined' || !ISLES.some(function (I) { return I.terrain; })) { setTimeout(go, 500); return; }
+    ISLES.forEach(function (I) { try { deco(I); } catch (e) { console.warn('xmas', I.id, e); } });
+    X.build(scene, { shadows: false });
+    X.snowfall(scene, function () { return camera; }, { count: 2200, radius: 55, height: 34, size: 0.22, speed: 2 });
+    X.start();
+  };
+  go();
+})();
+
+</script>
 <script src="../moving.js?v=4"></script>
 <script src="../cursors.js?v=2"></script>
 <script src="../outage.js?v=2"></script>

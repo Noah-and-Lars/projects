@@ -290,6 +290,8 @@
   function sendProfile() {
     if (!acct || !window.GAMES || !window.Arcade) return;
     var s = {}; GAMES.forEach(function (g) { var v = Arcade.stat(g); if (v) s[g.id] = String(v); });
+    // 2026-12-01: a game can send more lines of its own (games.js extra(): Krill Dive's Christmas Challenge best)
+    GAMES.forEach(function (g) { if (!g.extra) return; try { var x = g.extra(); for (var k in x) if (x[k]) s[k] = String(x[k]); } catch (e) {} });
     // 2026-11-16: the game played longest, as "<game id>:<minutes>" (in 10-minute steps, so it isn't sent every sync)
     var mp = Arcade.mostPlayed && Arcade.mostPlayed(); if (mp) s['most-played'] = mp.id + ':' + Math.floor(mp.secs / 600) * 10;
     var j = JSON.stringify(s), last = ls.get('arcade-acct-prof');
