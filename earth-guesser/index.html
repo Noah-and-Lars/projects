@@ -154,6 +154,17 @@
   @keyframes bump { 30% { transform: scale(1.25); color: var(--green); } }
 
   #sideBtns { position: absolute; left: 14px; bottom: calc(30px + var(--sab)); z-index: 10; display: flex; flex-direction: column; gap: 10px; }
+  /* compass: no-key embed can't report where you look, so it shows north as of the last (re)load */
+  #compass { position: relative; width: 64px; height: 64px; margin-left: -8px; border-radius: 50%; border: 1px solid rgba(255,255,255,.18);
+    background: radial-gradient(circle at 50% 40%, rgba(46,48,60,.92), rgba(18,19,26,.92)); box-shadow: 0 6px 18px rgba(0,0,0,.45); cursor: pointer; transition: transform .15s; }
+  #compass:hover { transform: scale(1.06); }
+  #compass:active { transform: scale(.95); }
+  #compass svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #compass .rose { transition: transform .6s cubic-bezier(.2,.9,.3,1); transform-origin: 32px 32px; }
+  #compass .rose text { font-family: var(--display); font-weight: 700; font-size: 11px; fill: #cfd3e0; text-anchor: middle; dominant-baseline: central; }
+  #compass .rose text.n { fill: #ff4d57; font-size: 13px; }
+  #compass[data-tip]:hover::after { content: attr(data-tip); position: absolute; left: 74px; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 13px; font-weight: 700;
+    background: rgba(24,25,33,.92); border: 1px solid var(--line); padding: 6px 10px; border-radius: 8px; color: #fff; pointer-events: none; }
   .rbtn { width: 48px; height: 48px; border-radius: 50%; border: 1px solid rgba(255,255,255,.14); background: rgba(24,25,33,.78);
     display: grid; place-items: center; position: relative; transition: transform .12s, background .15s; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
   .rbtn svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -394,6 +405,16 @@
 
   <!-- bottom left: round buttons -->
   <div id="sideBtns">
+    <button id="compass" data-tip="North at start · click to face north" aria-label="Compass: click to face north"><svg viewBox="0 0 64 64">
+      <g class="rose" id="compassRose">
+        <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="1"/>
+        <path d="M32 7v4M32 53v4M7 32h4M53 32h4" stroke="rgba(255,255,255,.35)" stroke-width="1.5"/>
+        <text class="n" x="32" y="15">N</text><text x="49" y="32">E</text><text x="32" y="49">S</text><text x="15" y="32">W</text>
+        <path d="M32 19l4 13h-8z" fill="#ff4d57"/><path d="M32 45l4-13h-8z" fill="#e8eaf2"/>
+      </g>
+      <circle cx="32" cy="32" r="2.6" fill="#10131a" stroke="#fff" stroke-width="1"/>
+      <path d="M32 1.5l3.5 5h-7z" fill="#fff"/>
+    </svg></button>
     <button class="rbtn" id="returnBtn" data-tip="Back to start"><svg viewBox="0 0 24 24"><path d="M5 3v18M6 4h11l-2.5 4 2.5 4H6"/></svg></button>
     <button class="rbtn" id="skipBtn" data-tip="New spot"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
     <button class="rbtn" id="quitBtn" data-tip="Quit"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -765,7 +786,16 @@ async function findSpot(tags) {
 }
 const makeSpots = (cfg) => Promise.all(Array.from({ length: cfg.rounds }, () => findSpot(REGIONS[cfg.region].tags)));
 const svUrl = (s) => `https://maps.google.com/maps?layer=c&cbll=${s.lat},${s.lng}&cbp=11,${s.h},0,0,0&hl=en&output=svembed`;
+// The compass shows north for the heading the view was (re)loaded with: rotate the rose by -heading.
+let compassTurn = 0;
+function setCompass(h) {
+  // turn the short way round so the needle doesn't spin a full circle
+  const target = -h, cur = compassTurn;
+  compassTurn = cur + ((((target - cur) % 360) + 540) % 360 - 180);
+  $("compassRose").style.transform = `rotate(${compassTurn}deg)`;
+}
 function loadSpot(spot) {
+  setCompass(spot.h);
   return new Promise((resolve) => {
     let done = false; const fin = () => { if (!done) { done = true; resolve(); } };
     $("sv").onload = () => setTimeout(fin, 900);
@@ -829,7 +859,8 @@ function placeGuess(latlng) {
   $("guessBtn").disabled = false; $("guessBtn").textContent = "GUESS";
 }
 $("guessBtn").onclick = () => submitGuess();
-$("returnBtn").onclick = () => { if (game.current && !game.busy) { $("sv").src = svUrl(game.current); toast("Back to where you started"); } };
+$("returnBtn").onclick = () => { if (game.current && !game.busy) { $("sv").src = svUrl(game.current); setCompass(game.current.h); toast("Back to where you started"); } };
+$("compass").onclick = () => { if (game.current && !game.busy) { $("sv").src = svUrl({ ...game.current, h: 0 }); setCompass(0); toast("Facing north (back at the start)"); } };
 $("skipBtn").onclick = () => skipSpot();
 $("quitBtn").onclick = () => quitGame();
 $("pinToggle").onclick = () => { const p = $("guessWrap").classList.toggle("pinned"); $("pinToggle").classList.toggle("on", p); setTimeout(() => guessMap.invalidateSize(), 280); };
