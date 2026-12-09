@@ -586,8 +586,8 @@ function toast(text) {
 
 /* ---------------- menu background: a blurred, random Street View ---------------- */
 let bgRunning = true;
-function newBackground() {
-  const sp = pickSpot(REGIONS.world.tags);
+async function newBackground() {
+  const sp = await findSpot(REGIONS.world.tags);
   $("bgSv").src = `https://maps.google.com/maps?layer=c&cbll=${sp.lat},${sp.lng}&cbp=11,${sp.h},0,0,0&hl=en&output=svembed`;
 }
 setTimeout(newBackground, 50);
@@ -658,7 +658,15 @@ function buildSolo() {
 buildSolo();
 $("soloBtn").onclick = () => { buildSolo(); show("setupScreen"); };
 $("howBtn").onclick = () => show("howScreen");
-function startSolo() { startGame({ online: false, cfg: { ...soloCfg }, spots: makeSpots(soloCfg) }); }
+async function startPrepared(cfg) {
+  if (game.busy) return;
+  game.busy = true;
+  loading(true, "FINDING PLACES…"); show("game");
+  let spots;
+  try { spots = await makeSpots(cfg); } finally { game.busy = false; }
+  startGame({ online: false, cfg, spots });
+}
+function startSolo() { startPrepared({ ...soloCfg }); }
 $("soloStart").onclick = () => startSolo();
 $("randomBtn").onclick = () => { const ids = Object.keys(REGIONS); soloCfg.region = ids[Math.floor(Math.random() * ids.length)]; toast(REGIONS[soloCfg.region].emoji + " " + REGIONS[soloCfg.region].name); startSolo(); };
 $("bestBtn").onclick = () => {
@@ -701,7 +709,61 @@ function pickSpot(tags) {
   const ang = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * 0.06;
   return { lat: +(lat + Math.sin(ang) * d).toFixed(5), lng: +(lng + Math.cos(ang) * d / Math.cos(lat * Math.PI / 180)).toFixed(5), h: Math.floor(Math.random() * 360) };
 }
-const makeSpots = (cfg) => Array.from({ length: cfg.rounds }, () => pickSpot(REGIONS[cfg.region].tags));
+// A random point often lands in a park, river or field with no Street View nearby, and the embed then
+// shows "no imagery". So check Google's Street View coverage tile (the blue lines, no key, CORS-enabled)
+// and move the spot onto the nearest covered road. Tries a few random points before giving up.
+const COV_Z = 15;
+const covUrl = (x, y, z) => `https://www.google.com/maps/vt?pb=!1m4!1m3!1i${z}!2i${x}!3i${y}!2m8!1e2!2ssvv!4m2!1scc!2s*211m3*211e2*212b1*213e2!4m2!1ssvl!2s*211b0*212b1!3m8!2sen!3sus!5e1105!12m4!1e68!2m2!1sset!2sRoadmap!4e0!5m4!1e0!8m2!1e1!1e1!6m6!1e12!2i2!11e0!39b0!44e0!50e0`;
+function covTile(x, y, z) {
+  return new Promise((res) => {
+    const img = new Image(); img.crossOrigin = "anonymous";
+    const to = setTimeout(() => { img.src = ""; res(null); }, 5000);
+    img.onload = () => {
+      clearTimeout(to);
+      try {
+        const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+        const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+        res({ w: c.width, h: c.height, a: g.getImageData(0, 0, c.width, c.height).data });
+      } catch (e) { res(null); }
+    };
+    img.onerror = () => { clearTimeout(to); res(null); };
+    img.src = covUrl(x, y, z);
+  });
+}
+// Returns the spot moved onto the nearest Street View line in its tile, null if the tile has none,
+// or undefined if the tile could not be read (offline, blocked).
+async function snapToCoverage(sp) {
+  const n = 2 ** COV_Z, rad = sp.lat * Math.PI / 180;
+  const gx = (sp.lng + 180) / 360 * n, gy = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * n;
+  const tx = Math.floor(gx), ty = Math.floor(gy);
+  const t = await covTile(tx, ty, COV_Z);
+  if (!t) return undefined;
+  const px = (gx - tx) * t.w, py = (gy - ty) * t.h;
+  let bx = -1, by = -1, bd = Infinity;
+  for (let y = 1; y < t.h - 1; y++) for (let x = 1; x < t.w - 1; x++) {
+    const i = (y * t.w + x) * 4;
+    if (t.a[i + 3] < 160) continue;
+    // middle of a line, not an edge pixel or a stray dot
+    if (t.a[i - 1] < 160 || t.a[i + 7] < 160 || t.a[i - t.w * 4 + 3] < 160 || t.a[i + t.w * 4 + 3] < 160) continue;
+    const d = (x - px) ** 2 + (y - py) ** 2;
+    if (d < bd) { bd = d; bx = x; by = y; }
+  }
+  if (bx < 0) return null;
+  const X = (tx + (bx + 0.5) / t.w) / n, Y = (ty + (by + 0.5) / t.h) / n;
+  const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * Y))) * 180 / Math.PI;
+  return { lat: +lat.toFixed(5), lng: +(X * 360 - 180).toFixed(5), h: sp.h };
+}
+async function findSpot(tags) {
+  let first = null;
+  for (let i = 0; i < 8; i++) {
+    const sp = pickSpot(tags); if (!first) first = sp;
+    const s = await snapToCoverage(sp);
+    if (s) return s;
+    if (s === undefined) return sp;   // can't read coverage: old behaviour
+  }
+  return first;
+}
+const makeSpots = (cfg) => Promise.all(Array.from({ length: cfg.rounds }, () => findSpot(REGIONS[cfg.region].tags)));
 const svUrl = (s) => `https://maps.google.com/maps?layer=c&cbll=${s.lat},${s.lng}&cbp=11,${s.h},0,0,0&hl=en&output=svembed`;
 function loadSpot(spot) {
   return new Promise((resolve) => {
@@ -752,9 +814,9 @@ async function nextRound() {
 async function skipSpot() {
   if (game.busy || game.online) return;
   game.busy = true;
-  game.current = pickSpot(REGIONS[game.cfg.region].tags);
-  game.spots[game.round - 1] = game.current;
   loading(true, "FINDING A NEW SPOT…");
+  game.current = await findSpot(REGIONS[game.cfg.region].tags);
+  game.spots[game.round - 1] = game.current;
   await loadSpot(game.current);
   loading(false); game.busy = false;
   toast("New spot!");
@@ -956,7 +1018,7 @@ function showSummary() {
 }
 $("againBtn").onclick = () => {
   if (game.online) { net.backToLobby(); return; }
-  startGame({ online: false, cfg: { ...game.cfg }, spots: makeSpots(game.cfg) });
+  startPrepared({ ...game.cfg });
 };
 $("menuBtn").onclick = () => { if (game.online) net.leave(); show("mainScreen"); };
 
@@ -1084,12 +1146,17 @@ const net = (() => {
   }
   function tickLobby() { if (!autoAt) return; paintLobby(); setTimeout(tickLobby, 1000); }
 
-  function start() {
-    if (!isHost()) return;
+  let starting = false;
+  async function start() {
+    if (!isHost() || starting) return;
     const players = members.filter(m => m.s === "lobby");
     if (players.length < 2) return;
     const cfg = Object.assign({}, me.cfg);
-    const p = { gid: myId + "-" + Date.now().toString(36), cfg, spots: makeSpots(cfg), ids: players.map(m => m.id), names: Object.fromEntries(players.map(m => [m.id, cleanName(m.n) || "Player"])) };
+    starting = true;
+    let spots;
+    try { spots = await makeSpots(cfg); } finally { starting = false; }
+    if (!isHost()) return;
+    const p = { gid: myId + "-" + Date.now().toString(36), cfg, spots, ids: players.map(m => m.id), names: Object.fromEntries(players.map(m => [m.id, cleanName(m.n) || "Player"])) };
     send("go", p);
     onGo(Object.assign({ f: myId }, p));
   }
