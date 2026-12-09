@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Earth Guesser</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    color-scheme: dark;
+    --shell: rgba(28, 30, 40, .78); --btn-top: #4b4e5f; --btn-bot: #3a3c4a; --btn-hi: rgba(255,255,255,.16);
+    --line: rgba(255, 255, 255, .12); --ink: #f3f4f8; --muted: #a3a7b7; --row: rgba(58, 60, 74, .85); --well: rgba(18, 19, 26, .7);
+    --red: #e8222e; --red-hi: #ff4650; --red-lo: #9e1018; --green: #3ccf6e; --yellow: #ffc83d; --bg-solid: #15161d;
+    --display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+    --body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg-solid); color: var(--ink); font-family: var(--body); font-size: 16px; }
+  body { position: fixed; inset: 0; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+  .hidden { display: none !important; }
+  h1, h2, h3 { font-family: var(--display); font-weight: 600; margin: 0; }
+  h2 { font-size: 34px; line-height: 1.05; }
+  p { margin: 0; line-height: 1.45; }
+  .muted { color: var(--muted); }
+
+  /* ================= background: blurred live Street View ================= */
+  #bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--bg-solid); }
+  #bgSv { position: absolute; left: -5%; top: -15%; width: 110%; height: 130%; border: 0; pointer-events: none; filter: blur(14px) saturate(.7) brightness(.55); transform: scale(1.05); }
+  #bg::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, rgba(20,21,28,.25), rgba(20,21,28,.75) 75%); }
+
+  /* ================= screens & panels ================= */
+  .screen { position: fixed; inset: 0; z-index: 20; display: flex; overflow-y: auto; padding: calc(20px + var(--sat)) 20px calc(20px + var(--sab)); }
+  .menu { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 620px; margin: auto; animation: menuin .45s cubic-bezier(.2,.9,.3,1.1) both; }
+  .menu.wide { max-width: 940px; }
+  @keyframes menuin { from { opacity: 0; transform: translateY(18px); } }
+  .shell { background: var(--shell); border: 1px solid var(--line); border-radius: 18px; padding: 12px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 14px 40px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.05); }
+  .box { background: var(--shell); border: 1px solid var(--line); border-radius: 18px; padding: 22px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 14px 40px rgba(0,0,0,.4); }
+
+  /* logo */
+  .logo { position: relative; width: 170px; height: 200px; margin: 0 auto 6px; display: grid; place-items: center; }
+  .logo .glow { position: absolute; inset: -60px; border-radius: 50%; background: radial-gradient(circle, rgba(232,34,46,.55), rgba(232,34,46,0) 65%); filter: blur(10px); animation: glow 3s ease-in-out infinite; }
+  @keyframes glow { 50% { transform: scale(1.12); opacity: .75; } }
+  .logo svg { position: relative; width: 150px; height: 180px; filter: drop-shadow(0 12px 18px rgba(0,0,0,.5)); animation: bob 3s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-8px); } }
+  .spark { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: #ff5a5f; box-shadow: 0 0 8px #ff3b45; animation: spark 4s linear infinite; opacity: 0; }
+  @keyframes spark { 0% { opacity: 0; transform: translate(0, 0); } 15% { opacity: .9; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)); } }
+  .wordmark { text-align: center; font-family: var(--display); font-weight: 700; font-size: 46px; letter-spacing: 1px; line-height: 1; text-shadow: 0 4px 14px rgba(0,0,0,.5); margin-top: -10px; }
+  .wordmark span { color: var(--red-hi); }
+
+  /* tabbed panel */
+  .tabbed { position: relative; margin-top: 44px; }
+  .tab { position: absolute; left: 36px; top: -44px; height: 46px; padding: 0 16px; display: flex; align-items: center; gap: 10px; background: var(--shell);
+    border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; font-family: var(--display); font-weight: 600; font-size: 26px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .tab svg { width: 30px; height: 18px; fill: none; stroke: #fff; stroke-width: 2.4; }
+
+  /* raised buttons */
+  .raised { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 60px; padding: 0 20px;
+    border-radius: 12px; background: linear-gradient(180deg, var(--btn-top), var(--btn-bot)); border: 1px solid rgba(255,255,255,.1);
+    box-shadow: inset 0 1px 0 var(--btn-hi), 0 4px 10px rgba(0,0,0,.35); font-family: var(--display); font-weight: 600; font-size: 28px; color: #fff; text-align: left;
+    transition: transform .12s, filter .15s, box-shadow .15s; }
+  .raised:hover { filter: brightness(1.15); transform: translateY(-2px); box-shadow: inset 0 1px 0 var(--btn-hi), 0 8px 18px rgba(0,0,0,.4); }
+  .raised:active { transform: translateY(1px); filter: brightness(.95); }
+  .raised svg { width: 28px; height: 28px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .raised.icon { justify-content: center; padding: 0; }
+  .raised.red { background: linear-gradient(180deg, var(--red-hi), var(--red)); border-color: rgba(255,255,255,.18); }
+  .raised .badge { position: absolute; top: -10px; right: -6px; background: var(--red); color: #fff; font-size: 15px; padding: 1px 8px; border-radius: 7px; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .icons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .who { text-align: center; font-family: var(--display); font-size: 19px; color: var(--muted); }
+  .who b { color: var(--ink); font-weight: 600; }
+
+  /* map cards with pictures */
+  .maps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .mapcard { position: relative; text-align: left; padding: 6px 6px 8px; border-radius: 12px; background: linear-gradient(180deg, #3e4152, #31333f); border: 1px solid rgba(255,255,255,.08);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08); display: flex; flex-direction: column; gap: 6px; transition: transform .15s, filter .15s, background .15s; animation: menuin .35s both; }
+  .mapcard:hover:not(:disabled) { transform: translateY(-3px); filter: brightness(1.12); }
+  .mapcard.on { background: linear-gradient(180deg, #6a6d80, #555869); box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 0 0 2px rgba(255,255,255,.35); }
+  .mapcard:disabled { cursor: default; }
+  .mapcard .art { height: 96px; border-radius: 8px; background-size: cover; background-position: center; background-color: #1d2a3a; display: grid; place-items: center; font-size: 40px; overflow: hidden; }
+  .mapcard .art.more { background: repeating-linear-gradient(-30deg, #2b3445 0 18px, #344056 18px 36px); }
+  .mapcard .art.more::after { content: "+"; font-size: 52px; font-weight: 300; color: #fff; }
+  .mapcard b { font-family: var(--display); font-weight: 600; font-size: 26px; line-height: 1; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mapcard span { font-size: 12px; color: var(--muted); padding: 0 6px; line-height: 1.25; }
+  .mapcard .best { color: var(--yellow); font-weight: 700; }
+
+  /* generic buttons used on the other screens */
+  .btns { display: flex; flex-direction: column; gap: 10px; margin: 6px 0; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 22px; border-radius: 12px; font-family: var(--display); font-weight: 600; font-size: 24px;
+    color: #fff; background: linear-gradient(180deg, var(--red-hi), var(--red)); border: 1px solid rgba(255,255,255,.16); box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 4px 10px rgba(0,0,0,.35);
+    transition: transform .12s, filter .15s; }
+  .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+  .btn:active { transform: translateY(1px); }
+  .btn.secondary, .btn.dark { background: linear-gradient(180deg, var(--btn-top), var(--btn-bot)); border-color: rgba(255,255,255,.1); box-shadow: inset 0 1px 0 var(--btn-hi), 0 4px 10px rgba(0,0,0,.35); }
+  .btn.ok { background: linear-gradient(180deg, #4fe082, var(--green)); color: #07210f; }
+  .btn:disabled { filter: grayscale(1) brightness(.6); cursor: not-allowed; transform: none; }
+  .btn.small { min-height: 42px; font-size: 20px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .row .btn { flex: 1; }
+
+  .label { font-family: var(--display); font-size: 17px; font-weight: 600; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; margin: 16px 0 8px; }
+  .seg { display: flex; gap: 4px; background: var(--well); border: 1px solid var(--line); padding: 4px; border-radius: 12px; }
+  .seg button { flex: 1; padding: 7px 6px; border-radius: 9px; font-family: var(--display); font-weight: 600; font-size: 21px; color: var(--muted); transition: background .15s, color .15s; }
+  .seg button:hover:not(:disabled) { color: #fff; }
+  .seg button.on { background: linear-gradient(180deg, var(--btn-top), var(--btn-bot)); color: #fff; box-shadow: inset 0 1px 0 var(--btn-hi); }
+  .seg button:disabled { cursor: default; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+
+  input.code { font-family: var(--display); font-weight: 600; font-size: 28px; letter-spacing: 6px; text-transform: uppercase; text-align: center; width: 160px;
+    padding: 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--well); color: #fff; outline: none; }
+  input.code:focus { border-color: rgba(255,255,255,.4); }
+  .msg { min-height: 1.3em; color: var(--yellow); font-weight: 700; font-size: 14px; }
+
+  /* lobby */
+  .lobby-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .roomcode { font-family: var(--display); font-weight: 700; font-size: 54px; letter-spacing: 8px; color: #fff; line-height: .95; }
+  .roomcode small { display: block; font-size: 16px; letter-spacing: 1.5px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+  #lobbyCount { font-family: var(--display); font-weight: 600; font-size: 24px; color: var(--muted); }
+  .players { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .players li { background: var(--row); border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; gap: 10px; min-height: 44px; font-family: var(--display); font-weight: 600; font-size: 22px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.07); animation: menuin .3s both; }
+  .players li.empty { color: rgba(255,255,255,.28); font-weight: 400; font-size: 19px; background: rgba(40,42,54,.35); box-shadow: none; animation: none; }
+  .players li .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .players li .tagx { margin-left: auto; font-size: 14px; padding: 1px 8px; border-radius: 6px; background: var(--red); color: #fff; }
+  .players li .tagx:empty { display: none; }
+  .players li.me { box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); }
+
+  /* ================= game ================= */
+  #game { position: fixed; inset: 0; z-index: 5; background: #000; overflow: hidden; }
+  /* The embed puts the place name in a box at its top-left: the frame is pushed up so that box is off-screen. */
+  #sv { position: absolute; left: 0; top: -120px; width: 100%; height: calc(100% + 120px); border: 0; display: block; }
+  #svShield { position: absolute; left: 0; top: 0; width: 100%; height: 6px; z-index: 2; }
+
+  #statPanel { position: absolute; top: calc(14px + var(--sat)); right: 14px; z-index: 10; display: flex; border-radius: 14px; overflow: hidden;
+    background: rgba(24,25,33,.78); border: 1px solid var(--line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 8px 24px rgba(0,0,0,.4);
+    animation: dropin .45s cubic-bezier(.2,1.3,.4,1) both; }
+  @keyframes dropin { from { opacity: 0; transform: translateY(-20px); } }
+  #statPanel > div { padding: 7px 18px 8px; display: flex; flex-direction: column; border-left: 1px solid rgba(255,255,255,.08); }
+  #statPanel > div:first-child { border-left: 0; }
+  #statPanel small { font-size: 11px; font-weight: 700; letter-spacing: 1.5px; color: var(--muted); }
+  #statPanel b { font-family: var(--display); font-weight: 600; font-size: 26px; line-height: 1.05; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #statPanel .timer b { color: var(--yellow); }
+  #statPanel .low b { color: var(--red-hi); animation: pulse .8s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .45; } }
+  #guessedChip b { color: var(--green); }
+  .bump b { animation: bump .5s ease; display: inline-block; }
+  @keyframes bump { 30% { transform: scale(1.25); color: var(--green); } }
+
+  #sideBtns { position: absolute; left: 14px; bottom: calc(30px + var(--sab)); z-index: 10; display: flex; flex-direction: column; gap: 10px; }
+  .rbtn { width: 48px; height: 48px; border-radius: 50%; border: 1px solid rgba(255,255,255,.14); background: rgba(24,25,33,.78);
+    display: grid; place-items: center; position: relative; transition: transform .12s, background .15s; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
+  .rbtn svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .rbtn:hover { background: rgba(70,72,88,.9); transform: scale(1.08); }
+  .rbtn:active { transform: scale(.95); }
+  .rbtn[data-tip]:hover::after { content: attr(data-tip); position: absolute; left: 58px; white-space: nowrap; font-size: 13px; font-weight: 700;
+    background: rgba(24,25,33,.92); border: 1px solid var(--line); padding: 6px 10px; border-radius: 8px; }
+
+  #guessWrap { position: absolute; right: 14px; bottom: calc(26px + var(--sab)); z-index: 10; width: 340px; opacity: .85; transition: width .25s cubic-bezier(.2,.9,.3,1), opacity .2s; }
+  #guessWrap:hover, #guessWrap.pinned { opacity: 1; }
+  #guessWrap.size1 { width: min(520px, 50vw); } #guessWrap.size2 { width: min(760px, 70vw); }
+  #guessWrap:hover:not(.size1):not(.size2) { width: min(560px, 52vw); }
+  #guessWrap:hover #guessMap, #guessWrap.pinned #guessMap { height: min(380px, 52vh); }
+  #guessWrap.size1 #guessMap { height: min(380px, 52vh); } #guessWrap.size2 #guessMap { height: min(540px, 66vh); }
+  .map-tools { display: flex; gap: 6px; margin-bottom: 6px; opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; }
+  #guessWrap:hover .map-tools, #guessWrap.pinned .map-tools { opacity: 1; transform: none; }
+  .tbtn { width: 30px; height: 30px; border-radius: 50%; background: rgba(24,25,33,.88); display: grid; place-items: center; transition: background .15s; }
+  .tbtn svg { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .tbtn:hover, .tbtn.on { background: var(--red); }
+  .map-frame { position: relative; overflow: hidden; border-radius: 10px; border: 2px solid rgba(255,255,255,.22); box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+  #guessMap { width: 100%; height: 190px; transition: height .25s cubic-bezier(.2,.9,.3,1); z-index: 0; }
+  #guessMap.leaflet-container { cursor: crosshair; background: #a5bfdd; }
+  #guessBtn { display: block; width: 100%; margin-top: 8px; padding: 9px 12px; border-radius: 99px; font-family: var(--display); font-weight: 600; font-size: 22px; letter-spacing: .5px;
+    background: linear-gradient(180deg, var(--red-hi), var(--red)); color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,.35); transition: transform .08s, filter .15s; }
+  #guessBtn:hover:not(:disabled) { filter: brightness(1.1); }
+  #guessBtn:active:not(:disabled) { transform: translateY(2px); }
+  #guessBtn:disabled { background: rgba(24,25,33,.8); color: rgba(255,255,255,.75); cursor: default; font-size: 15px; letter-spacing: 2px; text-transform: uppercase; font-family: var(--body); font-weight: 700; }
+
+  #intro { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; pointer-events: none; text-align: center; }
+  #intro .in { animation: intro 1.4s ease-out forwards; }
+  #intro small { display: block; font-family: var(--display); font-weight: 600; letter-spacing: 6px; font-size: 26px; text-shadow: 0 2px 10px #000; }
+  #intro b { display: block; font-family: var(--display); font-weight: 700; font-size: clamp(110px, 24vmin, 220px); line-height: .9; color: #fff; text-shadow: 0 6px 30px rgba(0,0,0,.7), 0 0 60px rgba(232,34,46,.6); }
+  @keyframes intro { 0% { transform: scale(1.5); opacity: 0; } 14% { transform: scale(1); opacity: 1; } 75% { opacity: 1; } 100% { transform: scale(.9); opacity: 0; } }
+
+  #loading { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 40%, #2a1c22, var(--bg-solid) 70%); }
+  #loading .wrap { display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; padding: 20px; }
+  #loading .txt { font-family: var(--display); font-weight: 600; font-size: 38px; }
+  #loading .bar { width: 220px; height: 6px; border-radius: 99px; background: rgba(255,255,255,.1); overflow: hidden; }
+  #loading .bar div { height: 100%; width: 40%; border-radius: 99px; background: var(--red-hi); animation: load 1s ease-in-out infinite; }
+  @keyframes load { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  #loading .tip { color: var(--muted); max-width: 380px; }
+
+  #toast { position: fixed; left: 50%; top: calc(84px + var(--sat)); z-index: 95; transform: translateX(-50%); pointer-events: none;
+    background: rgba(24,25,33,.92); border: 1px solid var(--line); color: #fff; padding: 8px 18px; border-radius: 12px; font-family: var(--display); font-weight: 600; font-size: 22px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.4); animation: toast 2.2s ease forwards; max-width: 90vw; }
+  @keyframes toast { 0% { opacity: 0; transform: translate(-50%, -10px); } 10%, 85% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
+
+  /* ================= result ================= */
+  #resultScreen { position: fixed; inset: 0; z-index: 50; background: var(--bg-solid); }
+  #resultMap { position: absolute; inset: 0; z-index: 0; background: #a5bfdd; }
+  .result { position: absolute; z-index: 10; left: 50%; bottom: calc(18px + var(--sab)); transform: translateX(-50%); width: min(660px, calc(100% - 24px));
+    max-height: 62vh; overflow-y: auto; text-align: center; animation: rise .4s cubic-bezier(.2,.9,.3,1.1) both; }
+  @keyframes rise { from { opacity: 0; transform: translate(-50%, 40px); } }
+  .verdict { font-family: var(--display); font-weight: 700; font-size: clamp(34px, 6vmin, 46px); line-height: 1; color: #fff; animation: pop .45s .1s cubic-bezier(.2,1.6,.4,1) both; }
+  @keyframes pop { from { opacity: 0; transform: scale(.5); } }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .stats div { background: var(--row); padding: 8px; border-radius: 12px; box-shadow: inset 0 1px 0 rgba(255,255,255,.07); }
+  .stats small { display: block; font-size: 11px; font-weight: 700; letter-spacing: 1.5px; color: var(--muted); }
+  .stats b { font-family: var(--display); font-weight: 700; font-size: clamp(30px, 5vmin, 40px); font-variant-numeric: tabular-nums; }
+  .stats .pts b { color: var(--yellow); }
+  .meter { height: 10px; border-radius: 99px; background: var(--well); overflow: hidden; margin-top: 12px; }
+  .meter div { height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, var(--red), var(--yellow), var(--green)); background-size: 640px 100%; transition: width 1s cubic-bezier(.2,.9,.2,1); }
+  .standings { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 6px; text-align: left; }
+  .standings li { display: flex; align-items: center; gap: 10px; background: var(--row); padding: 6px 12px; border-radius: 10px; animation: slide .35s both; }
+  @keyframes slide { from { opacity: 0; transform: translateX(20px); } }
+  .standings li.me { box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); }
+  .standings .pos { font-family: var(--display); font-weight: 700; width: 26px; font-size: 21px; color: var(--muted); }
+  .standings .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .standings .nm { font-family: var(--display); font-weight: 600; font-size: 21px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .standings .sub { color: var(--muted); font-size: 13px; }
+  .standings .sc { font-family: var(--display); font-weight: 700; font-size: 23px; color: var(--yellow); min-width: 70px; text-align: right; }
+  .standings .wait { color: var(--muted); font-size: 13px; font-style: italic; }
+  .result .btn { width: 100%; margin-top: 12px; }
+  .waitnote { margin-top: 10px; color: var(--muted); font-size: 14px; }
+  .legend { display: flex; justify-content: center; gap: 14px; margin-top: 8px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; border-radius: 50%; }
+  .draw-line { stroke-dasharray: 3000; stroke-dashoffset: 3000; animation: draw 1s .2s cubic-bezier(.4,0,.2,1) forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+
+  /* ================= summary ================= */
+  .bigscore { font-family: var(--display); font-weight: 700; font-size: clamp(72px, 14vmin, 120px); line-height: .9; color: #fff; text-shadow: 0 6px 30px rgba(0,0,0,.6), 0 0 50px rgba(232,34,46,.45); font-variant-numeric: tabular-nums; }
+  .rankpill { display: inline-block; font-family: var(--display); font-weight: 600; font-size: 24px; letter-spacing: 1px; background: linear-gradient(180deg, var(--red-hi), var(--red)); color: #fff;
+    padding: 2px 16px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,.35); animation: stamp .45s .8s cubic-bezier(.2,1.7,.4,1) both; }
+  @keyframes stamp { from { opacity: 0; transform: scale(2.2) rotate(-6deg); } }
+  .sumgrid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; }
+  #summaryMap { min-height: 340px; z-index: 0; border-radius: 12px; border: 1px solid var(--line); background: #a5bfdd; }
+  .rounds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow-y: auto; }
+  .rounds li { background: var(--row); padding: 8px 12px; border-radius: 10px; cursor: pointer; transition: filter .15s; animation: slide .35s both; }
+  .rounds li:hover { filter: brightness(1.15); }
+  .rounds .top { display: flex; justify-content: space-between; font-family: var(--display); font-weight: 600; font-size: 20px; }
+  .rounds .top span:last-child { font-weight: 700; color: var(--yellow); }
+  .rounds .bar { height: 5px; border-radius: 99px; background: var(--well); margin-top: 6px; overflow: hidden; }
+  .rounds .bar div { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--red), var(--yellow)); }
+
+  /* pins */
+  .pin { background: none; border: 0; }
+  .pin svg { width: 34px; height: 34px; filter: drop-shadow(0 3px 3px rgba(0,0,0,.5)); overflow: visible; }
+  .pin.drop svg { animation: pindrop .45s cubic-bezier(.3,1.7,.5,1) both; transform-origin: 50% 100%; }
+  .pin.late svg { animation-delay: 1s; }
+  @keyframes pindrop { from { opacity: 0; transform: translateY(-36px); } }
+  .pin .nm { position: absolute; left: 50%; top: -18px; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-weight: 800; color: #fff; background: rgba(24,25,33,.88); padding: 1px 6px; border-radius: 4px; }
+  .leaflet-container { font-family: var(--body); }
+  #confetti { position: fixed; inset: 0; z-index: 99; pointer-events: none; }
+
+  @media (max-width: 820px) { .maps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sumgrid { grid-template-columns: 1fr; } #summaryMap { min-height: 240px; } }
+  @media (max-width: 560px) { .grid2, .players, .two { grid-template-columns: 1fr; }
+    #guessWrap { width: 180px; } #guessWrap:hover:not(.size1):not(.size2), #guessWrap.size1, #guessWrap.size2 { width: calc(100vw - 80px); }
+    #statPanel > div { padding: 6px 10px; } #statPanel b { font-size: 19px; } .logo { transform: scale(.8); margin-bottom: -20px; } }
+</style>
+</head>
+<body>
+
+<div id="bg"><iframe id="bgSv" title="" tabindex="-1" aria-hidden="true"></iframe></div>
+
+<!-- ============ Main menu ============ -->
+<section id="mainScreen" class="screen">
+  <div class="menu">
+    <div class="logo" id="logo">
+      <div class="glow"></div>
+      <svg viewBox="0 0 120 150"><defs>
+        <radialGradient id="pg" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#ff6a6f"/><stop offset=".55" stop-color="#e8222e"/><stop offset="1" stop-color="#a5111a"/></radialGradient>
+        <radialGradient id="dg" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#ff5a60"/><stop offset="1" stop-color="#c3141e"/></radialGradient></defs>
+        <path d="M60 4C30 4 8 26 8 55c0 36 45 82 49 88a4 4 0 0 0 6 0c4-6 49-52 49-88C112 26 90 4 60 4z" fill="url(#pg)"/>
+        <circle cx="60" cy="55" r="33" fill="#fff"/><circle cx="60" cy="55" r="21" fill="url(#dg)"/>
+        <ellipse cx="44" cy="26" rx="18" ry="9" fill="#fff" opacity=".22" transform="rotate(-25 44 26)"/></svg>
+    </div>
+    <div class="wordmark">Earth <span>Guesser</span></div>
+
+    <div class="tabbed">
+      <div class="tab">Singleplayer <svg viewBox="0 0 30 18"><path d="M15 9c-3-4-5-6-8-6a6 6 0 0 0 0 12c3 0 5-2 8-6zm0 0c3 4 5 6 8 6a6 6 0 0 0 0-12c-3 0-5 2-8 6z"/></svg></div>
+      <div class="shell"><div class="maps" id="homeMaps"></div></div>
+    </div>
+
+    <div class="two">
+      <div class="shell"><button class="raised" id="onlineBtn">Multiplayer <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><circle cx="16.5" cy="9" r="2.6"/><path d="M3 19c.5-3.5 3-5.5 6-5.5s5.5 2 6 5.5M14.5 14.2c2.8-.4 5.6 1.2 6.3 4.8"/></svg></button></div>
+      <div class="shell"><button class="raised" id="howBtn">How to play <svg viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5"/></svg></button></div>
+    </div>
+    <div class="two">
+      <div class="shell"><div class="raised" style="cursor:default;transform:none;filter:none"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" id="meName">Player</span><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg></div></div>
+      <div class="shell icons">
+        <button class="raised icon" id="bestBtn" title="Best scores"><svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4c0 3 2 5 4 5M16 6h4c0 3-2 5-4 5M12 13v4M8 20h8"/></svg></button>
+        <button class="raised icon" id="randomBtn" title="Random map"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.2" fill="#fff"/><circle cx="15" cy="15" r="1.2" fill="#fff"/><circle cx="15" cy="9" r="1.2" fill="#fff"/><circle cx="9" cy="15" r="1.2" fill="#fff"/></svg></button>
+        <button class="raised icon" id="soloBtn" title="Game settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ How to play ============ -->
+<section id="howScreen" class="screen hidden">
+  <div class="menu">
+    <div class="box" style="display:flex;flex-direction:column;gap:12px">
+      <h2>How to play</h2>
+      <p>📍 You're dropped somewhere in Street View. Drag to look around, click the arrows on the road to move.</p>
+      <p>🗺️ Hover the map in the corner to make it big. Zoom and drag it, then click where you think you are.</p>
+      <p>🎯 Press <b>Guess</b>. The closer you are, the more points, up to <b>5,000</b> a round.</p>
+      <p>⟳ Stuck indoors or in the sea? Hit the new-spot button. In solo it's free.</p>
+      <p>🌐 Online: up to 10 players see the same places. Highest total after the last round wins.</p>
+      <div class="btns" style="margin-bottom:0"><button class="btn" data-back="mainScreen">GOT IT</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Solo setup / shared settings ============ -->
+<section id="setupScreen" class="screen hidden">
+  <div class="menu wide">
+    <div class="box">
+      <h2>Choose a map</h2>
+      <div class="maps" id="soloMaps" style="margin-top:14px"></div>
+      <div class="grid2">
+        <div><div class="label">Rounds</div><div class="seg" id="soloRounds"></div></div>
+        <div><div class="label">Time per round</div><div class="seg" id="soloTimer"></div></div>
+      </div>
+      <div class="row" style="margin-top:18px">
+        <button class="btn dark" data-back="mainScreen">BACK</button>
+        <button class="btn" id="soloStart" style="flex:2">START</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Online menu ============ -->
+<section id="onlineScreen" class="screen hidden">
+  <div class="menu">
+    <div class="box" style="display:flex;flex-direction:column;gap:12px;text-align:center;align-items:center">
+      <h2>Play online</h2>
+      <p class="muted">Up to 10 players. Everyone gets the same places.</p>
+      <button class="btn" id="quickBtn" style="width:100%">QUICK MATCH</button>
+      <button class="btn secondary" id="createBtn" style="width:100%">CREATE PRIVATE ROOM</button>
+      <div class="row" style="width:100%;justify-content:center;flex-wrap:nowrap">
+        <input class="code" id="codeIn" maxlength="6" placeholder="CODE" autocomplete="off" spellcheck="false">
+        <button class="btn dark" id="joinBtn" style="flex:1">JOIN</button>
+      </div>
+      <p class="msg" id="onlineMsg"></p>
+      <button class="btn dark small" data-back="mainScreen">BACK</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Lobby ============ -->
+<section id="lobbyScreen" class="screen hidden">
+  <div class="menu wide">
+    <div class="box">
+      <div class="lobby-head">
+        <div class="roomcode"><small id="roomKind">ROOM CODE</small><span id="roomCode">----</span></div>
+        <div class="muted" id="lobbyCount">1 / 10 players</div>
+      </div>
+      <div class="label">Players</div>
+      <ul class="players" id="playerList"></ul>
+      <div class="label">Map <span id="hostOnly" style="letter-spacing:0;text-transform:none;font-weight:600">(the host picks)</span></div>
+      <div class="maps" id="lobbyMaps"></div>
+      <div class="grid2">
+        <div><div class="label">Rounds</div><div class="seg" id="lobbyRounds"></div></div>
+        <div><div class="label">Time per round</div><div class="seg" id="lobbyTimer"></div></div>
+      </div>
+      <p class="msg" id="lobbyMsg" style="margin-top:14px;text-align:center"></p>
+      <div class="row" style="margin-top:8px">
+        <button class="btn dark" id="leaveBtn">LEAVE</button>
+        <button class="btn" id="lobbyStart" style="flex:2">START GAME</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Game ============ -->
+<div id="game" class="hidden">
+  <iframe id="sv" title="Street View" allow="accelerometer; gyroscope; fullscreen"></iframe>
+  <div id="svShield"></div>
+
+  <!-- top right: map / round / score -->
+  <div id="statPanel">
+    <div><small>MAP</small><b id="hudMap">World</b></div>
+    <div><small>ROUND</small><b id="hudRound">1 / 5</b></div>
+    <div id="scoreChip"><small>SCORE</small><b id="hudScore">0</b></div>
+    <div class="hidden timer" id="timerChip"><small>TIME</small><b id="hudTimer">0:00</b></div>
+    <div class="hidden" id="guessedChip"><small>GUESSED</small><b id="hudGuessed">0/0</b></div>
+  </div>
+
+  <!-- bottom left: round buttons -->
+  <div id="sideBtns">
+    <button class="rbtn" id="returnBtn" data-tip="Back to start"><svg viewBox="0 0 24 24"><path d="M5 3v18M6 4h11l-2.5 4 2.5 4H6"/></svg></button>
+    <button class="rbtn" id="skipBtn" data-tip="New spot"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
+    <button class="rbtn" id="quitBtn" data-tip="Quit"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+
+  <!-- bottom right: guess map -->
+  <div id="guessWrap">
+    <div class="map-tools">
+      <button class="tbtn" id="growBtn" title="Bigger map"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
+      <button class="tbtn" id="shrinkBtn" title="Smaller map"><svg viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7"/></svg></button>
+      <button class="tbtn" id="pinToggle" title="Keep map open"><svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v8"/></svg></button>
+      <button class="tbtn" id="worldBtn" title="Whole world"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/></svg></button>
+    </div>
+    <div class="map-frame"><div id="guessMap"></div></div>
+    <button id="guessBtn" disabled>PLACE YOUR PIN ON THE MAP</button>
+  </div>
+  <div id="intro" class="hidden"><div class="in"><small id="introSmall">ROUND</small><b id="introBig">1</b></div></div>
+</div>
+
+<!-- ============ Round result ============ -->
+<div id="resultScreen" class="hidden">
+  <div id="resultMap"></div>
+  <div class="result box">
+    <div class="verdict" id="resVerdict">Nice!</div>
+    <div class="stats">
+      <div><small>DISTANCE</small><b id="resDist">—</b></div>
+      <div class="pts"><small>POINTS</small><b id="resScore">0</b></div>
+    </div>
+    <div class="meter"><div id="resBar"></div></div>
+    <ul class="standings hidden" id="resStandings"></ul>
+    <p class="waitnote hidden" id="resWait"></p>
+    <div class="legend" id="resLegend"></div>
+    <button class="btn" id="nextBtn">NEXT ROUND</button>
+  </div>
+</div>
+
+<!-- ============ Summary ============ -->
+<section id="summaryScreen" class="screen hidden">
+  <div class="menu wide">
+    <div class="box" style="display:flex;flex-direction:column;gap:12px">
+      <div style="text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px">
+        <p class="label" id="sumMapName" style="margin:0">WORLD</p>
+        <div class="bigscore" id="sumTotal">0</div>
+        <p class="muted" id="sumOutOf"></p>
+        <span class="rankpill" id="sumRank">TOURIST</span>
+        <p class="msg" id="sumBest"></p>
+      </div>
+      <div class="sumgrid">
+        <div id="summaryMap"></div>
+        <div>
+          <ul class="standings hidden" id="sumStandings" style="margin:0 0 10px"></ul>
+          <ul class="rounds" id="sumRounds"></ul>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn dark" id="menuBtn">MENU</button>
+        <button class="btn" id="againBtn" style="flex:2">PLAY AGAIN</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="loading" class="hidden"><div class="wrap">
+  <div class="txt" id="loadingTxt">DROPPING YOU IN…</div><div class="bar"><div></div></div><div class="tip" id="loadingTip"></div></div></div>
+<canvas id="confetti"></canvas>
+
+<script>
+/* =========================================================================
+   Earth Guesser. No API key anywhere:
+   - Street View: Google's public embed (maps.google.com ... output=svembed)
+   - Maps: Leaflet with free Esri tiles (no key)
+   - Online: the arcade's realtime server (rt.js, Cloudflare Worker), same as the other games.
+     Online works only on the official arcade site: the server checks the page's origin.
+   ========================================================================= */
+
+// Seeds: [lat, lng, tag]. A round picks one and moves up to ~6 km away; Google snaps to the nearest Street View.
+const SEEDS = [
+  [51.507,-0.128,"eu"],[48.857,2.352,"eu"],[52.52,13.405,"eu"],[40.417,-3.704,"eu"],[41.387,2.17,"eu"],[38.722,-9.139,"eu"],
+  [41.15,-8.61,"eu"],[41.902,12.496,"eu"],[45.464,9.19,"eu"],[52.37,4.895,"eu"],[50.85,4.35,"eu"],[48.208,16.373,"eu"],
+  [50.075,14.437,"eu"],[52.23,21.01,"eu"],[50.06,19.94,"eu"],[47.497,19.04,"eu"],[55.676,12.568,"eu"],[59.329,18.068,"eu"],
+  [59.913,10.752,"eu"],[60.17,24.94,"eu"],[53.35,-6.26,"eu"],[55.953,-3.188,"eu"],[48.137,11.575,"eu"],[53.55,9.99,"eu"],
+  [47.377,8.54,"eu"],[37.98,23.73,"eu"],[44.43,26.1,"eu"],[42.70,23.32,"eu"],[45.81,15.98,"eu"],[46.05,14.51,"eu"],
+  [59.437,24.753,"eu"],[56.95,24.1,"eu"],[54.687,25.28,"eu"],[45.76,4.84,"eu"],[43.296,5.37,"eu"],[37.39,-5.98,"eu"],
+  [40.85,14.27,"eu"],[50.45,30.52,"eu"],[41.01,28.98,"eu"],[53.48,-2.24,"eu"],[51.45,-2.59,"eu"],[50.94,6.96,"eu"],
+  [43.6,1.44,"eu"],[47.22,-1.55,"eu"],[39.47,-0.38,"eu"],[43.26,-2.93,"eu"],[44.49,11.34,"eu"],[43.77,11.25,"eu"],
+  [57.71,11.97,"eu"],[63.43,10.4,"eu"],[64.15,-21.94,"eu"],[47.07,15.44,"eu"],[49.19,16.61,"eu"],[51.11,17.03,"eu"],
+  [48.57,7.75,"eu"],[50.63,3.06,"eu"],[52.37,9.73,"eu"],[51.05,13.74,"eu"],[46.2,6.15,"eu"],[45.44,12.33,"eu"],
+  [38.12,13.36,"eu"],[39.57,2.65,"eu"],[42.88,-8.54,"eu"],[52.08,5.12,"eu"],[54.6,-5.93,"eu"],[65.01,25.47,"eu"],
+  [40.713,-74.006,"us"],[34.05,-118.24,"us"],[41.88,-87.63,"us"],[29.76,-95.37,"us"],[33.45,-112.07,"us"],[47.61,-122.33,"us"],
+  [37.77,-122.42,"us"],[39.74,-104.99,"us"],[25.76,-80.19,"us"],[33.75,-84.39,"us"],[42.36,-71.06,"us"],[30.27,-97.74,"us"],
+  [36.16,-86.78,"us"],[45.52,-122.68,"us"],[44.98,-93.27,"us"],[42.33,-83.05,"us"],[29.95,-90.07,"us"],[40.76,-111.89,"us"],
+  [36.17,-115.14,"us"],[38.9,-77.04,"us"],[39.95,-75.17,"us"],[32.72,-117.16,"us"],[32.78,-96.8,"us"],[39.1,-94.58,"us"],
+  [35.23,-80.84,"us"],[35.08,-106.65,"us"],[38.58,-121.49,"us"],[43.07,-89.4,"us"],[35.47,-97.52,"us"],[27.95,-82.46,"us"],
+  [39.96,-82.99,"us"],[40.44,-79.99,"us"],[21.31,-157.86,"us"],[61.22,-149.9,"us"],[46.87,-113.99,"us"],[32.22,-110.97,"us"],
+  [41.26,-95.94,"us"],[38.25,-85.76,"us"],[35.15,-90.05,"us"],[32.08,-81.09,"us"],[44.48,-73.21,"us"],[43.62,-116.2,"us"],
+  [46.81,-100.78,"us"],[41.14,-104.82,"us"],[31.76,-106.49,"us"],[37.69,-97.34,"us"],[33.52,-86.8,"us"],[43.05,-76.15,"us"],
+  [43.65,-79.38,"na"],[45.5,-73.57,"na"],[49.28,-123.12,"na"],[51.05,-114.07,"na"],[45.42,-75.69,"na"],[46.81,-71.21,"na"],
+  [53.55,-113.49,"na"],[44.65,-63.58,"na"],[49.9,-97.14,"na"],[52.13,-106.67,"na"],
+  [19.43,-99.13,"la"],[20.67,-103.35,"la"],[25.69,-100.32,"la"],[21.16,-86.85,"la"],[4.71,-74.07,"la"],[6.24,-75.58,"la"],
+  [-12.05,-77.04,"la"],[-13.53,-71.97,"la"],[-33.45,-70.67,"la"],[-34.6,-58.38,"la"],[-31.42,-64.18,"la"],[-34.9,-56.16,"la"],
+  [-23.55,-46.63,"la"],[-22.91,-43.17,"la"],[-25.43,-49.27,"la"],[-19.92,-43.94,"la"],[-15.79,-47.88,"la"],[-30.03,-51.23,"la"],
+  [-8.05,-34.9,"la"],[-0.18,-78.47,"la"],[9.93,-84.08,"la"],[14.63,-90.51,"la"],[-16.5,-68.15,"la"],[-25.28,-57.63,"la"],
+  [-41.13,-71.31,"la"],[18.47,-69.9,"la"],[-3.73,-38.52,"la"],[-12.97,-38.5,"la"],[20.97,-89.62,"la"],[-32.89,-68.84,"la"],
+  [37.57,126.98,"as"],[35.18,129.08,"as"],[25.03,121.56,"as"],[22.63,120.3,"as"],[13.76,100.5,"as"],[18.79,98.98,"as"],
+  [3.14,101.69,"as"],[1.35,103.82,"as"],[-6.2,106.85,"as"],[-8.65,115.22,"as"],[-7.8,110.36,"as"],[14.6,120.98,"as"],
+  [10.32,123.89,"as"],[10.82,106.63,"as"],[21.03,105.85,"as"],[28.61,77.21,"as"],[19.08,72.88,"as"],[12.97,77.59,"as"],
+  [27.72,85.32,"as"],[23.81,90.41,"as"],[32.08,34.78,"as"],[25.2,55.27,"as"],[22.32,114.17,"as"],[6.93,79.86,"as"],
+  [43.24,76.95,"as"],[41.72,44.79,"as"],[36.35,127.38,"as"],[5.41,100.33,"as"],[16.05,108.2,"as"],[31.95,35.93,"as"],
+  [35.68,139.69,"jp"],[34.69,135.5,"jp"],[35.01,135.77,"jp"],[43.06,141.35,"jp"],[33.59,130.4,"jp"],[35.18,136.91,"jp"],
+  [34.39,132.46,"jp"],[38.27,140.87,"jp"],[36.56,136.66,"jp"],[26.21,127.68,"jp"],[31.6,130.56,"jp"],[36.65,138.18,"jp"],
+  [34.69,133.92,"jp"],[33.84,132.77,"jp"],[39.72,140.1,"jp"],[37.9,139.02,"jp"],[34.97,138.38,"jp"],[32.75,129.88,"jp"],
+  [-33.87,151.21,"oc"],[-37.81,144.96,"oc"],[-27.47,153.03,"oc"],[-31.95,115.86,"oc"],[-34.93,138.6,"oc"],[-42.88,147.33,"oc"],
+  [-35.28,149.13,"oc"],[-12.46,130.84,"oc"],[-19.26,146.82,"oc"],[-36.85,174.76,"oc"],[-41.29,174.78,"oc"],[-43.53,172.64,"oc"],
+  [-45.03,168.66,"oc"],[-37.79,175.28,"oc"],[-16.92,145.77,"oc"],[-23.7,133.88,"oc"],[-32.93,151.78,"oc"],[-45.87,170.5,"oc"],
+  [-33.92,18.42,"af"],[-26.2,28.05,"af"],[-29.86,31.02,"af"],[-25.75,28.19,"af"],[-1.29,36.82,"af"],[0.35,32.58,"af"],
+  [5.6,-0.19,"af"],[6.52,3.38,"af"],[-6.79,39.21,"af"],[-1.94,30.06,"af"],[30.04,31.24,"af"],[31.63,-8.0,"af"],
+  [33.57,-7.59,"af"],[36.8,10.18,"af"],[-22.56,17.08,"af"],[14.69,-17.44,"af"],[-24.65,25.91,"af"],[9.03,38.74,"af"],
+  [-33.96,25.6,"af"],[-29.12,26.21,"af"],[-3.37,36.68,"af"],[0.52,35.27,"af"],
+];
+
+const REGIONS = {
+  world:   { name: "World", emoji: "🌍", desc: "Anywhere on Earth", tags: ["eu","us","na","la","as","jp","oc","af"], view: [[20, 0], 1], scale: 2000 },
+  europe:  { name: "Europe", emoji: "🏰", desc: "Lisbon to Lapland", tags: ["eu"], view: [[50, 12], 3], scale: 700 },
+  usa:     { name: "USA", emoji: "🗽", desc: "Coast to coast", tags: ["us"], view: [[39, -97], 3], scale: 1000 },
+  namer:   { name: "N. America", emoji: "🍁", desc: "USA and Canada", tags: ["us","na"], view: [[44, -98], 2.5], scale: 1100 },
+  latam:   { name: "Latin America", emoji: "🌮", desc: "Mexico to Patagonia", tags: ["la"], view: [[-10, -70], 2], scale: 1200 },
+  asia:    { name: "Asia", emoji: "🏯", desc: "Seoul to Sri Lanka", tags: ["as","jp"], view: [[20, 105], 2], scale: 1400 },
+  oceania: { name: "Down Under", emoji: "🦘", desc: "Australia & NZ", tags: ["oc"], view: [[-32, 152], 3], scale: 800 },
+  japan:   { name: "Japan", emoji: "🗾", desc: "Okinawa to Hokkaido", tags: ["jp"], view: [[36, 137], 5], scale: 300 },
+};
+const ROUND_OPTS = [3, 5, 10];
+const TIMER_OPTS = [[0, "∞"], [30, "30s"], [60, "1m"], [120, "2m"], [300, "5m"]];
+const COLORS = ["#c8ff3c", "#22d3ee", "#ef4444", "#4ade80", "#a78bfa", "#fb923c", "#f472b6", "#60a5fa", "#facc15", "#2dd4bf"];
+const TIPS = [
+  "Cars drive on the left in the UK, Japan, Australia, South Africa, Thailand and more.",
+  "Bollards, road lines and poles change a lot from country to country.",
+  "Look at the sun: in the southern hemisphere it sits to the north.",
+  "Shop signs and number plates give away the language fast.",
+  "Yellow centre lines are common in the Americas; white in most of Europe.",
+  "Stuck indoors or in the sea? Hit ⟳ for a new spot.",
+];
+const MAX = 5000, MAX_PLAYERS = 10;
+const TILE = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
+const TILE_DARK = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}";
+const TILE_ATTR = 'Tiles &copy; <a href="https://www.esri.com/">Esri</a>, HERE, Garmin, &copy; OpenStreetMap contributors';
+const $ = (id) => document.getElementById(id);
+
+/* ---------------- player name (no prompt: the Arcade account name, or a saved random one) ---------------- */
+const cleanName = (n) => String(n || "").replace(/[^A-Za-z0-9_ .'-]/g, "").trim().slice(0, 16);
+function myName() {
+  try {
+    const a = JSON.parse(localStorage.getItem("arcade-acct") || "null"); if (a && a.name) return cleanName(a.name);
+    const l = JSON.parse(localStorage.getItem("arcade-local") || "null"); if (l && l.name) return cleanName(l.name);
+  } catch (_) {}
+  let n = localStorage.getItem("earthguess.name");
+  if (!n) { n = "Explorer " + Math.floor(10 + Math.random() * 90); localStorage.setItem("earthguess.name", n); }
+  return n;
+}
+$("meName").textContent = myName();
+
+/* ---------------- state ---------------- */
+const game = {
+  online: false,
+  cfg: { region: "world", rounds: 5, timer: 0 },
+  spots: [], round: 0, mine: [], current: null, guess: null, timerId: null, timeLeft: 0, busy: false,
+};
+const best = JSON.parse(localStorage.getItem("earthguess.best") || "{}");
+
+/* ---------------- screens ---------------- */
+const SCREENS = ["mainScreen", "howScreen", "setupScreen", "onlineScreen", "lobbyScreen", "game", "resultScreen", "summaryScreen"];
+const MENU_SCREENS = ["mainScreen", "howScreen", "setupScreen", "onlineScreen", "lobbyScreen", "summaryScreen"];
+function show(id) {
+  SCREENS.forEach(s => $(s).classList.toggle("hidden", s !== id));
+  $("bg").classList.toggle("hidden", !MENU_SCREENS.includes(id));
+  bgRunning = MENU_SCREENS.includes(id);
+  const m = $(id).querySelector(".menu");
+  if (m) { m.style.animation = "none"; m.offsetHeight; m.style.animation = ""; }
+}
+document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => show(b.dataset.back));
+function loading(on, txt) {
+  $("loading").classList.toggle("hidden", !on);
+  if (txt) $("loadingTxt").textContent = txt;
+  if (on) $("loadingTip").textContent = "Tip: " + TIPS[Math.floor(Math.random() * TIPS.length)];
+}
+function toast(text) {
+  document.querySelectorAll("#toast").forEach(x => x.remove());
+  const t = document.createElement("div"); t.id = "toast"; t.textContent = text;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2300);
+}
+
+/* ---------------- menu background: a blurred, random Street View ---------------- */
+let bgRunning = true;
+function newBackground() {
+  const sp = pickSpot(REGIONS.world.tags);
+  $("bgSv").src = `https://maps.google.com/maps?layer=c&cbll=${sp.lat},${sp.lng}&cbp=11,${sp.h},0,0,0&hl=en&output=svembed`;
+}
+setTimeout(newBackground, 50);
+
+/* logo sparks */
+for (let i = 0; i < 10; i++) {
+  const sp = document.createElement("i"); sp.className = "spark";
+  const a = Math.random() * Math.PI * 2, d = 70 + Math.random() * 70;
+  sp.style.left = (75 + Math.cos(a) * 30) + "px"; sp.style.top = (90 + Math.sin(a) * 30) + "px";
+  sp.style.setProperty("--dx", Math.cos(a) * d + "px"); sp.style.setProperty("--dy", Math.sin(a) * d - 30 + "px");
+  sp.style.animationDelay = (-Math.random() * 4) + "s"; sp.style.animationDuration = (3 + Math.random() * 2) + "s";
+  $("logo").appendChild(sp);
+}
+
+/* ---------------- settings widgets (used by solo setup and the lobby) ---------------- */
+function mapCards(el, onPick) {
+  el.innerHTML = "";
+  Object.entries(REGIONS).forEach(([id, r], i) => {
+    const b = document.createElement("button");
+    b.className = "mapcard"; b.dataset.id = id; b.style.animationDelay = (i * 35) + "ms";
+    b.innerHTML = `<div class="art" style="background-image:url('${cardArt(r)}')"></div><b>${r.name}</b><span>${r.desc}</span>` + (best[id] ? `<span class="best">★ Best ${best[id].score.toLocaleString()}</span>` : "");
+    b.onclick = () => onPick(id);
+    el.appendChild(b);
+  });
+}
+// Picture for a map card: one satellite tile (Esri World Imagery, no key) over the region's centre.
+function cardArt(r) {
+  const [[lat, lng], z0] = r.view, z = Math.max(1, Math.min(6, Math.round(z0)));
+  const n = 2 ** z, x = Math.floor((lng + 180) / 360 * n), rad = lat * Math.PI / 180;
+  const y = Math.floor((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * n);
+  return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+}
+function homeMaps() {
+  const el = $("homeMaps"); el.innerHTML = "";
+  ["world", "europe", "usa"].forEach((id, i) => {
+    const r = REGIONS[id], b = document.createElement("button");
+    b.className = "mapcard" + (i === 0 ? " on" : ""); b.style.animationDelay = (i * 50) + "ms";
+    b.innerHTML = `<div class="art" style="background-image:url('${cardArt(r)}')"></div><b>${r.name}</b>`;
+    b.onclick = () => { soloCfg.region = id; startSolo(); };
+    el.appendChild(b);
+  });
+  const m = document.createElement("button");
+  m.className = "mapcard"; m.style.animationDelay = "150ms";
+  m.innerHTML = `<div class="art more"></div><b>More maps</b>`;
+  m.onclick = () => { buildSolo(); show("setupScreen"); };
+  el.appendChild(m);
+}
+function segButtons(el, opts, onPick) {
+  el.innerHTML = "";
+  opts.forEach(o => {
+    const [v, label] = Array.isArray(o) ? o : [o, String(o)];
+    const b = document.createElement("button"); b.dataset.v = v; b.textContent = label;
+    b.onclick = () => onPick(v); el.appendChild(b);
+  });
+}
+function paintSettings(prefix, cfg, editable) {
+  document.querySelectorAll(`#${prefix}Maps .mapcard`).forEach(c => { c.classList.toggle("on", c.dataset.id === cfg.region); c.disabled = !editable; });
+  document.querySelectorAll(`#${prefix}Rounds button`).forEach(b => { b.classList.toggle("on", +b.dataset.v === cfg.rounds); b.disabled = !editable; });
+  document.querySelectorAll(`#${prefix}Timer button`).forEach(b => { b.classList.toggle("on", +b.dataset.v === cfg.timer); b.disabled = !editable; });
+}
+const soloCfg = { region: "world", rounds: 5, timer: 0 };
+function buildSolo() {
+  mapCards($("soloMaps"), (id) => { soloCfg.region = id; paintSettings("solo", soloCfg, true); });
+  segButtons($("soloRounds"), ROUND_OPTS, (v) => { soloCfg.rounds = v; paintSettings("solo", soloCfg, true); });
+  segButtons($("soloTimer"), TIMER_OPTS, (v) => { soloCfg.timer = v; paintSettings("solo", soloCfg, true); });
+  paintSettings("solo", soloCfg, true);
+}
+buildSolo();
+$("soloBtn").onclick = () => { buildSolo(); show("setupScreen"); };
+$("howBtn").onclick = () => show("howScreen");
+function startSolo() { startGame({ online: false, cfg: { ...soloCfg }, spots: makeSpots(soloCfg) }); }
+$("soloStart").onclick = () => startSolo();
+$("randomBtn").onclick = () => { const ids = Object.keys(REGIONS); soloCfg.region = ids[Math.floor(Math.random() * ids.length)]; toast(REGIONS[soloCfg.region].emoji + " " + REGIONS[soloCfg.region].name); startSolo(); };
+$("bestBtn").onclick = () => {
+  const lines = Object.entries(best).map(([id, b]) => `${REGIONS[id] ? REGIONS[id].name : id}: ${b.score.toLocaleString()}`);
+  toast(lines.length ? "Best: " + lines.join(" · ") : "No scores yet. Go play!");
+};
+homeMaps();
+
+/* ---------------- maps ---------------- */
+function makeMap(el) {
+  const m = L.map(el, { worldCopyJump: true, minZoom: 1, zoomSnap: 0.5 });
+  L.tileLayer(TILE, { attribution: TILE_ATTR, maxZoom: 19 }).addTo(m);
+  m.attributionControl.setPrefix(false);
+  m.setView([20, 0], 1);
+  return m;
+}
+function pinIcon(color, opts = {}) {
+  const { cls = "", name = "" } = opts;
+  return L.divIcon({
+    className: "pin " + cls, iconSize: [34, 34], iconAnchor: [17, 32],
+    html: (name ? `<span class="nm">${name.replace(/</g, "&lt;")}</span>` : "") +
+      `<svg viewBox="0 0 24 24"><path fill="${color}" stroke="#10131a" stroke-width="1.3" d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7z"/><circle cx="12" cy="9" r="2.7" fill="#10131a"/></svg>`,
+  });
+}
+const flagIcon = (cls = "") => L.divIcon({ className: "pin " + cls, iconSize: [34, 34], iconAnchor: [6, 32],
+  html: `<svg viewBox="0 0 24 24"><path d="M5 2v20" stroke="#10131a" stroke-width="2.4"/><path d="M6 3h13l-3 4.5 3 4.5H6z" fill="#ef4444" stroke="#10131a" stroke-width="1.2"/></svg>` });
+const line = (a, b, color = "#10131a", animate = true) => L.polyline([a, b], { color, weight: 3, opacity: .85, dashArray: animate ? null : "6 8", className: animate ? "draw-line" : "" });
+
+const guessMap = makeMap("guessMap");
+let guessMarker = null;
+guessMap.on("click", (e) => placeGuess(e.latlng.wrap()));
+$("guessWrap").addEventListener("transitionend", () => guessMap.invalidateSize());
+const resultMap = makeMap("resultMap"), summaryMap = makeMap("summaryMap");
+const resultLayer = L.layerGroup().addTo(resultMap), summaryLayer = L.layerGroup().addTo(summaryMap);
+
+/* ---------------- spots + Street View ---------------- */
+function pickSpot(tags) {
+  const pool = SEEDS.filter(s => tags.includes(s[2]));
+  const [lat, lng] = pool[Math.floor(Math.random() * pool.length)];
+  const ang = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * 0.06;
+  return { lat: +(lat + Math.sin(ang) * d).toFixed(5), lng: +(lng + Math.cos(ang) * d / Math.cos(lat * Math.PI / 180)).toFixed(5), h: Math.floor(Math.random() * 360) };
+}
+const makeSpots = (cfg) => Array.from({ length: cfg.rounds }, () => pickSpot(REGIONS[cfg.region].tags));
+const svUrl = (s) => `https://maps.google.com/maps?layer=c&cbll=${s.lat},${s.lng}&cbp=11,${s.h},0,0,0&hl=en&output=svembed`;
+function loadSpot(spot) {
+  return new Promise((resolve) => {
+    let done = false; const fin = () => { if (!done) { done = true; resolve(); } };
+    $("sv").onload = () => setTimeout(fin, 900);
+    setTimeout(fin, 6000);
+    $("sv").src = svUrl(spot);
+  });
+}
+
+/* ---------------- game flow (solo and online share this) ---------------- */
+function startGame({ online, cfg, spots }) {
+  if (game.busy) return;           // a round is already loading
+  game.online = online; game.cfg = cfg; game.spots = spots;
+  game.round = 0; game.mine = [];
+  $("skipBtn").classList.toggle("hidden", online);   // everyone online must see the same place
+  $("guessedChip").classList.toggle("hidden", !online);
+  nextRound();
+}
+async function nextRound() {
+  if (game.busy) return;
+  game.round++;
+  if (game.round > game.cfg.rounds) return showSummary();
+  game.busy = true;
+  const region = REGIONS[game.cfg.region];
+  game.current = { ...game.spots[game.round - 1] };
+  game.guess = null;
+  loading(true, "DROPPING YOU IN…");
+  show("game");
+  await loadSpot(game.current);
+  if (guessMarker) { guessMarker.remove(); guessMarker = null; }
+  guessMap.invalidateSize();
+  guessMap.setView(region.view[0], region.view[1]);
+  $("guessBtn").disabled = true; $("guessBtn").textContent = "PLACE YOUR PIN ON THE MAP";
+  $("hudMap").textContent = region.name;
+  $("hudRound").textContent = `${game.round} / ${game.cfg.rounds}`;
+  $("hudScore").textContent = totalOf(game.mine).toLocaleString();
+  if (game.online) net.updateGuessed();
+  loading(false);
+  game.busy = false;
+  $("introSmall").textContent = game.round === game.cfg.rounds ? "FINAL ROUND" : "ROUND";
+  $("introBig").textContent = game.round;
+  $("intro").classList.remove("hidden");
+  const inn = $("intro").querySelector(".in"); inn.style.animation = "none"; inn.offsetHeight; inn.style.animation = "";
+  setTimeout(() => $("intro").classList.add("hidden"), 1400);
+  startTimer();
+}
+async function skipSpot() {
+  if (game.busy || game.online) return;
+  game.busy = true;
+  game.current = pickSpot(REGIONS[game.cfg.region].tags);
+  game.spots[game.round - 1] = game.current;
+  loading(true, "FINDING A NEW SPOT…");
+  await loadSpot(game.current);
+  loading(false); game.busy = false;
+  toast("New spot!");
+}
+function placeGuess(latlng) {
+  if ($("game").classList.contains("hidden")) return;
+  game.guess = { lat: latlng.lat, lng: latlng.lng };
+  if (guessMarker) guessMarker.remove();
+  guessMarker = L.marker(latlng, { icon: pinIcon(COLORS[0], { cls: "drop" }) }).addTo(guessMap);
+  $("guessBtn").disabled = false; $("guessBtn").textContent = "GUESS";
+}
+$("guessBtn").onclick = () => submitGuess();
+$("returnBtn").onclick = () => { if (game.current && !game.busy) { $("sv").src = svUrl(game.current); toast("Back to where you started"); } };
+$("skipBtn").onclick = () => skipSpot();
+$("quitBtn").onclick = () => quitGame();
+$("pinToggle").onclick = () => { const p = $("guessWrap").classList.toggle("pinned"); $("pinToggle").classList.toggle("on", p); setTimeout(() => guessMap.invalidateSize(), 280); };
+let mapSize = 0;
+function setMapSize(n) { mapSize = Math.max(0, Math.min(2, n)); const w = $("guessWrap"); w.classList.remove("size1", "size2"); if (mapSize) w.classList.add("size" + mapSize); setTimeout(() => guessMap.invalidateSize(), 280); }
+$("growBtn").onclick = () => setMapSize(mapSize + 1);
+$("shrinkBtn").onclick = () => setMapSize(mapSize - 1);
+$("worldBtn").onclick = () => guessMap.setView([20, 0], 1);
+document.addEventListener("keydown", (e) => {
+  if (e.target && e.target.tagName === "INPUT") return;
+  if (e.key !== " " && e.key !== "Enter") return;
+  if (!$("game").classList.contains("hidden") && game.guess) { e.preventDefault(); submitGuess(); }
+  else if (!$("resultScreen").classList.contains("hidden") && !$("nextBtn").disabled) { e.preventDefault(); $("nextBtn").click(); }
+});
+function quitGame() {
+  clearInterval(game.timerId);
+  $("sv").src = "about:blank";
+  if (game.online) { net.leave(); show("onlineScreen"); } else show("mainScreen");
+}
+
+/* ---------------- timer ---------------- */
+function startTimer() {
+  clearInterval(game.timerId);
+  const t = game.cfg.timer;
+  $("timerChip").classList.toggle("hidden", !t);
+  if (!t) return;
+  game.timeLeft = t; renderTimer();
+  game.timerId = setInterval(() => {
+    game.timeLeft--; renderTimer();
+    if (game.timeLeft <= 0) { clearInterval(game.timerId); submitGuess(); }
+  }, 1000);
+}
+function renderTimer() {
+  const m = Math.floor(game.timeLeft / 60), s = game.timeLeft % 60;
+  $("hudTimer").textContent = `${m}:${String(s).padStart(2, "0")}`;
+  $("timerChip").classList.toggle("low", game.timeLeft <= 10);
+}
+
+/* ---------------- scoring ---------------- */
+function haversineKm(a, b) {
+  const R = 6371, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const scoreFor = (km, scale) => km < 0.15 ? MAX : Math.round(MAX * Math.exp(-km / scale));
+const totalOf = (arr) => arr.reduce((s, r) => s + (r ? r.score : 0), 0);
+function fmtDist(km) {
+  if (km == null) return "—";
+  if (km < 1) return `${Math.round(km * 1000)} m`;
+  if (km < 100) return `${km.toFixed(1)} km`;
+  return `${Math.round(km).toLocaleString()} km`;
+}
+function verdict(score) {
+  if (score >= 4950) return "BULLSEYE!";
+  if (score >= 4500) return "INCREDIBLE!";
+  if (score >= 3500) return "GREAT GUESS!";
+  if (score >= 2000) return "NOT BAD";
+  if (score >= 500) return "GETTING WARM";
+  return "WAY OFF";
+}
+function submitGuess() {
+  if ($("game").classList.contains("hidden") || game.busy) return;
+  clearInterval(game.timerId);
+  const actual = { lat: game.current.lat, lng: game.current.lng };
+  let km = null, score = 0;
+  if (game.guess) { km = haversineKm(game.guess, actual); score = scoreFor(km, REGIONS[game.cfg.region].scale); }
+  game.mine[game.round - 1] = { km, score, guess: game.guess, actual };
+  $("sv").src = "about:blank";
+  if (game.online) net.sendGuess(game.round, game.mine[game.round - 1]);
+  showResult(true);
+}
+
+/* ---------------- result screen ---------------- */
+const mapsLink = (p) => `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lng}`;
+const nearLng = (lng, ref) => { while (lng - ref > 180) lng -= 360; while (ref - lng > 180) lng += 360; return lng; };
+function countUp(el, to, ms = 1000, fmt = (v) => Math.round(v).toLocaleString()) {
+  const t0 = performance.now();
+  const step = (t) => { const p = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - p, 3); el.textContent = fmt(to * e); if (p < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+let resultFitted = false;
+function showResult(first) {
+  const r = game.mine[game.round - 1];
+  if (first) {
+    show("resultScreen");
+    resultMap.invalidateSize();
+    resultFitted = false;
+    const v = $("resVerdict");
+    v.textContent = r.guess ? verdict(r.score) : "TIME'S UP!";
+    v.style.animation = "none"; v.offsetHeight; v.style.animation = "";
+    $("resScore").textContent = "0";
+    setTimeout(() => countUp($("resScore"), r.score), 800);
+    if (r.km != null) countUp($("resDist"), r.km, 900, fmtDist); else $("resDist").textContent = "NO PIN";
+    $("resBar").style.width = "0";
+    setTimeout(() => { $("resBar").style.width = (r.score / MAX * 100) + "%"; }, 800);
+    if (r.score >= 4000) setTimeout(() => confetti(r.score >= 4900 ? 200 : 110), 1400);
+    const last = game.round >= game.cfg.rounds;
+    $("nextBtn").textContent = last ? "SEE RESULTS" : "NEXT ROUND";
+  }
+  drawResult(first);
+  if (game.online) net.paintRound(); else { $("resStandings").classList.add("hidden"); $("resWait").classList.add("hidden"); $("nextBtn").disabled = false; }
+}
+function drawResult(animate) {
+  const r = game.mine[game.round - 1];
+  resultLayer.clearLayers();
+  const actual = [r.actual.lat, r.actual.lng], pts = [actual];
+  const guesses = game.online ? net.roundGuesses(game.round) : [{ id: "me", n: "You", c: COLORS[0], g: r }];
+  const legend = [];
+  guesses.forEach(p => {
+    if (!p.g || !p.g.guess) return;
+    const ll = [p.g.guess.lat, nearLng(p.g.guess.lng, r.actual.lng)];
+    pts.push(ll);
+    line(ll, actual, p.c, animate).addTo(resultLayer);
+    L.marker(ll, { icon: pinIcon(p.c, { cls: animate ? "drop" : "", name: game.online ? p.n : "" }) }).addTo(resultLayer);
+  });
+  L.marker(actual, { icon: flagIcon(animate ? "drop late" : ""), zIndexOffset: 500, title: "Open in Google Maps" })
+    .on("click", () => window.open(mapsLink(r.actual), "_blank", "noopener")).addTo(resultLayer);
+  legend.push(`<span><i style="background:${COLORS[0]}"></i>${game.online ? "Guesses" : "Your guess"}</span>`, `<span>🚩 Real spot (click it to open in Google Maps)</span>`);
+  $("resLegend").innerHTML = legend.join("");
+  if (!resultFitted || animate || pts.length !== resultFitted) {
+    if (pts.length > 1) resultMap.fitBounds(pts, { paddingTopLeft: [50, 50], paddingBottomRight: [50, 360], maxZoom: 14, animate: false });
+    else resultMap.setView(actual, 5, { animate: false });
+    resultFitted = pts.length;
+  }
+}
+$("nextBtn").onclick = () => {
+  if (game.online) net.next();
+  else nextRound();
+};
+
+/* ---------------- summary ---------------- */
+function rankFor(pct) {
+  if (pct >= .9) return "GLOBE MASTER";
+  if (pct >= .75) return "PATHFINDER";
+  if (pct >= .55) return "ROAD TRIPPER";
+  if (pct >= .35) return "BACKPACKER";
+  return "TOURIST";
+}
+function showSummary() {
+  show("summaryScreen");
+  const total = totalOf(game.mine), max = game.cfg.rounds * MAX, pct = total / max;
+  const id = game.cfg.region, region = REGIONS[id];
+  $("sumMapName").textContent = `${region.emoji} ${region.name} · ${game.cfg.rounds} rounds${game.online ? " · online" : ""}`;
+  $("sumTotal").textContent = "0"; countUp($("sumTotal"), total, 1300);
+  $("sumOutOf").textContent = `out of ${max.toLocaleString()}`;
+  const rk = $("sumRank"); rk.textContent = rankFor(pct); rk.style.animation = "none"; rk.offsetHeight; rk.style.animation = "";
+
+  const prev = best[id];
+  if (!prev || total > prev.score) {
+    best[id] = { score: total, pct };
+    localStorage.setItem("earthguess.best", JSON.stringify(best));
+    $("sumBest").textContent = prev ? "★ New best on this map! ★" : "★ First score on this map ★";
+    if (prev) setTimeout(() => confetti(220), 1100);
+  } else $("sumBest").textContent = `Your best here: ${prev.score.toLocaleString()}`;
+
+  if (game.online) net.paintFinal(); else $("sumStandings").classList.add("hidden");
+  $("againBtn").textContent = game.online ? (net.isHost() ? "BACK TO LOBBY" : "BACK TO LOBBY") : "PLAY AGAIN";
+
+  setTimeout(() => {
+    summaryMap.invalidateSize();
+    summaryLayer.clearLayers();
+    const pts = [];
+    game.mine.forEach((rd, i) => {
+      if (!rd) return;
+      const actual = [rd.actual.lat, rd.actual.lng]; pts.push(actual);
+      if (rd.guess) {
+        const g = [rd.guess.lat, nearLng(rd.guess.lng, rd.actual.lng)]; pts.push(g);
+        line(g, actual, "#10131a", false).addTo(summaryLayer);
+        L.marker(g, { icon: pinIcon(COLORS[0], { name: String(i + 1) }) }).addTo(summaryLayer);
+      }
+      L.marker(actual, { icon: flagIcon(), zIndexOffset: 100 }).on("click", () => window.open(mapsLink(rd.actual), "_blank", "noopener")).addTo(summaryLayer);
+    });
+    if (pts.length) summaryMap.fitBounds(pts, { padding: [40, 40], maxZoom: 12, animate: false });
+  }, 60);
+
+  $("sumRounds").innerHTML = game.mine.map((rd, i) => `
+    <li data-i="${i}" style="animation-delay:${200 + i * 60}ms">
+      <div class="top"><span>Round ${i + 1} · ${rd && rd.guess ? fmtDist(rd.km) + " away" : "no pin"}</span><span>${(rd ? rd.score : 0).toLocaleString()}</span></div>
+      <div class="bar"><div style="width:${(rd ? rd.score : 0) / MAX * 100}%"></div></div></li>`).join("");
+  $("sumRounds").querySelectorAll("li").forEach(li => li.onclick = () => {
+    const rd = game.mine[+li.dataset.i]; if (!rd) return;
+    const pts = [[rd.actual.lat, rd.actual.lng]];
+    if (rd.guess) pts.push([rd.guess.lat, nearLng(rd.guess.lng, rd.actual.lng)]);
+    summaryMap.fitBounds(pts, { padding: [60, 60], maxZoom: 13 });
+  });
+}
+$("againBtn").onclick = () => {
+  if (game.online) { net.backToLobby(); return; }
+  startGame({ online: false, cfg: { ...game.cfg }, spots: makeSpots(game.cfg) });
+};
+$("menuBtn").onclick = () => { if (game.online) net.leave(); show("mainScreen"); };
+
+/* =========================================================================
+   ONLINE: rooms on the arcade's realtime server (rt.js), like the other games.
+   Presence = the player list: { id, n: name, t: joined at, s: 'lobby' | 'game', cfg (host's settings) }.
+   The host is whoever has been in the room longest. Messages:
+     go  { gid, cfg, spots, ids }   host starts a game; everyone loads the same places
+     g   { gid, r, km, score, lat, lng }   a player's guess for round r
+     nx  { gid, r }                  host moves everyone to round r
+     end { gid }                     host shows the final standings
+   ========================================================================= */
+const net = (() => {
+  const RT_LIB = "https://noah-and-lars.github.io/projects/rt.js?v=2";
+  const ALPH = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  // Local testing only: ?rt=ws://localhost:8787/ws points rt.js at a local server. Ignored anywhere but localhost.
+  const qs = new URLSearchParams(location.search);
+  if (qs.get("rt") && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.ARCADE_RT_URL = qs.get("rt");
+  const BASE = "earthguess";
+  const myId = (Math.random().toString(36) + "00000000").slice(2, 10);
+  let client = null, libLoad = null, ch = null, room = null, isPublic = false, me = null, members = [];
+  let gid = null, ids = [], names = {}, guesses = {}, autoT = 0, autoAt = 0;
+
+  function getClient() {
+    if (client) return Promise.resolve(client);
+    try { const A = window.parent !== window && window.parent.ArcadeOnline, c = A && A.client && A.client(); if (c) return Promise.resolve(client = c); } catch (_) {}
+    if (!libLoad) libLoad = new Promise((res, rej) => {
+      if (window.supabase && window.supabase.createClient) return res();
+      const s = document.createElement("script"); s.src = RT_LIB; s.async = true; s.onload = res; s.onerror = () => { libLoad = null; rej(new Error("offline")); };
+      document.head.appendChild(s);
+    });
+    return libLoad.then(() => client || (client = window.supabase.createClient()));
+  }
+  const listMembers = () => {
+    const st = ch ? ch.presenceState() : {}, out = [];
+    for (const k in st) { const m = st[k] && st[k][0]; if (m && typeof m.id === "string") out.push(m); }
+    return out.sort((a, b) => (a.t - b.t) || (a.id < b.id ? -1 : 1));
+  };
+  const host = () => members[0] || null;
+  const isHost = () => !!members[0] && members[0].id === myId;
+  const colorOf = (id) => { const i = ids.indexOf(id); return COLORS[(i < 0 ? members.findIndex(m => m.id === id) : i) % COLORS.length] || COLORS[0]; };
+  function send(event, payload) {
+    if (!ch || ch.state !== "joined") return;
+    try { const p = ch.send({ type: "broadcast", event, payload: Object.assign({ f: myId }, payload) }); if (p && p.catch) p.catch(() => {}); } catch (_) {}
+  }
+  function track() { if (ch && ch.state === "joined") try { const p = ch.track(me); if (p && p.catch) p.catch(() => {}); } catch (_) {} }
+  function set(patch) { Object.assign(me, patch); track(); }
+
+  function drop() {
+    clearTimeout(autoT); autoT = 0;
+    if (ch) { const c = ch; ch = null; try { c.untrack && c.untrack(); } catch (_) {} try { const p = client.removeChannel(c); if (p && p.catch) p.catch(() => {}); } catch (_) {} }
+    members = []; gid = null;
+  }
+  function enter(name) {
+    return new Promise((res, rej) => {
+      drop();
+      room = name;
+      me = { id: myId, n: myName(), t: Date.now(), s: "lobby", cfg: { region: "world", rounds: 5, timer: 120 } };
+      ch = client.channel(BASE + "-" + name, { config: { broadcast: { self: false, ack: false }, presence: { key: myId } } });
+      const c = ch; let done = false;
+      const to = setTimeout(() => { if (!done) { done = true; rej(new Error("offline")); } }, 10000);
+      ch.on("presence", { event: "sync" }, () => {
+        if (c !== ch) return;
+        members = listMembers();
+        const i = members.findIndex(m => m.id === myId);
+        if (i < 0) return;
+        if (!done) { done = true; clearTimeout(to); if (i >= MAX_PLAYERS) { drop(); res("full"); return; } res("ok"); }
+        members = members.slice(0, MAX_PLAYERS);
+        onMembers();
+      });
+      ch.on("broadcast", { event: "go" }, (m) => { if (c === ch) onGo(m.payload || {}); });
+      ch.on("broadcast", { event: "g" }, (m) => { if (c === ch) onGuess(m.payload || {}); });
+      ch.on("broadcast", { event: "nx" }, (m) => { if (c === ch) onNext(m.payload || {}); });
+      ch.on("broadcast", { event: "end" }, (m) => { if (c === ch) onEnd(m.payload || {}); });
+      ch.subscribe((st) => {
+        if (st === "SUBSCRIBED") track();
+        else if ((st === "CHANNEL_ERROR" || st === "TIMED_OUT") && !done) { done = true; clearTimeout(to); rej(new Error("offline")); }
+      });
+    });
+  }
+
+  /* ----- lobby ----- */
+  function buildLobby() {
+    mapCards($("lobbyMaps"), (id) => hostSet({ region: id }));
+    segButtons($("lobbyRounds"), ROUND_OPTS, (v) => hostSet({ rounds: v }));
+    segButtons($("lobbyTimer"), TIMER_OPTS, (v) => hostSet({ timer: v }));
+  }
+  function hostSet(patch) { if (!isHost()) return; set({ cfg: Object.assign({}, me.cfg, patch) }); paintLobby(); }
+  const lobbyCfg = () => (host() && host().cfg) || me.cfg;
+  function paintLobby() {
+    if ($("lobbyScreen").classList.contains("hidden")) return;
+    $("roomKind").textContent = isPublic ? "PUBLIC ROOM" : "ROOM CODE · SHARE IT";
+    $("roomCode").textContent = isPublic ? room.replace("pub", "#") : room.replace(/^r-/, "");
+    $("lobbyCount").textContent = `${members.length} / ${MAX_PLAYERS} players`;
+    const li = [];
+    for (let i = 0; i < MAX_PLAYERS; i++) {
+      const m = members[i];
+      if (!m) { li.push(`<li class="empty">Waiting for a player…</li>`); continue; }
+      const tag = i === 0 ? "HOST" : (m.s === "game" ? "IN GAME" : "");
+      li.push(`<li class="${m.id === myId ? "me" : ""}"><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>${(cleanName(m.n) || "Player").replace(/</g, "&lt;")}${m.id === myId ? " (you)" : ""}<span class="tagx">${tag}</span></li>`);
+    }
+    $("playerList").innerHTML = li.join("");
+    paintSettings("lobby", lobbyCfg(), isHost());
+    $("hostOnly").textContent = isHost() ? "(you're the host: pick one)" : "(the host picks)";
+    const inLobby = members.filter(m => m.s === "lobby").length;
+    const busy = members.some(m => m.s === "game");
+    $("lobbyStart").classList.toggle("hidden", !isHost());
+    $("lobbyStart").disabled = !isHost() || inLobby < 2 || busy;
+    let msg = "";
+    if (busy && me.s === "lobby") msg = "A game is running. You'll play in the next one.";
+    else if (inLobby < 2) msg = isPublic ? "Waiting for another player…" : "Waiting for friends to join. Share the code!";
+    else if (isPublic && autoAt) msg = `Starting in ${Math.max(0, Math.ceil((autoAt - Date.now()) / 1000))}…`;
+    else if (!isHost()) msg = `Waiting for ${cleanName(host().n) || "the host"} to start…`;
+    $("lobbyMsg").textContent = msg;
+  }
+  function onMembers() {
+    if (!$("lobbyScreen").classList.contains("hidden")) paintLobby();
+    if (game.online && gid) { updateGuessed(); if (!$("resultScreen").classList.contains("hidden")) paintRound(); }
+    // public rooms start by themselves 15 s after two players are waiting
+    if (isPublic && isHost()) {
+      const ready = members.filter(m => m.s === "lobby").length >= 2 && !members.some(m => m.s === "game");
+      if (ready && !autoT) { autoAt = Date.now() + 15000; autoT = setTimeout(() => { autoT = 0; autoAt = 0; start(); }, 15000); tickLobby(); }
+      else if (!ready && autoT) { clearTimeout(autoT); autoT = 0; autoAt = 0; }
+    }
+  }
+  function tickLobby() { if (!autoAt) return; paintLobby(); setTimeout(tickLobby, 1000); }
+
+  function start() {
+    if (!isHost()) return;
+    const players = members.filter(m => m.s === "lobby");
+    if (players.length < 2) return;
+    const cfg = Object.assign({}, me.cfg);
+    const p = { gid: myId + "-" + Date.now().toString(36), cfg, spots: makeSpots(cfg), ids: players.map(m => m.id), names: Object.fromEntries(players.map(m => [m.id, cleanName(m.n) || "Player"])) };
+    send("go", p);
+    onGo(Object.assign({ f: myId }, p));
+  }
+  function onGo(p) {
+    if (!p.ids || !p.ids.includes(myId) || !Array.isArray(p.spots)) return;   // not in this game: stay in the lobby
+    if (host() && p.f !== host().id) return;
+    clearTimeout(autoT); autoT = 0; autoAt = 0;
+    gid = p.gid; ids = p.ids; names = p.names || {}; guesses = {};
+    set({ s: "game" });
+    startGame({ online: true, cfg: { region: REGIONS[p.cfg.region] ? p.cfg.region : "world", rounds: p.cfg.rounds | 0 || 5, timer: p.cfg.timer | 0 }, spots: p.spots });
+  }
+  function sendGuess(r, g) {
+    const p = { gid, r, km: g.km, score: g.score, lat: g.guess ? g.guess.lat : null, lng: g.guess ? g.guess.lng : null };
+    send("g", p); onGuess(Object.assign({ f: myId }, p));
+  }
+  function onGuess(p) {
+    if (p.gid !== gid || !ids.includes(p.f)) return;
+    const r = p.r | 0; if (r < 1 || r > game.cfg.rounds) return;
+    (guesses[r] || (guesses[r] = {}))[p.f] = { score: Math.max(0, Math.min(MAX, p.score | 0)), km: typeof p.km === "number" ? p.km : null,
+      guess: typeof p.lat === "number" && typeof p.lng === "number" ? { lat: p.lat, lng: p.lng } : null };
+    updateGuessed();
+    if (!$("resultScreen").classList.contains("hidden") && r === game.round) { drawResult(false); paintRound(); }
+  }
+  const present = () => ids.filter(id => members.some(m => m.id === id));
+  const guessedCount = (r) => present().filter(id => guesses[r] && guesses[r][id]).length;
+  function updateGuessed() {
+    if (!gid) return;
+    $("hudGuessed").textContent = `${guessedCount(game.round)}/${present().length}`;
+    const c = $("guessedChip"); c.classList.remove("bump"); c.offsetHeight; c.classList.add("bump");
+  }
+  const totalFor = (id, upto) => { let s = 0; for (let r = 1; r <= upto; r++) s += (guesses[r] && guesses[r][id] ? guesses[r][id].score : 0); return s; };
+  function roundGuesses(r) { return ids.map(id => ({ id, n: names[id] || "Player", c: colorOf(id), g: guesses[r] && guesses[r][id] })); }
+  function paintRound() {
+    const r = game.round, all = present(), done = guessedCount(r) >= all.length;
+    const rows = ids.map(id => ({ id, n: names[id] || "Player", c: colorOf(id), g: guesses[r] && guesses[r][id], tot: totalFor(id, r), here: all.includes(id) }))
+      .sort((a, b) => b.tot - a.tot);
+    $("resStandings").classList.remove("hidden");
+    $("resStandings").innerHTML = rows.map((p, i) => `<li class="${p.id === myId ? "me" : ""}" style="animation-delay:${i * 40}ms${p.here ? "" : ";opacity:.45"}">
+      <span class="pos">${i + 1}</span><span class="dot" style="background:${p.c}"></span>
+      <span class="nm">${p.n.replace(/</g, "&lt;")}${p.id === myId ? " (you)" : ""}${p.here ? "" : " · left"}</span>
+      ${p.g ? `<span class="sub">+${p.g.score.toLocaleString()} · ${p.g.guess ? fmtDist(p.g.km) : "no pin"}</span>` : `<span class="wait">guessing…</span>`}
+      <span class="sc">${p.tot.toLocaleString()}</span></li>`).join("");
+    const left = all.length - guessedCount(r);
+    $("resWait").classList.remove("hidden");
+    if (!done) $("resWait").textContent = `Waiting for ${left} player${left === 1 ? "" : "s"} to guess…`;
+    else $("resWait").textContent = isHost() ? "Everyone's in!" : `Waiting for ${cleanName(host() && host().n) || "the host"}…`;
+    $("nextBtn").classList.toggle("hidden", !isHost());
+    $("nextBtn").disabled = !done && !forceOk;
+    if (isHost() && !done) armForce();
+  }
+  // the host can move on 30 s after their own guess even if someone is AFK
+  let forceOk = false, forceT = 0, forceRound = 0;
+  function armForce() {
+    if (forceRound === game.round) return;
+    forceRound = game.round; forceOk = false; clearTimeout(forceT);
+    forceT = setTimeout(() => { forceOk = true; if (!$("resultScreen").classList.contains("hidden")) { paintRound(); $("resWait").textContent += " (you can move on now)"; } }, 30000);
+  }
+  function next() {
+    if (!isHost()) return;
+    const r = game.round;
+    if (r >= game.cfg.rounds) { send("end", { gid }); onEnd({ gid, f: myId }); return; }
+    send("nx", { gid, r: r + 1 }); onNext({ gid, r: r + 1, f: myId });
+  }
+  function onNext(p) {
+    if (p.gid !== gid || (host() && p.f !== host().id)) return;
+    const r = p.r | 0; if (r !== game.round + 1) return;
+    forceOk = false;
+    if (!$("game").classList.contains("hidden")) { // still guessing (AFK): count as no pin
+      clearInterval(game.timerId);
+      game.mine[game.round - 1] = { km: null, score: 0, guess: null, actual: { lat: game.current.lat, lng: game.current.lng } };
+      sendGuess(game.round, game.mine[game.round - 1]);
+    }
+    nextRound();
+  }
+  function onEnd(p) {
+    if (p.gid !== gid || (host() && p.f !== host().id)) return;
+    if (!$("game").classList.contains("hidden")) { clearInterval(game.timerId); game.mine[game.round - 1] = { km: null, score: 0, guess: null, actual: { lat: game.current.lat, lng: game.current.lng } }; }
+    game.round = game.cfg.rounds + 1;
+    showSummary();
+  }
+  function paintFinal() {
+    const rows = ids.map(id => ({ id, n: names[id] || "Player", c: colorOf(id), tot: totalFor(id, game.cfg.rounds) })).sort((a, b) => b.tot - a.tot);
+    $("sumStandings").classList.remove("hidden");
+    $("sumStandings").innerHTML = rows.map((p, i) => `<li class="${p.id === myId ? "me" : ""}" style="animation-delay:${300 + i * 70}ms">
+      <span class="pos">${i === 0 ? "🏆" : i + 1}</span><span class="dot" style="background:${p.c}"></span>
+      <span class="nm">${p.n.replace(/</g, "&lt;")}${p.id === myId ? " (you)" : ""}</span><span class="sc">${p.tot.toLocaleString()}</span></li>`).join("");
+    if (rows[0] && rows[0].id === myId && rows.length > 1) setTimeout(() => confetti(260), 900);
+  }
+  function backToLobby() { gid = null; set({ s: "lobby" }); buildLobby(); show("lobbyScreen"); paintLobby(); onMembers(); }
+
+  /* ----- entering rooms ----- */
+  async function withClient(fn) {
+    $("onlineMsg").textContent = "Connecting…";
+    try { await getClient(); return await fn(); }
+    catch (e) { $("onlineMsg").textContent = location.protocol === "file:" || !/noah-and-lars\.github\.io|thearcade\.pages\.dev|localhost|127\.0\.0\.1/.test(location.hostname)
+      ? "Online play works on The Arcade website." : "Couldn't connect. Online play needs an Arcade account."; return null; }
+  }
+  function enterLobby() { game.online = true; $("onlineMsg").textContent = ""; buildLobby(); show("lobbyScreen"); paintLobby(); onMembers(); }
+  async function quick() {
+    await withClient(async () => {
+      for (let n = 1; n <= 20; n++) {
+        if (await enter("pub" + n) === "ok") {
+          if (members.some(m => m.s === "game") && members.length >= MAX_PLAYERS) { drop(); continue; }
+          isPublic = true; enterLobby(); return true;
+        }
+      }
+      $("onlineMsg").textContent = "Every public room is full. Try again soon.";
+    });
+  }
+  async function create() {
+    await withClient(async () => {
+      let code = ""; for (let i = 0; i < 4; i++) code += ALPH[Math.floor(Math.random() * ALPH.length)];
+      await enter("r-" + code); isPublic = false; enterLobby(); return true;
+    });
+  }
+  async function join(code) {
+    code = String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+    if (!code) { $("onlineMsg").textContent = "Type a room code first."; return; }
+    await withClient(async () => {
+      const r = await enter("r-" + code);
+      if (r === "full") { $("onlineMsg").textContent = "That room is full (10 players)."; return; }
+      isPublic = false; enterLobby(); return true;
+    });
+  }
+  function leave() { drop(); game.online = false; room = null; }
+
+  $("quickBtn").onclick = () => quick();
+  $("createBtn").onclick = () => create();
+  $("joinBtn").onclick = () => join($("codeIn").value);
+  $("codeIn").addEventListener("keydown", (e) => { if (e.key === "Enter") join($("codeIn").value); });
+  $("leaveBtn").onclick = () => { leave(); show("onlineScreen"); };
+  $("lobbyStart").onclick = () => start();
+  $("onlineBtn").onclick = () => { $("onlineMsg").textContent = ""; show("onlineScreen"); };
+
+  return { sendGuess, updateGuessed, roundGuesses, paintRound, paintFinal, next, backToLobby, leave, isHost, myId };
+})();
+
+/* ---------------- confetti ---------------- */
+function confetti(n) {
+  const c = $("confetti"), ctx = c.getContext("2d");
+  c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio;
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  const colors = ["#ff5a1f", "#ffc83d", "#c8ff3c", "#38d6ff", "#ffffff"];
+  const parts = Array.from({ length: n }, () => ({ x: innerWidth / 2 + (Math.random() - .5) * 240, y: innerHeight * .6, vx: (Math.random() - .5) * 18, vy: -Math.random() * 18 - 8,
+    s: 7 + Math.random() * 6, r: Math.random() * 6, vr: (Math.random() - .5) * .4, c: colors[Math.floor(Math.random() * colors.length)] }));
+  let f = 0;
+  (function tick() {
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    parts.forEach(p => { p.vy += .5; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s); ctx.restore(); });
+    if (++f < 150) requestAnimationFrame(tick); else ctx.clearRect(0, 0, innerWidth, innerHeight);
+  })();
+}
+</script>
+</body>
+</html>

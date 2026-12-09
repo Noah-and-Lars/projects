@@ -24,6 +24,25 @@ function readSave(key, json) {
 //   stat(): the player's best, read from what the game already saves (the games themselves aren't changed)
 window.GAMES = [
   {
+    id: 'earth-guesser',
+    title: 'Earth Guesser',
+    category: 'Puzzle',
+    tagline: 'Dropped somewhere on Earth in real Street View. Find the clues and pin where you are. Online with up to 10 players.',
+    description: 'Look around real Street View, follow the roads and read the signs, then drop a pin on the world map. The closer you are, the more points, up to 5,000 a round. Pick a map (World, Europe, USA, Asia and more), set the rounds and a timer, or play online where everyone gets the same places.',
+    controls: 'Mouse',
+    keys: [['Drag', 'Look around'], ['Arrows on the road', 'Move'], ['Map (bottom right)', 'Hover to grow, click to pin'], ['Space / Enter', 'Guess · next round']],
+    path: 'earth-guesser/index.html',
+    thumb: 'earth-guesser/thumb.svg',
+    added: '2026-12-09T09:00:00+11:00',
+    updated: '2026-12-09T09:00:00+11:00',
+    // best single-game score on any map (the game keeps one per map in 'earthguess.best')
+    stat() {
+      const b = readSave('earthguess.best', true); if (!b) return null;
+      let top = 0; for (const k in b) if (b[k] && b[k].score > top) top = b[k].score;
+      return top > 0 ? 'Best ' + Math.floor(top).toLocaleString('en-US') : null;
+    },
+  },
+  {
     id: 'mud-rider',
     title: 'MudRider World',
     category: 'Sports',
@@ -532,6 +551,7 @@ window.COMING_SOON = [
 ];
 
 window.NEWS = [
+  { date: '2026-12-09', game: 'earth-guesser', imgs: ['earth-guesser/thumb.svg'], headline: 'Earth Guesser is out', text: 'New game: Earth Guesser. You are dropped somewhere in real Street View: look around, follow the road, then pin where you think you are. Up to 5,000 points a round, 8 maps, and online rooms for up to 10 players who all get the same places.', post: "\ud83c\udf0d NEW GAME: EARTH GUESSER!\n\n\ud83d\udccd Dropped somewhere in real Street View\n\ud83d\uddfa\ufe0f Pin where you think you are\n\ud83c\udfaf Up to 5,000 points a round\n\ud83c\udf10 Online rooms for up to 10 players\n\nHow close can you get? \ud83d\udc47\n\n#EarthGuesser #TheArcade #NewGame" },
   { date: '2026-12-01', game: 'krill-dive', imgs: ['krill-dive/thumb.svg'], headline: 'Krill Dive 1.8: the Christmas Challenge', text: "Krill Dive 1.8: the Christmas Challenge, all December. Press the 🎄 Christmas Challenge button for a dive of seven Christmas prompts picked from 100: Christmas foods, songs and carols, films, Santa's reindeer, decorations, characters, presents and wintry things. The rarer your answer, the deeper you sink, like always. Your best Christmas dive goes on its own 🎄 Christmas board. Christmas prompts never turn up in the daily dive.",
     post: "🎄 KRILL DIVE: THE CHRISTMAS CHALLENGE!\n\n🎁 100 Christmas prompts: foods, carols, films, reindeer, presents and more\n🦐 7 per dive, picked at random every time\n🏆 Your best dive goes on the Christmas board\n\nHow deep can you sink this Christmas?" },
   { date: '2026-12-01', game: 'mile-zero', imgs: ['mile-zero/thumb.jpg'], headline: 'Mile Zero Beta 1.5: Christmas on the road', text: "Mile Zero Beta 1.5: Christmas! All through December the garage and every stop down the road are decorated, with Christmas trees with baubles and gold stars round the lot, piles of presents, snowmen, strings of blinking lights and snow on the ground. Snow falls all around you as you drive.",

@@ -455,6 +455,15 @@ check `npx wrangler deployments status --name arcade-realtime` against the repo:
 
 ## Games
 
+- `earth-guesser/`: Earth Guesser (2026-12-09), guess where you are from real Street View. No API key anywhere: Street View
+  is Google's public embed (`maps.google.com/maps?layer=c&cbll=..&output=svembed`, pushed up 120 px so the place-name box
+  is off-screen), maps are Leaflet with Esri tiles (CARTO tiles need a key since 2026). Rounds pick a seed city from
+  `SEEDS` and move up to ~6 km; Google snaps to the nearest panorama. Online (`net` in the page): rt.js rooms
+  `earthguess-pub<N>` (quick match, starts 15 s after 2 players) and `earthguess-r-<CODE>`, up to 10 players; presence
+  {id, n, t, s, cfg}, host = first in; events go (spots for every round), g (guess), nx (next round), end. Saves:
+  `earthguess.best` (best per map), `earthguess.name`. `?rt=ws://localhost:<port>/ws` points rt.js at a local server
+  (localhost only).
+
 - `rillstone/`: Rillstone (2026-11-27), first-person mining and water automation with 4-player co-op (three.js + Rapier in a
   worker, WebAssembly inlined). The file is a build: source in Noah-and-Lars/projects, branch `claude/serene-darwin-vo71ui`,
   folder `rillstone/` (`node tools/build.mjs` in `rillstone/` writes `rillstone/index.html`; copy it over). Save slots are in
