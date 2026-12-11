@@ -463,6 +463,10 @@ check `npx wrangler deployments status --name arcade-realtime` against the repo:
   n tries, c}}). Online (`net`): rt.js rooms `snakerush-pub<N>` / `snakerush-r-<CODE>`, up to 6 players plus bots; the
   host runs the game and broadcasts 'st' every move (snakes, fruit as `fz` because `f` is the sender id, walls), others
   only send 'in' turns. Speed Rush is left out online so the message rate stays at Normal speed or slower.
+  Look (2026-12-12, the owner's request: its own style, not Earth Guesser's): Lilita One + Nunito, chunky buttons (`.cbtn`),
+  home = live preview board (`drawDemo`: a hard bot plays the picked mode) + mode list; arrow keys pick a mode, Enter plays.
+  Snakes: `SKINS` 0-7 plain (free), 8-13 patterned (`pat` stripes/dots/galaxy/rainbow) unlocked by total daily stars or best
+  score (`need`); `snakerush.seenSkins` drives the red dot on the Snakes button. `lumpTick` moves the eaten-fruit bulge.
 
 - `earth-guesser/`: Earth Guesser (2026-12-09), guess where you are from real Street View. No API key anywhere: Street View
   is Google's public embed (`maps.google.com/maps?layer=c&cbll=..&output=svembed`, pushed up 120 px so the place-name box
