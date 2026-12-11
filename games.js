@@ -24,6 +24,25 @@ function readSave(key, json) {
 //   stat(): the player's best, read from what the game already saves (the games themselves aren't changed)
 window.GAMES = [
   {
+    id: 'snake-rush',
+    title: 'Snake Rush',
+    category: 'Arcade',
+    tagline: 'Classic snake with a twist: 10 modes, your own rules, a new daily challenge every day, and online snake battles for up to 6.',
+    description: 'Steer the snake, eat fruit and grow without crashing. Pick a mode like Portal, Poison or Reverse, or mix your own rules, and chase three stars in the daily challenge. Battle bots or a friend on one keyboard, or up to 6 players online.',
+    controls: 'Keyboard or swipe',
+    keys: [['Arrow keys / W A S D', 'Steer'], ['Swipe', 'Steer on touch screens'], ['Space / P', 'Pause'], ['Esc', 'Leave the game'], ['W A S D + arrows', 'Two players on one keyboard']],
+    path: 'snake-rush/index.html',
+    thumb: 'snake-rush/thumb.svg',
+    added: '2026-12-12T01:00:00+11:00',
+    updated: '2026-12-12T01:00:00+11:00',
+    // best score in any mode (the game keeps one per mode, speed, board and fruit count in 'snakerush.best')
+    stat() {
+      const b = readSave('snakerush.best', true); if (!b) return null;
+      let top = 0; for (const k in b) if (b[k] > top) top = b[k];
+      return top > 0 ? 'Best ' + top : null;
+    },
+  },
+  {
     id: 'earth-guesser',
     title: 'Earth Guesser',
     category: 'Puzzle',
@@ -551,6 +570,7 @@ window.COMING_SOON = [
 ];
 
 window.NEWS = [
+  { date: '2026-12-12', game: 'snake-rush', imgs: ['snake-rush/thumb.svg'], headline: 'Snake Rush is out', text: 'New game: Snake Rush. Classic snake with ten modes (Borderless, Walls, Portal, Poison, Reverse, Speed Rush, Night, Peaceful and your own Custom rules), a new daily challenge every day with up to three stars and a calendar of every day you play, bots and two players on one keyboard, and online battles for up to 6 snakes.', post: "\ud83d\udc0d NEW GAME: SNAKE RUSH!\n\n\ud83c\udf4e 10 modes: Portal, Poison, Reverse, Night and more\n\u2699\ufe0f Mix your own rules in Custom\n\ud83d\udcc5 A new daily challenge every day: get all 3 stars\n\ud83c\udf10 Online snake battles for up to 6\n\nHow long can you get? \ud83d\udc47\n\n#SnakeRush #TheArcade #NewGame" },
   { date: '2026-12-09', game: 'earth-guesser', imgs: ['earth-guesser/thumb.svg'], headline: 'Earth Guesser is out', text: 'New game: Earth Guesser. You are dropped somewhere in real Street View: look around, follow the road, then pin where you think you are. Up to 5,000 points a round, 8 maps, and online rooms for up to 10 players who all get the same places.', post: "\ud83c\udf0d NEW GAME: EARTH GUESSER!\n\n\ud83d\udccd Dropped somewhere in real Street View\n\ud83d\uddfa\ufe0f Pin where you think you are\n\ud83c\udfaf Up to 5,000 points a round\n\ud83c\udf10 Online rooms for up to 10 players\n\nHow close can you get? \ud83d\udc47\n\n#EarthGuesser #TheArcade #NewGame" },
   { date: '2026-12-05', href: 'app/#android', headline: 'Android app 1.0.3: now for Android 4.0.3 and newer', text: "The Android app 1.0.3 installs on Android 4.0.3 and newer (it needed Android 7 before), so older phones and tablets can have The Arcade too. On Android 4 and 5, whose built-in web engine is too old for The Arcade, the app offers to show it with Firefox instead (Firefox must be installed). Already have the Android app? Uninstall it first, then install 1.0.3 from the app page. Log in with your online Arcade account and all your progress is there.",
     post: "\ud83d\udcf2 The Arcade Android app 1.0.3 is out!\n\n\ud83d\udcf1 Works on Android 4.0.3 and newer (it was Android 7+)\n\ud83e\udd8a On Android 4 and 5 it can show The Arcade with Firefox (Firefox must be installed)\n\u26a0\ufe0f Already have the app? Uninstall it first, then install 1.0.3\n\u2601\ufe0f Log in with your online account and all your progress is there\n\n\ud83d\udce5 Get it on the app page" },

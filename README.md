@@ -10,6 +10,7 @@ The Social tab (`social.html`) is the arcade's Instagram: clip the last 30 secon
 
 | Game | Type | Controls |
 |---|---|---|
+| [Snake Rush](snake-rush/) | Snake with 10 modes, custom rules, daily challenges, bots and online battles for up to 6 | Keyboard or touch |
 | [Rillstone](rillstone/) | First-person mining and water-automation sandbox, solo or 4-player co-op | Keyboard + mouse or controller |
 | [Wrecking Shift](wrecking-shift/) | First-person heists in a fully destructible voxel world, plus a city-sized sandbox | Keyboard + mouse or controller |
 | [Snow Rider 3D](snow-rider-3d/) | Endless downhill sledding: dodge trees and rocks, jump obstacles, collect gifts | Keyboard or touch |

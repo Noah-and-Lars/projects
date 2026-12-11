@@ -455,6 +455,15 @@ check `npx wrangler deployments status --name arcade-realtime` against the repo:
 
 ## Games
 
+- `snake-rush/`: Snake Rush (2026-12-12), snake on a canvas, one file. `makeSim`/`step` are the rules for every mode (rule flags
+  wrap, walls, portal, poison, reverse, speedup, ghost, fog, moving, mirror, gold, rocks; MODES are presets, Custom uses the
+  player's flags), `botThink` the bots (BFS to fruit + flood-fill space check). Daily challenges: 20 in `DAILY`, each month
+  shuffled by a seed of the year and month (`monthOrder`) so all 20 come before any repeats; day 21+ starts the order again.
+  Saves: `snakerush.settings`, `.name`, `.best` (key mode|size|speed|fruit), `.daily` ({'YYYY-MM-DD': {b best, s stars,
+  n tries, c}}). Online (`net`): rt.js rooms `snakerush-pub<N>` / `snakerush-r-<CODE>`, up to 6 players plus bots; the
+  host runs the game and broadcasts 'st' every move (snakes, fruit as `fz` because `f` is the sender id, walls), others
+  only send 'in' turns. Speed Rush is left out online so the message rate stays at Normal speed or slower.
+
 - `earth-guesser/`: Earth Guesser (2026-12-09), guess where you are from real Street View. No API key anywhere: Street View
   is Google's public embed (`maps.google.com/maps?layer=c&cbll=..&output=svembed`, pushed up 120 px so the place-name box
   is off-screen), maps are Leaflet with Esri tiles (CARTO tiles need a key since 2026). Rounds pick a seed city from
