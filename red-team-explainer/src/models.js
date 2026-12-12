@@ -83,7 +83,7 @@ export function buildOffice() {
   for (let i = 0; i < 6; i++) put(g, box(0.14, 0.02, 3.2, PAL.concrete), -9 + i * 3.6, 0.01, 11.5);
   // floors, roof, back and side walls
   const floorCols = [PAL.floorLobby, PAL.floorOffice, PAL.floorTop];
-  for (let f = 0; f < 3; f++) put(g, box(W, 0.3, D, floorCols[f]), 0, f * FLOOR_H - 0.15 + 0.001, 0);
+  for (let f = 0; f < 3; f++) put(g, box(W, 0.3, D, floorCols[f]), 0, f * FLOOR_H - 0.15 + 0.03, 0);
   put(g, box(W + 0.6, 0.4, D + 0.6, PAL.wallDark), 0, H3 + 0.2, 0);
   put(g, box(W, H3, 0.3, PAL.wall), 0, H3 / 2, -D / 2);
   for (const sx of [-1, 1]) put(g, box(0.3, H3, D, PAL.wallDark), sx * W / 2, H3 / 2, 0);
@@ -201,7 +201,7 @@ export function buildOffice() {
 export function buildHQ() {
   const g = new THREE.Group();
   g.position.x = HQ_X;
-  put(g, box(13, 0.2, 9.5, PAL.floorTop), 0, -0.1, 0);
+  put(g, box(13, 0.3, 9.5, PAL.floorTop), 0, -0.11, 0);      // top sits 4 cm above the street ground, so the two never fight over the same spot (that causes flicker)
   put(g, box(13, 4.6, 0.3, PAL.charcoal), 0, 2.3, -4.75);
   put(g, box(0.3, 4.6, 9.5, PAL.gear), -6.5, 2.3, 0);
   put(g, box(13, 0.08, 0.06, PAL.red, { emissive: 0.8 }), 0, 0.25, -4.58);            // a red light strip along the wall
