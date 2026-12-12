@@ -1,0 +1,74 @@
+// Draws every frame in a hidden browser and hands the pictures to ffmpeg.
+//
+//   node tools/render.js stills    -> out/stills/*.png   (a few key moments)
+//   node tools/render.js preview   -> out/preview.mp4    (half size, no sound, quick)
+//   node tools/render.js final     -> out/final.mp4      (full size, with out/music.wav if it exists)
+//   node tools/render.js at 12.5   -> out/stills/t_12.50.png (any single moment)
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { FPS, DURATION } from '../src/timeline.js';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const mode = process.argv[2] ?? 'stills';
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.woff2': 'font/woff2', '.png': 'image/png' };
+
+const server = http.createServer((req, res) => {
+  const file = path.join(root, decodeURIComponent(req.url.split('?')[0]));
+  if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
+  fs.createReadStream(file).pipe(res);
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const url = `http://127.0.0.1:${server.address().port}/index.html`;
+
+const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage();
+page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('[page]', m.text()); });
+page.on('pageerror', (e) => console.log('[page error]', e.message));
+await page.goto(url);
+await page.waitForFunction(() => window.ready === true, null, { timeout: 20000 });
+
+const png = (dataUrl) => Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
+fs.mkdirSync(path.join(root, 'out/stills'), { recursive: true });
+
+if (mode === 'anchors') {
+  for (const t of process.argv.slice(3).map(Number)) {
+    const st = await page.evaluate((tt) => window.debugState(tt), t);
+    console.log(t, Object.entries(st.anchors).map(([k, v]) => `${k}:${Math.round(v[0])},${Math.round(v[1])}`).join('  '));
+  }
+} else if (mode === 'stills' || mode === 'at') {
+  const times = mode === 'at' ? process.argv.slice(3).map(Number) : [2.8, 7.2, 12.8, 18.6, 24.4, 30.5, 35.6, 38.2];
+  for (const t of times) {
+    const file = path.join(root, `out/stills/t_${t.toFixed(2)}.png`);
+    fs.writeFileSync(file, png(await page.evaluate((tt) => window.renderTime(tt), t)));
+    console.log('wrote', path.relative(root, file));
+  }
+} else {
+  const preview = mode === 'preview';
+  const outFile = path.join(root, preview ? 'out/preview.mp4' : 'out/final.mp4');
+  const music = path.join(root, 'out/music.wav');
+  const args = ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-'];
+  if (!preview && fs.existsSync(music)) args.push('-i', music, '-c:a', 'aac', '-b:a', '192k', '-shortest');
+  if (preview) args.push('-vf', 'scale=540:960:flags=neighbor', '-crf', '24');
+  else args.push('-crf', process.env.CRF ?? '17', '-preset', 'slow');
+  args.push('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', outFile);
+  const ff = spawn('ffmpeg', args, { stdio: ['pipe', 'inherit', 'inherit'] });
+  const total = Math.round(DURATION * FPS);
+  const started = Date.now();
+  for (let f = 0; f < total; f++) {
+    const buf = png(await page.evaluate(([n, o]) => window.renderFrame(n, o), [f, preview ? { watermark: 'PREVIEW' } : {}]));
+    if (!ff.stdin.write(buf)) await new Promise((r) => ff.stdin.once('drain', r));
+    if (f % 60 === 0) process.stdout.write(`\rframe ${f}/${total}  (${((Date.now() - started) / 1000).toFixed(0)} s)`);
+  }
+  ff.stdin.end();
+  await new Promise((r) => ff.on('close', r));
+  console.log(`\nwrote ${path.relative(root, outFile)}`);
+}
+await browser.close();
+server.close();
