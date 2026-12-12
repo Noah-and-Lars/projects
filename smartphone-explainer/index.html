@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Smartphone explainer</title>
+<style>
+  @font-face { font-family: 'PressStart2P'; src: url('assets/PressStart2P.woff2') format('woff2'); }
+  html, body { margin: 0; background: #0b0b1c; color: #f4f0e2; font-family: sans-serif; }
+  #out { height: 96vh; image-rendering: pixelated; display: block; margin: 2vh auto 0; }
+  #bar { position: fixed; left: 12px; top: 12px; font-size: 13px; }
+  .f { font-family: 'PressStart2P'; position: absolute; opacity: 0; }
+</style>
+<script type="importmap">{ "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }</script>
+</head>
+<body>
+<span class="f">.</span>
+<div id="bar"></div>
+<canvas id="out" width="1080" height="1920"></canvas>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
