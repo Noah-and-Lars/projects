@@ -67,8 +67,10 @@ export function buildItem(kind, o = {}) {
 
 // How an item is held: arm angles [forward, sideways] and where the item goes.
 const HOLDS = {
-  aim: { R: [-1.3, -0.12], L: [-1.2, 0.5], at: 'body', pos: [0.2, 1.3, 0.5], rot: [0, 0, 0] },
-  low: { R: [-0.75, -0.1], L: [-0.95, 0.55], at: 'body', pos: [0.18, 1.02, 0.42], rot: [0.5, -0.12, 0] },
+  // "low ready", the standard way soldiers carry a rifle: stock up at the shoulder, the gun angled
+  // across the body with the muzzle pointing down and away, one hand on the grip, one on the hand guard.
+  low: { R: [-0.8, -0.6], L: [-0.8, 0.45], at: 'body', pos: [0.13, 1.2, 0.33], rot: [0.8, -0.58, 0.25] },
+  aim: { R: [-0.9, -0.6], L: [-0.9, 0.45], at: 'body', pos: [0.13, 1.25, 0.34], rot: [0.62, -0.55, 0.25] },
   port: { R: [-0.85, -0.35], L: [-1.15, 0.5], at: 'body', pos: [0.2, 1.08, 0.36], rot: [-0.75, -0.95, 0] },
   hand: { R: [-0.12, -0.1], at: 'armR', pos: [0, -0.62, 0.02], rot: [0.12, 0, 0] },
   raise: { R: [-1.9, -0.15], at: 'armR', pos: [0, -0.64, 0], rot: [Math.PI + 1.7, 0, 0] },

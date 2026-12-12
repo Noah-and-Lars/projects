@@ -18,7 +18,9 @@ export const HERO_CAMS = [
   { from: [-2.0, 0.35, 4.5], to: [-1.5, 0.3, 4.1], look: 0.8, ry: [0.5, 0.25], fov: 50 },       // low, three-quarter view from the other side
   { from: [2.6, 0.25, 4.2], to: [2.1, 0.22, 3.9], look: 0.82, ry: [-0.2, -0.45], fov: 50 },     // very low and wide, turning away
   { from: [-2.9, 1.5, 4.2], to: [-2.2, 1.3, 4.0], look: 0.68, ry: [0.1, 0.4], fov: 48 },        // shoulder height, slow orbit
+  { from: [2.9, 1.5, 4.2], to: [2.2, 1.3, 4.0], look: 0.68, ry: [-0.15, -0.45], fov: 48 },      // shoulder height, from the stock side
 ];
+const GUN_CAMS = [0, 2, 4];      // a carried gun reads best in profile from the stock side, so armed roles are shot from there
 
 export function buildScene() {
   const scene = new THREE.Scene();
@@ -39,10 +41,11 @@ export function buildScene() {
     const p = people[id];
     if (shot === 'sheet') {
       G.uRim.value = 0.25; G.uLightDir.value.set(-0.5, 0.8, 0.6).normalize(); G.uRimDir.value.set(0.8, 0.2, -0.5).normalize();
-      p.pose({ ry: 0.5 });
+      p.pose({ ry: ['low', 'aim'].includes(role.look.hold?.[1]) ? -0.55 : 0.5 });
       camera.fov = 30; camera.position.set(0, 1.25, 6.3); camera.lookAt(0, 1.08, 0);
     } else {
-      const c = HERO_CAMS[cam % HERO_CAMS.length], e = 1 - (1 - clamp01(u)) ** 2;
+      const armed = ['low', 'aim'].includes(role.look.hold?.[1]);
+      const c = HERO_CAMS[armed ? GUN_CAMS[cam % GUN_CAMS.length] : cam % 4], e = 1 - (1 - clamp01(u)) ** 2;
       G.uRim.value = id === 'o5' ? 0.25 : 0.5; G.uLightDir.value.set(c.from[0] > 0 ? -0.7 : 0.7, 0.55, 0.6).normalize(); G.uRimDir.value.set(c.from[0] > 0 ? 0.75 : -0.75, 0.25, -0.6).normalize();
       p.pose({ ry: mix(c.ry[0], c.ry[1], e), breathe: t });
       const s = role.look.scale ?? 1;
