@@ -85,9 +85,15 @@ export function buildPerson(L = {}) {
   const mkLeg = (sx) => {
     const leg = limb(0.25, 0.8, 0.27, L.legs, sx * 0.16, 0.8); g.add(leg);
     if (L.boots) put(leg, box(0.28, 0.22, 0.34, L.boots), 0, -0.69, 0.03);
-    if (L.knees) put(leg, box(0.2, 0.14, 0.06, L.knees), 0, -0.38, 0.15);
+    if (L.knees && !(L.exo)) put(leg, box(0.2, 0.14, 0.06, L.knees), 0, -0.38, 0.15);
     if (L.metalLeg && sx > 0) { put(leg, box(0.2, 0.5, 0.22, PAL.metal), 0, -0.5, 0); put(leg, box(0.27, 0.08, 0.29, PAL.metalDark), 0, -0.24, 0); }
     if (L.stripes && !L.vest) put(leg, box(0.27, 0.07, 0.29, L.stripes), 0, -0.5, 0);
+    if (L.camo) for (const [cx, cy, cw, chh] of [[-0.06, -0.12, 0.12, 0.1], [0.07, -0.27, 0.1, 0.08], [-0.05, -0.5, 0.14, 0.07], [0.06, -0.08, 0.08, 0.06]]) {      // camouflage patches
+      put(leg, box(cw, chh, 0.275, L.camo), cx * sx, cy, 0); put(leg, box(0.255, chh * 0.9, cw, L.camo), 0, cy - 0.06, cx);
+    }
+    if (L.legPanel) put(leg, box(0.07, 0.56, 0.275, L.legPanel), sx * 0.095, -0.3, 0);
+    if (L.exo) { put(leg, box(0.04, 0.6, 0.06, PAL.metal), sx * 0.15, -0.34, 0); put(leg, box(0.3, 0.05, 0.31, PAL.metal), 0, -0.2, 0); put(leg, box(0.3, 0.05, 0.31, PAL.metal), 0, -0.56, 0); }
+    if (L.pin2) for (const x of [-0.07, 0.05]) put(leg, box(0.015, 0.56, 0.275, L.pin2), x, -0.3, 0);
     return leg;
   };
   const legL = mkLeg(-1), legR = mkLeg(1);
@@ -103,11 +109,18 @@ export function buildPerson(L = {}) {
     if (L.pads) put(arm, box(0.25 * k, 0.14, 0.27 * k, L.pads), sx * 0.01, -0.04, 0);
     const band = L['armband' + side]; if (band) put(arm, box(0.22 * k, 0.12, 0.24 * k, band), 0, -0.28, 0);
     if (L.stripes && !L.vest) put(arm, box(0.21, 0.07, 0.23, L.stripes), 0, -0.42, 0);
+    const patch = L['patch' + side]; if (patch) put(arm, box(0.03, 0.12, 0.13, patch), sx * 0.1 * k, -0.2, 0);
+    if (L.cuffs) put(arm, box(0.2 * k, 0.2, 0.22 * k, L.cuffs), 0, -0.43, 0);
+    if (L.rolled) put(arm, box(0.195 * k, 0.3, 0.215 * k, skin), 0, -0.4, 0);
+    if (L.watch && sx > 0) { put(arm, box(0.21, 0.05, 0.23, PAL.hazmat), 0, -0.5, 0); put(arm, box(0.03, 0.07, 0.09, PAL.blue), 0.1, -0.5, 0); }
+    if (L.device && sx < 0) { put(arm, box(0.06, 0.16, 0.14, L.device), -0.12, -0.36, 0); }
+    if (L.camoArms) { put(arm, box(0.2 * k, 0.09, 0.12, L.camoArms), 0, -0.2, 0.05); put(arm, box(0.1, 0.08, 0.22 * k, L.camoArms), sx * 0.05, -0.36, 0); }
     return arm;
   };
   const armL = mkArm(-1), armR = mkArm(1);
   // head
-  B(0.44, 0.44, 0.42, skin, 0, 1.76, 0);
+  B(0.44, 0.44, 0.42, L.balaclava ? PAL.black : skin, 0, 1.76, 0);
+  if (L.balaclava) B(0.36, 0.11, 0.02, skin, 0, 1.8, 0.205);
   if (L.collar) B(0.5, 0.08, 0.4, L.collar, 0, 1.54, 0);
 
   // ---- clothes ----
@@ -128,6 +141,14 @@ export function buildPerson(L = {}) {
     for (let i = 0; i < 4; i++) B(0.035, 0.07, 0.01, PAL.orange, -0.18 + i * 0.065, 1.34, 0.2);
   }
   if (L.holster) { B(0.09, 0.22, 0.14, PAL.black, 0.34, 0.74, 0.02); }
+  if (L.pin2) for (const x of [-0.24, -0.14, 0.14, 0.24]) B(0.015, 0.7, 0.365, L.pin2, x, 1.16, 0);
+  if (L.sidePanel) for (const sx of [-1, 1]) B(0.1, 0.7, 0.37, L.sidePanel, sx * 0.265, 1.16, 0);
+  if (L.barcode) { B(0.22, 0.05, 0.02, PAL.outline, 0.12, 1.42, 0.19); for (let i = 0; i < 5; i++) B(0.02, 0.07, 0.02, PAL.outline, 0.03 + i * 0.045, 1.33, 0.19); }
+  if (L.lap) B(0.4, 0.26, 0.06, L.lap, 0, 0.72, 0.19 * k);
+  if (L.backPlate) B(0.5, 0.56, 0.1, L.backPlate, 0, 1.22, -0.25);
+  if (L.vestPatch) B(0.2, 0.1, 0.02, L.vestPatch, -0.14, 1.38, 0.225 * k);
+  if (L.star) B(0.08, 0.08, 0.02, L.star, -0.2, 1.4, 0.19);
+  if (L.scarf) B(0.5, 0.12, 0.46, L.scarf, 0, 1.54, 0);
   if (L.pack) B(0.46, 0.52, 0.2, L.pack, 0, 1.2, -0.29 * k);
   if (L.tank) { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.56, 8), partMaterial(L.tank)); put(body, t, 0, 1.2, -0.3); B(0.05, 0.08, 0.05, PAL.black, 0, 1.52, -0.3); }
   if (L.antenna) { B(0.025, 0.7, 0.025, PAL.metal, 0.17, 1.75, -0.33 * k); matte(body, 0.05, 0.05, 0.05, PAL.red, 0.17, 2.12, -0.33 * k); }
@@ -146,6 +167,13 @@ export function buildPerson(L = {}) {
   else if (L.head === 'hood') { B(0.54, 0.2, 0.52, hat, 0, 1.96, -0.02); B(0.54, 0.5, 0.14, hat, 0, 1.76, -0.24); for (const sx of [-1, 1]) B(0.06, 0.4, 0.3, hat, sx * 0.25, 1.78, -0.06); }
   else if (L.head === 'hazhood') { B(0.56, 0.6, 0.54, hat, 0, 1.8, 0); B(0.66, 0.1, 0.44, hat, 0, 1.54, 0); }
 
+  if (L.head === 'helmet' && !L.cross) { for (const sx of [-1, 1]) B(0.08, 0.2, 0.18, PAL.black, sx * 0.26, 1.78, 0); B(0.03, 0.03, 0.2, PAL.black, 0.25, 1.68, 0.12); }
+  if (L.nvg) {                                                              // night-vision goggles, flipped up on the helmet
+    B(0.1, 0.1, 0.08, PAL.black, 0, 2.0, 0.27);
+    const xs = L.nvg === 4 ? [-0.18, -0.06, 0.06, 0.18] : [-0.08, 0.08];
+    for (const x of xs) { B(0.09, 0.1, 0.18, PAL.black, x, 2.1, 0.3); B(0.06, 0.06, 0.02, PAL.oliveDark, x, 2.1, 0.4); }
+  }
+  if (L.visorUp) { const vz = put(body, box(0.5, 0.26, 0.03, L.visorUp, { alpha: 0.7 }), 0, 2.08, 0.33); vz.rotation.x = -0.9; }
   // ---- face ----
   const fz = 0.215, lens = L.lens ?? PAL.cyan;
   const face = L.face ?? 'eyes';
@@ -178,6 +206,7 @@ export function buildPerson(L = {}) {
     (hold.at === 'armR' ? armR : body).add(item);
   }
   if (L.off === 'shield') { const s = buildItem('shield'); s.position.set(-0.2, -0.5, 0.2); s.rotation.set(0.5, 1.2, 0); armL.add(s); }
+  if (L.off === 'shieldBack') { const sh = buildItem('shield'); sh.position.set(0, 1.2, -0.27); sh.rotation.set(0, Math.PI / 2, 0); body.add(sh); }
   if (L.off === 'bucket') { const s = buildItem('bucket'); s.position.set(0, -0.97, 0); armL.add(s); put(armL, box(0.03, 0.14, 0.03, PAL.metal), 0, -0.71, 0); }
   const offArm = L.off === 'shield' ? [-0.5, -0.25] : null;
 
