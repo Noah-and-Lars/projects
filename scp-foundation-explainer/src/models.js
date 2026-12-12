@@ -67,16 +67,43 @@ export function buildItem(kind, o = {}) {
 
 // How an item is held: arm angles [forward, sideways] and where the item goes.
 const HOLDS = {
-  // "low ready", the standard way soldiers carry a rifle: stock up at the shoulder, the gun angled
-  // across the body with the muzzle pointing down and away, one hand on the grip, one on the hand guard.
-  low: { R: [-0.8, -0.6], L: [-0.8, 0.45], at: 'body', pos: [0.13, 1.2, 0.33], rot: [0.8, -0.58, 0.25] },
-  aim: { R: [-0.9, -0.6], L: [-0.9, 0.45], at: 'body', pos: [0.13, 1.25, 0.34], rot: [0.62, -0.55, 0.25] },
+  // "low ready", the standard way soldiers carry a rifle: stock in the shoulder, the gun tilted steeply
+  // across the body with the muzzle down by the opposite hip. The arms are worked out so that one hand
+  // really sits on the grip and the other on the hand guard (see twoHands below).
+  low: { two: true, at: 'body', rot: [1.17, -0.67, 0.15] },
+  aim: { two: true, at: 'body', rot: [1.0, -0.7, 0.15] },
   port: { R: [-0.85, -0.35], L: [-1.15, 0.5], at: 'body', pos: [0.2, 1.08, 0.36], rot: [-0.75, -0.95, 0] },
   hand: { R: [-0.12, -0.1], at: 'armR', pos: [0, -0.62, 0.02], rot: [0.12, 0, 0] },
   raise: { R: [-1.9, -0.15], at: 'armR', pos: [0, -0.64, 0], rot: [Math.PI + 1.7, 0, 0] },
   tray: { L: [-0.95, 0.2], R: [-0.15, 0], at: 'body', pos: [-0.24, 1.06, 0.52], rot: [0.5, 0.2, 0] },
   high: { R: [-2.75, -0.3], at: 'armR', pos: [0, -0.66, 0], rot: [2.75, 0, 0] },
 };
+
+// Where the hands go on each two-handed item (distances along the item from its grip, in metres).
+const GRIPS = {
+  rifle: { butt: -0.4, guard: 0.3 }, smg: { butt: -0.34, guard: 0.2 }, lmg: { butt: -0.45, guard: 0.38 },
+  sprayer: { butt: -0.12, guard: 0.3 }, mister: { butt: -0.16, guard: 0.14 }, camera: { butt: -0.14, guard: 0.2 }, other: { butt: -0.2, guard: 0.2 },
+};
+const UPPER = 0.33, FORE = 0.27;       // shoulder to elbow, elbow to the middle of the hand
+/** Bend one arm (shoulder turn + elbow) so its hand lands on a target point. A simple search, done once per character. */
+function reach(shoulder, target) {
+  const t = target.clone().sub(shoulder), d = t.length(), v = new THREE.Vector3(), e = new THREE.Euler();
+  if (d >= UPPER + FORE) {            // too far for a bent arm: point straight at it and let the forearm be a touch longer
+    const u = t.clone().normalize(), rz = Math.asin(u.x);
+    return { rx: Math.atan2(-u.z, -u.y), rz, elbow: 0, stretch: Math.min(1.5, (d - UPPER) / FORE) };
+  }
+  let best = { err: 9 };
+  const tryIt = (rx, rz, elbow) => {
+    v.set(0, -FORE * Math.cos(elbow), -FORE * Math.sin(elbow)); v.y -= UPPER;
+    v.applyEuler(e.set(rx, 0, rz));
+    const err = v.distanceTo(t) + 0.02 * Math.abs(rz);
+    if (err < best.err) best = { err, rx, rz, elbow, stretch: 1 };
+  };
+  for (let rx = -2.2; rx <= 0.6; rx += 0.1) for (let rz = -1.3; rz <= 1.3; rz += 0.1) for (let el = -2.4; el <= 0; el += 0.1) tryIt(rx, rz, el);
+  const c = { ...best };
+  for (let rx = c.rx - 0.1; rx <= c.rx + 0.1; rx += 0.02) for (let rz = c.rz - 0.1; rz <= c.rz + 0.1; rz += 0.02) for (let el = c.elbow - 0.1; el <= Math.min(0, c.elbow + 0.1); el += 0.02) tryIt(rx, rz, el);
+  return best;
+}
 
 // ---------------------------------------------------------------- people
 /** A blocky person about 1.9 m tall, dressed from a "look" (see roles.js). The group's origin is between the feet. */
@@ -106,18 +133,22 @@ export function buildPerson(L = {}) {
   if (L.belt) B(0.65 * k, 0.1, 0.39 * k, L.belt, 0, 0.85, 0);
   // arms: sleeve, glove, shoulder pad, armband
   const mkArm = (sx) => {
-    const side = sx < 0 ? 'L' : 'R';
-    const arm = limb(0.19 * k, 0.66, 0.21 * k, L['arm' + side] ?? arms, sx * (0.42 * k), 1.5); body.add(arm);
-    put(arm, box(0.2 * k, 0.15, 0.22 * k, L['glove' + side] ?? L.gloves ?? skin), 0, -0.6, 0);
+    const side = sx < 0 ? 'L' : 'R', col = L['arm' + side] ?? arms;
+    const arm = new THREE.Group(); arm.position.set(sx * (0.42 * k), 1.5, 0); body.add(arm);      // shoulder
+    put(arm, box(0.19 * k, 0.36, 0.21 * k, col), 0, -0.165, 0);                                    // upper arm
+    const fore = new THREE.Group(); fore.position.set(0, -0.33, 0); arm.add(fore);                  // elbow
+    put(fore, box(0.185 * k, 0.33, 0.205 * k, col), 0, -0.165, 0);                                  // forearm
+    put(fore, box(0.2 * k, 0.15, 0.22 * k, L['glove' + side] ?? L.gloves ?? skin), 0, -0.27, 0);    // hand
+    arm.userData.fore = fore;
     if (L.pads) put(arm, box(0.25 * k, 0.14, 0.27 * k, L.pads), sx * 0.01, -0.04, 0);
-    const band = L['armband' + side]; if (band) put(arm, box(0.22 * k, 0.12, 0.24 * k, band), 0, -0.28, 0);
-    if (L.stripes && !L.vest) put(arm, box(0.21, 0.07, 0.23, L.stripes), 0, -0.42, 0);
-    const patch = L['patch' + side]; if (patch) put(arm, box(0.03, 0.12, 0.13, patch), sx * 0.1 * k, -0.2, 0);
-    if (L.cuffs) put(arm, box(0.2 * k, 0.2, 0.22 * k, L.cuffs), 0, -0.43, 0);
-    if (L.rolled) put(arm, box(0.195 * k, 0.3, 0.215 * k, skin), 0, -0.4, 0);
-    if (L.watch && sx > 0) { put(arm, box(0.21, 0.05, 0.23, PAL.hazmat), 0, -0.5, 0); put(arm, box(0.03, 0.07, 0.09, PAL.blue), 0.1, -0.5, 0); }
-    if (L.device && sx < 0) { put(arm, box(0.06, 0.16, 0.14, L.device), -0.12, -0.36, 0); }
-    if (L.camoArms) { put(arm, box(0.2 * k, 0.09, 0.12, L.camoArms), 0, -0.2, 0.05); put(arm, box(0.1, 0.08, 0.22 * k, L.camoArms), sx * 0.05, -0.36, 0); }
+    const band = L['armband' + side]; if (band) put(arm, box(0.22 * k, 0.11, 0.24 * k, band), 0, -0.22, 0);
+    const patch = L['patch' + side]; if (patch) put(arm, box(0.03, 0.12, 0.13, patch), sx * 0.1 * k, -0.17, 0);
+    if (L.stripes && !L.vest) put(fore, box(0.21, 0.07, 0.23, L.stripes), 0, -0.09, 0);
+    if (L.cuffs) put(fore, box(0.2 * k, 0.2, 0.22 * k, L.cuffs), 0, -0.1, 0);
+    if (L.rolled) put(fore, box(0.195 * k, 0.26, 0.215 * k, skin), 0, -0.1, 0);
+    if (L.watch && sx > 0) { put(fore, box(0.21, 0.05, 0.23, PAL.hazmat), 0, -0.17, 0); put(fore, box(0.03, 0.07, 0.09, PAL.blue), 0.1, -0.17, 0); }
+    if (L.device && sx < 0) { put(fore, box(0.06, 0.16, 0.14, L.device), -0.12, -0.06, 0); }
+    if (L.camoArms) { put(arm, box(0.2 * k, 0.09, 0.12, L.camoArms), 0, -0.2, 0.05); put(fore, box(0.1, 0.08, 0.22 * k, L.camoArms), sx * 0.05, -0.05, 0); }
     return arm;
   };
   const armL = mkArm(-1), armR = mkArm(1);
@@ -201,12 +232,21 @@ export function buildPerson(L = {}) {
   if (L.headset) { B(0.5, 0.05, 0.08, PAL.black, 0, 2.11, 0); for (const sx of [-1, 1]) B(0.06, 0.18, 0.16, PAL.black, sx * 0.245, 1.8, 0); matte(body, 0.03, 0.1, 0.1, L.headset, 0.28, 1.8, 0, 0.7); B(0.03, 0.03, 0.2, PAL.black, 0.25, 1.68, 0.12); }
 
   // ---- what they hold ----
-  let hold = null;
+  let hold = null, two = null;
   if (L.hold) {
     const [kind, how, o] = L.hold; hold = HOLDS[how];
     const item = buildItem(kind, o);
-    item.position.set(...hold.pos); item.rotation.set(...hold.rot);
-    (hold.at === 'armR' ? armR : body).add(item);
+    if (hold.two) {
+      // put the stock in the shoulder pocket, then bend each arm so its hand lands on the gun
+      const G = GRIPS[kind] ?? GRIPS.other, e = new THREE.Euler(...hold.rot);
+      const butt = new THREE.Vector3(0.33 * k, 1.42, 0.25 * k), pos = butt.clone().sub(new THREE.Vector3(0, 0.02, G.butt).applyEuler(e));
+      item.position.copy(pos); item.rotation.copy(e); body.add(item);
+      const at = (z, y) => new THREE.Vector3(0, y, z).applyEuler(e).add(pos);
+      two = { R: reach(armR.position, at(-0.02, -0.07)), L: reach(armL.position, at(G.guard, -0.03)) };
+    } else {
+      item.position.set(...hold.pos); item.rotation.set(...hold.rot);
+      (hold.at === 'armR' ? armR : body).add(item);
+    }
   }
   if (L.off === 'shield') { const s = buildItem('shield'); s.position.set(-0.2, -0.5, 0.2); s.rotation.set(0.5, 1.2, 0); armL.add(s); }
   if (L.off === 'shieldBack') { const sh = buildItem('shield'); sh.position.set(0, 1.2, -0.27); sh.rotation.set(0, Math.PI / 2, 0); body.add(sh); }
@@ -223,6 +263,7 @@ export function buildPerson(L = {}) {
     const aL = hold?.L ?? offArm, aR = hold?.R;
     armL.rotation.set(aL ? aL[0] : sit ? -0.9 : -sw * 0.8, 0, aL ? aL[1] : 0);
     armR.rotation.set(aR ? aR[0] : sit ? -0.9 : sw * 0.8, 0, aR ? aR[1] : 0);
+    if (two) for (const [arm, a] of [[armL, two.L], [armR, two.R]]) { arm.rotation.set(a.rx, 0, a.rz); arm.userData.fore.rotation.x = a.elbow; arm.userData.fore.scale.y = a.stretch; }
     body.position.y = (sit ? -0.32 : walk !== null ? Math.abs(Math.sin(walk * 7)) * 0.05 - crouch : -crouch) + Math.sin(breathe * 2.2) * 0.012;
     legL.position.y = legR.position.y = sit ? 0.48 : 0.8 - crouch * 0.5;
     body.rotation.x = crouch * 0.6;
