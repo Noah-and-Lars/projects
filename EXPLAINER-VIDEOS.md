@@ -34,6 +34,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `robot-vacuum-explainer/` | How a robot vacuum finds its way | First one built with this pipeline. |
 | `smartphone-explainer/` | What happens when you tap? | The "hype" one: 150 BPM, neon, whip pans. |
 | `red-team-explainer/` | Hired to break in (a red team's job) | Newest. People, buildings, night vision, a real-looking terminal. **Copy from this one.** |
+| `scp-foundation-explainer/` | Who runs the Foundation? (SCP chain of command) | In progress. 26 characters from one `buildPerson(look)`; hero shots; CC BY-SA 3.0 (see its README). |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
 Each project folder is self-contained and has its own README with a story table.

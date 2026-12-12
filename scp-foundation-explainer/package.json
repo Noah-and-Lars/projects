@@ -1,0 +1,17 @@
+{
+  "name": "scp-foundation-explainer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Code-rendered pixel-art explainer video: the SCP Foundation chain of command (CC BY-SA 3.0)",
+  "scripts": {
+    "lineup": "node tools/render.js lineup",
+    "hero": "node tools/render.js hero all",
+    "serve": "npx http-server -p 8080 -c-1 ."
+  },
+  "dependencies": {
+    "@fontsource/press-start-2p": "^5.0.0",
+    "three": "^0.170.0",
+    "playwright": "^1.50.0"
+  }
+}
