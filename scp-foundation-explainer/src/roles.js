@@ -43,7 +43,7 @@ export const ROLES = [
     look: { torso: PAL.coat, legs: PAL.blueDark, arms: PAL.coat, skin: PAL.skin, boots: PAL.black, head: 'hair', hair: PAL.hair, face: 'glasses',
       shirt: PAL.blue, tie: PAL.navy, coatTail: PAL.coat, badge: PAL.hazmat, hold: ['clipboard', 'tray'] } },
   { id: 'containment', group: 'science', name: 'CONTAINMENT SPECIALIST', nick: 'THE CATCHERS', job: 'SECURES IT. MOVES IT. LOCKS IT UP.', src: 'WIKI', level: 2,
-    look: { torso: PAL.teal, legs: PAL.tealDark, arms: PAL.teal, skin: PAL.skinDark, gloves: PAL.hazmat, boots: PAL.black, belt: PAL.black, head: 'cap', hat: PAL.tealDark, face: 'goggles', lens: PAL.amber,
+    look: { torso: PAL.teal, legs: PAL.tealDark, arms: PAL.teal, skin: PAL.skinDark, gloves: PAL.hazmat, boots: PAL.black, belt: PAL.black, head: 'cap', hat: PAL.tealDark, face: 'goggles', lens: PAL.glassAmber,
       vest: PAL.tealDark, pouches: PAL.black, knees: PAL.black, hold: ['pole', 'hand'] } },
 
   // ------------------------------------------------------------ on-site security
@@ -51,33 +51,33 @@ export const ROLES = [
     look: { torso: PAL.uniform, legs: PAL.charcoal, arms: PAL.uniform, skin: PAL.skin, gloves: PAL.black, boots: PAL.black, belt: PAL.black, head: 'cap', hat: PAL.charcoal,
       vest: PAL.charcoal, pouches: PAL.black, badge: PAL.blue, armbandL: PAL.blue, hold: ['pistol', 'low'], side: 'baton' } },
   { id: 'tro', group: 'security', name: 'TACTICAL RESPONSE', nick: 'RAPID RESPONSE TEAM', job: 'FIRST IN WHEN THE ALARM SOUNDS.', src: 'WIKI + FAN LORE', level: 3,
-    look: armour(PAL.charcoal, PAL.black, { skin: PAL.skin, face: 'visor', lens: PAL.blue, armbandL: PAL.blue, pack: PAL.black, hold: ['smg', 'hand'], off: 'shield' }) },
+    look: armour(PAL.charcoal, PAL.black, { skin: PAL.skin, face: 'visor', lens: PAL.glass, armbandL: PAL.blue, pack: PAL.black, hold: ['smg', 'hand'], off: 'shield' }) },
   { id: 'secdir', group: 'security', name: 'SECURITY DIRECTOR', nick: 'HEAD OF SITE SECURITY', job: 'COMMANDS EVERY GUARD AND LOCKDOWN.', src: 'WIKI', level: 4,
     look: { torso: PAL.navy, legs: PAL.charcoal, arms: PAL.navy, skin: PAL.skinDark, gloves: PAL.black, boots: PAL.black, belt: PAL.black, head: 'beret', hat: PAL.blueDark, pin: PAL.gold,
       pads: PAL.gold, badge: PAL.gold, holster: true, hold: ['radio', 'raise'] } },
 
   // ------------------------------------------------------------ mobile task forces
   { id: 'e11', group: 'mtf', name: 'MTF EPSILON-11', nick: 'NINE-TAILED FOX', job: 'SENT IN WHEN A SITE IS LOST.', src: 'WIKI', level: 3,
-    look: armour(PAL.navy, PAL.black, { face: 'gasmask', lens: PAL.cyan, armbandR: PAL.orange, pack: PAL.black, hold: ['smg', 'aim', { accent: PAL.cyan }] }) },
+    look: armour(PAL.navy, PAL.black, { face: 'gasmask', lens: PAL.glass, armbandR: PAL.orange, pack: PAL.black, hold: ['smg', 'aim'] }) },
   { id: 'nu7', group: 'mtf', name: 'MTF NU-7', nick: 'HAMMER DOWN', job: 'A WHOLE ARMY: TANKS AND HELICOPTERS.', src: 'WIKI', level: 3,
-    look: armour(PAL.olive, PAL.oliveDark, { skin: PAL.skinDark, face: 'shades', scale: 1.08, bulk: true, armbandL: PAL.amber, pack: PAL.oliveDark, antenna: true, hold: ['lmg', 'low', { accent: PAL.amber }] }) },
+    look: armour(PAL.olive, PAL.oliveDark, { skin: PAL.skinDark, face: 'shades', scale: 1.08, bulk: true, armbandL: PAL.amber, pack: PAL.oliveDark, antenna: true, hold: ['lmg', 'low'] }) },
   { id: 'a1', group: 'mtf', name: 'MTF ALPHA-1', nick: 'RED RIGHT HAND', job: "THE O5'S OWN SECRET SQUAD.", src: 'WIKI', level: 5,
-    look: { torso: PAL.black, legs: PAL.black, arms: PAL.black, armL: PAL.redDark, gloveL: PAL.red, gloves: PAL.black, skin: PAL.skin, boots: PAL.outline, belt: PAL.outline,
-      vest: PAL.outline, pads: PAL.outline, head: 'beret', hat: PAL.red, face: 'mask', lens: PAL.red, hold: ['rifle', 'port', { accent: PAL.red }] } },
+    look: { torso: PAL.black, legs: PAL.black, arms: PAL.black, armbandL: PAL.red, gloveL: PAL.red, gloves: PAL.black, skin: PAL.skin, boots: PAL.outline, belt: PAL.outline,
+      vest: PAL.outline, pouches: PAL.charcoal, knees: PAL.outline, head: 'beret', hat: PAL.red, face: 'mask', lens: PAL.glass, hold: ['rifle', 'port'] } },
   { id: 'o1', group: 'mtf', name: 'MTF OMEGA-1', nick: "LAW'S LEFT HAND", job: 'CAN ARREST ANYONE. EVEN THE BOSSES.', src: 'WIKI',
-    look: { torso: PAL.pale, legs: PAL.uniform, arms: PAL.pale, armR: PAL.gold, gloveR: PAL.gold, gloves: PAL.uniform, skin: PAL.skinDark, boots: PAL.metalDark, belt: PAL.metalDark,
-      vest: PAL.uniform, pads: PAL.uniform, head: 'helmet', helmet: PAL.pale, face: 'plate', lens: PAL.gold, hold: ['rifle', 'low', { accent: PAL.gold, body: PAL.metal }] } },
+    look: { torso: PAL.uniform, legs: PAL.metalDark, arms: PAL.uniform, armbandR: PAL.gold, gloveR: PAL.coat, gloves: PAL.black, skin: PAL.skinDark, boots: PAL.metalDark, belt: PAL.metalDark,
+      vest: PAL.metalDark, pouches: PAL.charcoal, knees: PAL.charcoal, head: 'helmet', helmet: PAL.coat, face: 'plate', lens: PAL.glass, hold: ['rifle', 'low'] } },
   { id: 'b7', group: 'mtf', name: 'MTF BETA-7', nick: 'MAZ HATTERS', job: 'GERMS, CHEMICALS, RADIATION.', src: 'WIKI',
-    look: { torso: PAL.hazmat, legs: PAL.hazmat, arms: PAL.hazmat, gloves: PAL.black, boots: PAL.black, belt: PAL.hazmatDark, head: 'hazhood', helmet: PAL.hazmat, face: 'window', lens: PAL.cyan,
-      tank: PAL.metal, stripes: PAL.hazmatDark, hold: ['sprayer', 'low', { accent: PAL.green }] } },
+    look: { torso: PAL.hazmat, legs: PAL.hazmat, arms: PAL.hazmat, gloves: PAL.black, boots: PAL.black, belt: PAL.hazmatDark, head: 'hazhood', helmet: PAL.hazmat, face: 'window', lens: PAL.glass,
+      tank: PAL.metal, stripes: PAL.hazmatDark, hold: ['sprayer', 'low'] } },
   { id: 'eta10', group: 'mtf', name: 'MTF ETA-10', nick: 'SEE NO EVIL', job: 'HUNTS THINGS YOU MUST NOT LOOK AT.', src: 'WIKI',
-    look: armour(PAL.metalDark, PAL.charcoal, { face: 'blind', lens: PAL.purple, sensor: PAL.purple, armbandR: PAL.purple, hold: ['rifle', 'aim', { accent: PAL.purple }] }) },
+    look: armour(PAL.metalDark, PAL.charcoal, { face: 'blind', lens: PAL.glass, sensor: true, armbandR: PAL.purple, hold: ['rifle', 'aim'] }) },
   { id: 'mu4', group: 'mtf', name: 'MTF MU-4', nick: 'DEBUGGERS', job: 'CATCHES HAUNTED TECH AND ROGUE CODE.', src: 'WIKI',
-    look: { torso: PAL.gear, legs: PAL.charcoal, arms: PAL.gear, skin: PAL.skin, gloves: PAL.black, boots: PAL.black, belt: PAL.black, head: 'hood', hat: PAL.gear, face: 'visor', lens: PAL.green,
+    look: { torso: PAL.gear, legs: PAL.charcoal, arms: PAL.gear, skin: PAL.skin, gloves: PAL.black, boots: PAL.black, belt: PAL.black, head: 'hair', hair: PAL.hair, face: 'glasses', headset: PAL.green,
       vest: PAL.charcoal, pouches: PAL.black, pack: PAL.black, antenna: true, hold: ['laptop', 'tray', { color: PAL.green }], holster: true } },
   { id: 'tau5', group: 'mtf', name: 'MTF TAU-5', nick: 'SAMSARA', job: 'FOUR UNDYING CYBORG CLONES.', src: 'WIKI',
-    look: { torso: PAL.pale, legs: PAL.metalDark, arms: PAL.metal, gloves: PAL.charcoal, skin: PAL.pale, boots: PAL.charcoal, belt: PAL.charcoal, scale: 1.1, bulk: true,
-      vest: PAL.metalDark, pads: PAL.pale, knees: PAL.pale, head: 'bald', face: 'cyber', lens: PAL.cyan, core: PAL.cyan, seams: PAL.cyan, hold: ['cannon', 'low', { accent: PAL.cyan }] } },
+    look: { torso: PAL.tan, legs: PAL.tan, arms: PAL.tan, armR: PAL.metal, gloveR: PAL.metalDark, gloves: PAL.black, skin: PAL.pale, boots: PAL.black, belt: PAL.black, scale: 1.05,
+      vest: PAL.brown, pouches: PAL.black, pads: PAL.brown, knees: PAL.black, head: 'bald', face: 'cyber', lens: PAL.red, metalLeg: true, armbandL: PAL.white, hold: ['rifle', 'low'] } },
 
   // ------------------------------------------------------------ field + cover-up
   { id: 'agent', group: 'field', name: 'FIELD AGENT', nick: 'EYES AND EARS', job: 'UNDERCOVER. SPOTS THE STRANGE FIRST.', src: 'WIKI', level: 2,
@@ -88,7 +88,7 @@ export const ROLES = [
       shirt: PAL.coat, badge: PAL.white, hold: ['camera', 'low'] } },
   { id: 'amnestic', group: 'field', name: 'AMNESTIC TEAM', nick: 'MEMORY WIPERS', job: 'MAKES WITNESSES FORGET.', src: 'WIKI + FAN LORE',
     look: { torso: PAL.shirt, legs: PAL.uniform, arms: PAL.shirt, skin: PAL.skin, gloves: PAL.teal, boots: PAL.metalDark, belt: PAL.metalDark, head: 'cap', hat: PAL.tealDark, face: 'respirator',
-      vest: PAL.tealDark, pouches: PAL.teal, tank: PAL.teal, hold: ['mister', 'aim', { accent: PAL.teal }] } },
+      vest: PAL.tealDark, pouches: PAL.teal, tank: PAL.teal, hold: ['mister', 'aim'] } },
 
   // ------------------------------------------------------------ internal watchers
   { id: 'isd', group: 'internal', name: 'INTERNAL SECURITY', nick: 'ISD', job: 'HUNTS TRAITORS AND LEAKS INSIDE.', src: 'FAN LORE',
@@ -100,7 +100,7 @@ export const ROLES = [
 
   // ------------------------------------------------------------ crisis + clean-up
   { id: 'engineer', group: 'crisis', name: 'CONTAINMENT ENGINEER', nick: 'THE FIXERS', job: 'REPAIRS DOORS, CELLS AND REALITY ANCHORS.', src: 'WIKI',
-    look: { torso: PAL.navyLight, legs: PAL.navy, arms: PAL.navyLight, skin: PAL.skin, gloves: PAL.tan, boots: PAL.brown, belt: PAL.brown, head: 'hardhat', hat: PAL.hazmat, face: 'goggles', lens: PAL.cyan,
+    look: { torso: PAL.navyLight, legs: PAL.navy, arms: PAL.navyLight, skin: PAL.skin, gloves: PAL.tan, boots: PAL.brown, belt: PAL.brown, head: 'hardhat', hat: PAL.hazmat, face: 'goggles', lens: PAL.glass,
       vest: PAL.orange, stripes: PAL.hivis, pouches: PAL.brown, knees: PAL.black, hold: ['wrench', 'raise'] } },
   { id: 'medic', group: 'crisis', name: 'MEDICAL TEAM', nick: 'COMBAT MEDICS', job: 'PATCHES UP WHOEVER MADE IT OUT.', src: 'WIKI LISTS',
     look: { torso: PAL.coat, legs: PAL.uniform, arms: PAL.coat, skin: PAL.skinDark, gloves: PAL.cyan, boots: PAL.metalDark, belt: PAL.metalDark, head: 'helmet', helmet: PAL.coat, cross: PAL.green,

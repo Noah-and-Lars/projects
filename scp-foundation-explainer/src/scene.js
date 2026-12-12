@@ -38,12 +38,12 @@ export function buildScene() {
     G.uRimCol.value.set(accent);
     const p = people[id];
     if (shot === 'sheet') {
-      G.uRim.value = 0.5; G.uLightDir.value.set(-0.5, 0.8, 0.6).normalize(); G.uRimDir.value.set(0.8, 0.2, -0.5).normalize();
+      G.uRim.value = 0.25; G.uLightDir.value.set(-0.5, 0.8, 0.6).normalize(); G.uRimDir.value.set(0.8, 0.2, -0.5).normalize();
       p.pose({ ry: 0.5 });
       camera.fov = 30; camera.position.set(0, 1.25, 6.3); camera.lookAt(0, 1.08, 0);
     } else {
       const c = HERO_CAMS[cam % HERO_CAMS.length], e = 1 - (1 - clamp01(u)) ** 2;
-      G.uRim.value = 1; G.uLightDir.value.set(c.from[0] > 0 ? -0.7 : 0.7, 0.55, 0.6).normalize(); G.uRimDir.value.set(c.from[0] > 0 ? 0.75 : -0.75, 0.25, -0.6).normalize();
+      G.uRim.value = 0.45; G.uLightDir.value.set(c.from[0] > 0 ? -0.7 : 0.7, 0.55, 0.6).normalize(); G.uRimDir.value.set(c.from[0] > 0 ? 0.75 : -0.75, 0.25, -0.6).normalize();
       p.pose({ ry: mix(c.ry[0], c.ry[1], e), breathe: t });
       const s = role.look.scale ?? 1;
       camera.fov = c.fov;

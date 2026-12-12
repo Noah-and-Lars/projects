@@ -60,6 +60,8 @@ export const PAL = {
   shirt: 0xcfd8e6,
   panel: 0x2c3442,
   panelDark: 0x1b212b,
+  glass: 0x26384a,
+  glassAmber: 0x6e4c14,
 };
 
 // Uniforms shared by every material, so one assignment changes them all.
