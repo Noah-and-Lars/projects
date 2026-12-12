@@ -10,7 +10,8 @@
     "music": "node tools/music.js",
     "video": "node tools/render.js final",
     "all": "node tools/music.js && node tools/render.js final",
-    "serve": "npx http-server -p 8080 -c-1 ."
+    "serve": "npx http-server -p 8080 -c-1 .",
+    "instagram": "node tools/instagram.js"
   },
   "dependencies": {
     "@fontsource/press-start-2p": "^5.0.0",

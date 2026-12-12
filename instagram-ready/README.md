@@ -1,0 +1,18 @@
+# Instagram-ready videos
+
+Finished videos, ready to upload as Reels. Nothing in here is a draft or a
+working file: if a video is in this folder, it can be posted as it is.
+
+| File | Length | Cover picture |
+| --- | --- | --- |
+| `how-does-an-electric-toothbrush-work.mp4` | 32 s | `how-does-an-electric-toothbrush-work-cover.png` |
+| `how-does-a-robot-vacuum-work.mp4` | 40 s | `how-does-a-robot-vacuum-work-cover.png` |
+
+Every video here is 1080x1920 (9:16), 30 frames a second, MP4 with H.264
+picture and AAC stereo sound, which is what Instagram asks for. Each one loops
+back into its own first shot.
+
+To add or refresh the robot vacuum video, run `npm run instagram` inside
+`robot-vacuum-explainer/`. Other videos are copied in by hand.
+
+The videos themselves are not stored in git (they are large); only this note is.

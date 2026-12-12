@@ -61,6 +61,13 @@ npm run all
 
 makes the music (`out/music.wav`) and then the full video `out/final.mp4`.
 
+```bash
+npm run instagram
+```
+
+copies the finished video, plus a cover picture, into the `instagram-ready`
+folder that sits next to this project.
+
 One moment only: `node tools/render.js at 12.5` writes `out/stills/t_12.50.png`.
 
 ## Where things live
