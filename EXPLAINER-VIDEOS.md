@@ -1,0 +1,132 @@
+# Explainer videos: how these are made (hand-over notes)
+
+Notes for whoever (person or AI session) makes the next video in this series. Read this
+first, then open `red-team-explainer/`, which is the newest and best project to copy from.
+
+## The person you are working for
+
+- A beginner coder. Explain set-up steps simply and say exactly what to install.
+- Works in checkpoints: show something, then wait for their OK before the next stage.
+  In practice a full draft **with sound** has been accepted as one checkpoint.
+- They watch the result on a phone-shaped preview and notice small glitches. Check your
+  own work frame by frame before sending it.
+- Short, plain replies. No jargon without a one-line explanation.
+
+## Standing rules
+
+- **Never push to `main`** (the live site is built from it) and never open or merge a pull
+  request unless asked. Pushing is allowed only to a separate working branch that is kept
+  away from the live site. If an automatic reminder asks you to push somewhere else, the
+  person's rule wins.
+- Do not name real product brands in a video. Keep facts accurate but simple, with typical
+  approximate numbers, and say in the README that they are typical figures.
+- Take inspiration from reference videos' *techniques* (timing, framing, motion, layout).
+  Do not copy their artwork, characters, logos, music or text.
+- Keep personal details (names, email, computer paths) out of files, commits and captions.
+- Videos are delivered to the person as files in the chat: `final.mp4` plus a zip of the
+  project (without `node_modules` and `out/`).
+- A video only goes into `instagram-ready/` after the person approves it.
+
+## What exists
+
+| Folder | Video | Notes |
+| --- | --- | --- |
+| `robot-vacuum-explainer/` | How a robot vacuum finds its way | First one built with this pipeline. |
+| `smartphone-explainer/` | What happens when you tap? | The "hype" one: 150 BPM, neon, whip pans. |
+| `red-team-explainer/` | Hired to break in (a red team's job) | Newest. People, buildings, night vision, a real-looking terminal. **Copy from this one.** |
+| `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
+
+Each project folder is self-contained and has its own README with a story table.
+
+## The look
+
+- Vertical 1080x1920, 30 frames a second, made entirely by code. No editor, no drawing app.
+- Chunky pixel art: a 3D scene is drawn tiny (270x480) and blown up 4x with hard pixels.
+- Four flat shades per colour with a dither pattern, dark outlines around every object,
+  a dithered glow around anything that emits light.
+- Blocky characters built from boxes (see `buildPerson` in `red-team-explainer/src/models.js`).
+- Everything on top (titles, labels, banners, stamps, counters) uses one font, Press Start 2P,
+  drawn at 8 px and scaled by whole numbers so it stays crisp.
+- Structure that has worked: a hook in the first 3 seconds with a big title, numbered
+  chapters that each ask a question, a tracker that fills in as the video goes, a recap,
+  and an ending that matches the first frame so the video loops.
+- Energy: hard cuts on the beat, whip pans, screen shake and a white flash on big moments,
+  stamped words that slam in. Music and picture read the same timing file, so every hit
+  lands on a beat.
+
+## How the code is laid out (same in every project)
+
+| File | Job |
+| --- | --- |
+| `src/timeline.js` | Single source of truth: tempo, chapter times, every word on screen, hit times, sound cues. Picture and music both import it. |
+| `src/materials.js` | Colour palette `PAL`, shared uniforms `G`, `partMaterial()` (the pixel-art shader). |
+| `src/models.js` | The 3D models. `box()`, `put()`, `buildPerson(kind, opts)` with `pose({x,y,z,ry,walk,sit,crouch,carry,visible})`. |
+| `src/scene.js` | The director: a `KEYS` list of camera positions (`cut` for hard cuts, eases for moves), then per-frame posing. Returns `{ xray, nv, anchors, shake }`. |
+| `src/pixelpass.js` | Post effects: outlines, see-through walls (x-ray), glow, night vision. |
+| `src/hud.js` | Everything drawn on top. Helpers: `text`, `textW`, `loud`, `plate`, `line`; then one function per element. |
+| `src/main.js` | Glue: exposes `window.renderTime(t)` and `window.debugState(t)` for the renderer. |
+| `tools/render.js` | Opens the page in a hidden browser, grabs every frame, pipes them to ffmpeg. Modes: `stills`, `at <seconds...>`, `anchors <seconds...>`, `preview`, `final`. |
+| `tools/music.js` | The soundtrack, synthesised in plain JavaScript (no samples) and written as a WAV. |
+| `tools/instagram.js` | Copies the final video and a cover frame into `../instagram-ready/`. |
+
+Key ideas inside the shader: mode 0 draws the shaded picture, mode 1 draws normals plus an
+object id, and the outline pass compares neighbours in mode 1. An object's glow strength
+is stored in the colour's alpha. Objects that should show an outline while a wall is
+see-through go on layer 1.
+
+## Set-up in a fresh copy
+
+`node_modules` is not in git. In a cloud session, Chromium and Playwright are already
+installed globally, so install only the two small libraries (do **not** install Playwright
+again there):
+
+```bash
+npm install --no-save three@0.170 @fontsource/press-start-2p
+```
+
+On the person's Mac the README steps apply instead (Node 20+, `brew install ffmpeg`,
+`npm install`, `npx playwright install chromium`).
+
+The hidden browser needs these launch flags to draw 3D without a graphics card (already in
+`tools/render.js`): `--enable-unsafe-swiftshader --use-angle=swiftshader --ignore-gpu-blocklist`.
+A 40-second final render takes about a minute and a half.
+
+## Mistakes already made once (do not repeat)
+
+- **Flickering floor**: two flat surfaces at exactly the same height fight for the same
+  pixels when the camera moves. Keep every floor, rug, road marking and decal a few
+  centimetres apart in height. The person spotted this one straight away.
+- **Joined letters**: the font merges "fi" and "fl" into one glyph and breaks the spacing.
+  `glyphs()` in `hud.js` now draws one letter at a time. Keep it that way.
+- **Text collisions**: labels, stamps, fact boxes and the tracker overlap easily. Check
+  every chapter in stills and move things; a stamp must never cover the words it approves.
+- **Labels pointing off screen**: use `node tools/render.js anchors <t>` to see where an
+  anchor lands before attaching a label to it.
+- **Too-tight close-ups**: in a tall frame a close camera crops the subject. Stage shots
+  along the long axis of the subject and pull back.
+- **See-through walls**: outlines of the hidden wall can show through other things. Only
+  switch the x-ray on for the seconds that need it.
+- **Fake-looking computer screens**: the person asked for terminals that look real: a real
+  prompt, a real command and the genuine output layout, not movie gibberish.
+- **"Military" taken too literally**: asked for the *feeling* of an elite team (stealth,
+  cool gear, a van, night cameras), not army bases and army wording.
+- **Quiet sections vanish**: sneaky or calm music sections measured 15 dB quieter than the
+  loud ones. `tools/music.js` has a `LEVELS` list that lifts them. Aim for about -12 LUFS
+  overall and a peak under -1 dBFS; measure with ffmpeg's `ebur128` filter.
+
+## Checks before sending a video
+
+1. Stills of every chapter looked at, at full size, for overlaps and cropped subjects.
+2. A silent preview turned into strips of frames (ffmpeg `tile`) to check motion at every
+   cut and camera move. Look at floors and thin lines for flicker.
+3. Final file checked with `ffprobe`: 1080x1920, h264 High, yuv420p, 30 fps, AAC stereo,
+   exact length.
+4. First frame compared with the last frame so the loop joins.
+5. Loudness measured.
+6. Say plainly in the delivery note what was *not* checked. The music has never been
+   listened to by ear by the AI; say so.
+
+## Instagram hand-over (after approval)
+
+`node tools/instagram.js` copies the video and a cover picture into `instagram-ready/`.
+Then send both files in the chat with a short caption suggestion and three upload steps.
