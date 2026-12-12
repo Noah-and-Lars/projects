@@ -1,0 +1,21 @@
+{
+  "name": "red-team-explainer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Code-rendered pixel-art explainer video: hired to break in - what a red team does",
+  "scripts": {
+    "stills": "node tools/render.js stills",
+    "preview": "node tools/render.js preview",
+    "music": "node tools/music.js",
+    "video": "node tools/render.js final",
+    "all": "node tools/music.js && node tools/render.js final",
+    "serve": "npx http-server -p 8080 -c-1 .",
+    "instagram": "node tools/instagram.js"
+  },
+  "dependencies": {
+    "@fontsource/press-start-2p": "^5.0.0",
+    "three": "^0.170.0",
+    "playwright": "^1.50.0"
+  }
+}
