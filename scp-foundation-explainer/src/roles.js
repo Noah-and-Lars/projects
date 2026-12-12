@@ -85,13 +85,13 @@ export const ROLES = [
   // ------------------------------------------------------------ field + cover-up
   { id: 'agent', group: 'field', name: 'FIELD AGENT', nick: 'EYES AND EARS', job: 'UNDERCOVER. SPOTS THE STRANGE FIRST.', src: 'WIKI', level: 2,
     look: { torso: PAL.brown, legs: PAL.charcoal, arms: PAL.brown, skin: PAL.skin, boots: PAL.black, head: 'hair', hair: PAL.hair, face: 'shades', earpiece: PAL.black,
-      shirt: PAL.coat, tie: PAL.charcoal, coatTail: PAL.brown, hold: ['pistol', 'low'] } },
+      shirt: PAL.coat, tie: PAL.charcoal, coatTail: PAL.brown, hold: ['pistol', 'hand'] } },
   { id: 'disinfo', group: 'field', name: 'COVER-UP TEAM', nick: 'DISINFORMATION', job: 'FAKE STORIES. "IT WAS A GAS LEAK."', src: 'WIKI LISTS',
     look: { torso: PAL.navyLight, legs: PAL.charcoal, arms: PAL.navyLight, skin: PAL.skinDark, boots: PAL.black, head: 'hair', hair: PAL.black, headset: PAL.black,
       shirt: PAL.coat, badge: PAL.white, hold: ['camera', 'low'] } },
   { id: 'amnestic', group: 'field', name: 'AMNESTIC TEAM', nick: 'MEMORY WIPERS', job: 'MAKES WITNESSES FORGET.', src: 'WIKI + FAN LORE',
-    look: { torso: PAL.blue, legs: PAL.blue, arms: PAL.blue, skin: PAL.skin, gloves: PAL.cyan, boots: PAL.black, head: 'hair', hair: PAL.hair, face: 'respirator',
-      badge: PAL.white, vest: PAL.charcoal, pouches: PAL.black, tank: PAL.metal, hold: ['mister', 'aim', { accent: PAL.metalDark }] } },
+    look: { torso: PAL.tealDark, legs: PAL.charcoal, arms: PAL.tealDark, skin: PAL.skin, gloves: PAL.cyan, boots: PAL.black, belt: PAL.black, head: 'cap', hat: PAL.charcoal, face: 'respirator',
+      badge: PAL.white, vest: PAL.charcoal, pouches: PAL.black, tank: PAL.metal, hold: ['mister', 'low', { accent: PAL.metalDark }] } },
 
   // ------------------------------------------------------------ internal watchers
   { id: 'isd', group: 'internal', name: 'INTERNAL SECURITY', nick: 'ISD', job: 'HUNTS TRAITORS AND LEAKS INSIDE.', src: 'FAN LORE',
@@ -112,7 +112,7 @@ export const ROLES = [
       sidePanel: PAL.coat, legPanel: PAL.coat, barcode: true, collar: PAL.navy, hold: ['mop', 'hand'], off: 'bucket' } },
   { id: 'warhead', group: 'crisis', name: 'WARHEAD OPERATOR', nick: 'THE LAST RESORT', job: 'TWO KEYS. ONE ON-SITE NUKE.', src: 'WIKI + FAN LORE',
     look: { torso: PAL.suit, legs: PAL.suit, arms: PAL.suit, skin: PAL.skin, boots: PAL.black, head: 'hair', hair: PAL.hair, headset: PAL.black, pin2: PAL.metalDark,
-      shirt: PAL.coat, tie: PAL.redDark, badge: PAL.red, hold: ['key', 'raise'] } },
+      shirt: PAL.coat, tie: PAL.redDark, badge: PAL.red, hold: ['key', 'high'] } },
 
   // ------------------------------------------------------------ the bottom
   { id: 'classd', group: 'classd', name: 'CLASS-D', nick: 'D-CLASS', job: 'EXPENDABLE TEST SUBJECTS.', src: 'WIKI', level: 0,

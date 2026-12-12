@@ -14,10 +14,10 @@ const mix = (a, b, u) => a + (b - a) * u;
 
 // Hero-shot camera styles: [start position, end position, look-at height, start turn, end turn, field of view]
 export const HERO_CAMS = [
-  { from: [1.9, 0.35, 4.6], to: [1.4, 0.3, 4.1], look: 0.72, ry: [0.55, 0.25], fov: 50 },       // low, from one side, pushing in
-  { from: [-2.0, 0.35, 4.5], to: [-1.5, 0.3, 4.1], look: 0.72, ry: [-0.6, -0.25], fov: 50 },    // low, from the other side
-  { from: [0.4, 0.22, 4.9], to: [0.0, 0.2, 4.3], look: 0.74, ry: [0.35, -0.1], fov: 50 },       // straight on, very low
-  { from: [2.9, 1.5, 4.2], to: [2.2, 1.3, 4.0], look: 0.6, ry: [0.9, 0.5], fov: 48 },           // shoulder height, slow orbit
+  { from: [1.9, 0.35, 4.6], to: [1.4, 0.3, 4.1], look: 0.8, ry: [-0.55, -0.3], fov: 50 },       // low, three-quarter view from the weapon side, pushing in
+  { from: [-2.0, 0.35, 4.5], to: [-1.5, 0.3, 4.1], look: 0.8, ry: [0.5, 0.25], fov: 50 },       // low, three-quarter view from the other side
+  { from: [2.6, 0.25, 4.2], to: [2.1, 0.22, 3.9], look: 0.82, ry: [-0.2, -0.45], fov: 50 },     // very low and wide, turning away
+  { from: [-2.9, 1.5, 4.2], to: [-2.2, 1.3, 4.0], look: 0.68, ry: [0.1, 0.4], fov: 48 },        // shoulder height, slow orbit
 ];
 
 export function buildScene() {
@@ -34,7 +34,7 @@ export function buildScene() {
   function showRole(id, shot, u = 1, cam = 0, t = 0) {
     const role = roleById[id], accent = groupById[role.group].accent;
     for (const [k, p] of Object.entries(people)) if (k !== id) p.pose({ visible: false });
-    stage.setAccent(accent);
+    stage.setAccent(accent, shot === 'hero');
     G.uRimCol.value.set(accent);
     const p = people[id];
     if (shot === 'sheet') {
@@ -43,7 +43,7 @@ export function buildScene() {
       camera.fov = 30; camera.position.set(0, 1.25, 6.3); camera.lookAt(0, 1.08, 0);
     } else {
       const c = HERO_CAMS[cam % HERO_CAMS.length], e = 1 - (1 - clamp01(u)) ** 2;
-      G.uRim.value = 0.45; G.uLightDir.value.set(c.from[0] > 0 ? -0.7 : 0.7, 0.55, 0.6).normalize(); G.uRimDir.value.set(c.from[0] > 0 ? 0.75 : -0.75, 0.25, -0.6).normalize();
+      G.uRim.value = id === 'o5' ? 0.25 : 0.5; G.uLightDir.value.set(c.from[0] > 0 ? -0.7 : 0.7, 0.55, 0.6).normalize(); G.uRimDir.value.set(c.from[0] > 0 ? 0.75 : -0.75, 0.25, -0.6).normalize();
       p.pose({ ry: mix(c.ry[0], c.ry[1], e), breathe: t });
       const s = role.look.scale ?? 1;
       camera.fov = c.fov;

@@ -72,7 +72,8 @@ const HOLDS = {
   port: { R: [-0.85, -0.35], L: [-1.15, 0.5], at: 'body', pos: [0.2, 1.08, 0.36], rot: [-0.75, -0.95, 0] },
   hand: { R: [-0.12, -0.1], at: 'armR', pos: [0, -0.62, 0.02], rot: [0.12, 0, 0] },
   raise: { R: [-1.9, -0.15], at: 'armR', pos: [0, -0.64, 0], rot: [Math.PI + 1.7, 0, 0] },
-  tray: { L: [-1.25, 0.25], R: [-0.25, 0], at: 'body', pos: [-0.22, 1.24, 0.5], rot: [0.45, 0.25, 0] },
+  tray: { L: [-0.95, 0.2], R: [-0.15, 0], at: 'body', pos: [-0.24, 1.06, 0.52], rot: [0.5, 0.2, 0] },
+  high: { R: [-2.75, -0.3], at: 'armR', pos: [0, -0.66, 0], rot: [2.75, 0, 0] },
 };
 
 // ---------------------------------------------------------------- people
@@ -253,6 +254,6 @@ export function buildStage() {
   for (const x of [-6, 6]) lit(g, 2.2, 0.1, 0.5, PAL.white, x, 6.0, -1.5, 0.8);   // strip lights
   // ceiling pipes
   put(g, box(40, 0.3, 0.3, PAL.metalDark), 0, 6.3, -3.6); put(g, box(40, 0.2, 0.2, PAL.charcoal), 0, 5.8, -4.2);
-  const setAccent = (c) => accents.forEach((m) => m.material.uniforms.uColor.value.set(c));
+  const setAccent = (c) => accents.forEach((m) => { m.material.uniforms.uColor.value.set(c); if (!m.material.uniforms.uEmissive.value) m.material.uniforms.uColor.value.multiplyScalar(0.55); });
   return { group: g, setAccent };
 }

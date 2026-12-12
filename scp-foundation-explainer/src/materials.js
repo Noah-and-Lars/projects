@@ -136,7 +136,7 @@ void main(){
   vec3 c = uEmissive > 0.0 ? vCol : tones(vCol, n, px);
   if (uRim > 0.0 && uEmissive <= 0.0) {
     float r = dot(n, normalize(uRimDir));
-    if (r > 0.45 + (bayer4(px) - 0.5) * 0.3) c = mix(c, uRimCol, 0.55 * uRim);
+    if (r > 0.45 + (bayer4(px) - 0.5) * 0.3) c = mix(c, mix(uRimCol, vec3(1.0), 0.65), 0.5 * uRim);
   }
   gl_FragColor = vec4(c, uEmissive);
 }`;
