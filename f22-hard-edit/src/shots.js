@@ -1,7 +1,7 @@
 // The staging of every shot: for a time t it returns a "state" that scene.js can pose.
 // Each shot is a small function of u (0 at its first frame .. 1 at its last) and tl (seconds into it).
 // The jet stays near the middle of the world; "scroll" slides the clouds and desert past it.
-import { FPS, DURATION, SHOTS, shotAt, speedAt, B, BEAT } from './timeline.js';
+import { FPS, DURATION, SHOTS, HITS, shotAt, speedAt, B, BEAT } from './timeline.js';
 import { DEG, clamp01, smooth, lerp, fract, hash } from './geo.js';
 import { EP } from './engine.js';
 import { RACKS, SHOT as FIRED } from './jet.js';
@@ -40,15 +40,16 @@ const F = {
     };
   },
   top(u) {
-    return { jet: { rot: [-28 * smooth(u * 1.4), 0, 0], ctl: { ab: 1, roll: -0.8 * (1 - u), vapour: 0.5 } }, cam: cam([0.51, 47 - 5 * u, 0], [0.5, 0, 0], 30, 180) };
+    // from straight above, nose up the screen, framed low so the title does not cover it
+    return { jet: { rot: [-28 * smooth(u * 1.4), 0, 0], ctl: { ab: 1, roll: -0.8 * (1 - u), vapour: 0.5 } }, cam: cam([7.01, 62 - 5 * u, 0], [7, 0, 0], 30, 180) };
   },
   pull(u) {
     const p = 6 + 82 * smooth(u);
-    return { jet: { rot: [0, 0, p], ctl: { ab: 1, pitch: 1, vapour: 1, flap: 0.6 } }, cam: cam([3, -2 - 3 * u, 44 - 4 * u], [0, 1, 0], 34), vel: [Math.cos(p * DEG), Math.sin(p * DEG), 0] };
+    return { jet: { rot: [0, 0, p], ctl: { ab: 1, pitch: 1, vapour: 1, flap: 0.6 } }, cam: cam([3, 4 - 3 * u, 46 - 4 * u], [0, 8, 0], 34), vel: [Math.cos(p * DEG), Math.sin(p * DEG), 0] };
   },
   'dive-in'(u) {
     const k = easeIn(u * 1.02);
-    return { jet: { rot: [0, 0, 90], ctl: { ab: 1 } }, cam: { ...cam(mix([9, -46, 13], [0.35, -9.0, -0.75], k), mix([0, -4, 0], [0, -7.4, -0.95], Math.min(1, k * 2)), lerp(40, 58, k)), near: 0.1 }, vel: [0, 1, 0], whiteout: clamp01((u - 0.78) / 0.22) };
+    return { jet: { rot: [0, 0, 90], ctl: { ab: 1 } }, cam: { ...cam(mix([7, -30, 10], [0.35, -9.0, -0.75], k), mix([0, 2, 0], [0, -7.4, -0.95], Math.min(1, k * 2)), lerp(40, 58, k)), near: 0.1 }, vel: [0, 1, 0], whiteout: clamp01((u - 0.78) / 0.22), light: [0.5, -0.6, 0.6], noPunch: true };
   },
   // ---------- engines ----------
   fan(u, tl, c) {
@@ -143,7 +144,7 @@ const F = {
   },
   eject(u, tl) {
     const push = snap(tl / 0.22), drop = Math.max(0, tl - 0.18) * 1.45 + Math.max(0, tl - 0.18) ** 2 * 0.9;
-    return { jet: { rot: [0, 0, 0], ctl: { door: 1, push: push * Math.max(0, 1 - Math.max(0, tl - 0.3) * 4) } }, missile: stowed(push * 0.32 + drop, -2.5 * u), cam: cam([8.5 - u, -4.4, 7.5], [1.2, -1.5 - 0.5 * u, 0.3], 34, 4), light: BELOW, tol: 0.25, anchors: { arm: ['jet', [RACKS[FIRED][0] + 0.45, RACKS[FIRED][1] - 0.1, RACKS[FIRED][2]]] } };
+    return { jet: { rot: [0, 0, 0], ctl: { door: 1, push: push * Math.max(0, 1 - Math.max(0, tl - 0.3) * 4) } }, missile: stowed(push * 0.32 + drop, -2.5 * u), cam: cam([9.5 - u, -3.6 - 0.6 * u, 3.4], [1.3, -1.25 - 0.5 * u, 0.42], 36, -6), light: BELOW, tol: 0.25, anchors: { arm: ['jet', [RACKS[FIRED][0] + 0.45, RACKS[FIRED][1] - 0.1, RACKS[FIRED][2]]] } };
   },
   ignite(u, tl) {
     const R = RACKS[FIRED], y0 = R[1] - 0.32 - 1.45 * 0.62 - 0.62 ** 2 * 0.9;
@@ -180,14 +181,16 @@ const F = {
     return { missile: ride({ skin: 0, steer: [p * 0.55, 0.2 * p], rot: [0, 0, PITCH + p * 3], plumeW: 0.1, plume: 1.4 }), cam: camM([-15.6 + u, 4.5, 16], [-12.6, 0.2, 0], 34, -20), tol: 0.12, nearClouds: false, anchors: { fin: Mw([-1.68, 0.2, 0.16]) } };
   },
   turn(u, tl) {
-    // the missile banks and pulls round; its smoke trail curves away behind it and the horizon tips over
-    const g = smooth(u * 1.3);
+    // seen from far off: the missile pulls up through a hard quarter-turn, its smoke trail hanging in the sky behind it
+    const R = 40, C = [-30, 30, 0];
+    const at = (k) => { const a = (4 + 104 * (1 - (1 - clamp01(k)) ** 1.6)) * DEG; return [C[0] + R * Math.sin(a), C[1] - R * Math.cos(a), 0, a / DEG]; };
+    const p = at(u);
     const puffs = [];
-    for (let i = 0; i < 40; i++) { const k = (i + fract(tl * 9)) / 40; const d = k * 70; puffs.push([...rotZ([-16.5 - d, -d * d * 0.012 * g, d * d * 0.006 * g + (hash(i, 7) - 0.5) * 0.8], PITCH), 1.5 + k * 5.5, 0.82 + 0.18 * hash(i, 3)]); }
-    return { missile: ride({ rot: [-65 * g, 12 * g, PITCH + 6 * g], steer: [0.6 * g, 0.3 * g], plume: 1.8 }), cam: camM([-16 + 4 * u, 13, 40], [-6, 0, 0], 38, -18 - 34 * g), tol: 0.3, puffs };
+    for (let i = 1; i <= 44; i++) { const k = u - i * 0.03; if (k < -0.5) break; const q = k < 0 ? [C[0] + R * Math.sin(4 * DEG) + k * 150, C[1] - R * Math.cos(4 * DEG), 0] : at(k); puffs.push([q[0] + (hash(i, 1) - 0.5), q[1] + (hash(i, 2) - 0.5), (hash(i, 3) - 0.5) * 2, 2.2 + i * 0.16, 0.82 + 0.18 * hash(i, 4)]); }
+    return { missile: { pos: [p[0], p[1], 0], rot: [u * 200, 0, p[3]], scale: 5, burn: 1, plume: 1.3, plumeW: 0.22, steer: [0.6, 0] }, cam: cam([-12, 12, 124 - 14 * u], [-12, 12, 0], 40, 8 - 10 * u), tol: 0.3, puffs, vel: [0.4, 0.3, 0] };
   },
   motor(u, tl) {
-    return { missile: ride({ skin: 0, plume: 2.8 }), cam: camM([-5 - 2 * u, 3, 25], [-5 - 2 * u, 0, 0], 34, -24), tol: 0.15, nearClouds: false, anchors: { grain: Mw([-0.3, 0.06, 0.04]) } };
+    return { missile: ride({ skin: 0, plume: 2.8 }), cam: camM([-5 - 2 * u, 3, 25], [-5 - 2 * u, 0, 0], 34, -24), tol: 0.15, nearClouds: false, anchors: { grain: Mw([-1.05, -0.02, 0.04]) } };
   },
   ride(u, tl) {
     return { missile: ride({ plume: 3.2, plumeW: 0.16, rot: [tl * 120, 0, PITCH] }), cam: camM([-27 + 8 * u, 9, 16 - 3 * u], [3, 0, 0], 40, -14), tol: 0.3, velK: 3 };
@@ -211,12 +214,14 @@ const F = {
       const a = hash(i, 1) * 6.283, b = (hash(i, 2) - 0.5) * 3.0, r = (1.5 + 10 * hash(i, 3)) * g;
       const p = [Math.cos(b) * Math.cos(a) * r * 0.8, Math.sin(b) * r, Math.sin(a) * Math.cos(b) * r];
       const hot = (1 - hash(i, 3)) * (1.3 - u);
-      fire.push([...p, (3.2 + 3.6 * hash(i, 5)) * (0.45 + 0.55 * g) * (1 - 0.35 * u), hot > 0.7 ? 0xfff6d0 : hot > 0.4 ? 0xffd56a : hot > 0.1 || u < 0.45 ? 0xff9a3c : 0x8a5f62]);
+      fire.push([...p, (3.2 + 3.6 * hash(i, 5)) * (0.45 + 0.55 * g) * (1 - 0.35 * u), hot > 0.62 ? 0xfff6d0 : hot > 0.36 ? 0xffd56a : hot > 0.14 || u < 0.3 ? 0xff9a3c : 0xd9622a]);
     }
     for (let i = 0; i < 26; i++) {
       const a = hash(i, 11) * 6.283, b = (hash(i, 12) - 0.5) * 2.4, r = (6 + 26 * hash(i, 13)) * g;
       puffs.push([Math.cos(b) * Math.cos(a) * r * 0.6, Math.sin(b) * r - 4 * u * u, Math.sin(a) * Math.cos(b) * r, 0.6 + 1.2 * hash(i, 14), 0.55, 1]);
     }
+    // dark smoke rolling out round the edge of the fire as it cools
+    for (let i = 0; i < 22; i++) { const a = hash(i, 21) * 6.283, b = (hash(i, 22) - 0.5) * 2.6, r = (11 + 6 * hash(i, 23)) * g; if (i < 14 && u > 0.25 + 0.5 * hash(i, 24)) puffs.push([Math.cos(b) * Math.cos(a) * r * 0.7 - 3, Math.sin(b) * r + 2 * u, Math.sin(a) * Math.cos(b) * r, (2.2 + 2.6 * hash(i, 25)) * Math.min(1, (u - 0.25) * 3 + 0.3), 0.4 + 0.12 * hash(i, 26)]); }
     return { cam: cam([-39 - 6 * u, 5.5, 6], [10, -0.5, 0], 36, -5), tol: 0.3, fire, puffs };
   },
   return(u) {
@@ -270,6 +275,8 @@ export function stateAt(t) {
   // on the second beat of a shot the lens snaps tighter: a punch-in, drawn fresh so the pixels stay clean
   const beat = Math.floor((t - s.t0) / BEAT + 1e-4);
   if (beat % 2 === 1 && !st.noPunch) st.cam.fov *= 0.82;
+  // every hit also kicks the camera round a few degrees; it springs straight back
+  if (!st.freeze) for (const [ht, k] of HITS) { const age = t - ht; if (age > -1e-6 && age < 0.25 && k >= 0.3) st.cam.roll = (st.cam.roll ?? 0) + (Math.round(ht / BEAT * 2) % 2 ? -1 : 1) * 7 * k * Math.exp(-age / 0.06); }
   st.shot = s; st.u = u; st.t = t; st.clock = clock; st.speed = speedAt(t);
   st.scroll = table(SCROLL, t);
   // the last shot runs into the first one, so its clouds are placed by counting back from the loop point

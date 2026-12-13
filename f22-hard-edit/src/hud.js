@@ -147,7 +147,7 @@ function labels(ctx, t, anchors) {
     if (!a || !a[2]) continue;
     const age = t - l.t0;
     const col = C[l.tab];
-    const s = 4, w = textW(l.text, s) + 48, h = 60;
+    const s = 5, w = textW(l.text, s) + 48, h = 72;
     const [x, y] = l.at;
     const ax = Math.round(a[0]), ay = Math.round(a[1]);
     const ex = ax < x + w / 2 ? x : x + w, ey = y + h / 2;
@@ -162,7 +162,7 @@ function labels(ctx, t, anchors) {
       const cw = Math.max(16, Math.round(w * open));
       const px = ex === x ? x : x + w - cw;
       plate(ctx, px, y, cw, h, age < 0.2 ? col : C.ink, { border: 5, shadow: 6, stroke: col });
-      if (open >= 1) text(ctx, l.text, x + 24, y + 14, s, age < 0.2 ? C.dark : C.white);
+      if (open >= 1) text(ctx, l.text, x + 24, y + 16, s, age < 0.2 ? C.dark : C.white);
     }
   }
 }
@@ -171,13 +171,13 @@ function labels(ctx, t, anchors) {
 function chips(ctx, t) {
   for (const f of CHIPS) {
     if (t < f.t0 || t >= f.t1) continue;
-    const s = 4, pad = 26;
+    const pad = 26, s = Math.max(...f.lines.map((ln) => textW(ln, 5))) + pad * 2 <= 960 ? 5 : 4, row = s * 11;
     const tw = Math.max(...f.lines.map((ln) => textW(ln, s)));
-    const w = tw + pad * 2, h = f.lines.length * 44 + pad * 2 - 12;
+    const w = tw + pad * 2, h = f.lines.length * row + pad * 2 - (row - 8 * s);
     const x = Math.round((W - w) / 2), pop = outBack((t - f.t0) / 0.14);
     const y = Math.round(f.y + (1 - pop) * 90);
     plate(ctx, x, y, w, h, t - f.t0 < 0.07 ? C.white : C.ink, { shadow: 8, border: 5, stroke: C.yellow });
-    f.lines.forEach((ln, i) => text(ctx, ln, x + pad + Math.round((tw - textW(ln, s)) / 2), y + pad + i * 44, s, t - f.t0 < 0.07 ? C.dark : C.white));
+    f.lines.forEach((ln, i) => text(ctx, ln, x + pad + Math.round((tw - textW(ln, s)) / 2), y + pad + i * row, s, t - f.t0 < 0.07 ? C.dark : C.white));
   }
 }
 

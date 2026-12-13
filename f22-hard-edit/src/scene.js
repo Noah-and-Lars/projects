@@ -27,7 +27,7 @@ export function buildScene() {
   skinHolder.traverse((o) => o.layers.enable(1));
   const sets = { jet, missile, drone, engine, cockpit };
   // loose bits: glowing squares (sparks, fuel mist, radar pulses, fire) and plain lumps (smoke, debris)
-  const NSPECK = 260, NPUFF = 60;
+  const NSPECK = 260, NPUFF = 64;
   const specks = buildSpecks(NSPECK, 0xffffff, 1); scene.add(specks.mesh);
   const puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 1), partMaterial(0xffffff, { id: 0 }), NPUFF); puffs.frustumCulled = false; scene.add(puffs);
   const NFIRE = 80;

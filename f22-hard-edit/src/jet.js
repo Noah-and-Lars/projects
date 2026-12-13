@@ -87,6 +87,7 @@ export function buildJet() {
     add(up([[-3.3, 0], [-5.45, 2.75], [-6.9, 2.75], [-6.99, 2.3], [-6.33, 2.3], [-6.5, 0.1], [-7.48, 0.1], [-7.5, 0]]), body, fin);
     add(up([[-3.3, 0], [-5.45, 2.75], [-5.8, 2.75], [-3.75, 0]]).scale(1, 1, 1.15), edge, fin);                            // pale leading edge
     ctl['rud' + k] = hinged(fin, up([[-6.5, 0.1], [-6.33, 2.3], [-6.99, 2.3], [-7.48, 0.1]]), [-6.5, 0.1, 0], [-6.33, 2.3, 0], dark);
+    add(up([[-5.0, 1.2], [-5.25, 1.55], [-6.05, 1.55], [-5.8, 1.2]]).scale(1, 1, 1.3), partMaterial(0xcfd98a), fin);                    // strip light
   }
 
   // ---- nozzles: two flat flaps each (top and bottom) that tilt together to steer the thrust ----
@@ -132,6 +133,26 @@ export function buildJet() {
   const armMat = partMaterial(PAL.pipe);
   const links = [-0.45, 0.45].map((dx) => { const l = new THREE.Mesh(boxG(0.07, 1, 0.07, { y: -0.5 }), armMat); l.position.x = dx; arm.add(l); return l; });
   const shoe = new THREE.Mesh(boxG(1.2, 0.05, 0.1), rackMat); arm.add(shoe);
+
+  // ---- surface detail: door and panel outlines on the belly, seams on top, and the pale strip lights ----
+  const seam = partMaterial(PAL.jetDark), lightStrip = partMaterial(0xcfd98a);
+  const under = (x0, x1, z0, z1, y = -0.905) => boxG(x0 - x1, 0.03, z1 - z0, { x: (x0 + x1) / 2, y, z: (z0 + z1) / 2 });
+  const frame = (x0, x1, z0, z1, y, w = 0.07) => [under(x0, x1, z0, z0 + w, y), under(x0, x1, z1 - w, z1, y), under(x0, x0 - w, z0, z1, y), under(x1 + w, x1, z0, z1, y)];
+  add(merge([
+    ...frame(6.9, 5.3, -0.22, 0.22, -0.8),                                             // nose wheel door
+    ...[1, -1].flatMap((s) => frame(-1.0, -3.3, Math.min(s * 1.05, s * 1.85), Math.max(s * 1.05, s * 1.85), -0.86)),   // main wheel doors
+    ...[1, -1].flatMap((s) => frame(-3.9, -6.9, Math.min(s * 0.45, s * 1.45), Math.max(s * 0.45, s * 1.45), -0.67)),   // engine bay doors
+    under(4.05, 3.95, -1.0, 1.0), under(-0.75, -0.85, -1.9, 1.9, -0.895),               // seams across the belly
+  ]), seam);
+  // top: a seam down each wing, the refuelling door behind the cockpit, panel lines across the back
+  add(merge([
+    ...[1, -1].flatMap((s) => [prism([[1.2, s * 2.4], [-2.4, s * 6.2], [-2.55, s * 6.2], [1.05, s * 2.4]], 0.0, (x, z) => top(x, z) + 0.012), prism([[-1.2, s * 2.4], [-2.9, s * 5.4], [-3.05, s * 5.4], [-1.35, s * 2.4]], 0.0, (x, z) => top(x, z) + 0.012)]),
+    boxG(1.1, 0.03, 0.5, { x: 2.4, y: 0.8 }), boxG(0.08, 0.03, 1.9, { x: 0.6, y: 0.805 }),
+  ]), seam);
+  // strip lights: pale yellow-green bars on the nose sides, the wingtips and the fins (used for flying in formation)
+  add(merge([
+    ...[1, -1].flatMap((s) => [boxG(1.0, 0.09, 0.03, { x: 6.6, y: 0.1, z: s * 0.95, ry: s * -0.16 }), boxG(0.9, 0.03, 0.12, { x: -2.4, y: 0.17, z: s * 6.55 })]),
+  ]), lightStrip);
 
   // ---- vapour: thin white trails off the wingtips in hard turns ----
   const trailMat = partMaterial(PAL.white, { alpha: 0.55, id: 0 });

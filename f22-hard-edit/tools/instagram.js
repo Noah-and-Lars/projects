@@ -14,5 +14,5 @@ if (!fs.existsSync(src)) { console.error('No out/final.mp4 yet. Run "npm run all
 fs.mkdirSync(dest, { recursive: true });
 fs.copyFileSync(src, path.join(dest, `${name}.mp4`));
 if (fs.existsSync(path.join(root, 'out/final-no-music.mp4'))) fs.copyFileSync(path.join(root, 'out/final-no-music.mp4'), path.join(dest, `${name}-no-music.mp4`));
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', '1.3', '-i', src, '-frames:v', '1', path.join(dest, `${name}-cover.png`)]);
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', '0.5', '-i', src, '-frames:v', '1', path.join(dest, `${name}-cover.png`)]);
 console.log(`copied to ${path.relative(root, dest)}/${name}.mp4 (+ no-music copy and cover)`);

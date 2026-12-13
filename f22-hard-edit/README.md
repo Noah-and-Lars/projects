@@ -155,3 +155,25 @@ To grab any single moment: `node tools/render.js at 16.0` (the number is the tim
   freeze frame was re-framed so no label line crosses another. Impact frames are kept half dark.
   The slow-motion bar before the big drop is quieter, so the drop hits harder. The sound is
   smoothed before its final level so the peak stays under -1 dBFS after encoding.
+- **Pass 2**: the title no longer covers the jet in the opening shots. The missile's turn is now
+  seen from far off with its smoke trail hanging in the sky. Every hit also kicks the camera
+  round a few degrees, and the busiest bars get extra half-beat hits.
+- **Pass 3**: more detail on the jet (wheel and engine door outlines, wing seams, strip lights),
+  so the belly shot is no longer plain. The launcher shot now looks up into the bay, so the push
+  is easy to see.
+- **Pass 4**: labels and fact chips are a size bigger. The fireball has more shades and rolls
+  out dark smoke as it cools. One hard-to-read stamp changed colour. Final checks run.
+
+## Choices made while the owner was away (each is easy to reverse)
+
+- **Tempo**: 150 beats a minute, so one beat is exactly 12 frames and 16 bars is 25.6 s (`BPM` in `src/timeline.js`).
+- **Setting**: dusk, with the jet standing still in the middle of the world and the sky sliding past.
+- **Engine shown standing on its tail** (the jet is in a vertical climb), because a long engine fits a tall screen that way.
+- **Missile**: AIM-120 AMRAAM from the main bay, pushed out by a launcher arm. The side bays and the smaller missile are not shown.
+- **Numbers on screen**: 35,000 lb (engines), 40 g (launch), Mach 4 (missile). Nothing in the controls section.
+- **The drone** is a made-up small orange target drone, not a copy of a real one.
+- **No markings** on the jet at all.
+- **Accent colour**: orange instead of the pink used in the fusion video (`C` in `src/hud.js`).
+- **Impact frames**: five, each half dark. Remove them all by emptying `BIG` in `src/timeline.js`.
+- **The no-music copy** keeps the sound effects (jet, afterburner, doors, rocket, hit) rather than being silent.
+

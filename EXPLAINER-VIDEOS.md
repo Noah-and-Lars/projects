@@ -37,6 +37,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `scp-foundation-explainer/` | Who gives the orders? (SCP Foundation chain of command) | 2:12 long. 26 characters from one `buildPerson(look)`, hero shots, a running order list that drives picture and music. CC BY-SA 3.0 (see its README). |
 | `fusion-reactor-explainer/` | A star in a bottle (how a fusion reactor works) | 54 s. The most detailed machine so far: a reactor built in 18 slices that fly off, in a concrete and steel hall. Three slow-motion stretches with a speed readout. |
 | `chernobyl-today-explainer/` | What if Chernobyl happened today? (three parts) | Parts 1 and 2 done (45 s, 51 s); part 3 planned in its README but on hold. One folder, shared models, one timing file per part in `src/parts/`. Names real countries: facts must be re-checked on posting day. |
+| `f22-hard-edit/` | F-22 Raptor: jet + missile in 25 seconds | An experiment: a "hard edit" (a cut or punch-in on every beat, speed ramps, impact frames) with a phonk soundtrack. Draft made overnight, **not yet approved**. Real names allowed for the jet and the missile only. |
 | `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
@@ -174,6 +175,28 @@ A 40-second final render takes about a minute and a half.
 - **The sound encoder can overshoot** on hard drum hits: the render now leaves headroom and uses 256k AAC.
   Measure the peak of the finished mp4, not only the wav.
 - **Series endings**: parts end on a "PART N COMING SOON" card (no dates) and cut back to the opening.
+
+## Learned on the F-22 hard edit
+
+- **One state per moment**: `src/shots.js` has one small function per shot that returns a plain description
+  (which models, how posed, where the camera is). `scene.js` only poses what it is given. Model sheets
+  (`src/sheets.js`) are the same kind of description, so sheets and shots share all the code.
+- **The subject stays still and the world slides past**: the jet sits in the middle, and clouds and ground
+  scroll. Slow motion is then just a slower scroll and a slower clock.
+- **Long thin things in a tall frame** (an engine, a missile): stand them up or lay them on the diagonal.
+  The engine is shown standing on its tail; the missile climbs at an angle with the camera rolled.
+- **Punch-ins**: narrowing the lens on the off-beat (drawn fresh) keeps pixels clean; a 2D zoom is only used
+  for the few frames of a hit.
+- **Flashing-light safety**: `tools/check.js` counts full-screen flashes in every one-second window. Keep
+  impact frames rare (five here), half dark, and never red. Say so in the delivery note.
+- **Stretched parts need correct normals** (flames are stretched cones): the shader now uses the proper
+  inverse-transpose, otherwise lighting and glow on stretched shapes come out wrong.
+- **Sound peaks after encoding**: a hard limiter makes square-ish waves that overshoot once the video's
+  sound encoder smooths them. `tools/music.js` low-passes at 15 kHz *before* setting the final level; the
+  peak of the finished mp4 then stays about 0.6 dB above the wav's.
+- **An effects-only copy** (`final-no-music.mp4`) is made alongside the music version, for trending sounds.
+- `npm install` in a cloud session pulls a second Playwright from `package.json`; delete
+  `node_modules/playwright*` afterwards or the render cannot find the browser.
 
 ## What the first Instagram numbers showed
 

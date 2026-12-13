@@ -110,7 +110,7 @@ export const STAMPS = [
   { b: 40, len: 1, text: 'IGNITION', style: 'orange', at: [110, 1220] },
   { b: 44, len: 2, text: 'SEEKER', style: 'cyan', at: [150, 1240] },
   { b: 48, len: 2, text: 'FINS', style: 'white', at: [260, 1240] },
-  { b: 52, len: 2, text: 'ROCKET MOTOR', style: 'orange', at: [60, 330], size: 'mid' },
+  { b: 52, len: 2, text: 'ROCKET MOTOR', style: 'white', at: [60, 330], size: 'mid' },
   { b: 54, len: 2, text: 'MACH 4', style: 'yellow', at: [150, 1230] },
   { b: 59, len: 1, text: 'LOCKED', style: 'cyan', at: [150, 330] },
   { b: 60, len: 1.5, text: 'HIT', style: 'white', at: [330, 1230] },
@@ -128,8 +128,8 @@ export const BANNERS = [
 // ---- Labels with a leader line to a thing in the picture. anchor names come from shots.js ----
 export const LABELS = [
   { b0: 8.5, b1: 10, text: 'FAN', anchor: 'fan', at: [640, 760], tab: 'cyan' },
-  { b0: 10.5, b1: 12, text: 'COMPRESSOR', anchor: 'comp', at: [560, 700], tab: 'white' },
-  { b0: 12.5, b1: 14, text: 'FUEL + FLAME', anchor: 'burner', at: [520, 640], tab: 'orange' },
+  { b0: 10.5, b1: 12, text: 'COMPRESSOR', anchor: 'comp', at: [540, 690], tab: 'white' },
+  { b0: 12.5, b1: 14, text: 'FUEL + FLAME', anchor: 'burner', at: [500, 620], tab: 'orange' },
   { b0: 14.5, b1: 16, text: 'TURBINES', anchor: 'turbine', at: [80, 560], tab: 'yellow' },
   { b0: 18, b1: 20, text: 'FUEL SPRAY', anchor: 'spray', at: [100, 620], tab: 'cyan' },
   { b0: 22.5, b1: 24, text: 'NOZZLES TILT', anchor: 'nozzle', at: [80, 560], tab: 'cyan' },
@@ -139,16 +139,16 @@ export const LABELS = [
   { b0: 29, b1: 30, text: 'TAIL PLANES', anchor: 'stab', at: [120, 1240], tab: 'cyan' },
   { b0: 30, b1: 31, text: 'RUDDERS', anchor: 'rudder', at: [120, 1240], tab: 'cyan' },
   { b0: 31, b1: 32, text: 'WING FLAPS', anchor: 'lef', at: [120, 1240], tab: 'cyan' },
-  { b0: 37, b1: 38, text: '6 MISSILES INSIDE', anchor: 'bay', at: [120, 620], tab: 'white', free: true },
-  { b0: 38.5, b1: 40, text: 'LAUNCHER ARM', anchor: 'arm', at: [520, 1150], tab: 'yellow' },
+  { b0: 37, b1: 38, text: '6 MISSILES INSIDE', anchor: 'bay', at: [170, 330], tab: 'white', free: true },
+  { b0: 38.5, b1: 40, text: 'LAUNCHER ARM', anchor: 'arm', at: [500, 1130], tab: 'yellow' },
   { b0: 42.2, b1: 44, text: 'SEEKER', anchor: 'mSeeker', at: [600, 330], tab: 'cyan' },
-  { b0: 42.5, b1: 44, text: 'GUIDANCE', anchor: 'mGuide', at: [280, 520], tab: 'green' },
-  { b0: 42.8, b1: 44, text: 'WARHEAD', anchor: 'mWarhead', at: [740, 800], tab: 'white' },
-  { b0: 43.1, b1: 44, text: 'ROCKET MOTOR', anchor: 'mMotor', at: [560, 1250], tab: 'orange' },
+  { b0: 42.5, b1: 44, text: 'GUIDANCE', anchor: 'mGuide', at: [220, 520], tab: 'green' },
+  { b0: 42.8, b1: 44, text: 'WARHEAD', anchor: 'mWarhead', at: [712, 800], tab: 'white' },
+  { b0: 43.1, b1: 44, text: 'ROCKET MOTOR', anchor: 'mMotor', at: [500, 1250], tab: 'orange' },
   { b0: 43.4, b1: 44, text: 'FINS', anchor: 'mFins', at: [250, 1450], tab: 'yellow' },
   { b0: 44.5, b1: 46, text: 'RADAR DISH', anchor: 'dish', at: [120, 560], tab: 'cyan' },
   { b0: 48.5, b1: 50, text: 'THEY TWIST', anchor: 'fin', at: [120, 560], tab: 'yellow' },
-  { b0: 52.5, b1: 54, text: 'SOLID FUEL BURNS', anchor: 'grain', at: [100, 1240], tab: 'orange' },
+  { b0: 52.5, b1: 54, text: 'SOLID FUEL BURNS', anchor: 'grain', at: [60, 1240], tab: 'orange' },
 ].map((s) => ({ ...s, t0: B(s.b0), t1: B(s.b1) }));
 
 // ---- Fact chips: one short line (at most one number per section) ----
@@ -156,7 +156,7 @@ export const CHIPS = [
   { b0: 21, b1: 22, lines: ['35,000 LB OF PUSH', 'FROM EACH ENGINE'], y: 1230 },
   { b0: 27, b1: 28, lines: ['STICK > COMPUTERS > WINGS'], y: 1010 },
   { b0: 31, b1: 32, lines: ['COMPUTERS MOVE THEM'], y: 420 },
-  { b0: 39, b1: 40, lines: ['A 40 G SHOVE.', 'NO ROCKET YET.'], y: 1280 },
+  { b0: 39, b1: 40, lines: ['A 40 G SHOVE.', 'NO ROCKET YET.'], y: 1270 },
   { b0: 46.5, b1: 48, lines: ['ITS OWN RADAR', 'FINDS THE TARGET'], y: 1230 },
   { b0: 50.5, b1: 52, lines: ['IT CHASES THE TURN'], y: 1260 },
   { b0: 56.5, b1: 58, lines: ['NO PILOT ON BOARD.', 'A TEST RANGE.'], y: 1230 },
@@ -175,7 +175,7 @@ export const HITS = (() => {
     const quiet = (b >= 17 && b < 20) || (b >= 35 && b < 36) || b === 39 || b === 59 || (b >= 42 && b < 44);   // slow motion holds its breath
     list.push([t, big ? 1 : quiet ? 0.18 : b % 2 === 0 ? 0.7 : 0.45]);
   }
-  for (const b of [28.5, 29.5, 30.5, 31.5, 32.5, 33.5, 52.5, 53.5, 54.5, 55.5, 22.5, 23.5]) list.push([B(b), 0.32]);
+  for (const b of [8.5, 10.5, 12.5, 14.5, 22.5, 23.5, 28.5, 29.5, 30.5, 31.5, 32.5, 33.5, 44.5, 46.5, 48.5, 50.5, 52.5, 53.5, 54.5, 55.5, 56.5]) list.push([B(b), 0.32]);
   return list.sort((a, b) => a[0] - b[0]);
 })();
 /** Colour-split glitch bursts: [time, length]. */
