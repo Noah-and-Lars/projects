@@ -13,14 +13,14 @@ const L = (x, y, z) => [LINEUP_AT[0] + x, LINEUP_AT[1] + y, LINEUP_AT[2] + z];
 
 // Checked 13 December 2026 (see README). Re-check before publishing.
 export const LEADERS = [
-  { code: 'UA', country: 'UKRAINE', office: 'PRESIDENT', name: 'V. ZELENSKYY', note: 'THE PLANT IS HERE', noteColor: 'yellow' },
-  { code: 'BY', country: 'BELARUS', office: 'PRESIDENT', name: 'A. LUKASHENKO', note: 'BORDER WITH UKRAINE CLOSED', noteColor: 'orange' },
-  { code: 'RU', country: 'RUSSIA', office: 'PRESIDENT', name: 'V. PUTIN', note: 'AT WAR WITH UKRAINE', noteColor: 'orange' },
-  { code: 'PL', country: 'POLAND', office: 'PRIME MINISTER', name: 'D. TUSK', note: 'EU + NATO. MAIN AID ROUTE', noteColor: 'cyan' },
-  { code: 'SK', country: 'SLOVAKIA', office: 'PRIME MINISTER', name: 'R. FICO', note: 'EU + NATO. BORDER OPEN', noteColor: 'cyan' },
-  { code: 'HU', country: 'HUNGARY', office: 'PRIME MINISTER', name: 'P. MAGYAR', note: 'EU + NATO. BORDER OPEN', noteColor: 'cyan' },
-  { code: 'RO', country: 'ROMANIA', office: 'PRESIDENT', name: 'N. DAN', note: 'EU + NATO. BORDER OPEN', noteColor: 'cyan' },
-  { code: 'MD', country: 'MOLDOVA', office: 'PRESIDENT', name: 'M. SANDU', note: 'EU CANDIDATE. BORDER OPEN', noteColor: 'cyan' },
+  { code: 'UA', country: 'UKRAINE', office: 'PRESIDENT', name: '', note: 'THE PLANT IS HERE', noteColor: 'yellow' },
+  { code: 'BY', country: 'BELARUS', office: 'PRESIDENT', name: '', note: 'BORDER WITH UKRAINE CLOSED', noteColor: 'orange' },
+  { code: 'RU', country: 'RUSSIA', office: 'PRESIDENT', name: '', note: 'AT WAR WITH UKRAINE', noteColor: 'orange' },
+  { code: 'PL', country: 'POLAND', office: 'PRIME MINISTER', name: '', note: 'EU + NATO. MAIN AID ROUTE', noteColor: 'cyan' },
+  { code: 'SK', country: 'SLOVAKIA', office: 'PRIME MINISTER', name: '', note: 'EU + NATO. BORDER OPEN', noteColor: 'cyan' },
+  { code: 'HU', country: 'HUNGARY', office: 'PRIME MINISTER', name: '', note: 'EU + NATO. BORDER OPEN', noteColor: 'cyan' },
+  { code: 'RO', country: 'ROMANIA', office: 'PRESIDENT', name: '', note: 'EU + NATO. BORDER OPEN', noteColor: 'cyan' },
+  { code: 'MD', country: 'MOLDOVA', office: 'PRESIDENT', name: '', note: 'EU CANDIDATE. BORDER OPEN', noteColor: 'cyan' },
 ];
 
 const site = { block: 'wreck', kit: true };

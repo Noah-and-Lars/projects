@@ -101,9 +101,9 @@ On screen, facts are stated plainly. Anything about what a country *would* do ca
 and the words WOULD LIKELY, and rests on a treaty duty, a membership, a stated policy or something
 that country really did in a similar case. No quotes or speeches are invented for anyone.
 
-### Leaders shown (office and surname only)
+### Leaders (on screen: office and country only; names kept here for checking)
 
-| Country | Shown as | Note |
+| Country | Office holder on 13 Dec 2026 | Note |
 | --- | --- | --- |
 | Ukraine | President V. Zelenskyy | |
 | Belarus | President A. Lukashenko | |
@@ -136,19 +136,20 @@ that country really did in a similar case. No quotes or speeches are invented fo
 | 16 | SCENARIO | Help would likely come by road and rail from the west. | Facts 3 and 4; Poland is the main aid route now |
 | 17 | SCENARIO | Sensor networks across Europe would likely pick up a large release within a day or two, whoever announced it. | 1986; the 2017 ruthenium cloud; the EU's shared network |
 
-### Wording choices for the person to decide
+### Wording decisions (settled 13 December 2026)
 
-1. **Who struck the arch in 2025.** The IAEA names nobody. Ukraine says it was a Russian drone; Russia
-   denies it. Plan: "A DRONE STRIKE" with no name. Alternative: "UKRAINE BLAMES RUSSIA. RUSSIA DENIES IT."
-2. **The map's borders.** Plan: the internationally recognised borders (the ones the United Nations
-   uses), with no front line drawn. That is the standard choice but some viewers will argue with any map.
-3. **Belarus and the war.** Plan: say only "BORDER WITH UKRAINE CLOSED". Its part in the 2022 invasion
-   cannot be put fairly in four words, so it is left out.
-4. **Slovakia and Hungary.** Their governments' views on Ukraine are mixed and shifting. Plan: say only
-   what is solid ("EU + NATO, BORDER OPEN") and nothing about attitudes.
-5. **Names.** Offices change. Any name can be swapped for the office alone ("PRESIDENT OF POLAND").
-6. **The premise.** The real plant shut down in 2000 and its town has been empty since 1986. The series
-   says clearly at the start that this is a "what if": the 1986 plant running in today's world.
+1. **The 2025 strike on the arch**: "A DRONE STRIKE", with no name. (The IAEA names nobody; Ukraine
+   says it was a Russian drone; Russia denies it.)
+2. **The map**: internationally recognised borders (the ones the United Nations uses), no front line.
+3. **Belarus**: only "BORDER WITH UKRAINE CLOSED".
+4. **Slovakia and Hungary**: only the solid facts ("EU + NATO, BORDER OPEN"), nothing about attitudes.
+5. **Names**: office and country only on screen ("PRESIDENT OF POLAND"), no surnames anywhere, so the
+   videos do not go out of date between making and posting. The names stay in this file and the research notes.
+6. **The premise**: a clear "what if" label at the start of every part. (The real plant shut down in
+   2000 and its town has been empty since 1986.)
+
+Also decided: text must be readable on a phone. Show the map cards one country at a time, and punch
+in on the part of a screen that matters. Keep 1986 in the old-film look and today in cool colours throughout.
 
 ## Set-up on a Mac (one time)
 
