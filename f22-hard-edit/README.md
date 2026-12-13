@@ -200,6 +200,13 @@ The first is for the ultra slowed version (38.8 s), the second for the slowed ve
 app, the song must start at 0:00. Only the first 27 s of each song could be heard (the recordings loop),
 so everything after the ignition is placed on the beat but not on known accents.
 
+### Version 4 (slowed version chosen): the engine section is one smooth move
+
+The engine tour no longer cuts. The camera rests on each part (fan, compressor, burner, turbines), then
+glides to the next so that it arrives on the beat, pulls back to show the whole engine, and pushes in to
+the tail pipe. No shake, camera kicks, punch-ins or colour glitches in that stretch, and each word clears
+before the camera moves on. This is now how the engine section works at every tempo and layout.
+
 ## Where things are
 
 | File | What is in it |

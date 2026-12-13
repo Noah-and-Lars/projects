@@ -124,10 +124,10 @@ export const SECTIONS = [{ name: 'ENGINES', t: B(8) }, { name: 'CONTROLS', t: B(
 // ---- Huge words that slam in. One per moment. at = left edge x and top y (1080x1920). ----
 // style: fill colour. size: 'big' fits the width, 'mid' is smaller.
 export const STAMPS = [
-  { b: 8, len: 2, text: 'AIR IN', style: 'cyan', at: [150, 1180] },
-  { b: 10, len: 2, text: 'SQUEEZE', style: 'white', at: [100, 1180] },
-  { b: 12, len: 2, text: 'BURN', style: 'orange', at: [240, 1180] },
-  { b: 14, len: 2, text: 'BLAST', style: 'yellow', at: [170, 1180] },
+  { b: 8, len: 1.2, text: 'AIR IN', style: 'cyan', at: [150, 1180] },
+  { b: 10, len: 1.2, text: 'SQUEEZE', style: 'white', at: [100, 1180] },
+  { b: 12, len: 1.2, text: 'BURN', style: 'orange', at: [240, 1180] },
+  { b: 14, len: 1.2, text: 'BLAST', style: 'yellow', at: [170, 1180] },
   { b: 20, len: 2, text: 'AFTERBURNER', style: 'orange', at: [60, 330] },
   { b: 22, len: 2, text: 'STEER', style: 'cyan', at: [190, 1220] },
   { b: 27, len: 1, text: 'FLY-BY-WIRE', style: 'cyan', at: [60, 420] },
@@ -154,10 +154,10 @@ export const BANNERS = [
 
 // ---- Labels with a leader line to a thing in the picture. anchor names come from shots.js ----
 export const LABELS = [
-  { b0: 8.5, b1: 10, text: 'FAN', anchor: 'fan', at: [640, 760], tab: 'cyan' },
-  { b0: 10.5, b1: 12, text: 'COMPRESSOR', anchor: 'comp', at: [540, 690], tab: 'white' },
-  { b0: 12.5, b1: 14, text: 'FUEL + FLAME', anchor: 'burner', at: [500, 620], tab: 'orange' },
-  { b0: 14.5, b1: 16, text: 'TURBINES', anchor: 'turbine', at: [80, 560], tab: 'yellow' },
+  { b0: 8.4, b1: 9.2, text: 'FAN', anchor: 'fan', at: [640, 760], tab: 'cyan' },
+  { b0: 10.4, b1: 11.2, text: 'COMPRESSOR', anchor: 'comp', at: [540, 690], tab: 'white' },
+  { b0: 12.4, b1: 13.2, text: 'FUEL + FLAME', anchor: 'burner', at: [500, 620], tab: 'orange' },
+  { b0: 14.4, b1: 15.2, text: 'TURBINES', anchor: 'turbine', at: [80, 560], tab: 'yellow' },
   { b0: 18, b1: 20, text: 'FUEL SPRAY', anchor: 'spray', at: [100, 620], tab: 'cyan' },
   { b0: 22.5, b1: 24, text: 'NOZZLES TILT', anchor: 'nozzle', at: [80, 560], tab: 'cyan' },
   { b0: 25, b1: 26, text: 'SIDE-STICK', anchor: 'stick', at: [120, 560], tab: 'yellow' },

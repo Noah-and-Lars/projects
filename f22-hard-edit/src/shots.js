@@ -29,6 +29,23 @@ const Mw = (p, s = MS) => rotZ([p[0] * s, p[1] * s, p[2] * s], PITCH);
 const camM = (pos, look, fov, roll = 0) => cam(rotZ(pos, PITCH), rotZ(look, PITCH), fov, roll);
 const ride = (o = {}) => ({ pos: [0, 0, 0], rot: [0, 0, PITCH], scale: MS, burn: 1, plume: 2.4, ...o });
 
+// ---- the engine tour is one smooth camera move: it rests on each part, then glides to the next one
+// so that it arrives exactly on the beat. No cuts, no shake, no punch-ins in this stretch. ----
+const STOPS = {
+  fan: cam([0.8, EP.fan * 6 + 1.5, 28], [0, EP.fan * 6 + 0.6, 0], 34),
+  comp: cam([0, EP.comp * 6 + 0.4, 23], [0, EP.comp * 6 - 0.3, 0], 34),
+  burner: cam([0.3, 0.6, 20], [0, -0.2, 0], 34),
+  blast: cam([0, -8, 34], [0, -8.6, 0], 34),
+  whole: cam([1.5, -3, 66], [0, -3.5, 0], 34, -3),
+  spray: cam([0.8, -9.5, 24], [0, -9.8, 0], 34),
+};
+const glide = (from, to, u) => {
+  const k = to ? smooth((u - 0.58) / 0.42) : 0, c = to ? camMix(from, to, k) : { ...from, pos: [...from.pos] };
+  c.pos[2] *= 1 - 0.035 * Math.min(u, 0.58) / 0.58 * (1 - k);          // a slow push-in while it rests
+  return c;
+};
+const tour = { vel: [0, 1, 0], nearClouds: false, noPunch: true, calm: true };
+
 const F = {
   // ---------- hook ----------
   pass(u, tl) {
@@ -53,19 +70,19 @@ const F = {
   },
   // ---------- engines ----------
   fan(u, tl, c) {
-    return { engine: engineBase(c), cam: cam([1.5 - u, EP.fan * 6 + 1.5, 29 - 2 * u], [0, EP.fan * 6 + 0.6, 0], 34), vel: [0, 1, 0], nearClouds: false, anchors: { fan: E(1.75, 0.42, 0.05) } };
+    return { ...tour, engine: engineBase(c), cam: glide(STOPS.fan, STOPS.comp, u), anchors: { fan: E(1.75, 0.42, 0.05) } };
   },
   compressor(u, tl, c) {
-    return { engine: engineBase(c), cam: cam([-1.2 + u, EP.comp * 6 + 0.5, 24 - 2 * u], [0, EP.comp * 6 - 0.3, 0], 34), vel: [0, 1, 0], nearClouds: false, anchors: { comp: E(0.74, -0.33, 0.05) } };
+    return { ...tour, engine: engineBase(c), cam: glide(STOPS.comp, STOPS.burner, u), anchors: { comp: E(0.74, -0.33, 0.05) } };
   },
   burner(u, tl, c) {
-    return { engine: engineBase(c), cam: cam([1 - u, 0.6, 21 - 2 * u], [0, -0.2, 0], 34), vel: [0, 1, 0], nearClouds: false, anchors: { burner: E(0.05, -0.28, 0.05) } };
+    return { ...tour, engine: engineBase(c), cam: glide(STOPS.burner, STOPS.blast, u), anchors: { burner: E(0.05, -0.28, 0.05) } };
   },
   blast(u, tl, c) {
-    return { engine: engineBase(c), cam: cam([-1 + u, -8, 36 - 3 * u], [0, -8.6, 0], 34), vel: [0, 1, 0], nearClouds: false, anchors: { turbine: E(-0.54, 0.34, 0.05) } };
+    return { ...tour, engine: engineBase(c), cam: glide(STOPS.blast, STOPS.whole, u), anchors: { turbine: E(-0.54, 0.34, 0.05) } };
   },
   'engine-whole'(u, tl, c) {
-    return { engine: engineBase(c), cam: cam([4 - 3 * u, -3, 70 - 6 * u], [0, -3.5, 0], 34, -6 + 4 * u), vel: [0, 1, 0], nearClouds: false };
+    return { ...tour, engine: engineBase(c), cam: glide(STOPS.whole, STOPS.spray, u) };
   },
   spray(u, tl, c) {
     // fuel mist: pale blue squares drifting down the tail pipe, more and more of them
@@ -75,7 +92,7 @@ const F = {
       const k = fract(hash(i, 1) + c * 0.9), a = hash(i, 2) * 6.283, r = 0.1 + hash(i, 3) * 0.36;
       specks.push([...E(-1.22 - k * 0.72, Math.cos(a) * r, 0.06 + Math.abs(Math.sin(a)) * 0.2), 0.16 + 0.1 * hash(i, 4), i % 3 ? 0xbfefff : 0xffffff]);
     }
-    return { engine: engineBase(c), cam: cam([1.5 - u, -9.5, 26 - 3 * u], [0, -9.8, 0], 34), vel: [0, 1, 0], nearClouds: false, specks, anchors: { spray: E(-1.22, 0.38, 0.1) } };
+    return { ...tour, engine: engineBase(c), cam: glide(STOPS.spray, null, u), specks, anchors: { spray: E(-1.22, 0.38, 0.1) } };
   },
   light(u, tl, c) {
     const ab = snap(u * 1.6);
@@ -276,7 +293,7 @@ export function stateAt(t) {
   const beat = Math.floor((t - s.t0) / BEAT + 1e-4);
   if (beat % 2 === 1 && !st.noPunch) st.cam.fov *= 0.82;
   // every hit also kicks the camera round a few degrees; it springs straight back
-  if (!st.freeze && !globalThis.CALM) for (const [ht, k] of HITS) { const age = t - ht; if (age > -1e-6 && age < 0.25 && k >= 0.3) st.cam.roll = (st.cam.roll ?? 0) + (Math.round(ht / BEAT * 2) % 2 ? -1 : 1) * 7 * k * Math.exp(-age / 0.06); }
+  if (!st.freeze && !st.calm && !globalThis.CALM) for (const [ht, k] of HITS) { const age = t - ht; if (age > -1e-6 && age < 0.25 && k >= 0.3) st.cam.roll = (st.cam.roll ?? 0) + (Math.round(ht / BEAT * 2) % 2 ? -1 : 1) * 7 * k * Math.exp(-age / 0.06); }
   st.shot = s; st.u = u; st.t = t; st.clock = clock; st.speed = speedAt(t);
   st.scroll = table(SCROLL, t);
   // the last shot runs into the first one, so its clouds are placed by counting back from the loop point

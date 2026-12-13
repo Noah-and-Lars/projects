@@ -17,7 +17,7 @@ const hash = (a, b) => fract(Math.sin(a * 127.1 + b * 311.7) * 43758.5453);
 const clamp01 = (u) => Math.min(1, Math.max(0, u));
 
 /** How much the picture is zoomed and shifted at time t. */
-export function punchAt(t) {
+export function punchAt(t, calm = false) {
   let zoom = 0, amp = 0;
   for (const [ht, s] of HITS) {
     const age = t - ht;
@@ -25,7 +25,8 @@ export function punchAt(t) {
     zoom += 0.13 * s * Math.exp(-age / 0.055);
     amp += 34 * s * s * Math.exp(-age / 0.07);
   }
-  if (globalThis.CALM) { zoom *= 0.45; amp *= 0.2; }        // the calmer cut: a little zoom, almost no shake
+  if (globalThis.CALM) { zoom *= 0.45; amp *= 0.2; }
+  if (calm) { zoom *= 0.3; amp = 0; }                       // a calm stretch (the engine tour): a breath of zoom on the beat, no shake        // the calmer cut: a little zoom, almost no shake
   const f = Math.round(t * FPS);
   const q = (v) => Math.round(v / 4) * 4;                 // whole low-res pixels
   return { zoom: 1 + zoom, dx: amp > 2 ? q((hash(f, 1) - 0.5) * 2 * amp) : 0, dy: amp > 2 ? q((hash(f, 2) - 0.5) * 2 * amp) : 0 };
@@ -49,7 +50,7 @@ const pctx = probe.getContext('2d', { willReadFrequently: true });
  * st = the shot state (smear, whiteout), speed = 0..1.
  */
 export function compose(ctx, low, t, st, drawHud) {
-  const p = punchAt(t);
+  const p = punchAt(t, st.calm);
   sctx.imageSmoothingEnabled = false;
   // 1. the picture, zoomed about the middle and shifted by the shake
   const z = p.zoom + (p.dx || p.dy ? 0.035 : 0);
@@ -73,7 +74,7 @@ export function compose(ctx, low, t, st, drawHud) {
 
   // 6. whole-frame effects
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = false;
-  const g = glitchAt(t);
+  const g = st.calm ? 0 : glitchAt(t);
   if (impactAt(t)) {
     // one frame of pure black and white, like an impact frame in animation
     // (whichever way round keeps most of the screen dark, so the frame hits hard without being a big white flash)
