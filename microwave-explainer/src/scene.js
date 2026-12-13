@@ -3,7 +3,7 @@
 // what the display says, where the waves have got to. Model sheets (sheets.js) and the
 // video's shots both hand it states, so they share all of this code.
 import * as THREE from 'three';
-import { LOW_W, LOW_H, W, H } from './timeline.js';
+import { LOW_W, LOW_H, W, H, SPOT_GAP, spotAt } from './timeline.js';
 import { G, PAL } from './materials.js';
 import { TAU, buildSpecks } from './geo.js';
 import { buildMicrowave, MW } from './microwave.js';
@@ -45,7 +45,10 @@ export function buildScene() {
   const steam = buildSteam(); scene.add(steam.mesh);
   const wave = buildRibbon(560, PAL.wave, 0.6, 0.62); scene.add(wave.mesh);
   const sparks = buildRibbon(12, PAL.yellow, 0.75, 0.7); scene.add(sparks.mesh);
-  const NS = 30, spots = buildSpecks(NS, PAL.hot, 1, { emissive: 0.8, alpha: 0.62 }, new THREE.SphereGeometry(1, 10, 7)); scene.add(spots.mesh);
+  // hot and cold spots: flat see-through discs that hover just over the food and stay put while the plate turns
+  const disc = () => new THREE.CylinderGeometry(1, 1, 0.1, 14);
+  const hotSpots = buildSpecks(12, PAL.hot, 1, { emissive: 0.45, alpha: 0.6 }, disc()), coldSpots = buildSpecks(12, 0x8fd6ff, 1, { emissive: 0.3, alpha: 0.6 }, disc());
+  scene.add(hotSpots.mesh, coldSpots.mesh);
 
   const v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), side = new THREE.Vector3(), front = new THREE.Vector3(0, 0, 1);
   const project = (x, y, z) => { v.set(x, y, z).project(camera); return [(v.x * 0.5 + 0.5) * W, (-v.y * 0.5 + 0.5) * H, v.z < 1 && v.z > -1 ? 1 : 0]; };
@@ -115,22 +118,25 @@ export function buildScene() {
     const wv = st.wave;
     wave.mesh.visible = !!wv;
     if (wv) wave.draw((u) => { const s = wv.from + (wv.to - wv.from) * u; return wv.to > wv.from ? wavePoint(s, wv.phase ?? 0, (wv.amp ?? 2.1) * (s < GUIDE_LEN + 3 ? 0.55 : 1)) : null; });
-    // hot spots: where waves bouncing round the box add up. They sit about half a wave apart.
+    // hot and cold spots: where waves bouncing round the box add up or cancel. About half a wave apart.
     const sp = st.spots ?? 0;
-    spots.mesh.visible = sp > 0.01;
+    hotSpots.mesh.visible = coldSpots.mesh.visible = sp > 0.01;
     if (sp > 0.01) {
-      let n = 0; const h = WAVELENGTH / 2;
-      for (let i = 0; i < 6 && n < NS; i++) for (let j = 0; j < 6 && n < NS; j++) {
-        if ((i + j) % 2) continue;
-        spots.set(n++, cav.x0 + 1.2 + i * h, 9.2, cav.z0 + 2.4 + j * h, sp * (1.25 + 0.2 * Math.sin(t * 9 + i * 2 + j)));
+      let nh = 0, nc = 0;
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+        const x = i * SPOT_GAP, z = j * SPOT_GAP;
+        if (Math.hypot(x, z) > 11) continue;
+        const hot = spotAt(x, z) > 0, set = hot ? hotSpots : coldSpots;
+        set.set(hot ? nh++ : nc++, tt.x + x, tt.y + 3.5 + (hot ? 0.06 : 0), tt.z + z, sp * (hot ? 2.5 + 0.2 * Math.sin(t * 8 + i + j) : 2.3));
       }
-      for (; n < NS; n++) spots.set(n, 0, -999, 0, 0);
-      spots.done();
+      for (; nh < 12; nh++) hotSpots.set(nh, 0, -999, 0, 0);
+      for (; nc < 12; nc++) coldSpots.set(nc, 0, -999, 0, 0);
+      hotSpots.done(); coldSpots.done();
     }
 
     // ---- close-up worlds ----
     micro.group.visible = !!st.micro; if (st.micro) micro.update({ t, ...st.micro });
-    meshSet.group.visible = !!st.mesh; if (st.mesh) meshSet.update(st.mesh);
+    meshSet.group.visible = !!st.mesh; const big = st.mesh ? meshSet.update(st.mesh) : [0, 0, 0];
     K.group.visible = !(st.micro || st.mesh);
 
     // ---- camera ----
@@ -154,10 +160,10 @@ export function buildScene() {
       fan: P([MW.fan.x, MW.fan.y, MW.fan.z]), guide: P([6, guide.y1, mag.z]), port: P([PX, cav.y1, mag.z]),
       turntable: P([tt.x + 12, tt.y, tt.z + 6]), plateRim: P([tt.x + 9, tt.y + 0.5, tt.z - 10.5]), motor: P([tt.x, 1.7, tt.z]), lamp: P([11.5, 21, 11.5]), board: P([18, 20, 18.4]),
       meal: P([mealAt[0], mealAt[1] + 3, mealAt[2]]), cavity: P([tt.x, 16, cav.z0]),
-      wallL: P([cav.x0, 20, 2]), hotSpot: P([cav.x0 + 1.2 + WAVELENGTH, 9.2, cav.z0 + 2.4 + WAVELENGTH]), coldSpot: P([cav.x0 + 1.2 + WAVELENGTH * 1.5, 6, cav.z0 + 2.4 + WAVELENGTH * 2]),
+      wallL: P([cav.x0, 20, 2]), hotSpot: P([tt.x - SPOT_GAP, tt.y + 3.6, tt.z - SPOT_GAP]), coldSpot: P([tt.x + SPOT_GAP, tt.y + 3.6, tt.z]),
       molecule: P([MICRO_AT[0], MICRO_AT[1] + 6, MICRO_AT[2] + 4]), plusEnd: P([MICRO_AT[0] + 4.6, MICRO_AT[1] + 3, MICRO_AT[2] + 8]), minusEnd: P([MICRO_AT[0], MICRO_AT[1] - 3.2, MICRO_AT[2] + 9]),
       arrow: P([MICRO_AT[0] + 11, MICRO_AT[1] - 6, MICRO_AT[2] - 20]),
-      bigWave: P([MESH_AT[0] - 18, MESH_AT[1] + 12, MESH_AT[2] - 48]), hole: P([MESH_AT[0] - 15, MESH_AT[1] + 15, MESH_AT[2] + 0.6]), light: P([MESH_AT[0] + 3, MESH_AT[1] + 15, MESH_AT[2] - 50]),
+      bigWave: P([MESH_AT[0] + big[0], MESH_AT[1] + big[1], MESH_AT[2] + big[2]]), hole: P([MESH_AT[0] - 15, MESH_AT[1] + 15, MESH_AT[2] + 0.6]), light: P([MESH_AT[0] + 3, MESH_AT[1] + 15, MESH_AT[2] - 50]),
     };
     return { t, xray, anchors, shake };
   }

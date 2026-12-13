@@ -93,17 +93,26 @@ export function buildMeshSet() {
   k.add(PAL.cavity, blk(-68, 68, -4, -3, -260, -2.5));        // inside the oven: its painted floor
   k.add(PAL.wood, blk(-68, 68, -4.5, -3.5, 2.5, 140));          // outside: the kitchen
   k.build(group);
-  const wave = buildRibbon(300, PAL.wave, 2.6, 0.8); group.add(wave.mesh);
+  const wave = buildRibbon(360, PAL.wave, 2.4, 0.7); group.add(wave.mesh);
   // light is a wave too, but far, far shorter, so it slips straight through the holes
   const lk = new Kit();
   const rows = [[-6, 0], [-3, 1], [0, 0], [3, 1], [6, 0]];      // [hole across, hole up]
   for (const [m, n] of rows) lk.add(PAL.yellow, bx(0.9, 0.9, 250, (m + 0.5 - 0.5 * (((n % 2) + 2) % 2)) * MESH_PITCH, 12 + (n + 0.5) * MESH_PITCH, 5), { emissive: 0.7 }, 'light');
   lk.build(group);
-  /** phase grows with time. The big wave arrives from inside (z < 0), meets the screen and is thrown back. */
-  function update({ phase = 0 }) {
-    const L = 64;                                         // one wavelength, in this enlarged world
-    // a wave going in plus the wave coming back make a wave that swings on the spot
-    wave.draw((u) => { const z = -128 + u * 126; return [26 * Math.sin(TAU * z / L) * Math.cos(TAU * phase), 12, z]; });
+  /**
+   * time: seconds into the shot. One burst of wave arrives from inside (z < 0), meets the screen 0.9 s in,
+   * and is thrown back the way it came. It is many holes wide, so it cannot get through.
+   * Returns where the middle of the burst is, for the label.
+   */
+  function update({ time = 0 }) {
+    const L = 46, HALF = L * 1.25, WALL = -4;            // one wavelength in this enlarged world; half the burst's length
+    const zc = WALL - 107 + 119 * time;                  // the middle of the burst, as if the screen were not there
+    const fold = (z) => (z > WALL ? 2 * WALL - z : z);   // ... and folded back at the screen
+    wave.draw((u) => {
+      const z = zc - HALF + u * 2 * HALF, env = Math.cos((Math.PI * (z - zc)) / (2 * HALF)) ** 2;
+      return [26 * env * Math.sin((TAU * (z - zc)) / L) * (z > WALL ? -1 : 1), 12, fold(z)];
+    });
+    return [0, 12, fold(zc)];
   }
   update({});
   return { group, update };

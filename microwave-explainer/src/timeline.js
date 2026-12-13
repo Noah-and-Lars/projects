@@ -90,12 +90,21 @@ export const whirrAt = (t) => (t >= T.again ? 0 : keyed([[T.start, 0], [T.slowin
 /** Is the oven cooking? */
 export const cookingAt = (t) => t >= T.start && t < T.ding;
 
+// ---- hot and cold spots ----
+// Waves bouncing round the box add up in some places and cancel in others. The places sit about
+// half a wave (6 cm) apart and stay put while the plate turns under them.
+export const SPOT_GAP = 6.1;
+/** How strongly a place heats: +1 = middle of a hot spot, -1 = middle of a cold spot. x, z measured from the plate's centre. */
+export const spotAt = (x, z) => Math.cos((Math.PI * x) / SPOT_GAP) * Math.cos((Math.PI * z) / SPOT_GAP);
+// the middles of the meal's 8 patches, measured from the middle of the tray (see food.js)
+export const PATCH_AT = [[-5.3, -3.8], [-5.3, 0], [-5.3, 3.8], [0.1, -3.8], [0.1, 0], [0.1, 3.8], [5.6, -2.85], [5.6, 2.85]];
+const patchSpot = (i, spin) => { const [x, z] = PATCH_AT[i]; return spotAt(x * Math.cos(spin) + z * Math.sin(spin), -x * Math.sin(spin) + z * Math.cos(spin)); };
+
 /** Per patch of the meal (8 patches): how frosty and how hot it looks. */
-const HOT_PATCH = [1, 0, 1, 0, 0, 1, 1, 0];
 export function mealAt(t) {
   if (t >= T.again || t < T.ch3) return { frost: 1, heat: 0, steam: 0 };
   const thaw = 1 - 0.15 * ramp(t, T.ch3, T.ch4);
-  const frost = [], heat = [];
+  const frost = [], heat = [], HOT_PATCH = PATCH_AT.map((_, i) => patchSpot(i, spinAt(T.ch4 + 1)) > 0);      // which patches sit in a hot spot before the plate turns
   for (let i = 0; i < 8; i++) {
     if (HOT_PATCH[i]) { frost.push(thaw * (1 - ramp(t, T.ch4 + 0.3, T.ch4 + 1.5))); heat.push(0.75 * ramp(t, T.ch4 + 0.5, T.turn) - 0.5 * ramp(t, T.turn + 0.5, T.recap)); }
     else { frost.push(thaw * (1 - ramp(t, T.turn + 0.5, T.recap - 0.8))); heat.push(0.25 * ramp(t, T.turn + 1.5, T.recap)); }
@@ -148,9 +157,9 @@ export const LABELS = [
   { t0: 12.5, t1: T.bounce, text: 'METAL TUNNEL', anchor: 'guide', at: [80, 520], tab: 'cyan' },
   { t0: 13.5, t1: T.bounce, text: 'INTO THE BOX', anchor: 'port', at: [70, 1100], tab: 'white' },
   { t0: 14.5, t1: T.screen, text: 'METAL WALLS', anchor: 'cavity', at: [60, 480], tab: 'white' },
-  { t0: 16.4, t1: T.ch3, text: 'WAVE: 12 CM', anchor: 'bigWave', at: [60, 470], tab: 'cyan' },
-  { t0: 16.8, t1: T.ch3, text: 'HOLES: 1-2 MM', anchor: 'hole', at: [80, 1110], tab: 'white' },
-  { t0: 17.2, t1: T.ch3, text: 'LIGHT', anchor: 'light', at: [760, 640], tab: 'yellow' },
+  { t0: 16.3, t1: T.ch3, text: 'WAVE: 12 CM', anchor: 'bigWave', at: [60, 470], tab: 'cyan' },
+  { t0: 16.6, t1: T.ch3, text: 'HOLES: 1-2 MM', anchor: 'hole', at: [80, 1110], tab: 'white' },
+  { t0: 17.4, t1: T.ch3, text: 'LIGHT', anchor: 'light', at: [760, 640], tab: 'yellow' },
 
   { t0: 20.4, t1: T.flip, text: 'WATER MOLECULE', anchor: 'molecule', at: [300, 560], tab: 'white' },
   { t0: 20.9, t1: T.flip, text: '+ END', anchor: 'plusEnd', at: [760, 760], tab: 'yellow' },
@@ -177,7 +186,7 @@ export const FACTS = [
   { t0: 11.2, t1: T.ch2, lines: ['RADIO WAVES, ABOUT 12 CM LONG.', 'ABOUT 1,000 WATTS OF THEM'] },
   { t0: 12.8, t1: T.bounce, lines: ['A METAL TUNNEL LEADS THEM', 'INTO THE COOKING BOX'] },
   { t0: 14.8, t1: T.screen, lines: ['METAL REFLECTS MICROWAVES', 'LIKE A MIRROR REFLECTS LIGHT'] },
-  { t0: 16.9, t1: T.ch3, lines: ['WAVES: TOO BIG FOR THE HOLES.', 'LIGHT IS FAR SHORTER. IT FITS'] },
+  { t0: 17.2, t1: T.ch3, lines: ['WAVES: TOO BIG FOR THE HOLES.', 'LIGHT IS FAR SHORTER. IT FITS'] },
   { t0: 18.6, t1: T.micro, lines: ['FOOD IS FULL OF WATER'] },
   { t0: 21.0, t1: T.flip, lines: ['ONE END IS A LITTLE +,', 'THE OTHER A LITTLE -'] },
   { t0: 22.6, t1: T.heat, lines: ["THE WAVE'S PUSH KEEPS REVERSING.", 'THE WATER TWISTS TO FOLLOW'] },
@@ -195,7 +204,7 @@ export const POPS = [
   { t: T.waves, dur: 1.2, text: 'WAVES!', at: [110, 760], style: 'cyan', big: true },
   { t: T.ch2 + 1, dur: 0.9, text: 'X-RAY', at: [130, 330], style: 'cyan', big: true },
   { t: T.bounce, dur: 1.0, text: 'BOUNCE!', at: [110, 1010], style: 'cyan', big: true },
-  { t: T.screen + 0.5, dur: 1.0, text: 'TRAPPED', at: [130, 330], style: 'yellow', big: true },
+  { t: T.screen + 1, dur: 1.0, text: 'BOUNCED BACK', at: [80, 330], style: 'yellow', mid: true },
   { t: T.micro, dur: 1.0, text: 'ZOOM IN', at: [130, 330], style: 'white', big: true },
   { t: T.flip, dur: 0.45, text: 'FLIP!', at: [140, 330], style: 'yellow', big: true },
   { t: T.flip + 0.5, dur: 0.45, text: 'FLOP!', at: [470, 330], style: 'cyan', big: true },
@@ -216,7 +225,7 @@ export const HITS = [
   [0.07, 0.4], [0.3, 0.7], [0.55, 0.4],
   [T.slam, 1], [T.start, 0.4], [T.slowing, 0.6], [T.inside, 0.7],
   [T.ch1, 0.8], [T.power, 0.7], [T.waves, 0.9],
-  [T.ch2, 0.8], [T.ch2 + 1, 0.5], [T.bounce, 0.7], [T.screen, 0.7],
+  [T.ch2, 0.8], [T.ch2 + 1, 0.5], [T.bounce, 0.7], [T.screen, 0.7], [T.screen + 1, 0.6],
   [T.ch3, 0.8], [T.micro, 0.9], [T.flip, 0.5], [T.flip + 0.5, 0.5], [T.flip + 1, 0.5], [T.flip + 1.5, 0.5], [T.heat, 0.7],
   [T.ch4, 0.8], [T.turn, 0.7], [T.recap, 0.8], [T.outro, 0.7], [T.ding, 1], [T.again, 0.6],
 ];

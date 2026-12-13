@@ -109,7 +109,7 @@ export function stateAt(t) {
   else if (t >= T.recap && t < T.outro) st.wave = { from: 0, to: WAVE_LEN * ramp(t, T.recap + 0.3, T.recap + 3), phase: flow };
 
   // ---- close-up worlds ----
-  if (t >= T.screen && t < T.ch3) st.mesh = { phase: (t - T.screen) * 0.75 + 0.05 };
+  if (t >= T.screen && t < T.ch3) st.mesh = { time: t - T.screen };
   if (t >= T.micro && t < T.ch4) {
     const phase = t < T.flip ? 0.35 * Math.sin((t - T.micro) * 2.2) : t < T.heat ? Math.PI * 2 * (t - T.flip) : Math.PI * 4 + Math.PI * 4 * (t - T.heat);
     st.micro = { phase, heat: ramp(t, T.heat - 0.4, T.ch4 - 0.3) };

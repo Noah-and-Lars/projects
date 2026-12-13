@@ -196,8 +196,8 @@ tone(T.waves, 1.6, (x) => 220 * Math.pow(2, x / 1.6), { wave: 'sine', vol: 0.1, 
 zip(T.ch2 + 1, 0.25, 600, 2400, 0.08, 0.3);
 // bounce: three soft pings, one a beat
 [0, 1, 2].forEach((k) => tone(T.bounce + k * BEAT, 0.3, midi([83, 79, 76][k]), { wave: 'sine', vol: 0.12, decay: 0.12, pan: k % 2 ? 0.5 : -0.5 }));
-// trapped: a low thud
-tone(T.screen + 0.5, 0.3, (x) => 70 + 60 * Math.exp(-x / 0.04), { wave: 'sine', vol: 0.4, decay: 0.12, drive: 2 });
+// the wave is thrown back off the door's screen: a low thud
+tone(T.screen + 1, 0.3, (x) => 70 + 60 * Math.exp(-x / 0.04), { wave: 'sine', vol: 0.4, decay: 0.12, drive: 2 });
 // zoom into the food
 noise(T.micro - 0.5, 0.5, { vol: 0.2, hp: 0.5, swell: true }); zip(T.micro - 0.5, 0.5, 300, 1800, 0.06);
 // flip, flop: two notes taking turns, in key
