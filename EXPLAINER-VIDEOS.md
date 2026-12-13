@@ -34,7 +34,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `robot-vacuum-explainer/` | How a robot vacuum finds its way | First one built with this pipeline. |
 | `smartphone-explainer/` | What happens when you tap? | The "hype" one: 150 BPM, neon, whip pans. |
 | `red-team-explainer/` | Hired to break in (a red team's job) | Newest. People, buildings, night vision, a real-looking terminal. **Copy from this one.** |
-| `scp-foundation-explainer/` | Who runs the Foundation? (SCP chain of command) | In progress. 26 characters from one `buildPerson(look)`; hero shots; CC BY-SA 3.0 (see its README). |
+| `scp-foundation-explainer/` | Who gives the orders? (SCP Foundation chain of command) | 2:12 long. 26 characters from one `buildPerson(look)`, hero shots, a running order list that drives picture and music. CC BY-SA 3.0 (see its README). |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
 Each project folder is self-contained and has its own README with a story table.
@@ -114,6 +114,25 @@ A 40-second final render takes about a minute and a half.
 - **Quiet sections vanish**: sneaky or calm music sections measured 15 dB quieter than the
   loud ones. `tools/music.js` has a `LEVELS` list that lifts them. Aim for about -12 LUFS
   overall and a peak under -1 dBFS; measure with ffmpeg's `ebur128` filter.
+
+## Learned on the SCP Foundation video
+
+- **Show a character line-up first.** The cast went through seven rounds before the person was
+  happy. Line-up sheets (`node tools/render.js lineup`) are cheap; a full render is not.
+- **What the person wanted from the characters**: not sci-fi (no glowing visors or gun stripes),
+  the look of the teams in SCP role-play games (text descriptions from the game's wiki were
+  enough), and rifles carried the way soldiers carry them: angled across the body, elbows low
+  and tucked in, hands actually on the gun. Arms have elbows and a small solver (`reach` in
+  `models.js`) for this. Straight arms pointing a gun forwards were rejected as unnatural.
+- **Keycards are worn, not held.** Clip them on the chest.
+- **Armed characters need a side-on camera**, from the stock side, or the gun hides behind the arms.
+- **A coloured back light changes uniform colours.** Keep it pale and weak.
+- **Long videos**: describe the running order as a list of shots with lengths (`ORDER` in
+  `timeline.js`) and let scene, HUD and music all look shots up by time. A 132-second video
+  renders in about 7 minutes.
+- **Material under a share-alike licence** (the SCP Wiki is CC BY-SA 3.0): credit card in the
+  video, credit line for the caption, licence in the README, and tag anything that is fan lore
+  rather than from the source.
 
 ## Checks before sending a video
 

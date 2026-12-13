@@ -304,3 +304,29 @@ export function buildStage() {
   const setAccent = (c) => accents.forEach((m) => { m.material.uniforms.uColor.value.set(c); if (!m.material.uniforms.uEmissive.value) m.material.uniforms.uColor.value.multiplyScalar(0.55); });
   return { group: g, setAccent };
 }
+
+// ---------------------------------------------------------------- the tower
+export const TOWER_X = 200;                // a separate set, far off to the right
+export const FLOOR_H = 3.0;
+/** Eight open floors stacked up: the chain of command as a building. accents = one colour per floor, top first. */
+export function buildTower(accents) {
+  const g = new THREE.Group();
+  g.position.x = TOWER_X;
+  const lamps = [];
+  put(g, box(60, 0.4, 40, PAL.panelDark), 0, -0.26, 0);
+  const Wd = 11, D = 3.4, n = accents.length;
+  put(g, box(Wd + 0.6, n * FLOOR_H + 0.6, 0.5, PAL.wallDark), 0, n * FLOOR_H / 2, -D / 2 - 0.2);      // back wall
+  for (const sx of [-1, 1]) put(g, box(0.5, n * FLOOR_H + 0.6, D + 0.4, PAL.panelDark), sx * (Wd / 2 + 0.25), n * FLOOR_H / 2, 0);
+  accents.forEach((c, f) => {
+    const y = (n - 1 - f) * FLOOR_H;
+    put(g, box(Wd, 0.22, D, PAL.panel), 0, y - 0.07, 0);                                              // floor slab (top a few cm above the ground slab)
+    put(g, box(Wd, 0.14, 0.08, c), 0, y - 0.09, D / 2 + 0.03);                                        // painted edge in the group colour
+    put(g, box(Wd, 0.5, 0.06, c), 0, y + 1.3, -D / 2 + 0.09).material.uniforms.uColor.value.multiplyScalar(0.5);   // colour band on the back wall
+    for (let i = -2; i <= 2; i++) put(g, box(0.2, FLOOR_H - 0.3, 0.2, PAL.panelDark), i * 2.6, y + (FLOOR_H - 0.3) / 2, -D / 2 + 0.2);
+    for (const sx of [-1, 1]) lamps.push(put(g, box(0.3, 0.2, 0.3, PAL.red, { emissive: 0.9 }), sx * (Wd / 2 - 0.5), y + FLOOR_H - 0.5, -D / 2 + 0.4));
+    put(g, box(1.6, 0.08, 0.4, PAL.white, { emissive: 0.7 }), 0, y + FLOOR_H - 0.32, 0.4);            // strip light
+  });
+  put(g, box(Wd + 1.2, 0.5, D + 0.8, PAL.wallDark), 0, n * FLOOR_H + 0.14, 0);                        // roof
+  const setAlarm = (a) => lamps.forEach((m) => { m.material.uniforms.uEmissive.value = a > 0.3 ? 0.9 : 0; m.material.uniforms.uColor.value.set(a > 0.3 ? (a > 0.8 ? PAL.red : PAL.amber) : PAL.redDark); });
+  return { group: g, setAlarm };
+}

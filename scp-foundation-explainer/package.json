@@ -5,9 +5,14 @@
   "type": "module",
   "description": "Code-rendered pixel-art explainer video: the SCP Foundation chain of command (CC BY-SA 3.0)",
   "scripts": {
+    "stills": "node tools/render.js stills",
+    "preview": "node tools/render.js preview",
+    "music": "node tools/music.js",
+    "video": "node tools/render.js final",
+    "all": "node tools/music.js && node tools/render.js final",
     "lineup": "node tools/render.js lineup",
-    "hero": "node tools/render.js hero all",
-    "serve": "npx http-server -p 8080 -c-1 ."
+    "serve": "npx http-server -p 8080 -c-1 .",
+    "instagram": "node tools/instagram.js"
   },
   "dependencies": {
     "@fontsource/press-start-2p": "^5.0.0",

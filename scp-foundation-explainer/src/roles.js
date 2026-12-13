@@ -5,6 +5,7 @@
 //   src   = 'WIKI' (named in the SCP Wiki's own guides), 'WIKI LISTS' (only in the wiki's
 //           longer, partly unofficial department lists) or 'FAN LORE' (games and role-play)
 //   level = usual security clearance (0-5), where the wiki's guide gives one
+//   to    = who they answer to (only where the wiki's guides say)
 //   look  = how the blocky character is built (see buildPerson in models.js)
 // Note: in the code 'L' parts sit at -x, which is the character's own RIGHT side (they face +z).
 // Every design here is an original blocky build. The colours and kit follow how these teams are
@@ -20,7 +21,7 @@ export const GROUPS = [
   { id: 'field', name: 'FIELD + COVER-UP', accent: PAL.green },
   { id: 'internal', name: 'INTERNAL WATCHERS', accent: PAL.purple },
   { id: 'crisis', name: 'CRISIS + CLEAN-UP', accent: PAL.orange },
-  { id: 'classd', name: 'CLASS-D', accent: PAL.orange },
+  { id: 'classd', to: 'EVERYONE', name: 'CLASS-D', accent: PAL.orange },
 ];
 
 // The common combat kit: balaclava, helmet with a headset, vest with pouches, knee pads, holster.
@@ -31,44 +32,44 @@ const kit = (main, vest, extra = {}) => ({
 
 export const ROLES = [
   // ------------------------------------------------------------ command
-  { id: 'o5', group: 'command', name: 'O5 COUNCIL', nick: 'THE OVERSEERS', job: '13 HIDDEN LEADERS. THEY RUN IT ALL.', src: 'WIKI', level: 5,
+  { id: 'o5', to: 'NOBODY', group: 'command', name: 'O5 COUNCIL', nick: 'THE OVERSEERS', job: '13 HIDDEN LEADERS. THEY RUN IT ALL.', src: 'WIKI', level: 5,
     look: { torso: PAL.black, legs: PAL.black, arms: PAL.black, skin: PAL.outline, gloves: PAL.outline, boots: PAL.outline, head: 'fedora', hat: PAL.outline, face: 'none',
       shirt: PAL.suit, tie: PAL.gold, coatTail: PAL.black, patchR: PAL.white } },
-  { id: 'ethics', group: 'command', name: 'ETHICS COMMITTEE', nick: 'THE CONSCIENCE CHECK', job: 'DECIDES WHAT IS OK TO DO.', src: 'WIKI',
+  { id: 'ethics', to: 'ADVISES THE O5', group: 'command', name: 'ETHICS COMMITTEE', nick: 'THE CONSCIENCE CHECK', job: 'DECIDES WHAT IS OK TO DO.', src: 'WIKI',
     look: { torso: PAL.uniform, legs: PAL.metalDark, arms: PAL.uniform, skin: PAL.skinDark, boots: PAL.black, head: 'hair', hair: PAL.pale, face: 'glasses',
       shirt: PAL.coat, tie: PAL.purple, pin: PAL.white, hold: ['folder', 'tray', { color: PAL.purple }] } },
-  { id: 'director', group: 'command', name: 'SITE DIRECTOR', nick: 'ADMINISTRATION', job: 'RUNS A WHOLE SITE. ANSWERS TO THE O5.', src: 'WIKI', level: 4,
+  { id: 'director', to: 'O5 COUNCIL', group: 'command', name: 'SITE DIRECTOR', nick: 'ADMINISTRATION', job: 'RUNS A WHOLE SITE. ANSWERS TO THE O5.', src: 'WIKI', level: 4,
     look: { torso: PAL.suit, legs: PAL.suit, arms: PAL.suit, skin: PAL.skin, boots: PAL.black, head: 'hair', hair: PAL.metal, pin2: PAL.metalDark,
-      shirt: PAL.coat, tie: PAL.metal, armbandL: PAL.plant, armbandR: PAL.plant, star: PAL.white, hold: ['tablet', 'tray', { color: PAL.cyan }] } },
+      shirt: PAL.coat, tie: PAL.metal, armbandL: PAL.plant, armbandR: PAL.plant, star: PAL.white, badge: PAL.red } },
 
   // ------------------------------------------------------------ site staff
-  { id: 'researcher', group: 'science', name: 'RESEARCHER', nick: 'SCIENTIFIC DEPARTMENT', job: 'STUDIES THE ANOMALIES.', src: 'WIKI', level: 2,
+  { id: 'researcher', to: 'SITE DIRECTOR', group: 'science', name: 'RESEARCHER', nick: 'SCIENTIFIC DEPARTMENT', job: 'STUDIES THE ANOMALIES.', src: 'WIKI', level: 2,
     look: { torso: PAL.coat, legs: PAL.black, arms: PAL.coat, skin: PAL.skin, boots: PAL.outline, belt: PAL.black, head: 'hair', hair: PAL.hair, face: 'glasses',
-      shirt: PAL.white, tie: PAL.black, coatTail: PAL.coat, badge: PAL.blue, watch: true, hold: ['tablet', 'tray', { color: PAL.cyan }] } },
-  { id: 'containment', group: 'science', name: 'CONTAINMENT SPECIALIST', nick: 'THE CATCHERS', job: 'SECURES IT. MOVES IT. LOCKS IT UP.', src: 'WIKI', level: 2,
+      shirt: PAL.white, tie: PAL.black, coatTail: PAL.coat, badge: PAL.hazmat, watch: true } },
+  { id: 'containment', to: 'SITE DIRECTOR', group: 'science', name: 'CONTAINMENT SPECIALIST', nick: 'THE CATCHERS', job: 'SECURES IT. MOVES IT. LOCKS IT UP.', src: 'WIKI', level: 2,
     look: { torso: PAL.coat, legs: PAL.black, arms: PAL.coat, skin: PAL.skinDark, gloves: PAL.blue, boots: PAL.black, belt: PAL.black, head: 'hair', hair: PAL.black, face: 'goggles', lens: PAL.glass,
       vest: PAL.blueDark, pouches: PAL.black, knees: PAL.black, badge: PAL.white, hold: ['pole', 'hand'] } },
 
   // ------------------------------------------------------------ on-site security
-  { id: 'guard', group: 'security', name: 'SECURITY OFFICER', nick: 'SECURITY DEPARTMENT', job: 'PATROLS. CHECKS PASSES. FIRST LINE.', src: 'WIKI', level: 3,
+  { id: 'guard', to: 'SECURITY DIRECTOR', group: 'security', name: 'SECURITY OFFICER', nick: 'SECURITY DEPARTMENT', job: 'PATROLS. CHECKS PASSES. FIRST LINE.', src: 'WIKI', level: 3,
     look: kit(PAL.coat, PAL.black, { skin: PAL.skin, legs: PAL.coat, pads: PAL.black, visorUp: PAL.hazmat, hold: ['rifle', 'low'] }) },
-  { id: 'tro', group: 'security', name: 'TACTICAL RESPONSE', nick: 'RAPID RESPONSE TEAM', job: 'FIRST IN WHEN THE ALARM SOUNDS.', src: 'WIKI + FAN LORE', level: 3,
+  { id: 'tro', to: 'SECURITY DIRECTOR', group: 'security', name: 'TACTICAL RESPONSE', nick: 'RAPID RESPONSE TEAM', job: 'FIRST IN WHEN THE ALARM SOUNDS.', src: 'WIKI + FAN LORE', level: 3,
     look: kit(PAL.uniform, PAL.charcoal, { skin: PAL.skin, camo: PAL.metalDark, camoArms: PAL.metalDark, knees: null, exo: true, backPlate: PAL.metal, armbandL: PAL.blue, patchR: PAL.white, vestPatch: PAL.blue,
       face: 'goggles', lens: PAL.redDark, scarf: PAL.charcoal, hold: ['rifle', 'aim'] }) },
-  { id: 'secdir', group: 'security', name: 'SECURITY DIRECTOR', nick: 'HEAD OF SITE SECURITY', job: 'COMMANDS EVERY GUARD AND LOCKDOWN.', src: 'WIKI', level: 4,
+  { id: 'secdir', to: 'SITE DIRECTOR', group: 'security', name: 'SECURITY DIRECTOR', nick: 'HEAD OF SITE SECURITY', job: 'COMMANDS EVERY GUARD AND LOCKDOWN.', src: 'WIKI', level: 4,
     look: { torso: PAL.coat, legs: PAL.coat, arms: PAL.coat, skin: PAL.skinDark, gloves: PAL.black, boots: PAL.black, belt: PAL.black, head: 'beret', hat: PAL.blueDark, pin: PAL.gold,
       pads: PAL.black, vest: PAL.uniform, pouches: PAL.black, knees: PAL.black, holster: true, hold: ['radio', 'raise'] } },
 
   // ------------------------------------------------------------ mobile task forces
-  { id: 'e11', group: 'mtf', name: 'MTF EPSILON-11', nick: 'NINE-TAILED FOX', job: 'SENT IN WHEN A SITE IS LOST.', src: 'WIKI', level: 3,
+  { id: 'e11', to: 'WATCHED BY ALPHA-1', group: 'mtf', name: 'MTF EPSILON-11', nick: 'NINE-TAILED FOX', job: 'SENT IN WHEN A SITE IS LOST.', src: 'WIKI', level: 3,
     look: kit(PAL.uniform, PAL.charcoal, { skin: PAL.skin, legs: PAL.orange, camo: PAL.orangeDark, sidePanel: PAL.orange, cuffs: PAL.orange, patchL: PAL.orange, nvg: 2, hold: ['rifle', 'aim'] }) },
   { id: 'nu7', group: 'mtf', name: 'MTF NU-7', nick: 'HAMMER DOWN', job: 'A WHOLE ARMY: TANKS AND HELICOPTERS.', src: 'WIKI', level: 3,
     look: kit(PAL.metalDark, PAL.charcoal, { skin: PAL.skinDark, legs: PAL.metalDark, camo: PAL.charcoal, face: 'goggles', lens: PAL.glass, lap: PAL.charcoal, patchL: PAL.white, patchR: PAL.white,
       scale: 1.06, bulk: true, pack: PAL.charcoal, nvg: 2, hold: ['lmg', 'low'] }) },
-  { id: 'a1', group: 'mtf', name: 'MTF ALPHA-1', nick: 'RED RIGHT HAND', job: "THE O5'S OWN SECRET SQUAD.", src: 'WIKI', level: 5,
+  { id: 'a1', to: 'O5 COUNCIL ONLY', group: 'mtf', name: 'MTF ALPHA-1', nick: 'RED RIGHT HAND', job: "THE O5'S OWN SECRET SQUAD.", src: 'WIKI', level: 5,
     look: kit(PAL.black, PAL.outline, { skin: PAL.skin, legs: PAL.redDark, camo: PAL.black, arms: PAL.redDark, cuffs: PAL.black, gloveL: PAL.red, patchL: PAL.white, patchR: PAL.white,
       face: 'shades', nvg: 4, hold: ['smg', 'aim'], off: 'shieldBack' }) },
-  { id: 'o1', group: 'mtf', name: 'MTF OMEGA-1', nick: "LAW'S LEFT HAND", job: 'CAN ARREST ANYONE. EVEN THE BOSSES.', src: 'WIKI',
+  { id: 'o1', to: 'ETHICS COMMITTEE ONLY', group: 'mtf', name: 'MTF OMEGA-1', nick: "LAW'S LEFT HAND", job: 'CAN ARREST ANYONE. EVEN THE BOSSES.', src: 'WIKI',
     look: kit(PAL.coat, PAL.uniform, { skin: PAL.skinDark, legs: PAL.uniform, camo: PAL.metalDark, cuffs: PAL.gold, gloveR: PAL.gold, patchL: PAL.gold, patchR: PAL.gold, nvg: 2, hold: ['rifle', 'low'] }) },
   { id: 'b7', group: 'mtf', name: 'MTF BETA-7', nick: 'MAZ HATTERS', job: 'GERMS, CHEMICALS, RADIATION.', src: 'WIKI',
     look: { torso: PAL.blueDark, legs: PAL.blueDark, arms: PAL.blueDark, gloves: PAL.black, boots: PAL.black, belt: PAL.black, camo: PAL.navy, head: 'hazhood', helmet: PAL.blueDark, face: 'window', lens: PAL.glass,
@@ -115,7 +116,7 @@ export const ROLES = [
       shirt: PAL.coat, tie: PAL.redDark, badge: PAL.red, hold: ['key', 'high'] } },
 
   // ------------------------------------------------------------ the bottom
-  { id: 'classd', group: 'classd', name: 'CLASS-D', nick: 'D-CLASS', job: 'EXPENDABLE TEST SUBJECTS.', src: 'WIKI', level: 0,
+  { id: 'classd', to: 'EVERYONE', group: 'classd', name: 'CLASS-D', nick: 'D-CLASS', job: 'EXPENDABLE TEST SUBJECTS.', src: 'WIKI', level: 0,
     look: { torso: PAL.orange, legs: PAL.orange, arms: PAL.orange, skin: PAL.skinDark, boots: PAL.charcoal, belt: PAL.orangeDark, head: 'hair', hair: PAL.black,
       sidePanel: PAL.coat, legPanel: PAL.coat, barcode: true, collar: PAL.orangeDark } },
 ];
