@@ -1,0 +1,16 @@
+{
+  "name": "chernobyl-today-explainer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Code-rendered pixel-art explainer series: what if Chernobyl happened today",
+  "scripts": {
+    "sheets": "node tools/render.js sheets",
+    "serve": "npx http-server -p 8080 -c-1 ."
+  },
+  "dependencies": {
+    "@fontsource/press-start-2p": "^5.0.0",
+    "three": "^0.170.0",
+    "playwright": "^1.50.0"
+  }
+}
