@@ -168,11 +168,10 @@ function dark(t0, ci, { tick = false, heavy = false } = {}) {
   if (tick) for (let s = 0; s < 16; s += 4) { tone(t0 + s * STEP, 0.012, 2400, { wave: 'sine', vol: 0.2, decay: 0.006, pan: 0.3 }); tone(t0 + (s + 2) * STEP, 0.012, 1700, { wave: 'sine', vol: 0.13, decay: 0.006, pan: -0.3 }); }
 }
 // ---- song B: hard and tense -----------------------------------------------------------
-// A racing bass line that keeps hitting the note one step above "home" (that clash is what
-// sounds tense), a kick on every beat, an alarm-like tune of close notes, short stabs of
+// A racing bass line that never changes its pattern, a kick on every beat, an alarm-like tune of close notes, short stabs of
 // chords off the beat, a clock ticking all the way through, and risers into every big moment.
 const ROOTS_B = [40, 40, 41, 43, 40, 40, 36, 35];                       // E E F G | E E C B
-const BASS_B = [0, 0, 12, 0, 1, 0, 12, 0, 0, 12, 0, 1, 0, 10, 12, 7];   // sixteen steps; the 1s are the clash
+const BASS_B = [0, 0, 12, 0, 0, 0, 12, 0, 0, 0, 12, 0, 0, 0, 12, 12];   // sixteen steps: low, low, high, low, the same on every beat
 const ALARM_B = [76, 76, 77, 76, 79, 76, 77, 75];                       // E E F E G E F D#
 function songB(t0, b, style, o) {
   const root = ROOTS_B[b % 8];
@@ -206,7 +205,7 @@ function songB(t0, b, style, o) {
   for (let s = 0; s < 16; s++) {
     const t = t0 + s * STEP, onKick = lvl >= 2 ? s % 4 === 0 : s % 8 === 0;
     if (onKick) kick(t, 0.74);
-    if (lvl >= 2 && s % 8 === 4) { snare(t, 0.34); clap(t, 0.22); }
+    if (lvl >= 2 && s % 8 === 4) { snare(t, 0.3); clap(t, 0.16); }
     if (lvl === 1 && s === 8) snare(t, 0.26);
     hat(t, lvl >= 2 ? (s % 4 === 2 ? 0.14 : 0.06) : s % 2 ? 0 : 0.06, s % 2 ? 0.4 : -0.3, lvl >= 2 && s % 4 === 2);
     // bass: ducked on the kick so the two do not fight (this is what makes it "pump")
@@ -217,7 +216,8 @@ function songB(t0, b, style, o) {
     if (o.fill && s >= 12) { snare(t, 0.14 + (s - 12) * 0.06); if (s === 15) snare(t + STEP / 2, 0.3); }
   }
   // stabs: short hard chords off the beat
-  if (lvl >= 2) for (const s of [3, 6, 11, 14]) [12, 15, 19, 24].forEach((d, k) => tone(t0 + s * STEP, 0.09, midi(root + 12 + d), { wave: 'saw', vol: 0.05, release: 0.03, drive: 2, pan: k % 2 ? 0.45 : -0.45 }));
+  // (they fall in the same two places in every bar, and use only the root and its fifth, so none can sound like a wrong note)
+  if (lvl >= 2) for (const s of [6, 14]) [12, 19, 24].forEach((d, k) => tone(t0 + s * STEP, 0.09, midi(root + 12 + d), { wave: 'saw', vol: 0.05, release: 0.03, drive: 2, pan: k % 2 ? 0.45 : -0.45 }));
   // the alarm tune: eight quick notes, close together
   if (lvl >= 3 || o.tune) {
     const up = (root - 40) + UP, v = lvl >= 3 ? 0.11 : 0.075;
@@ -251,9 +251,10 @@ for (let b = 0; b < bars; b++) {
 crash(0, 0.22);
 CUES.titleWords.forEach((t, i) => { tone(t, 0.1, (x) => 90 + 200 * Math.exp(-x / 0.03), { wave: 'tri', vol: 0.3, decay: 0.05 }); if (i === 3) clap(t, 0.25); });
 // chapter banners: boom, crash and a short falling figure
-CUES.chapters.forEach((t, i) => { impact(t, 0.7); [12, 7, 3, 0].forEach((d, j) => tone(t + j * 0.05, 0.06, midi(76 + d), { duty: 0.25, vol: 0.08, pan: -0.3 })); });
+CUES.chapters.forEach((t, i) => { impact(t, SONG === 'a' ? 0.7 : 0.5); [12, 7, 3, 0].forEach((d, j) => tone(t + j * 0.05, 0.06, midi(76 + d), { duty: 0.25, vol: 0.08, pan: -0.3 })); });
 CUES.bigHits.forEach((t) => impact(t, 1.15));
-CUES.cuts.forEach((t) => { noise(t - 0.22, 0.22, { vol: 0.16, hp: 0.5, swell: true }); tone(t, 0.12, (x) => 70 + 120 * Math.exp(-x / 0.03), { wave: 'sine', vol: 0.4, decay: 0.06, drive: 2 }); });
+// (song B already has a kick on every beat, so the extra thump on each cut is left out there: it sounded like a stray beat)
+CUES.cuts.forEach((t) => { noise(t - 0.22, 0.22, { vol: 0.16, hp: 0.5, swell: true }); if (SONG === 'a') tone(t, 0.12, (x) => 70 + 120 * Math.exp(-x / 0.03), { wave: 'sine', vol: 0.4, decay: 0.06, drive: 2 }); });
 // radiation counter: random clicks, busier where the part file says so
 for (const [a, b, busy] of CUES.geiger ?? []) for (let t = a; t < b; t += (0.03 + (rnd() * 0.5 + 0.5) * 0.22) / busy) { noise(t, 0.012, { vol: 0.2, decay: 0.003, hp: 0.6, pan: rnd() * 0.6 }); }
 // phones buzzing: short low rattles
