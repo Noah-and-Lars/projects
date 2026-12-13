@@ -126,6 +126,7 @@ Four songs fit the same picture (same tempo, same drops, same sound effects):
 | B | Dark half-time phonk: slower, heavier drums, a low cowbell, long bass slides. |
 | C | Rave: chord stabs, a hard kick with the bass bouncing between the beats. |
 | D | Breakbeat: a broken drum pattern, a growling held bass, a fast arpeggio on top. |
+| E | Smooth: far fewer notes. Long held melody notes, one long bass note a bar, plain steady drums, gentle pumping, no servo blips. Made because A to D felt "too jittery". |
 
 To make them all (after `npm run all`):
 
@@ -137,7 +138,16 @@ SONG=b node tools/music.js && SONG=c node tools/music.js && SONG=d node tools/mu
 node tools/render.js songs
 ```
 
-That writes `out/final-song-b.mp4`, `-c` and `-d`. To make one of them the main soundtrack, change
+That writes `out/final-song-b.mp4`, `-c` and `-d` (add `SONG=e node tools/music.js` for the smooth one).
+
+There is also a **calmer picture**: the same shots and cuts, but far less shake, no camera
+kicks, shorter colour glitches and no white-out:
+
+```bash
+CALM=1 MUSIC=out/music-e.wav node tools/render.js final
+```
+
+That writes `out/final-calm.mp4`. To make one of them the main soundtrack, change
 the default in the line `const SONG = ...` in `tools/music.js`.
 
 ## Where things are

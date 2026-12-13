@@ -276,7 +276,7 @@ export function stateAt(t) {
   const beat = Math.floor((t - s.t0) / BEAT + 1e-4);
   if (beat % 2 === 1 && !st.noPunch) st.cam.fov *= 0.82;
   // every hit also kicks the camera round a few degrees; it springs straight back
-  if (!st.freeze) for (const [ht, k] of HITS) { const age = t - ht; if (age > -1e-6 && age < 0.25 && k >= 0.3) st.cam.roll = (st.cam.roll ?? 0) + (Math.round(ht / BEAT * 2) % 2 ? -1 : 1) * 7 * k * Math.exp(-age / 0.06); }
+  if (!st.freeze && !globalThis.CALM) for (const [ht, k] of HITS) { const age = t - ht; if (age > -1e-6 && age < 0.25 && k >= 0.3) st.cam.roll = (st.cam.roll ?? 0) + (Math.round(ht / BEAT * 2) % 2 ? -1 : 1) * 7 * k * Math.exp(-age / 0.06); }
   st.shot = s; st.u = u; st.t = t; st.clock = clock; st.speed = speedAt(t);
   st.scroll = table(SCROLL, t);
   // the last shot runs into the first one, so its clouds are placed by counting back from the loop point

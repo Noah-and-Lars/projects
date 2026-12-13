@@ -25,6 +25,7 @@ export function punchAt(t) {
     zoom += 0.13 * s * Math.exp(-age / 0.055);
     amp += 34 * s * s * Math.exp(-age / 0.07);
   }
+  if (globalThis.CALM) { zoom *= 0.45; amp *= 0.2; }        // the calmer cut: a little zoom, almost no shake
   const f = Math.round(t * FPS);
   const q = (v) => Math.round(v / 4) * 4;                 // whole low-res pixels
   return { zoom: 1 + zoom, dx: amp > 2 ? q((hash(f, 1) - 0.5) * 2 * amp) : 0, dy: amp > 2 ? q((hash(f, 2) - 0.5) * 2 * amp) : 0 };
@@ -32,7 +33,7 @@ export function punchAt(t) {
 /** Is this frame an impact frame? (the first frame of a big hit) */
 export const impactAt = (t) => BIG.some((b) => t - b > -1e-6 && t - b < 1 / FPS - 1e-6);
 export function glitchAt(t) {
-  for (const [g, len] of GLITCH) { const age = t - g; if (age > -1e-6 && age < len) return 1 - age / len; }
+  for (const [g, len] of GLITCH) { const age = t - g, l = globalThis.CALM ? Math.min(len, 0.07) : len; if (age > -1e-6 && age < l) return (1 - age / l) * (globalThis.CALM ? 0.5 : 1); }
   return 0;
 }
 
@@ -63,7 +64,7 @@ export function compose(ctx, low, t, st, drawHud) {
     sctx.globalAlpha = 1;
   }
   // 3. the dive into the nozzle ends in a warm white-out
-  if (st.whiteout) { sctx.fillStyle = `rgba(255,236,196,${(st.whiteout * 0.92).toFixed(3)})`; sctx.fillRect(0, 0, W, H); }
+  if (st.whiteout) { sctx.fillStyle = `rgba(255,236,196,${(st.whiteout * (globalThis.CALM ? 0 : 0.92)).toFixed(3)})`; sctx.fillRect(0, 0, W, H); }
   // 4. slow motion: cinema bars slide in at the top and bottom
   const bars = clamp01((1 - st.speed) * 1.6) * 64;
   if (bars > 1) { sctx.fillStyle = '#06070c'; sctx.fillRect(0, 0, W, Math.round(bars / 4) * 4); sctx.fillRect(0, H - Math.round(bars / 4) * 4, W, 80); }

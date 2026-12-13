@@ -39,12 +39,15 @@ page.on('pageerror', (e) => console.log('[page error]', e.message));
 await page.goto(url);
 await page.waitForFunction(() => window.ready === true, null, { timeout: 20000 });
 
+// CALM=1: the calmer cut (same shots and cuts; far less shake, no camera kicks, shorter glitches)
+const CALM = !!process.env.CALM;
+if (CALM) await page.evaluate(() => { window.CALM = true; });
 const png = (dataUrl) => Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
 fs.mkdirSync(path.join(root, 'out/stills'), { recursive: true });
 
 if (mode === 'sound') {
   // put a fresh soundtrack on the picture that is already rendered (no need to draw the frames again)
-  const mux = (wav, dst) => new Promise((res) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(root, 'out/final.mp4'), '-i', path.join(root, wav), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', path.join(root, dst)], { stdio: 'inherit' }).on('close', res));
+  const mux = (wav, dst) => new Promise((res) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(root, 'out/final.mp4'), '-i', path.join(root, wav), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-aac_pns', '0', '-shortest', '-movflags', '+faststart', path.join(root, dst)], { stdio: 'inherit' }).on('close', res));
   await mux('out/music.wav', 'out/tmp.mp4'); fs.renameSync(path.join(root, 'out/tmp.mp4'), path.join(root, 'out/final.mp4'));
   await mux('out/sfx.wav', 'out/final-no-music.mp4');
   console.log('new sound on out/final.mp4 and out/final-no-music.mp4');
@@ -52,7 +55,7 @@ if (mode === 'sound') {
   // the same picture with each alternative song (made with SONG=b node tools/music.js, and so on)
   for (const f of fs.readdirSync(path.join(root, 'out')).filter((n) => /^music-[a-z]\.wav$/.test(n))) {
     const dst = `out/final-song-${f[6]}.mp4`;
-    await new Promise((res) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(root, 'out/final.mp4'), '-i', path.join(root, 'out', f), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', path.join(root, dst)], { stdio: 'inherit' }).on('close', res));
+    await new Promise((res) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(root, 'out/final.mp4'), '-i', path.join(root, 'out', f), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-aac_pns', '0', '-shortest', '-movflags', '+faststart', path.join(root, dst)], { stdio: 'inherit' }).on('close', res));
     console.log('wrote', dst);
   }
 } else if (mode === 'sheets') {
@@ -80,10 +83,10 @@ if (mode === 'sound') {
   }
 } else {
   const preview = mode === 'preview';
-  const outFile = path.join(root, preview ? 'out/preview.mp4' : 'out/final.mp4');
-  const music = path.join(root, 'out/music.wav');
+  const outFile = path.join(root, preview ? 'out/preview.mp4' : CALM ? 'out/final-calm.mp4' : 'out/final.mp4');
+  const music = path.join(root, process.env.MUSIC ?? 'out/music.wav');
   const args = ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-'];
-  if (!preview && fs.existsSync(music)) args.push('-i', music, '-c:a', 'aac', '-b:a', '256k', '-shortest');
+  if (!preview && fs.existsSync(music)) args.push('-i', music, '-c:a', 'aac', '-b:a', '256k', '-aac_pns', '0', '-shortest');
   if (preview) args.push('-vf', 'scale=540:960:flags=neighbor', '-crf', '24');
   else args.push('-crf', process.env.CRF ?? '17', '-preset', 'slow');
   args.push('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', outFile);
@@ -100,9 +103,9 @@ if (mode === 'sound') {
   console.log(`\nwrote ${path.relative(root, outFile)}`);
   // a second copy with the same picture and only the sound effects, for putting a trending sound over in the app
   const sfx = path.join(root, 'out/sfx.wav');
-  if (!preview && fs.existsSync(sfx)) {
+  if (!preview && !CALM && fs.existsSync(sfx)) {
     const alt = path.join(root, 'out/final-no-music.mp4');
-    await new Promise((r) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', outFile, '-i', sfx, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', alt], { stdio: 'inherit' }).on('close', r));
+    await new Promise((r) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', outFile, '-i', sfx, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-aac_pns', '0', '-shortest', '-movflags', '+faststart', alt], { stdio: 'inherit' }).on('close', r));
     console.log(`wrote ${path.relative(root, alt)}`);
   }
 }

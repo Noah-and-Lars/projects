@@ -99,6 +99,8 @@ function bass(t, m, len, { from = null, vol = 0.8, slide = 0.07 } = {}) {
 //   b  dark half-time phonk: slower, heavier drums, a low cowbell, long bass slides
 //   c  rave: chord stabs, a hard kick with the bass bouncing between the beats
 //   d  breakbeat: a broken drum pattern, a growling held bass, a fast arpeggio on top
+//   e  smooth: far fewer notes. Long held melody notes, one long bass note a bar, plain steady drums,
+//      gentle pumping, and none of the little servo blips in the effects
 const SONG = (process.env.SONG ?? 'a').toLowerCase();
 const F1 = 29;
 /** A chord stab: three slightly detuned saw waves on each of three notes. */
@@ -118,6 +120,12 @@ function reese(t, m, len, { from = null, vol = 0.8 } = {}) {
   tone(t, len, f, { wave: 'saw', vol: vol * 0.2, drive: 3, release: 0.03, pan: -0.3 });
   tone(t, len, (x) => f(x) * 1.012, { wave: 'saw', vol: vol * 0.2, drive: 3, release: 0.03, pan: 0.3 });
   tone(t, len, (x) => f(x) / 2, { vol: vol * 0.34, drive: 3, release: 0.03 });
+}
+/** A long, soft-edged held note for a slow melody. */
+function pad(t, m, len, vol = 0.2, pan = 0) {
+  tone(t, len, midi(m), { wave: 'tri', vol: vol * 0.7, attack: 0.02, release: 0.08, vib: 0.003, pan });
+  tone(t, len, midi(m) * 1.004, { wave: 'saw', vol: vol * 0.22, attack: 0.03, release: 0.08, drive: 1.5, pan: -pan });
+  tone(t, len, midi(m - 12), { wave: 'tri', vol: vol * 0.3, attack: 0.02, release: 0.08, pan: -pan });
 }
 const ARP = (notes) => Array.from({ length: 16 }, (_, s) => [s, notes[s % notes.length]]);
 const SONGS = {
@@ -156,6 +164,14 @@ const SONGS = {
     bass: [[[0, 0, 7], [7, 0, 3], [10, 3, 4, 0], [14, 1, 2, 3]], [[0, 0, 7], [7, -2, 3, 0], [10, 0, 4, -2], [14, 5, 2, 0]]],
     riff: [ARP([65, 68, 72, 77, 72, 68]), ARP([65, 68, 73, 77, 73, 68]), ARP([77, 80, 84, 89, 84, 80, 77, 72]), ARP([77, 80, 85, 89, 87, 84, 80, 78])],
   },
+  e: {
+    gain: 1.75, kick: [0, 8], clap: [4, 12], lead: 'pad', bassKind: '808', plainHats: true, duck: 0.35, calmFx: true,
+    bass: [[[0, 0, 13], [14, 1, 2, 0]], [[0, 0, 8], [8, -2, 6, 0], [14, 3, 2, -2]]],
+    riff: [
+      [[0, 72, 7], [8, 68, 7]], [[0, 70, 7], [8, 66, 3.5], [12, 65, 3.5]],
+      [[0, 77, 3.5], [4, 80, 3.5], [8, 84, 7]], [[0, 82, 7], [8, 78, 3.5], [12, 77, 3.5]],
+    ],
+  },
 };
 const S = SONGS[SONG] ?? SONGS.a;
 const BASS = S.bass, RIFF = S.riff;
@@ -172,7 +188,8 @@ function bar(b, o) {
     if ((o.kick ?? S.kick).includes(s)) kick(t, o.kickVol ?? S.kickVol ?? 1);
     if ((o.clap ?? S.clap).includes(s)) { clap(t, 0.5); snare(t, S.lead === 'pluck' ? 0.4 : 0.22); }
     if (S.ghost && S.ghost.includes(s) && !o.clap) snare(t, 0.12);                  // quiet in-between snare hits (breakbeat)
-    if (o.hats !== false) {
+    if (o.hats !== false && S.plainHats) { if (s % 4 === 2) hat(t, 0.16, 0.3, true); else if (s % 4 === 0) hat(t, 0.07, -0.3); }
+    else if (o.hats !== false) {
       if (s % 4 === 2) hat(t, 0.22, 0.35, true);
       else hat(t, s % 2 ? 0.07 : 0.12, s % 2 ? -0.4 : 0.3);
       if ((o.roll || (S.hatRolls && b % 2)) && s >= 12) { hat(t + STEP / 3, 0.07, -0.3); hat(t + (2 * STEP) / 3, 0.07, 0.3); }
@@ -184,8 +201,9 @@ function bar(b, o) {
     else if (S.bassKind === 'offbeat') { tone(t, len * STEP, midi(F1 + d + 12), { wave: 'saw', vol: vol * 0.3, drive: 4, decay: 0.12, release: 0.02 }); tone(t, len * STEP, midi(F1 + d), { vol: vol * 0.4, drive: 3, decay: 0.14, release: 0.02 }); }
     else bass(t, F1 + d, len * STEP, { from, vol });
   }
-  if (o.riff !== null && o.riff !== undefined) for (const [s, m] of RIFF[o.riff]) if (on(s)) {
+  if (o.riff !== null && o.riff !== undefined) for (const [s, m, hold] of RIFF[o.riff]) if (on(s)) {
     const t = t0 + s * STEP, pan = s % 2 ? 0.25 : -0.25;
+    if (S.lead === 'pad') { pad(t, m, Math.min(hold, to - s) * STEP * 0.95, o.big ? 0.34 : 0.3, pan); if (o.big) pad(t, m + 12, Math.min(hold, to - s) * STEP * 0.95, 0.1, -pan); continue; }
     if (S.lead === 'stab') { stab(t, m, o.big ? 0.36 : 0.3, 0.22, pan); if (o.big) stab(t, m + 12, 0.14, 0.18, -pan); }
     else if (S.lead === 'pluck') { pluck(t, m, o.big ? 0.3 : 0.26, 0.1, pan * 2); if (o.big && s % 4 === 0) stab(t, m - 12, 0.2, 0.3, 0); }
     else { cowbell(t, m, o.big ? 0.36 : 0.38, 0.17, pan); if (o.big) cowbell(t, m - 12, 0.22, 0.2, -pan * 1.6); }
@@ -235,7 +253,7 @@ noise(B(62), B(64) - B(62), { vol: 0.45, hp: 0.5, env: 'swell' });
 OUT = MUSIC;
 for (const b of [0, 8, 20, 24, 40, 48]) crash(B(b), b === 40 || b === 0 || b === 20 ? 0.4 : 0.22);
 // every huge word lands with a low stab
-CUES.stamps.forEach((t) => tone(t, 0.12, (x) => 110 + 160 * Math.exp(-x / 0.02), { wave: 'saw', vol: 0.13, decay: 0.06, drive: 3 }));
+if (!S.calmFx) CUES.stamps.forEach((t) => tone(t, 0.12, (x) => 110 + 160 * Math.exp(-x / 0.02), { wave: 'saw', vol: 0.13, decay: 0.06, drive: 3 }));
 
 // ---- sound effects (their own bus, so they can also be saved without the music) ----
 OUT = SFX;
@@ -276,11 +294,11 @@ tapeStop(B(17));
 noise(B(18), 0.8, { vol: 0.12, hp: 0.85, env: (t) => Math.min(1, t / 0.1) * Math.min(1, (0.8 - t) / 0.05) });
 boom(CUES.afterburner, 0.9);
 crackle(CUES.crackle[0], CUES.crackle[1] - CUES.crackle[0], 1);
-for (const b of [22, 22.5, 23, 23.5]) tone(B(b), 0.1, (x) => 300 + 500 * Math.exp(-x / 0.03), { wave: 'saw', vol: 0.06, decay: 0.05, pan: b % 1 ? 0.5 : -0.5 });   // nozzle servos
+if (!S.calmFx) for (const b of [22, 22.5, 23, 23.5]) tone(B(b), 0.1, (x) => 300 + 500 * Math.exp(-x / 0.03), { wave: 'saw', vol: 0.06, decay: 0.05, pan: b % 1 ? 0.5 : -0.5 });   // nozzle servos
 // cockpit: switch clicks, a tone as the screens come up; control surfaces: quick servo zips
 for (const b of [24, 25, 26]) noise(B(b), 0.03, { vol: 0.3, decay: 0.006, hp: 0.6 });
 tone(B(27), 0.25, midi(96), { wave: 'square', duty: 0.25, vol: 0.05, decay: 0.12 });
-for (let b = 28; b < 32; b += 0.5) tone(B(b), 0.09, (x) => 400 + 700 * Math.exp(-x / 0.025), { wave: 'saw', vol: 0.055, decay: 0.045, pan: (b * 2) % 2 ? 0.5 : -0.5 });
+if (!S.calmFx) for (let b = 28; b < 32; b += 0.5) tone(B(b), 0.09, (x) => 400 + 700 * Math.exp(-x / 0.025), { wave: 'saw', vol: 0.055, decay: 0.045, pan: (b * 2) % 2 ? 0.5 : -0.5 });
 whoosh(B(32), 0.8, 0.4); jetPass(B(33), 0.35);
 tapeStop(B(34), 0.6);
 // bay doors: a heavy metal clunk; the launcher: a burst of compressed air and a thud
@@ -292,10 +310,10 @@ boom(CUES.ignite, 1);
 noise(CUES.ignite, 1.6, { vol: 0.6, lp: (t) => 0.5 - 0.25 * Math.min(1, t), hp: 0.03, env: (t) => Math.min(1, t / 0.01) * Math.exp(-t / 0.7) });
 { let g = 1, hold = 0; const d = CUES.rocket[1] - CUES.rocket[0]; noise(CUES.rocket[0], d, { vol: 0.5, lp: 0.2, hp: 0.02, pan: -0.1, env: (t) => { if (--hold <= 0) { g = 0.55 + 0.45 * Math.abs(rnd()); hold = 300; } return g * Math.min(1, t / 0.05) * Math.min(1, (d - t) / 0.3); } }); }
 tapeStop(CUES.freeze, 0.2);
-for (let b = 42.2; b < 44; b += 0.3) tone(B(b), 0.05, midi(88 + Math.round((b - 42.2) / 0.3) * 2), { wave: 'square', duty: 0.25, vol: 0.06, decay: 0.03 });   // labels ticking in
+if (!S.calmFx) for (let b = 42.2; b < 44; b += 0.3) tone(B(b), 0.05, midi(88 + Math.round((b - 42.2) / 0.3) * 2), { wave: 'square', duty: 0.25, vol: 0.06, decay: 0.03 });   // labels ticking in
 // radar: pings going out, an answer coming back, then the steady tone of a lock
 for (let t = CUES.radar[0]; t < CUES.radar[1] - 0.05; t += 0.2) { tone(t, 0.05, 2100, { vol: 0.07, decay: 0.03, pan: -0.4 }); if (t > B(46.6)) tone(t + 0.1, 0.05, 1580, { vol: 0.05, decay: 0.03, pan: 0.5 }); }
-for (const b of [48, 48.5, 49, 49.5]) tone(B(b), 0.08, (x) => 500 + 800 * Math.exp(-x / 0.02), { wave: 'saw', vol: 0.05, decay: 0.04, pan: b % 1 ? 0.5 : -0.5 });
+if (!S.calmFx) for (const b of [48, 48.5, 49, 49.5]) tone(B(b), 0.08, (x) => 500 + 800 * Math.exp(-x / 0.02), { wave: 'saw', vol: 0.05, decay: 0.04, pan: b % 1 ? 0.5 : -0.5 });
 whoosh(B(50), 0.8, 0.4, 0.3); whoosh(B(54), 0.8, 0.4, -0.3);
 for (let t = B(56); t < CUES.lock; t += 0.2) tone(t, 0.07, 1400, { wave: 'square', duty: 0.5, vol: 0.05, decay: 0.05 });
 tone(CUES.lock, B(60) - CUES.lock, 1400, { wave: 'square', vol: 0.05, attack: 0.005, release: 0.01 });
@@ -316,7 +334,7 @@ const mixTo = (withMusic) => {
   for (let i = 0; i < N; i++) {
     let l = SFX[0][i] * 0.9, r = SFX[1][i] * 0.9;
     if (withMusic) {
-      const duck = 1 - 0.72 * env[i];
+      const duck = 1 - (S.duck ?? 0.72) * env[i];
       const k = Math.min(1, openAt(i / SR) ** 1.5 + 0.03);
       const ml = MUSIC[0][i] * duck + KICK[0][i], mr = MUSIC[1][i] * duck + KICK[1][i];
       a0 += k * (ml - a0); a1 += k * (mr - a1);
@@ -353,4 +371,4 @@ function write(file, [L, R], gain, peakOut) {
 // GAIN pushes the mix into the limiter (louder and crunchier); PEAK leaves headroom for the video's sound encoder
 write(SONG === 'a' ? 'music.wav' : `music-${SONG}.wav`, mixTo(true), Number(process.env.GAIN ?? S.gain), Number(process.env.PEAK ?? 0.76));
 // the effects-only copy is pushed harder into the limiter, so the quiet effects are not lost between the booms
-if (SONG === 'a') write('sfx.wav', mixTo(false), Number(process.env.SFX_GAIN ?? 2.0), Number(process.env.SFX_PEAK ?? 0.74));
+if (SONG === 'a' || S.calmFx) write(SONG === 'a' ? 'sfx.wav' : `sfx-${SONG}.wav`, mixTo(false), Number(process.env.SFX_GAIN ?? 2.0), Number(process.env.SFX_PEAK ?? 0.74));
