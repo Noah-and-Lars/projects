@@ -37,7 +37,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `scp-foundation-explainer/` | Who gives the orders? (SCP Foundation chain of command) | 2:12 long. 26 characters from one `buildPerson(look)`, hero shots, a running order list that drives picture and music. CC BY-SA 3.0 (see its README). |
 | `fusion-reactor-explainer/` | A star in a bottle (how a fusion reactor works) | 54 s. The most detailed machine so far: a reactor built in 18 slices that fly off, in a concrete and steel hall. Three slow-motion stretches with a speed readout. |
 | `chernobyl-today-explainer/` | What if Chernobyl happened today? (three parts) | Parts 1 and 2 done (45 s, 51 s); part 3 planned in its README but on hold. One folder, shared models, one timing file per part in `src/parts/`. Names real countries: facts must be re-checked on posting day. |
-| `f22-hard-edit/` | F-22 Raptor: jet + missile in 25 seconds | An experiment: a "hard edit" (a cut or punch-in on every beat, speed ramps, impact frames) with a phonk soundtrack. Draft made overnight, **not yet approved**. Real names allowed for the jet and the missile only. |
+| `f22-hard-edit/` | F-22 Raptor: jet + missile in 25 seconds | An experiment: a "hard edit" (a cut or punch-in on every beat, speed ramps, impact frames) with a phonk soundtrack. Approved and **posted on Instagram** (fastest start and best like rate of the series in its first half hour). Real names allowed for the jet and the missile only. |
 | `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
