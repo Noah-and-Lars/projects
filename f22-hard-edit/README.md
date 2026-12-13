@@ -178,6 +178,28 @@ bay doors to the accent at 16.0 s; the wide cockpit shot and the wing-flaps shot
 BPM=139.08 LAYOUT=worry npm run all
 ```
 
+### Version 3: reworked round the song's shape (both the slowed and the ultra slowed version)
+
+Two screen recordings of Instagram's music editor, with the song at 0:00, showed that both versions are
+the same song at two speeds (87.95 and 69.535 beats a minute) with the same shape: 31 beats, the last
+two nearly silent, then the bass slams in. `LAYOUT=worry2` is built on that:
+
+- the super slow motion (doors, launcher) sits in the song's silence, and IGNITION lands on the slam;
+- each part starts on one of the song's bar lines; the afterburner lights on one too;
+- most shots are twice as long as before, and the pull-up shot is gone. 90 video beats in all.
+
+```bash
+BPM=139.07 LAYOUT=worry2 npm run all
+```
+
+```bash
+BPM=175.9 LAYOUT=worry2 npm run all
+```
+
+The first is for the ultra slowed version (38.8 s), the second for the slowed version (30.7 s). In the
+app, the song must start at 0:00. Only the first 27 s of each song could be heard (the recordings loop),
+so everything after the ignition is placed on the beat but not on known accents.
+
 ## Where things are
 
 | File | What is in it |

@@ -16,7 +16,16 @@ export const BEAT = 60 / BPM;
 //   afterburner: beat 20 -> 22 (the song's big accent at 9.5 s)      bay doors: beat 36 -> 37 (accent at 16.0 s)
 const askedLayout = (typeof process !== 'undefined' && process.env && process.env.LAYOUT) || (typeof location !== 'undefined' && new URLSearchParams(location.search).get('layout')) || '';
 export const LAYOUT = askedLayout;
-const MOVES = { worry: [[0, 0], [16, 16], [18, 19], [20, 22], [24, 26], [25, 26], [28, 29], [31, 32], [32, 32], [34, 34], [36, 37], [38, 38], [64, 64]] }[LAYOUT];
+const MOVES = {
+  worry: [[0, 0], [16, 16], [18, 19], [20, 22], [24, 26], [25, 26], [28, 29], [31, 32], [32, 32], [34, 34], [36, 37], [38, 38], [64, 64]],
+  // worry2: built round the song's own shape when it is started at 0:00. The song runs for 31 beats, falls
+  // silent for the last two of them, then its bass slams in. So: the super slow motion sits in that silence,
+  // the missile's IGNITION lands on the slam (video beat 62), and each new part starts on one of the song's
+  // bar lines (video beats 6, 14, 22, 30, 38, 46, 54). Most shots get twice as long to fill the time;
+  // the pull-up shot is dropped. 90 video beats in all. Works for both the slowed and the ultra slowed
+  // version, because they are the same song at two speeds: BPM=175.9 (slowed) or BPM=139.07 (ultra slowed).
+  worry2: [[0, 0], [4, 4], [6, 4], [8, 6], [16, 22], [18, 26], [20, 30], [24, 38], [25, 40], [26, 42], [28, 46], [32, 54], [34, 56], [42, 64], [44, 68], [56, 80], [58, 82], [60, 86], [64, 90]],
+}[LAYOUT];
 const moved = (n) => { if (!MOVES) return n; for (let i = 1; i < MOVES.length; i++) { const [a0, b0] = MOVES[i - 1], [a1, b1] = MOVES[i]; if (n <= a1) return a1 === a0 ? b1 : b0 + ((n - a0) / (a1 - a0)) * (b1 - b0); } return n; };
 /** a plain beat count -> seconds, on the nearest frame */
 export const RB = (n) => Math.round(n * BEAT * 30) / 30;
@@ -26,7 +35,9 @@ export const B = (n) => RB(moved(n));
 export const TAG = (BPM === 150 ? '' : `-${BPM}bpm`) + (LAYOUT ? `-${LAYOUT}` : '');
 export const BAR = BEAT * 4;
 export const BARS = 16;
-export const DURATION = Math.round(BAR * BARS * 30) / 30;      // 25.6 s. The video loops.
+/** how many beats the finished video has (64 unless a layout stretches it) */
+export const TOTAL = moved(64);
+export const DURATION = RB(TOTAL);      // 25.6 s. The video loops.
 export const W = 1080, H = 1920;
 export const LOW_W = 270, LOW_H = 480;
 
@@ -187,7 +198,7 @@ export const HITS = (() => {
   const list = [];
   // slow motion holds its breath: [from, to) in running-order beats
   const QUIET = [[17, 20], [35, 36], [39, 40], [59, 60], [42, 44]].map(([x, y]) => [B(x), B(y)]);
-  for (let b = 0; b < 64; b++) {
+  for (let b = 0; b < TOTAL; b++) {
     const t = RB(b);
     const big = BIG.some((x) => Math.abs(x - t) < 0.01);
     const quiet = QUIET.some(([x, y]) => t >= x - 0.01 && t < y - 0.01);
