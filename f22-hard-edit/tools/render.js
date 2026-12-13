@@ -6,6 +6,7 @@
 //   node tools/render.js final     -> out/final.mp4      (full size, with out/music.wav if it exists)
 //                                     out/final-no-music.mp4 (same picture, sound effects only)
 //   node tools/render.js sound     -> puts out/music.wav and out/sfx.wav on the videos already rendered
+//   node tools/render.js songs     -> out/final-song-b.mp4 ... the same picture with each alternative song
 //   node tools/render.js at 12.5   -> out/stills/t_12.50.png (any single moment)
 //   node tools/render.js anchors 12.5 -> prints where each label's target is on screen
 import http from 'node:http';
@@ -47,6 +48,13 @@ if (mode === 'sound') {
   await mux('out/music.wav', 'out/tmp.mp4'); fs.renameSync(path.join(root, 'out/tmp.mp4'), path.join(root, 'out/final.mp4'));
   await mux('out/sfx.wav', 'out/final-no-music.mp4');
   console.log('new sound on out/final.mp4 and out/final-no-music.mp4');
+} else if (mode === 'songs') {
+  // the same picture with each alternative song (made with SONG=b node tools/music.js, and so on)
+  for (const f of fs.readdirSync(path.join(root, 'out')).filter((n) => /^music-[a-z]\.wav$/.test(n))) {
+    const dst = `out/final-song-${f[6]}.mp4`;
+    await new Promise((res) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(root, 'out/final.mp4'), '-i', path.join(root, 'out', f), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', path.join(root, dst)], { stdio: 'inherit' }).on('close', res));
+    console.log('wrote', dst);
+  }
 } else if (mode === 'sheets') {
   fs.mkdirSync(path.join(root, 'out/sheets'), { recursive: true });
   const names = await page.evaluate(() => window.sheetNames);

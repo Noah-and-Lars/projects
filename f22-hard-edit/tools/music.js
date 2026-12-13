@@ -92,18 +92,73 @@ function bass(t, m, len, { from = null, vol = 0.8, slide = 0.07 } = {}) {
   tone(t, len, (x) => f(x) * 3, { vol: vol * 0.1, decay: 0.2, release: 0.03, drive: 5, attack: 0.002 });
 }
 
-// ---- the song. F minor with a flat second (the dark "phrygian" sound these tracks use). 16 steps a bar. ----
+// ---- the songs. All in F minor with a flat second (the dark "phrygian" sound), 16 steps a bar. ----
+// Pick one with SONG=a|b|c|d (default a). They share the tempo, the drops and the sound effects,
+// so every one of them fits the same picture.
+//   a  drift phonk: cowbell riff, kick on every beat, sliding 808 bass (the first one made)
+//   b  dark half-time phonk: slower, heavier drums, a low cowbell, long bass slides
+//   c  rave: chord stabs, a hard kick with the bass bouncing between the beats
+//   d  breakbeat: a broken drum pattern, a growling held bass, a fast arpeggio on top
+const SONG = (process.env.SONG ?? 'a').toLowerCase();
 const F1 = 29;
-const BASS = [
-  [[0, 0, 3], [3, 0, 2.6], [6, 0, 2], [8, 3, 3, 0], [11, 0, 2.6], [14, 1, 2, 0]],
-  [[0, 0, 3], [3, 0, 3], [6, -2, 2], [8, 0, 3.6], [12, 3, 2, 0], [14, 5, 2, 3]],
-];
-const RIFF = [
-  [[0, 77], [2, 77], [3, 80], [5, 77], [6, 75], [8, 77], [10, 77], [11, 82], [13, 80], [14, 78], [15, 77]],
-  [[0, 77], [2, 80], [3, 77], [5, 75], [6, 72], [8, 77], [10, 84], [11, 82], [13, 80], [14, 77], [15, 75]],
-  [[0, 84], [1, 84], [3, 82], [4, 80], [6, 82], [8, 84], [9, 84], [11, 87], [12, 85], [14, 84], [15, 82]],
-  [[0, 84], [1, 84], [3, 82], [4, 80], [6, 77], [8, 80], [9, 82], [11, 84], [12, 87], [14, 85], [15, 84]],
-];
+/** A chord stab: three slightly detuned saw waves on each of three notes. */
+function stab(t, m, vol = 0.2, len = 0.2, pan = 0) {
+  for (const d of [0, 3, 7]) for (const k of [1, 1.007, 0.993]) tone(t, len, midi(m + d) * k, { wave: 'saw', vol: vol * 0.16, decay: len * 0.6, drive: 2.5, pan: pan * (k === 1 ? 0 : k > 1 ? 1 : -1) });
+  tone(t, len, midi(m - 12), { wave: 'square', duty: 0.3, vol: vol * 0.2, decay: len * 0.5, pan });
+}
+/** A short bright pluck with one echo. */
+function pluck(t, m, vol = 0.2, len = 0.1, pan = 0) {
+  tone(t, len, midi(m), { wave: 'square', duty: 0.25, vol: vol * 0.6, decay: 0.07, pan });
+  tone(t, len, midi(m) * 1.005, { wave: 'saw', vol: vol * 0.3, decay: 0.05, pan: -pan });
+  tone(t + STEP * 1.5, len, midi(m), { wave: 'square', duty: 0.25, vol: vol * 0.18, decay: 0.06, pan: -pan });
+}
+/** A held, growling bass: two saw waves a hair apart, beating against each other. */
+function reese(t, m, len, { from = null, vol = 0.8 } = {}) {
+  const f1 = midi(m + 12), f0 = from === null ? f1 : midi(from + 12), f = (x) => (x < 0.06 ? f0 * Math.pow(f1 / f0, x / 0.06) : f1);
+  tone(t, len, f, { wave: 'saw', vol: vol * 0.2, drive: 3, release: 0.03, pan: -0.3 });
+  tone(t, len, (x) => f(x) * 1.012, { wave: 'saw', vol: vol * 0.2, drive: 3, release: 0.03, pan: 0.3 });
+  tone(t, len, (x) => f(x) / 2, { vol: vol * 0.34, drive: 3, release: 0.03 });
+}
+const ARP = (notes) => Array.from({ length: 16 }, (_, s) => [s, notes[s % notes.length]]);
+const SONGS = {
+  a: {
+    gain: 1.3, kick: [0, 4, 8, 12], clap: [4, 12], lead: 'cowbell', bassKind: '808',
+    bass: [[[0, 0, 3], [3, 0, 2.6], [6, 0, 2], [8, 3, 3, 0], [11, 0, 2.6], [14, 1, 2, 0]], [[0, 0, 3], [3, 0, 3], [6, -2, 2], [8, 0, 3.6], [12, 3, 2, 0], [14, 5, 2, 3]]],
+    riff: [
+      [[0, 77], [2, 77], [3, 80], [5, 77], [6, 75], [8, 77], [10, 77], [11, 82], [13, 80], [14, 78], [15, 77]],
+      [[0, 77], [2, 80], [3, 77], [5, 75], [6, 72], [8, 77], [10, 84], [11, 82], [13, 80], [14, 77], [15, 75]],
+      [[0, 84], [1, 84], [3, 82], [4, 80], [6, 82], [8, 84], [9, 84], [11, 87], [12, 85], [14, 84], [15, 82]],
+      [[0, 84], [1, 84], [3, 82], [4, 80], [6, 77], [8, 80], [9, 82], [11, 84], [12, 87], [14, 85], [15, 84]],
+    ],
+  },
+  b: {
+    gain: 1.55, kick: [0, 6, 10], clap: [8], lead: 'cowbell', bassKind: '808', hatRolls: true,
+    bass: [[[0, 0, 6], [6, 0, 4], [10, 3, 4, 0], [14, 1, 2, 3]], [[0, 0, 6], [6, -2, 4, 0], [10, 0, 3, -2], [13, 5, 3, 0]]],
+    riff: [
+      [[0, 65], [3, 65], [6, 68], [8, 65], [11, 63], [14, 66]],
+      [[0, 65], [3, 68], [6, 65], [8, 70], [11, 68], [14, 66]],
+      [[0, 77], [3, 77], [6, 80], [8, 77], [10, 77], [11, 75], [14, 78]],
+      [[0, 77], [3, 80], [6, 77], [8, 82], [10, 80], [11, 80], [14, 78], [15, 77]],
+    ],
+  },
+  c: {
+    gain: 1.6, kick: [0, 4, 8, 12], clap: [4, 12], lead: 'stab', bassKind: 'offbeat', kickVol: 1.15,
+    bass: [[[2, 0, 1.6], [6, 0, 1.6], [10, 0, 1.6], [14, 3, 1.6]], [[2, 0, 1.6], [6, 0, 1.6], [10, -2, 1.6], [14, 1, 1.6]]],
+    riff: [
+      [[0, 65], [3, 65], [6, 65], [8, 68], [11, 68], [14, 63]],
+      [[0, 65], [3, 65], [6, 65], [8, 70], [11, 68], [14, 66]],
+      [[0, 65], [2, 65], [3, 65], [6, 68], [8, 72], [10, 72], [11, 70], [14, 68]],
+      [[0, 65], [2, 65], [3, 65], [6, 70], [8, 73], [10, 72], [11, 70], [14, 66]],
+    ],
+  },
+  d: {
+    gain: 1.45, kick: [0, 7, 10], clap: [4, 12], lead: 'pluck', bassKind: 'reese', ghost: [9, 15],
+    bass: [[[0, 0, 7], [7, 0, 3], [10, 3, 4, 0], [14, 1, 2, 3]], [[0, 0, 7], [7, -2, 3, 0], [10, 0, 4, -2], [14, 5, 2, 0]]],
+    riff: [ARP([65, 68, 72, 77, 72, 68]), ARP([65, 68, 73, 77, 73, 68]), ARP([77, 80, 84, 89, 84, 80, 77, 72]), ARP([77, 80, 85, 89, 87, 84, 80, 78])],
+  },
+};
+const S = SONGS[SONG] ?? SONGS.a;
+const BASS = S.bass, RIFF = S.riff;
 /**
  * One bar. o: kick (steps), clap, hats, bass (pattern index or null), riff (index or null),
  * big = the second, harder drop (riff doubled an octave down, louder bass), from/to = only play these steps
@@ -114,18 +169,26 @@ function bar(b, o) {
   for (let s = 0; s < 16; s++) {
     if (!on(s)) continue;
     const t = t0 + s * STEP;
-    if ((o.kick ?? [0, 4, 8, 12]).includes(s)) kick(t, o.kickVol ?? 1);
-    if ((o.clap ?? [4, 12]).includes(s)) { clap(t, 0.5); snare(t, 0.22); }
+    if ((o.kick ?? S.kick).includes(s)) kick(t, o.kickVol ?? S.kickVol ?? 1);
+    if ((o.clap ?? S.clap).includes(s)) { clap(t, 0.5); snare(t, S.lead === 'pluck' ? 0.4 : 0.22); }
+    if (S.ghost && S.ghost.includes(s) && !o.clap) snare(t, 0.12);                  // quiet in-between snare hits (breakbeat)
     if (o.hats !== false) {
       if (s % 4 === 2) hat(t, 0.22, 0.35, true);
       else hat(t, s % 2 ? 0.07 : 0.12, s % 2 ? -0.4 : 0.3);
-      if (o.roll && s >= 12) { hat(t + STEP / 3, 0.07, -0.3); hat(t + (2 * STEP) / 3, 0.07, 0.3); }
+      if ((o.roll || (S.hatRolls && b % 2)) && s >= 12) { hat(t + STEP / 3, 0.07, -0.3); hat(t + (2 * STEP) / 3, 0.07, 0.3); }
     }
   }
-  if (o.bass !== null && o.bass !== undefined) for (const [s, d, len, slideFrom] of BASS[o.bass]) if (on(s)) bass(t0 + s * STEP, F1 + d, len * STEP, { from: slideFrom === undefined ? null : F1 + slideFrom, vol: o.big ? 0.95 : 0.8 });
+  if (o.bass !== null && o.bass !== undefined) for (const [s, d, len, slideFrom] of BASS[o.bass]) if (on(s)) {
+    const t = t0 + s * STEP, from = slideFrom === undefined ? null : F1 + slideFrom, vol = o.big ? 0.95 : 0.8;
+    if (S.bassKind === 'reese') reese(t, F1 + d, len * STEP, { from, vol });
+    else if (S.bassKind === 'offbeat') { tone(t, len * STEP, midi(F1 + d + 12), { wave: 'saw', vol: vol * 0.3, drive: 4, decay: 0.12, release: 0.02 }); tone(t, len * STEP, midi(F1 + d), { vol: vol * 0.4, drive: 3, decay: 0.14, release: 0.02 }); }
+    else bass(t, F1 + d, len * STEP, { from, vol });
+  }
   if (o.riff !== null && o.riff !== undefined) for (const [s, m] of RIFF[o.riff]) if (on(s)) {
-    cowbell(t0 + s * STEP, m, o.big ? 0.36 : 0.38, 0.17, s % 2 ? 0.25 : -0.25);
-    if (o.big) cowbell(t0 + s * STEP, m - 12, 0.22, 0.2, s % 2 ? -0.4 : 0.4);
+    const t = t0 + s * STEP, pan = s % 2 ? 0.25 : -0.25;
+    if (S.lead === 'stab') { stab(t, m, o.big ? 0.36 : 0.3, 0.22, pan); if (o.big) stab(t, m + 12, 0.14, 0.18, -pan); }
+    else if (S.lead === 'pluck') { pluck(t, m, o.big ? 0.3 : 0.26, 0.1, pan * 2); if (o.big && s % 4 === 0) stab(t, m - 12, 0.2, 0.3, 0); }
+    else { cowbell(t, m, o.big ? 0.36 : 0.38, 0.17, pan); if (o.big) cowbell(t, m - 12, 0.22, 0.2, -pan * 1.6); }
   }
 }
 /** A riser: noise and a tone sweeping up, with a snare roll that gets faster. */
@@ -288,6 +351,6 @@ function write(file, [L, R], gain, peakOut) {
   console.log('wrote out/' + file, `(${DURATION} s)`);
 }
 // GAIN pushes the mix into the limiter (louder and crunchier); PEAK leaves headroom for the video's sound encoder
-write('music.wav', mixTo(true), Number(process.env.GAIN ?? 1.3), Number(process.env.PEAK ?? 0.76));
+write(SONG === 'a' ? 'music.wav' : `music-${SONG}.wav`, mixTo(true), Number(process.env.GAIN ?? S.gain), Number(process.env.PEAK ?? 0.76));
 // the effects-only copy is pushed harder into the limiter, so the quiet effects are not lost between the booms
-write('sfx.wav', mixTo(false), Number(process.env.SFX_GAIN ?? 2.0), Number(process.env.SFX_PEAK ?? 0.74));
+if (SONG === 'a') write('sfx.wav', mixTo(false), Number(process.env.SFX_GAIN ?? 2.0), Number(process.env.SFX_PEAK ?? 0.74));

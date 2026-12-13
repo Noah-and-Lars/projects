@@ -116,6 +116,30 @@ Other commands:
 
 To grab any single moment: `node tools/render.js at 16.0` (the number is the time in seconds).
 
+## Trying other songs
+
+Four songs fit the same picture (same tempo, same drops, same sound effects):
+
+| Song | Style |
+| --- | --- |
+| A | Drift phonk: cowbell riff, kick on every beat, sliding 808 bass. This is the one on `out/final.mp4`. |
+| B | Dark half-time phonk: slower, heavier drums, a low cowbell, long bass slides. |
+| C | Rave: chord stabs, a hard kick with the bass bouncing between the beats. |
+| D | Breakbeat: a broken drum pattern, a growling held bass, a fast arpeggio on top. |
+
+To make them all (after `npm run all`):
+
+```bash
+SONG=b node tools/music.js && SONG=c node tools/music.js && SONG=d node tools/music.js
+```
+
+```bash
+node tools/render.js songs
+```
+
+That writes `out/final-song-b.mp4`, `-c` and `-d`. To make one of them the main soundtrack, change
+the default in the line `const SONG = ...` in `tools/music.js`.
+
 ## Where things are
 
 | File | What is in it |
