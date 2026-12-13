@@ -11,12 +11,16 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { FPS } from '../src/timeline.js';
-const DURATION = 0;
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const mode = process.argv[2] ?? 'stills';
+// the part number can be given anywhere as  part=2  (default 1)
+const partArg = process.argv.find((a) => a.startsWith('part='));
+const PARTNO = Number(partArg ? partArg.slice(5) : 1);
+process.argv = process.argv.filter((a) => a !== partArg);
+const OUT = `out/part${PARTNO}`;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.woff2': 'font/woff2', '.png': 'image/png' };
 
 const server = http.createServer((req, res) => {
@@ -26,7 +30,7 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const url = `http://127.0.0.1:${server.address().port}/index.html`;
+const url = `http://127.0.0.1:${server.address().port}/index.html?part=${PARTNO}`;
 
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage();
@@ -36,7 +40,8 @@ await page.goto(url);
 await page.waitForFunction(() => window.ready === true, null, { timeout: 20000 });
 
 const png = (dataUrl) => Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
-fs.mkdirSync(path.join(root, 'out/stills'), { recursive: true });
+fs.mkdirSync(path.join(root, OUT, 'stills'), { recursive: true });
+const DURATION = await page.evaluate(() => window.partDuration);
 
 if (mode === 'sheets') {
   fs.mkdirSync(path.join(root, 'out/sheets'), { recursive: true });
@@ -53,16 +58,16 @@ if (mode === 'sheets') {
     console.log(t, Object.entries(st.anchors).map(([k, v]) => `${k}:${Math.round(v[0])},${Math.round(v[1])}`).join('  '));
   }
 } else if (mode === 'stills' || mode === 'at') {
-  const times = mode === 'at' ? process.argv.slice(3).map(Number) : [1.2, 4.0, 5.2, 7.8, 8.4, 9.2, 10.8, 11.8, 13.6, 15.6, 17.2, 18.8, 19.9, 21.8, 22.5, 23.4, 25.0, 26.9, 28.4, 30.0, 32.4, 35.4, 37.8, 39.4, 41.0, 42.2, 45.9, 47.4, 50.6, 52.6, 53.9];
+  const times = mode === 'at' ? process.argv.slice(3).map(Number) : Array.from({ length: Math.floor(DURATION / 1.6) }, (_, i) => i * 1.6 + 1.3);
   for (const t of times) {
-    const file = path.join(root, `out/stills/t_${t.toFixed(2)}.png`);
+    const file = path.join(root, OUT, `stills/t_${t.toFixed(2).padStart(5, '0')}.png`);
     fs.writeFileSync(file, png(await page.evaluate((tt) => window.renderTime(tt), t)));
     console.log('wrote', path.relative(root, file));
   }
 } else {
   const preview = mode === 'preview';
-  const outFile = path.join(root, preview ? 'out/preview.mp4' : 'out/final.mp4');
-  const music = path.join(root, 'out/music.wav');
+  const outFile = path.join(root, OUT, preview ? 'preview.mp4' : 'final.mp4');
+  const music = path.join(root, OUT, 'music.wav');
   const args = ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-'];
   if (!preview && fs.existsSync(music)) args.push('-i', music, '-c:a', 'aac', '-b:a', '192k', '-shortest');
   if (preview) args.push('-vf', 'scale=540:960:flags=neighbor', '-crf', '24');

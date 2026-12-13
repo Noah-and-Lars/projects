@@ -1,7 +1,7 @@
 # Chernobyl, today (a three-part pixel-art series)
 
-**Status: first checkpoint.** The shared sets and models exist (`npm run sheets`). No part has been
-timed, scored or rendered yet. This file is the plan and the fact sheet.
+**Status:** Part 1 is a full draft with sound, waiting for feedback. Parts 2 and 3 are planned
+below but not built. The shared sets and models exist (`npm run sheets`).
 
 The idea: the same old plant, the same accident, the same night, but in today's world. What would
 people *decide* to do now: the leaders, the neighbours, the army, and the engineers who in 1986
@@ -11,7 +11,7 @@ It is one project folder with shared models, so the three parts match:
 
 | Part | Title | Length | What it covers |
 | --- | --- | --- | --- |
-| 1 | THE FIRST HOURS | about 48 s | 1986: silence, and soldiers sent in close. Today: the world knows at once, the president has to act within hours, people are warned and moved. Ends: "and then the neighbours wake up". |
+| 1 | THE FIRST HOURS | 44.8 s | 1986: silence, and soldiers sent in close. Today: the world knows at once, the president has to act within hours, people are warned and moved. Ends: "and then the neighbours wake up". |
 | 2 | THE NEIGHBOURS | about 52 s | The map. Ukraine, the countries round it, who leads them now, how they get on, and what each would likely do. The army's part. |
 | 3 | THE COVER | about 54 s | 1986: buried in concrete in 206 days. Today: machines first, a giant shelter built at a distance and slid over, taken apart by remote control. And what is still hard. |
 
@@ -24,12 +24,13 @@ Vertical 1080x1920, 30 frames a second, drawn entirely by code, same look as the
 | --- | --- |
 | 0:00 | The wrecked reactor at night, blue lights below. Title and "PART 1 / 3" in the first second. |
 | 0:03 | 1986 (old-film look): the night of 26 April, reactor 4, a safety test. |
-| 0:08 | 1986: nobody is told. Town moved after about 36 hours. First public statement after almost 3 days. Leader on TV after 18 days. A clock runs: TIME SINCE THE BLAST. |
-| 0:16 | TODAY (scenario): the same clock, in minutes. Inspectors already on site, sensor networks, phones. |
-| 0:24 | The decision room: tell the world (a treaty duty), send the emergency service and radiation troops, iodine, move people. |
-| 0:34 | The live address, hours after, not weeks. |
-| 0:38 | What would not change: the same material comes out, and the wind decides where it goes. |
-| 0:44 | The wind turns north. The border is under 20 km away. "PART 2: THE NEIGHBOURS". Back to the first frame. |
+| 0:06 | 1986: nobody is told. Town moved after about 36 hours. First public statement after almost 3 days. Leader on TV after 18 days. A clock runs: TIME SINCE THE BLAST. |
+| 0:13 | TODAY (scenario): the same clock, in minutes. Inspectors already on site, sensor networks, phones. |
+| 0:19 | The decision room: tell the world (a treaty duty), send the emergency service and radiation troops, iodine, move people. |
+| 0:29 | The live address, hours after, not weeks. |
+| 0:32 | What would not change: the same material comes out, and the wind decides where it goes. |
+| 0:38 | The wind turns north-west. The border is under 20 km away. |
+| 0:42 | "PART 2 COMING SOON". Then a clean cut back to the opening. |
 
 ### Part 2: the neighbours
 | Time | What you see |
@@ -84,6 +85,10 @@ The modern shelter (source: EBRD and the plant's own pages). This is not a guess
 - About 200 tonnes of fuel is still inside the ruin.
 - In February 2025 a drone strike damaged the arch. The IAEA said it lost its confinement function.
   Repairs are continuing; full restoration is targeted for 2030.
+
+Part 1's "TODAY" column (minutes, hours, hours) is a scenario, marked as such on screen. It rests on:
+inspectors already stationed at the site and reporting the 2025 strike within minutes; the treaty duty
+to notify; and evacuation orders within hours at the 2011 accident in Japan.
 
 **Left out on purpose:** any death toll or illness figures. Estimates differ enormously between sources.
 
@@ -145,18 +150,47 @@ that country really did in a similar case. No quotes or speeches are invented fo
 6. **The premise.** The real plant shut down in 2000 and its town has been empty since 1986. The series
    says clearly at the start that this is a "what if": the 1986 plant running in today's world.
 
-## Commands
+## Set-up on a Mac (one time)
+
+1. Install **Node.js** (version 20 or newer) from <https://nodejs.org> (pick the "LTS" download and run it).
+2. Install **ffmpeg**. If you have Homebrew:
+
+   ```bash
+   brew install ffmpeg
+   ```
+
+3. Open the Terminal app, go into this folder, and install the project's parts:
+
+   ```bash
+   cd chernobyl-today-explainer
+   ```
+
+   ```bash
+   npm install
+   ```
+
+   ```bash
+   npx playwright install chromium
+   ```
+
+## Making a part
 
 ```bash
-npm install
+npm run part1
 ```
 
-```bash
-npm run sheets
-```
+That makes the music and then the video: `out/part1/music.wav` and `out/part1/final.mp4`. It takes
+about two minutes.
 
-That saves a picture of every set and model to `out/sheets/`. (In a cloud session install only
-`three` and the font, as the notes at the repo root say.)
+| Command | What it does |
+| --- | --- |
+| `npm run sheets` | A picture of every set and model, in `out/sheets/` |
+| `npm run stills` | A still for every bar of part 1, in `out/part1/stills/` |
+| `npm run preview` | Half-size silent video of part 1 (faster) |
+| `node tools/render.js at 17.9` | Any single moment (the number is the time in seconds) |
+| `npm run serve` | Plays part 1 live in your browser at <http://localhost:8080> |
+
+Add `part=2` or `part=3` to the `node tools/...` commands once those parts exist.
 
 ## Where things are
 
@@ -170,7 +204,11 @@ That saves a picture of every set and model to `out/sheets/`. (In a cloud sessio
 | `src/map.js` | The map, the flags, the leader cards. |
 | `src/screens.js` | The drone radiation map, the remote crane desk, the robot camera overlay. |
 | `src/sheets.js` | The model-sheet views. |
-| `src/scene.js` | The director: arranges the world for a shot. |
+| `src/scene.js` | The director: arranges the world for a shot and moves the camera. |
+| `src/parts/part1.js` | **Start here.** Part 1's timing, camera moves, every word on screen and the sound cues. |
+| `src/hudparts.js` | Everything drawn on top: top bar and clock, title, banners, the 1986-against-today board, the phone, the end card. |
+| `tools/music.js` | The soundtrack, made from maths (no samples). |
+| `tools/render.js` | Draws every frame in a hidden browser and hands them to ffmpeg. |
 
 ## Credits
 

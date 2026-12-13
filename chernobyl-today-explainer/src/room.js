@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import { PAL, partMaterial } from './materials.js';
 import { rng, Kit, bx, blk, cy, box, put } from './geo.js';
 
-export const ROOM_AT = [6000, 0, 0];
-export const PRESS_AT = [6000, 0, 400];
+import { ROOM_AT, PRESS_AT } from './timeline.js';
+export { ROOM_AT, PRESS_AT };
 
 export function buildDecisionRoom() {
   const g = new THREE.Group(); g.position.set(...ROOM_AT);

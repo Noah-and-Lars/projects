@@ -1,7 +1,8 @@
 // Glue: sets up the renderer and exposes drawing functions for tools/render.js.
 import * as THREE from 'three';
-import { W, H, LOW_W, LOW_H } from './timeline.js';
-import { buildScene } from './scene.js';
+import { W, H, LOW_W, LOW_H, FPS } from './timeline.js';
+import { buildScene, shotAt } from './scene.js';
+import { drawPartHud } from './hudparts.js';
 import { createPixelPass } from './pixelpass.js';
 import { initHud } from './hud.js';
 import { SHEETS, drawSheetHud } from './sheets.js';
@@ -30,7 +31,15 @@ function drawShot(shot) {
 }
 
 await initHud();
+// which part? index.html?part=1 (default 1)
+const partNo = Number(new URLSearchParams(location.search).get('part') ?? 1);
+const PART = await import(`./parts/part${partNo}.js`);
+function drawPart(t, opts = {}) { const st = drawShot(shotAt(PART, t)); if (!opts.noHud) drawPartHud(ctx, t, st, PART, opts); return st; }
+window.renderFrame = (frame, opts) => { drawPart(frame / FPS, opts); return out.toDataURL('image/png'); };
+window.renderTime = (t, opts) => { drawPart(t, opts); return out.toDataURL('image/png'); };
+window.debugState = (t) => ({ anchors: drawPart(t).anchors });
+window.partDuration = PART.DURATION;
 window.sheetNames = SHEETS.map((s) => s.name);
 window.renderSheet = (name, noHud) => { const sheet = SHEETS.find((s) => s.name === name); const st = drawShot({ t: 2.3, ...sheet }); if (!noHud) drawSheetHud(ctx, sheet, st); return out.toDataURL('image/png'); };
 window.ready = true;
-if (!navigator.webdriver) { let i = 0; setInterval(() => { window.renderSheet(SHEETS[i++ % SHEETS.length].name); }, 2500); window.renderSheet(SHEETS[0].name); }
+if (!navigator.webdriver) { const start = performance.now(); const loop = () => { drawPart(((performance.now() - start) / 1000) % PART.DURATION); requestAnimationFrame(loop); }; loop(); }

@@ -32,6 +32,7 @@ export function buildScene() {
   const robot = at(buildRobot(), 127, 0, 112.5, 2.5), robot2 = at(buildRobot(), 60, 0, 78, 2.9);
   const demo = at(buildDemoMachine(), 120.5, 0, 116.5, 2.7);
   const drones = [at(buildDrone(), 130, 2.6, 111, 0.6), at(buildDrone(), 122, 5.5, 106, 2.0), at(buildDrone(), 30, 84, 30, 1.0), at(buildDrone(), -10, 96, 40, 2.4), at(buildDrone(), 50, 70, 60, 0.2)];
+  const DRONE_HOME = drones.map((d) => d.group.position.toArray());
   const checkpoint = at(buildCheckpoint(), 560, 0, 300, Math.PI / 2);
   const crew = [
     at(buildPerson('hazmat'), 131.5, 0, 113.6, -2.2), at(buildPerson('hazmat'), 125, 0, 110, 0.6), at(buildPerson('engineer'), 133.2, 0, 111.6, -1.9),
@@ -64,7 +65,7 @@ export function buildScene() {
   for (let i = 0; i < 8; i++) { const p = buildPerson(i % 2 ? 'leaderB' : 'leader', i % 3 === 2 ? { hair: 0x6a4a30 } : {}); lineup.add(p.group); p.pose({ x: (i % 4) * 2.2 - 3.3, z: i < 4 ? -1.2 : 1.6, y: i < 4 ? 3.1 : 0.05 }); leaders.push(p); }
   { const st = new THREE.Mesh(new THREE.BoxGeometry(11, 3.1, 2.4), partMaterial(0x3a404e)); st.position.set(0, 1.55, -1.2); lineup.add(st); const bw = new THREE.Mesh(new THREE.BoxGeometry(60, 30, 0.4), partMaterial(0x1d2029)); bw.position.set(0, 10, -4); lineup.add(bw); }
 
-  const v = new THREE.Vector3(), look = new THREE.Vector3();
+  const v = new THREE.Vector3(), look = new THREE.Vector3(), right = new THREE.Vector3(), upv = new THREE.Vector3();
   const project = (x, y, z) => { v.set(x, y, z).project(camera); return [(v.x * 0.5 + 0.5) * W, (-v.y * 0.5 + 0.5) * H, v.z < 1 && v.z > -1 ? 1 : 0]; };
 
   /**
@@ -94,19 +95,49 @@ export function buildScene() {
     S.mats.beacon.uniforms.uEmissive.value = blink ? 0.95 : 0.25; S.modernMats.beacon.uniforms.uEmissive.value = blink ? 0.25 : 0.95;
     S.blades.forEach((b, i) => { b.rotation.z = t * 0.9 + i; });
     for (const f of [fire1, fire2]) f.mats.blue.uniforms.uEmissive.value = Math.floor(t * 6) % 2 ? 0.95 : 0.3;
-    drones.forEach((d, i) => { d.rotors.forEach((r, k) => { r.rotation.y = t * 40 + k; }); d.group.position.y += 0; });
+    drones.forEach((d, i) => {
+      d.rotors.forEach((r, k) => { r.rotation.y = t * 40 + k; });
+      const h = DRONE_HOME[i], bob = Math.sin(t * 2.2 + i * 1.7) * (i < 2 ? 0.12 : 0.8);
+      if (i < 2) d.group.position.set(h[0], h[1] + bob, h[2]);
+      else { d.group.position.set(h[0], h[1] + bob * 0.4, h[2]); d.group.rotation.y = 0.8 + i + Math.sin(t * 0.5 + i) * 0.4; }
+    });
     heli.main.rotation.y = t * 22; heli.tail.rotation.z = t * 30; heli2.main.rotation.y = t * 22 + 1; heli2.tail.rotation.z = t * 30;
     roofCrew.forEach((p, i) => p.pose({ x: p.group.position.x, y: 47, z: p.group.position.z, ry: p.group.rotation.y, dig: i % 3 === 2 ? null : t + i, walk: i % 3 === 2 ? t + i : null, carry: i % 3 === 2 }));
 
     camera.near = shot.near ?? 0.5; camera.far = shot.far ?? 6000;
     camera.fov = shot.fov ?? 42; camera.position.set(...shot.pos); camera.up.set(0, 1, 0); look.set(...shot.look); camera.lookAt(look);
+    if (shot.shake > 0.01) {
+      const dist = Math.min(60, camera.position.distanceTo(look));
+      camera.updateMatrixWorld();
+      right.setFromMatrixColumn(camera.matrixWorld, 0); upv.setFromMatrixColumn(camera.matrixWorld, 1);
+      const sx = shot.shake * 0.012 * dist * Math.sin(t * 173), sy = shot.shake * 0.012 * dist * Math.cos(t * 131);
+      camera.position.addScaledVector(right, sx).addScaledVector(upv, sy); look.addScaledVector(right, sx).addScaledVector(upv, sy);
+      camera.lookAt(look);
+    }
     camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     S.sky.position.copy(camera.position);
 
     const L = (x, y, z) => project(LINEUP_AT[0] + x, LINEUP_AT[1] + y, LINEUP_AT[2] + z);
     const anchors = { core: project(2, 52, -4), stack: project(-56, 150, -6), archTop: project(A.group.position.x, 108, ARCH.z) };
+    anchors.survey = project(111, 3.4, 100.5);
+    drones.forEach((d, i) => { anchors['drone' + i] = project(d.group.position.x, d.group.position.y + 0.5, d.group.position.z); });
     leaders.forEach((p, i) => { anchors['leader' + i] = L(p.group.position.x, p.group.position.y + 2.35, p.group.position.z); });
-    return { t, xray: 0, anchors, old: shot.old ?? 0, nv: shot.nv ?? 0 };
+    return { t, xray: 0, anchors, old: shot.old ?? 0, nv: shot.nv ?? 0, dim: shot.dim ?? 0 };
   }
   return { scene, camera, update, shell };
+}
+
+const EASE = { lin: (u) => u, io: (u) => u * u * (3 - 2 * u), i: (u) => u * u * u, o: (u) => 1 - (1 - u) * (1 - u), whip: (u) => (u < 0.5 ? 16 * u ** 5 : 1 - ((-2 * u + 2) ** 5) / 2) };
+/** Works out the shot for time t from a part's KEYS list (camera moves) and HITS (shake and zoom punches). */
+export function shotAt(PART, t) {
+  const K = PART.KEYS;
+  let ka = K[0], kb = K[K.length - 1];
+  for (let i = 0; i < K.length; i++) if (K[i].t <= t) { ka = K[i]; kb = K[Math.min(i + 1, K.length - 1)]; }
+  if (kb.cut) kb = ka;
+  const u = kb === ka || kb.t === ka.t ? 0 : EASE[kb.ease ?? 'io'](Math.min(1, Math.max(0, (t - ka.t) / (kb.t - ka.t))));
+  const mix = (a, b) => a.map((x, i) => x + (b[i] - x) * u);
+  let shake = 0, punch = 0;
+  for (const [ht, s] of PART.HITS) { const age = t - ht; if (age < 0 || age > 0.5) continue; shake += s * Math.exp(-age * 11); punch += s * Math.exp(-age * 8); }
+  const { t: _t, cut, ease, ...world } = ka;
+  return { ...world, t, pos: mix(ka.pos, kb.pos), look: mix(ka.look, kb.look), fov: (ka.fov + (kb.fov - ka.fov) * u) * (1 - 0.07 * Math.min(1.2, punch)), shake };
 }
