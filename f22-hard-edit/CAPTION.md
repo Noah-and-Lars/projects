@@ -1,10 +1,11 @@
 # Caption and cover (prepared; not yet in `instagram-ready/`)
 
-Cover picture: the frame at 0.5 seconds (title and jet). `npm run instagram` saves it after approval.
+Cover picture: the title frame (title and jet), about half a second in.
+This caption is for the version timed to "worry (Slowed)" (30.7 s); the song is added in the app, starting at 0:00.
 
 ## Caption
 
-An F-22 Raptor and its missile, explained in 25 seconds. 🔊 Sound on.
+An F-22 Raptor and its missile, explained in 30 seconds. 🔊 Sound on.
 
 1. Engines: air in, squeeze, burn, blast. Then the afterburner.
 2. Controls: the stick talks to computers, the computers move the wings.
