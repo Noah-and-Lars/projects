@@ -12,6 +12,7 @@ working file: if a video is in this folder, it can be posted as it is.
 | `who-gives-the-orders-scp-foundation.mp4` | 2 min 12 s | `who-gives-the-orders-scp-foundation-cover.png` |
 | `a-star-in-a-bottle.mp4` | 54 s | `a-star-in-a-bottle-cover.png` |
 | `chernobyl-today-part-1.mp4` | 45 s | `chernobyl-today-part-1-cover.png` |
+| `chernobyl-today-part-2.mp4` | 51 s | `chernobyl-today-part-2-cover.png` |
 
 Every video here is 1080x1920 (9:16), 30 frames a second, MP4 with H.264
 picture and AAC stereo sound, which is what Instagram asks for. Each one loops

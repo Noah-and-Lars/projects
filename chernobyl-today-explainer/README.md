@@ -1,7 +1,7 @@
 # Chernobyl, today (a three-part pixel-art series)
 
-**Status:** Part 1 is approved with song B and is in `../instagram-ready/`. Part 2 is a full draft
-with sound, waiting for feedback. Part 3 is planned below but not built. The shared sets and models exist (`npm run sheets`).
+**Status:** Part 1 is approved with song B and is in `../instagram-ready/`. Part 2 is approved too
+and is in the same folder. Part 3 is on hold until the person asks for it. Part 3 is planned below but not built. The shared sets and models exist (`npm run sheets`).
 
 The idea: the same old plant, the same accident, the same night, but in today's world. What would
 people *decide* to do now: the leaders, the neighbours, the army, and the engineers who in 1986
