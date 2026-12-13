@@ -3,7 +3,6 @@
 //   node tools/render.js stills    -> out/stills/*.png   (a few key moments)
 //   node tools/render.js preview   -> out/preview.mp4    (half size, no sound, quick)
 //   node tools/render.js final     -> out/final.mp4      (full size, with out/music.wav if it exists)
-//   node tools/render.js views     -> out/views/*.png    (the model from fixed camera spots)
 //   node tools/render.js at 12.5   -> out/stills/t_12.50.png (any single moment)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -43,17 +42,8 @@ if (mode === 'anchors') {
     const st = await page.evaluate((tt) => window.debugState(tt), t);
     console.log(t, Object.entries(st.anchors).map(([k, v]) => `${k}:${Math.round(v[0])},${Math.round(v[1])}`).join('  '));
   }
-} else if (mode === 'views') {
-  // the model seen from a fixed set of camera spots (see VIEWS in src/scene.js)
-  const names = process.argv.slice(3).length ? process.argv.slice(3) : await page.evaluate(() => window.views);
-  fs.mkdirSync(path.join(root, 'out/views'), { recursive: true });
-  for (const name of names) {
-    const file = path.join(root, `out/views/${name}.png`);
-    fs.writeFileSync(file, png(await page.evaluate((n) => window.renderTime(2.5, { view: n }), name)));
-    console.log('wrote', path.relative(root, file));
-  }
 } else if (mode === 'stills' || mode === 'at') {
-  const times = mode === 'at' ? process.argv.slice(3).map(Number) : [2.6, 3.6, 4.4, 5.5, 7.8, 10.3, 14.4, 17.2, 19.4, 20.1, 22.6, 23.2, 25.4, 27.4, 28.2, 29.2, 32.2, 34.6, 38.2];
+  const times = mode === 'at' ? process.argv.slice(3).map(Number) : [1.2, 4.0, 5.2, 7.8, 8.4, 9.2, 10.8, 11.8, 13.6, 15.6, 17.2, 18.8, 19.9, 21.8, 22.5, 23.4, 25.0, 26.9, 28.4, 30.0, 32.4, 35.4, 37.8, 39.4, 41.0, 42.2, 45.9, 47.4, 50.6, 52.6, 53.9];
   for (const t of times) {
     const file = path.join(root, `out/stills/t_${t.toFixed(2)}.png`);
     fs.writeFileSync(file, png(await page.evaluate((tt) => window.renderTime(tt), t)));

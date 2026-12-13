@@ -35,6 +35,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `smartphone-explainer/` | What happens when you tap? | The "hype" one: 150 BPM, neon, whip pans. |
 | `red-team-explainer/` | Hired to break in (a red team's job) | Newest. People, buildings, night vision, a real-looking terminal. **Copy from this one.** |
 | `scp-foundation-explainer/` | Who gives the orders? (SCP Foundation chain of command) | 2:12 long. 26 characters from one `buildPerson(look)`, hero shots, a running order list that drives picture and music. CC BY-SA 3.0 (see its README). |
+| `fusion-reactor-explainer/` | A star in a bottle (how a fusion reactor works) | 54 s. The most detailed machine so far: a reactor built in 18 slices that fly off, in a concrete and steel hall. Three slow-motion stretches with a speed readout. |
 | `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
@@ -134,6 +135,25 @@ A 40-second final render takes about a minute and a half.
 - **Material under a share-alike licence** (the SCP Wiki is CC BY-SA 3.0): credit card in the
   video, credit line for the caption, licence in the README, and tag anything that is fan lore
   rather than from the source.
+
+## Learned on the fusion reactor video
+
+- **What the person asked for part-way through**: the same art style but every component modelled in
+  detail, and a believable place (a reactor hall) rather than the phone video's neon grid. The glow
+  should come from the machine. Hype belongs in the slow motion, the music and the transitions.
+- **Detail that survives 270x480**: repeated segments, colour bands, chessboard tiles (two materials
+  give an outline between neighbours), lights and moving parts. Thin lines vanish.
+- **Round machines**: `sweep()` in `src/geo.js` turns a 2D outline into a slice of a ring with capped
+  ends, so a slice still looks solid when its neighbour is taken away. Build in slices and move whole
+  slices to open the machine.
+- **Many small parts**: join them with `merge()` into one object per material, or the scene gets slow.
+- **Model sheets first**: a set of fixed camera spots, one per component, was the cheap way to show the
+  machine before any timing existed (see the second commit of that folder for the `views` mode).
+- **A camera placed inside or behind something** shows a blank wall. Check every close-up camera is
+  inside the hall and outside the machine.
+- **Being honest on screen**: anything not built yet (the power line) is drawn see-through as a "plan",
+  and the tracker's last box gets a cross instead of a tick.
+- **Music balance is automatic** there: `tools/music.js` measures each bar and lifts the quiet ones.
 
 ## What the first Instagram numbers showed
 

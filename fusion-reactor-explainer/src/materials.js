@@ -166,7 +166,7 @@ void main(){
   float f = clamp(dot(n, vd), 0.0, 1.0);                    // 1 = looking through the thick middle of the tube
   float b = bayer4(px);
   // wispy edge, and thinner still while the gas is cold
-  float body = f * (0.55 + 0.75 * uHot) * 2.4 * uOn;
+  float body = f * (0.4 + 0.9 * uHot) * 2.4 * uOn;
   if (body < b * 0.9 + 0.08) discard;
   if (uMode == 1) { vec3 vn = normalize(mat3(viewMatrix) * n); gl_FragColor = vec4(vn * 0.5 + 0.5, uId / 255.0); return; }
   // streaks that wind round the ring like the magnetic field lines do

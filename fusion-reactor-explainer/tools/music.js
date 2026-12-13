@@ -1,10 +1,11 @@
-// Makes the soundtrack from nothing but maths: a tense, cool heist-style beat with
-// drums and sound effects, all lined up with the picture by reading the same timeline.
+// Makes the soundtrack from nothing but maths: a fast, driving chiptune with drums and
+// sound effects, calmer under the slow-motion parts, with builds and drops that land on
+// the big moments. It reads the same timeline as the picture, so every hit lines up.
 //   node tools/music.js   ->   out/music.wav
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DURATION, BEAT, BAR, T, CUES, LABELS, SCORE } from '../src/timeline.js';
+import { DURATION, BEAT, BAR, T, CUES, SLOW } from '../src/timeline.js';
 
 const SR = 44100;
 const N = Math.round(DURATION * SR);
@@ -71,146 +72,200 @@ function impact(t, vol = 1) {
   crash(t, 0.34 * vol);
 }
 const zip = (t, dur, f0, f1, vol = 0.1, pan = 0) => tone(t, dur, (x) => f0 * Math.pow(f1 / f0, x / dur), { duty: 0.25, vol, pan, release: 0.02 });
-const key = (t, vol = 0.1, pan = 0) => { noise(t, 0.02, { vol, decay: 0.004, hp: 0.35, lp: 0.7, pan }); tone(t, 0.012, 1900 + 500 * rnd(), { wave: 'tri', vol: vol * 0.35, decay: 0.005, pan }); };
 
 // ---- the tune ---------------------------------------------------------------------
-// D minor. 16 steps to the bar, 120 beats a minute. Chords: Dm, Bb, C, Dm.
-const CHORDS = [[38, [62, 65, 69]], [34, [62, 65, 70]], [36, [60, 64, 67]], [38, [62, 65, 69]]];
-const RIFF = [
-  [[0, 62, 2], [3, 65, 2], [6, 67, 2], [8, 69, 3], [11, 67, 2], [14, 65, 2]],
-  [[0, 62, 2], [3, 65, 2], [6, 67, 2], [8, 70, 2], [10, 69, 2], [12, 67, 2], [14, 64, 2]],
-  [[0, 67, 2], [3, 69, 2], [6, 72, 2], [8, 74, 4], [12, 72, 2], [14, 69, 2]],
-  [[0, 74, 3], [3, 72, 3], [6, 69, 2], [8, 65, 2], [10, 67, 2], [12, 62, 4]],
+// One chord per bar: E minor, C, G, D. 16 steps to the bar, 150 beats a minute.
+const CHORDS = [[40, [64, 67, 71]], [36, [64, 67, 72]], [43, [62, 67, 71]], [38, [62, 66, 69]]];
+const MELODY = [
+  [[0, 76, 2], [2, 76, 1], [3, 79, 2], [6, 76, 2], [8, 83, 2], [10, 81, 2], [12, 79, 2], [14, 76, 2]],
+  [[0, 76, 2], [2, 76, 1], [3, 79, 2], [6, 76, 2], [8, 84, 3], [11, 83, 1], [12, 79, 4]],
+  [[0, 74, 2], [2, 74, 1], [3, 79, 2], [6, 74, 2], [8, 83, 2], [10, 79, 2], [12, 86, 4]],
+  [[0, 74, 2], [2, 78, 2], [4, 81, 2], [6, 78, 2], [8, 86, 2], [10, 85, 1], [11, 86, 1], [12, 81, 2], [14, 78, 2]],
 ];
 const STEP = BEAT / 4;
 const bars = Math.round(DURATION / BAR);
 
-function lead(t0, ri, voice, oct = 12) {
-  for (const [s, m, len] of RIFF[ri]) {
-    tone(t0 + s * STEP, len * STEP * 0.8, midi(m + oct), { ...voice, vib: 0.004, release: 0.04, pan: 0.15 });
-    tone(t0 + s * STEP, len * STEP * 0.8, midi(m + oct) * 1.006, { ...voice, vol: voice.vol * 0.5, release: 0.04, pan: -0.25 });
-    tone(t0 + s * STEP + 0.19, len * STEP * 0.6, midi(m + oct), { ...voice, vol: voice.vol * 0.2, pan: -0.55, release: 0.04 });      // echo
+function lead(t0, ci, voice, up = 0) {
+  for (const [s, m, len] of MELODY[ci]) {
+    tone(t0 + s * STEP, len * STEP * 0.86, midi(m + up), { ...voice, vib: 0.004, release: 0.04, pan: 0.15 });
+    tone(t0 + s * STEP, len * STEP * 0.86, midi(m + up) * 1.006, { ...voice, vol: voice.vol * 0.5, release: 0.04, pan: -0.25 });   // a second, slightly detuned voice makes it fatter
+    tone(t0 + s * STEP + 0.15, len * STEP * 0.6, midi(m + up), { ...voice, vol: voice.vol * 0.22, pan: -0.55, release: 0.04 });      // echo
   }
 }
 function bassNote(t, m, len, vol) {
-  tone(t, len, midi(m), { wave: 'tri', vol: vol * 0.44, release: 0.015 });
-  tone(t, len, midi(m + 12), { wave: 'saw', vol: vol * 0.12, release: 0.015, drive: 1.5 });
+  tone(t, len, midi(m), { wave: 'tri', vol: vol * 0.42, release: 0.015 });
+  tone(t, len, midi(m + 12), { wave: 'saw', vol: vol * 0.13, release: 0.015, drive: 1.5 });
+  tone(t, len * 0.8, midi(m + 12) * 1.008, { duty: 0.25, vol: vol * 0.07, release: 0.015 });
 }
-/** Full-power groove (opening, wrap-up, ending). */
-function fullGroove(t0, ci, ri, leadVol = 0.12) {
+const arp = (t, chord, s, up, vol = 0.05) => tone(t, STEP * 0.7, midi(chord[[0, 1, 2, 1][s % 4]] + up), { duty: 0.125, vol, pan: s % 2 ? 0.55 : -0.55, release: 0.03 });
+
+/** Full power: kick on every beat, bass bouncing between them. */
+function full(t0, ci, { tune = true, big = false } = {}) {
   const [root, chord] = CHORDS[ci];
   for (let s = 0; s < 16; s++) {
     const t = t0 + s * STEP;
     if (s % 4 === 0) kick(t, 0.7);
-    if (s % 8 === 4) { snare(t, 0.26); clap(t, 0.2); }
-    if (s % 4 === 2) { hat(t, 0.12, 0.3, true); bassNote(t, root + 12, STEP * 1.6, 0.9); } else if (s % 2 === 1) hat(t, 0.045, -0.3);
-    if (s === 0 || s === 7 || s === 11) bassNote(t, root, STEP * 1.5, 0.9);
-    tone(t, STEP * 0.6, midi(chord[[0, 1, 2, 1][s % 4]]), { duty: 0.125, vol: 0.04, pan: s % 2 ? 0.55 : -0.55, release: 0.03 });
+    if (s % 8 === 4) { snare(t, 0.3); clap(t, 0.2); }
+    if (s % 4 === 2) { hat(t, 0.13, 0.3, true); bassNote(t, root + 12, STEP * 1.6, 0.9); }
+    else if (s % 2 === 1) { hat(t, 0.05, -0.3); if (s % 4 === 3) bassNote(t, root, STEP * 0.8, 0.7); }
+    arp(t, chord, s, s % 8 >= 4 ? 12 : 0);
+    if (big && s % 2 === 0) arp(t + STEP / 2, chord, s + 1, 12, 0.035);
   }
-  if (leadVol) lead(t0, ri, { duty: 0.5, vol: leadVol });
+  if (tune) lead(t0, ci, { duty: 0.5, vol: big ? 0.14 : 0.12 }, 0);
 }
-/** A cooler, sneakier groove for the chapters. level 0..2 = how much is going on. */
-function sneakGroove(t0, ci, level, ri = -1) {
+/** Half-time: big slow drums, busy hi-hats, steady bass. Under the explanations. */
+function half(t0, ci, { tune = false, heavy = false, thin = false, fill = false, voice = 0.25 } = {}) {
   const [root, chord] = CHORDS[ci];
-  const BASS = [0, 3, 6, 10, 12];
   for (let s = 0; s < 16; s++) {
     const t = t0 + s * STEP;
-    if (s === 0 || s === 10 || (level >= 2 && s === 6)) kick(t, 0.62);
-    if (level >= 1 && s % 8 === 4) clap(t, 0.2);
-    if (level >= 2 && s % 8 === 4) snare(t, 0.18);
-    hat(t, s % 4 === 2 ? 0.085 : s % 2 ? 0.025 : 0.045, s % 2 ? 0.4 : -0.3, level >= 1 && s === 14);
-    if (BASS.includes(s)) bassNote(t, root + (s === 6 ? 12 : s === 12 ? 7 : 0), STEP * 1.3, 0.85);
-    if (level >= 1 && s % 2 === 0) tone(t, STEP * 0.5, midi(chord[[0, 2, 1, 2][(s / 2) % 4]] + 12), { duty: 0.125, vol: 0.035, pan: s % 4 ? 0.5 : -0.5, release: 0.03 });
+    if (!thin && (s === 0 || s === 10 || (heavy && s === 7))) kick(t, 0.68);
+    if (thin && s === 0) kick(t, 0.6);
+    if (s === 8) { snare(t, thin ? 0.26 : 0.4); if (!thin) clap(t, 0.22); }
+    hat(t, s % 4 === 2 ? 0.1 : s % 2 ? 0.035 : 0.06, s % 2 ? 0.4 : -0.3, s % 8 === 6);
+    if (fill && s >= 12) snare(t, 0.14 + (s - 12) * 0.05);
+    if (fill && s === 15) snare(t + STEP / 2, 0.3);
+    if (s % 2 === 0) bassNote(t, root + (s === 6 || s === 14 ? 12 : 0), STEP * 1.7, thin ? 0.65 : 0.8);
+    if (!thin || s % 2 === 0) arp(t, chord, s, heavy && s % 8 >= 4 ? 12 : 0, 0.045);
   }
-  if (ri >= 0) lead(t0, ri, { duty: 0.25, vol: 0.085 });
+  if (tune) lead(t0, ci, { duty: voice, vol: 0.09 });
 }
-/** Almost nothing: a heartbeat and a ticking pulse. */
-function stealthBar(t0, ci) {
+/** Slow motion: a deep drone, a slow heartbeat, soft pads and far-off pings. */
+function slow(t0, ci, { rise = false } = {}) {
+  const [root, chord] = CHORDS[ci];
+  tone(t0, BAR, midi(root), { wave: 'sine', vol: 0.3, attack: 0.05, release: 0.1, drive: 1.6 });
+  tone(t0, BAR, midi(root + 12) * 1.004, { wave: 'tri', vol: 0.07, attack: 0.2, release: 0.1 });
+  chord.forEach((m, k) => tone(t0, BAR, midi(m), { wave: 'tri', vol: 0.06, attack: 0.25, release: 0.15, vib: 0.006, pan: k - 1 }));
+  for (const s of [0, 8]) { kick(t0 + s * STEP, 0.5); kick(t0 + s * STEP + 0.17, 0.3); }
+  for (const s of [4, 12]) hat(t0 + s * STEP, 0.07, 0.4);
+  for (const [s, m] of [[2, 12], [6, 19], [10, 24], [14, 19]]) { tone(t0 + s * STEP, 0.5, midi(chord[0] + m), { wave: 'sine', vol: 0.07, decay: 0.2, pan: s % 4 ? 0.6 : -0.6 }); tone(t0 + s * STEP + 0.2, 0.4, midi(chord[0] + m), { wave: 'sine', vol: 0.025, decay: 0.2, pan: s % 4 ? -0.6 : 0.6 }); }
+  if (rise) { for (let s = 0; s < 16; s++) snare(t0 + s * STEP, 0.05 + s * 0.016); noise(t0, BAR, { vol: 0.22, hp: 0.4, swell: true }); tone(t0, BAR, (x) => 110 * Math.pow(6, x / BAR), { wave: 'saw', vol: 0.05, attack: 0.8, release: 0.02 }); }
+}
+/** A one-bar build: drum roll, rising noise and a climbing tone. */
+function build(t0, ci) {
   const [root] = CHORDS[ci];
-  for (let s = 0; s < 16; s++) {
-    const t = t0 + s * STEP;
-    if (s === 0 || s === 3 || s === 8 || s === 11) tone(t, 0.14, (x) => 48 + 40 * Math.exp(-x / 0.03), { wave: 'sine', vol: s % 8 === 0 ? 0.6 : 0.42, decay: 0.08, drive: 2 });      // heartbeat
-    if (s % 2 === 0) tone(t, STEP * 0.5, midi(root + 12), { wave: 'tri', vol: 0.16, release: 0.01 });
-    if (s % 4 === 2) hat(t, 0.05, 0.3);
-    if (s % 4 === 0) tone(t, 0.05, midi(86 + (s === 8 ? 3 : 0)), { duty: 0.125, vol: 0.035, pan: 0.5, decay: 0.03 });
-  }
+  for (let s = 0; s < 16; s++) { const t = t0 + s * STEP; if (s % 4 === 0) kick(t, 0.6); snare(t, 0.07 + s * 0.02); if (s >= 8) snare(t + STEP / 2, 0.05 + s * 0.015); if (s % 2 === 0) bassNote(t, root, STEP * 1.5, 0.8); }
+  noise(t0, BAR, { vol: 0.26, hp: 0.4, swell: true });
+  tone(t0, BAR, (x) => 110 * Math.pow(8, x / BAR), { wave: 'saw', vol: 0.05, attack: 0.8, release: 0.02 });
 }
 
-for (let bar = 0; bar < bars; bar++) {
-  const t0 = bar * BAR;
-  if (bar <= 1) fullGroove(t0, 0, bar);
-  else if (bar === 2) continue;                                  // the rewind: sound effects only
-  else if (bar <= 5) sneakGroove(t0, bar - 3, bar === 3 ? 0 : 1, bar === 5 ? 1 : -1);          // 1 the deal
-  else if (bar <= 8) sneakGroove(t0, bar - 6, 1, bar === 8 ? 0 : -1);                        // 2 stakeout
-  else if (bar <= 11) sneakGroove(t0, bar - 9, 2, bar - 9);                                  // 3 getting in
-  else if (bar <= 13) stealthBar(t0, bar - 12);                                              // 4 stealth...
-  else if (bar === 14) { if (true) { stealthBar(t0, 2); } }                                  //   ...until spotted (effects below take over)
-  else if (bar <= 17) fullGroove(t0, [0, 1, 2][bar - 15], [2, 3, 2][bar - 15], 0.11);          // wrap-up
-  else fullGroove(t0, bar === 18 ? 2 : 3, bar === 18 ? 0 : 1);   // ending: C, then Dm leading back to the start
+// what each of the 34 bars plays
+const PLAN = [];
+const set = (b, style, opts = {}) => { PLAN[b] = [style, opts]; };
+set(0, 'full'); set(1, 'full');                                             // hook
+set(2, 'half', { thin: true, fill: true }); set(3, 'full', { tune: false });  // the bottle, then it bursts open
+set(4, 'half'); set(5, 'half', { tune: true });                             // 1 fuel
+set(6, 'slow'); set(7, 'slow');                                             //   slow motion: they push apart
+set(8, 'build');
+set(9, 'half', { heavy: true }); set(10, 'full', { tune: false }); set(11, 'full');   // 2 heat: three heaters, each louder
+set(12, 'full', { big: true });                                             //   150 million degrees
+set(13, 'slow', { rise: true }); set(14, 'slow');                           //   slow motion: fusion
+set(15, 'half'); set(16, 'half', { tune: true }); set(17, 'half', { tune: true }); set(18, 'half', { tune: true, fill: true });   // 3 magnets
+set(19, 'half', { heavy: true, tune: true, voice: 0.5 }); set(20, 'half', { heavy: true, tune: true, voice: 0.5, fill: true });
+set(21, 'slow'); set(22, 'slow', { rise: true });                           // 4 slow motion: neutrons
+set(23, 'full', { tune: false }); set(24, 'full'); set(25, 'full'); set(26, 'full', { big: true });   //   boiler, turbine, generator, power
+set(27, 'half', { thin: true }); set(28, 'half', { thin: true, fill: true });   // 5 is it real yet?
+set(29, 'stop');                                                            //   not yet
+set(30, 'half', { tune: true }); set(31, 'half', { tune: true, heavy: true, fill: true });   //   why keep trying
+set(32, 'full'); set(33, 'full');                                           // the whole chain, and round again
+
+for (let b = 0; b < bars; b++) {
+  const t0 = b * BAR, ci = b === bars - 1 ? 3 : b % 4, [style, o] = PLAN[b];       // the last bar is D, which leads back to E minor at the loop
+  if (style === 'full') full(t0, ci, o);
+  else if (style === 'half') half(t0, ci, o);
+  else if (style === 'slow') slow(t0, ci, o);
+  else if (style === 'build') build(t0, ci);
+  else if (style === 'stop') {
+    // the music drops out: one low note and two falling ones
+    tone(t0, BAR, midi(28), { wave: 'sine', vol: 0.4, attack: 0.02, release: 0.2, drive: 1.6 });
+    tone(t0 + 0.4, 0.35, midi(67), { duty: 0.25, vol: 0.11 }); tone(t0 + 0.8, 0.6, midi(64), { duty: 0.25, vol: 0.11, vib: 0.01 });
+    for (const s of [8, 12, 14, 15]) snare(t0 + s * STEP, 0.1 + s * 0.012);
+  }
 }
 
 // ---- sound effects -------------------------------------------------------------------
-crash(0, 0.2);
-CUES.titleWords.forEach((t, i) => { tone(t, 0.1, (x) => 90 + 200 * Math.exp(-x / 0.03), { wave: 'tri', vol: 0.3, decay: 0.05 }); if (i === 2) impact(t, 0.6); });
-// the door lock: two rising beeps = access granted
-const granted = (t) => { tone(t, 0.07, midi(88), { wave: 'sine', vol: 0.16 }); tone(t + 0.1, 0.16, midi(93), { wave: 'sine', vol: 0.16, decay: 0.12 }); };
-granted(T.granted); granted(T.door + 1.05);
-noise(3.3, 0.4, { vol: 0.08, hp: 0.3, lp: 0.3, decay: 0.2 });                               // doors slide open
-// rewind: a tape spinning backwards, then a hit as we land on day 1
-impact(T.rewind, 0.9);
-tone(T.rewind + 0.05, 0.9, (x) => 300 * Math.pow(6, x / 0.9) * (1 + 0.08 * Math.sin(x * 90)), { wave: 'saw', vol: 0.1, release: 0.02 });
-for (let i = 0; i < 14; i++) noise(T.rewind + 0.06 + i * 0.065 * (1 - i * 0.02), 0.03, { vol: 0.12, decay: 0.008, hp: 0.6, pan: i % 2 ? 0.5 : -0.5 });
-impact(T.hq, 1.0);
+crash(0, 0.22);
+// title words land with a thump
+CUES.titleWords.forEach((t, i) => { tone(t, 0.1, (x) => 90 + 200 * Math.exp(-x / 0.03), { wave: 'tri', vol: 0.3, decay: 0.05 }); if (i === 2) clap(t, 0.25); });
 // every chapter banner: boom, crash and a quick flourish
 CUES.chapters.forEach((t, i) => {
-  impact(t, i === 0 ? 0.7 : 0.65);
-  [0, 3, 7, 12].forEach((d, j) => tone(t + j * 0.05, 0.06, midi(74 + d + (i % 2) * 2), { duty: 0.25, vol: 0.08, pan: -0.3 }));
+  impact(t, 0.7);
+  [0, 3, 7, 12].forEach((d, j) => tone(t + j * 0.05, 0.06, midi(76 + d + (i % 2) * 2), { duty: 0.25, vol: 0.09, pan: -0.3 }));
 });
-// hard cuts get a short radio crackle
-CUES.cuts.forEach((t) => noise(t - 0.06, 0.1, { vol: 0.14, decay: 0.03, hp: 0.5, lp: 0.6 }));
-// the permission letter is typed line by line, then stamped
-CUES.typed.forEach((t) => { for (let i = 0; i < 6; i++) key(t + i * 0.04, 0.09, i % 2 ? 0.3 : -0.3); });
-impact(T.approved, 1.0);
-tone(T.approved, 0.12, (x) => 70 + 80 * Math.exp(-x / 0.02), { wave: 'sine', vol: 0.7, decay: 0.06, drive: 2.5 });
-// stakeout: a sonar ping each bar, then real keyboard clatter as the command is typed
-for (const t of [12.5, 14.5]) { tone(t, 0.5, midi(93), { wave: 'sine', vol: 0.09, decay: 0.2, pan: 0.4 }); tone(t + 0.25, 0.4, midi(93), { wave: 'sine', vol: 0.03, decay: 0.2, pan: -0.5 }); }
-CUES.keys.forEach(([t, dur, n]) => { for (let i = 0; i < n; i++) key(t + (i / n) * dur + rnd() * 0.008, 0.11, rnd() * 0.5); key(t + dur + 0.08, 0.16, 0); });
-CUES.termLines.forEach((t) => noise(t, 0.012, { vol: 0.05, decay: 0.004, hp: 0.7 }));
-[62, 65, 69, 74].forEach((m, j) => tone(17.0 + j * 0.03, 0.5, midi(m + 12), { duty: 0.5, vol: 0.06, decay: 0.2, pan: j % 2 ? 0.4 : -0.4 }));
-// the fake email arrives (ding), and the click
-tone(18.5, 0.3, midi(88), { wave: 'sine', vol: 0.13, decay: 0.14 }); tone(18.62, 0.4, midi(93), { wave: 'sine', vol: 0.13, decay: 0.18 });
-key(T.click - 0.02, 0.3, 0); impact(T.click, 1.0);
-tone(T.click, 0.5, (x) => 700 * Math.pow(0.2, x / 0.5), { wave: 'saw', vol: 0.1, release: 0.03 });
-impact(T.inside, 0.8);
-// the flag, then the alarm
-tone(T.flag, 0.08, midi(81), { duty: 0.25, vol: 0.12 }); tone(T.flag + 0.08, 0.2, midi(88), { duty: 0.25, vol: 0.12, decay: 0.12 });
-impact(T.spotted, 1.1);
-for (let i = 0; i < 5; i++) tone(T.spotted + i * 0.26, 0.24, i % 2 ? 660 : 880, { duty: 0.5, vol: 0.11, release: 0.01, pan: i % 2 ? 0.4 : -0.4 });
-for (let s = 0; s < 10; s++) { const t = T.spotted + 0.15 + s * STEP; if (s % 2 === 0) kick(t, 0.6); snare(t + STEP / 2, 0.08 + s * 0.025); }
-// wrap-up: the counters tick up, then "all fixed"
-for (const sc of [SCORE.found, SCORE.fixed]) for (let i = 0; i < sc.n; i++) tone(sc.t + (i / sc.n) * 0.7, 0.03, midi(76 + i), { duty: 0.25, vol: 0.07, pan: i % 2 ? 0.4 : -0.4 });
-impact(T.fixed, 1.1);
-[65, 69, 72, 77].forEach((m, j) => tone(T.fixed + j * 0.02, 1.0, midi(m), { wave: 'saw', vol: 0.05, decay: 0.5, pan: j % 2 ? 0.5 : -0.5 }));
-impact(T.outro, 0.9);
-// labels lock on with a blip; fact boxes with a ding
-LABELS.forEach((l, i) => { if (l.bracket) { tone(l.t0, 0.03, midi(96), { wave: 'sine', vol: 0.09 }); tone(l.t0 + 0.09, 0.03, midi(96), { wave: 'sine', vol: 0.09 }); tone(l.t0 + 0.18, 0.1, midi(101), { wave: 'sine', vol: 0.1, decay: 0.06 }); } else blip(l.t0, 79 + (i % 4) * 2, 0.07, i % 2 ? 0.45 : -0.45); });
-CUES.facts.forEach((t) => { tone(t, 0.3, midi(81), { wave: 'tri', vol: 0.17, decay: 0.18 }); tone(t + 0.08, 0.4, midi(86), { wave: 'tri', vol: 0.17, decay: 0.22 }); });
+// the biggest moments
+CUES.bigHits.forEach((t) => impact(t, 1.15));
+// hard cuts: a quick breath of noise into a thump
+CUES.cuts.forEach((t) => { noise(t - 0.22, 0.22, { vol: 0.16, hp: 0.5, swell: true }); tone(t, 0.12, (x) => 70 + 120 * Math.exp(-x / 0.03), { wave: 'sine', vol: 0.4, decay: 0.06, drive: 2 }); });
+// whip pans
+for (const t of [25.4, 38.1, 39.7, 52.8]) { noise(t, 0.7, { vol: 0.2, hp: 0.3, lp: 0.5, decay: 0.25, attack: 0.25 }); zip(t, 0.6, 300, 1800, 0.05); }
+// slow motion: everything winds down like a tape stopping, and spins back up at the end
+SLOW.forEach(([a, b]) => {
+  tone(a - 0.4, 0.5, (x) => 1400 * Math.pow(0.06, x / 0.5), { duty: 0.25, vol: 0.12, vib: 0.01, release: 0.05 });
+  tone(a - 0.4, 0.5, (x) => 200 * Math.pow(0.25, x / 0.5), { wave: 'saw', vol: 0.15, release: 0.05, drive: 2 });
+  tone(b - 0.35, 0.35, (x) => 180 * Math.pow(9, x / 0.35), { duty: 0.25, vol: 0.1, release: 0.02 });
+  noise(b - 0.5, 0.5, { vol: 0.2, hp: 0.5, swell: true });
+});
+// the machine bursts open: a spray of chimes
+[0, 0.05, 0.11, 0.18, 0.27, 0.38].forEach((d, i) => tone(T.burst + d, 0.3, midi(88 + [0, 7, 3, 10, 12, 15][i]), { wave: 'sine', vol: 0.09, decay: 0.12, pan: i % 2 ? 0.6 : -0.6 }));
+// the pellet gun: four quick shots
+[0, 0.2, 0.4, 0.6].forEach((d) => { noise(T.inject + d, 0.05, { vol: 0.3, decay: 0.012, hp: 0.3 }); zip(T.inject + d, 0.12, 1800, 400, 0.09, 0.3); });
+// gas fills the ring: a soft rising breath
+noise(T.gas, 0.8, { vol: 0.16, lp: 0.3, hp: 0.2, decay: 0.4, attack: 0.3 });
+// the two nuclei push apart: a rubbery "boing"
+tone(T.bounce, 0.5, (x) => 220 * (1 + 0.9 * Math.exp(-x / 0.08) * Math.cos(x * 60)), { wave: 'tri', vol: 0.3, decay: 0.2 });
+impact(T.bounce, 0.6);
+// heating: the temperature climbs (a rising tone), the beam gun buzzes, the microwave tubes hum
+tone(T.ch2 + 0.4, T.hot - T.ch2 - 0.4, (x) => 160 * Math.pow(6, x / (T.hot - T.ch2 - 0.4)), { wave: 'tri', vol: 0.05, attack: 0.3, release: 0.02, vib: 0.01 });
+for (let t = T.ch2 + 0.4; t < T.beam - 0.05; t += STEP * 2) tone(t, 0.05, midi(52), { wave: 'saw', vol: 0.1, drive: 2, pan: -0.3 });
+tone(T.beam, T.waves - T.beam, 98, { wave: 'saw', vol: 0.09, drive: 3, attack: 0.02, release: 0.05, vib: 0.02, pan: 0.4 });
+zip(T.beam, 0.3, 200, 2400, 0.1, 0.4);
+tone(T.waves, T.hot - T.waves, 330, { duty: 0.125, vol: 0.05, vib: 0.03, attack: 0.05, release: 0.05, pan: -0.4 });
+tone(T.waves, T.hot - T.waves, 495, { wave: 'sine', vol: 0.05, vib: 0.03, attack: 0.05, release: 0.05, pan: -0.4 });
+[64, 71, 76, 79, 83].forEach((m, j) => tone(T.hot + j * 0.015, 1.3, midi(m), { wave: 'saw', vol: 0.055, decay: 0.6, pan: j % 2 ? 0.5 : -0.5 }));
+// fusion: a bright chord blooms out of the hit, and the neutron zips away
+[76, 79, 83, 88, 91].forEach((m, j) => tone(T.fuse + j * 0.03, 1.4, midi(m), { duty: 0.5, vol: 0.075, decay: 0.6, pan: j % 2 ? 0.4 : -0.4 }));
+zip(T.fuse + 0.05, 0.7, 500, 4000, 0.08, 0.5);
+// magnets: a hum as each kind is shown, then an icy shimmer at the cold plant
+for (const t of [T.ch3, T.ch3 + 0.8, T.rings + 0.4]) tone(t, 0.5, 55, { wave: 'saw', vol: 0.16, drive: 2.5, decay: 0.3 });
+[0, 0.07, 0.14, 0.21, 0.28].forEach((d, i) => tone(T.coldPlant + d, 0.5, midi(95 - i * 2), { wave: 'sine', vol: 0.07, decay: 0.25, pan: i % 2 ? 0.6 : -0.6 }));
+tone(T.extremes, 1.2, midi(100), { wave: 'sine', vol: 0.05, decay: 0.6, pan: 0.6 }); tone(T.extremes, 1.2, midi(33), { wave: 'saw', vol: 0.12, decay: 0.6, drive: 2, pan: -0.5 });
+// neutrons hitting the wall: soft ticks, getting busier
+for (let t = T.ch4 + 0.5; t < T.boiler; t += 0.2 - (t - T.ch4) * 0.03) tone(t, 0.03, midi(90 + Math.floor((rnd() * 0.5 + 0.5) * 4) * 3), { wave: 'sine', vol: 0.05, pan: rnd() * 0.8 });
+// boiler hiss, turbine spinning up, the generator's hum, and the lights coming on
+noise(T.boiler, 1.4, { vol: 0.14, hp: 0.7, decay: 0.6, attack: 0.1 });
+tone(T.turbine - 0.4, T.notYet - T.turbine + 0.4, (x) => 90 + 330 * (1 - Math.exp(-x / 1.2)), { wave: 'tri', vol: 0.045, attack: 0.3, release: 0.4, vib: 0.004, pan: -0.3 });
+tone(T.generator, T.notYet - T.generator, 100, { wave: 'saw', vol: 0.04, attack: 0.3, release: 0.4, drive: 2, pan: 0.3 });
+[64, 68, 71, 76, 80, 83].forEach((m, j) => tone(T.power + j * 0.04, 1.2, midi(m), { duty: 0.5, vol: 0.07, decay: 0.5, pan: j % 2 ? 0.5 : -0.5 }));
+// "not yet": the machines wind down
+tone(T.notYet, 1.2, (x) => 420 * Math.pow(0.15, x / 1.2), { wave: 'tri', vol: 0.12, release: 0.1 });
+// ticks and crosses in the lists
+CUES.ticks.forEach(([t, ok]) => { if (ok) blip(t, 84, 0.12, 0.3); else { tone(t, 0.12, midi(52), { duty: 0.25, vol: 0.14 }); tone(t + 0.13, 0.22, midi(47), { duty: 0.25, vol: 0.14 }); } });
+// labels pop with a two-note blip; fact boxes with a ding
+CUES.labels.forEach((t, i) => blip(t, 81 + (i % 4) * 2, 0.08, i % 2 ? 0.45 : -0.45));
+CUES.facts.forEach((t) => { tone(t, 0.3, midi(83), { wave: 'tri', vol: 0.16, decay: 0.18 }); tone(t + 0.08, 0.4, midi(88), { wave: 'tri', vol: 0.16, decay: 0.22 }); });
+// outro: a rising charge into the loop
+noise(T.outro + 0.4, 1.2, { vol: 0.22, hp: 0.4, swell: true });
 
-// ---- balance: the quiet, sneaky chapters are lifted so they are not lost next to the loud parts ----
-const LEVELS = [[0, 1], [3.95, 1], [4.0, 1.7], [5.95, 1.7], [6.0, 2.0], [17.95, 2.0], [18.0, 1.7], [23.95, 1.7], [24.0, 2.7], [28.55, 2.7], [28.6, 1.4], [29.95, 1.4], [30, 1], [40, 1]];
-for (let i = 0, k = 0; i < N; i++) {
-  const t = i / SR;
-  while (k < LEVELS.length - 2 && t >= LEVELS[k + 1][0]) k++;
-  const [t0, g0] = LEVELS[k], [t1, g1] = LEVELS[k + 1];
-  const g = g0 + (g1 - g0) * Math.min(1, Math.max(0, (t - t0) / (t1 - t0)));
+// ---- balance: the slow-motion and quiet bars are lifted so they are not lost next to the loud ones ----
+const rms = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += L[i] * L[i] + R[i] * R[i]; return Math.sqrt(s / (2 * (b - a))); };
+const barN = Math.round(BAR * SR), level = [];
+for (let b = 0; b < bars; b++) level.push(rms(b * barN, Math.min(N, (b + 1) * barN)));
+const loud = level.filter((_, b) => PLAN[b][0] === 'full').reduce((a, x) => a + x, 0) / PLAN.filter((p) => p[0] === 'full').length;
+const WANT = { full: 1, half: 0.84, build: 0.9, slow: 0.66, stop: 0.6 };
+const gain = level.map((x, b) => Math.min(3.2, Math.max(0.7, (loud * WANT[PLAN[b][0]]) / x)));
+const rampN = Math.round(0.06 * SR);
+for (let i = 0; i < N; i++) {
+  const b = Math.min(bars - 1, Math.floor(i / barN)), into = i - b * barN;
+  const prev = gain[(b + bars - 1) % bars];
+  const g = into < rampN ? prev + (gain[b] - prev) * (into / rampN) : gain[b];
   L[i] *= g; R[i] *= g;
 }
+if (process.env.LEVELS) console.log(gain.map((g, b) => `${b}:${PLAN[b][0]}:${g.toFixed(2)}`).join(' '));
 
 // ---- finish: limiter (which also adds a little crunch), then write a 16-bit WAV ------------
 const GAIN = Number(process.env.GAIN ?? 1.3);
 let peak = 0;
 for (let i = 0; i < N; i++) { L[i] = Math.tanh(L[i] * GAIN); R[i] = Math.tanh(R[i] * GAIN); peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i])); }
-const norm = Number(process.env.PEAK ?? 0.6) / peak;
+const norm = Number(process.env.PEAK ?? 0.61) / peak;
 const fade = Math.round(0.004 * SR);
 const buf = Buffer.alloc(44 + N * 4);
 buf.write('RIFF', 0); buf.writeUInt32LE(36 + N * 4, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(2, 22);

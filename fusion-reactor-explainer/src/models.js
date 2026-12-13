@@ -220,3 +220,25 @@ export function buildReactor() {
 
   return { root, sectors, cryoSecs, lid, solenoid, solBands, plasma, plasmaMat, legs, legMat, coilLights, M, ringPts };
 }
+
+// ------------------------------------------------------------------ inside the plasma
+/** A nucleus: a clump of protons (pink) and neutrons (pale blue). */
+function buildNucleus(protons, neutrons) {
+  const g = new THREE.Group();
+  const spots = { 1: [[0, 0, 0]], 2: [[-0.8, 0.15, 0], [0.8, -0.15, 0]], 3: [[-0.85, -0.5, 0.1], [0.85, -0.5, 0.1], [0, 0.95, -0.1]], 4: [[-0.85, -0.6, 0.5], [0.85, -0.6, 0.5], [0, 0.9, 0.5], [0, -0.1, -0.8]] }[protons + neutrons];
+  const kinds = { '1,1': 'pn', '1,2': 'npn', '2,2': 'pnnp', '0,1': 'n' }[`${protons},${neutrons}`];
+  spots.forEach((p, i) => put(g, new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), partMaterial(kinds[i] === 'p' ? 0xff5a7a : 0xcdd6ff)), ...p));
+  return g;
+}
+/** The close-up world: two fuel nuclei, what they turn into, a flash, and a dark glowing backdrop. */
+export function buildMicro() {
+  const group = new THREE.Group();
+  const backMat = partMaterial(0x2a1848, { side: THREE.BackSide });
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(90, 16, 10), backMat));
+  const D = buildNucleus(1, 1), Tn = buildNucleus(1, 2), He = buildNucleus(2, 2), N = buildNucleus(0, 1);
+  const flash = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), partMaterial(PAL.white, { emissive: 1 }));
+  const trail = [];
+  for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.7 - i * 0.09, 8, 6), partMaterial(PAL.cyan, { emissive: 0.9 - i * 0.1 })); group.add(b); trail.push(b); }
+  group.add(D, Tn, He, N, flash);
+  return { group, backMat, D, T: Tn, He, N, flash, trail };
+}
