@@ -1,6 +1,6 @@
 # Chernobyl, today (a three-part pixel-art series)
 
-**Status:** Part 1 is a full draft with sound, waiting for feedback. Parts 2 and 3 are planned
+**Status:** Part 1 is approved with song B and is in `../instagram-ready/`. Parts 2 and 3 are planned
 below but not built. The shared sets and models exist (`npm run sheets`).
 
 The idea: the same old plant, the same accident, the same night, but in today's world. What would
@@ -198,6 +198,12 @@ npm run part1-song-b
 ```
 
 That writes `out/part1/final-b.mp4`. The picture and the sound effects are the same; only the music changes.
+
+Song B is the approved one for part 1. To copy it and a cover picture into `../instagram-ready/`:
+
+```bash
+npm run instagram
+```
 
 Add `part=2` or `part=3` to the `node tools/...` commands once those parts exist.
 

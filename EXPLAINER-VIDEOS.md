@@ -36,6 +36,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `red-team-explainer/` | Hired to break in (a red team's job) | Newest. People, buildings, night vision, a real-looking terminal. **Copy from this one.** |
 | `scp-foundation-explainer/` | Who gives the orders? (SCP Foundation chain of command) | 2:12 long. 26 characters from one `buildPerson(look)`, hero shots, a running order list that drives picture and music. CC BY-SA 3.0 (see its README). |
 | `fusion-reactor-explainer/` | A star in a bottle (how a fusion reactor works) | 54 s. The most detailed machine so far: a reactor built in 18 slices that fly off, in a concrete and steel hall. Three slow-motion stretches with a speed readout. |
+| `chernobyl-today-explainer/` | What if Chernobyl happened today? (three parts) | Part 1 done (45 s). One folder, shared models, one timing file per part in `src/parts/`. Names real countries: facts must be re-checked on posting day. |
 | `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
@@ -154,6 +155,25 @@ A 40-second final render takes about a minute and a half.
 - **Being honest on screen**: anything not built yet (the power line) is drawn see-through as a "plan",
   and the tracker's last box gets a cross instead of a tick.
 - **Music balance is automatic** there: `tools/music.js` measures each bar and lifts the quiet ones.
+
+## Learned on the Chernobyl series
+
+- **A series from one folder**: shared models, HUD and music code; each part is one file in `src/parts/`
+  holding its timing, camera moves, words and music plan. Render with `part=N`.
+- **Model sheets first worked again** (`npm run sheets`): 20 fixed views were approved before any timing existed.
+- **Many small shapes**: the `Kit` class in `src/geo.js` joins every shape of one colour into one object.
+- **Real countries and leaders**: research the present on the day (it changed while the brief was being
+  written), tag every forecast SCENARIO / WOULD LIKELY, show offices not surnames, keep the claims list and
+  sources in the README, and re-check on each posting day.
+- **Tone for a real disaster**: no death tolls, no pink or party colours (yellow, white and cyan only),
+  1986 in an old-film look and today in cool colours so the year is always clear.
+- **Music**: the person wanted "hype but tense" and picked the second song (`song=b`): one steady bass
+  pattern, kick on every beat, an alarm-like tune, a clock ticking throughout. Their complaint about the
+  first try was stray beats: an out-of-key bass note, unevenly placed chord stabs, and the extra thump
+  on every cut. Keep patterns regular and in key.
+- **The sound encoder can overshoot** on hard drum hits: the render now leaves headroom and uses 256k AAC.
+  Measure the peak of the finished mp4, not only the wav.
+- **Series endings**: parts end on a "PART N COMING SOON" card (no dates) and cut back to the opening.
 
 ## What the first Instagram numbers showed
 

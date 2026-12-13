@@ -11,13 +11,15 @@ working file: if a video is in this folder, it can be posted as it is.
 | `hired-to-break-in-red-team.mp4` | 40 s | `hired-to-break-in-red-team-cover.png` |
 | `who-gives-the-orders-scp-foundation.mp4` | 2 min 12 s | `who-gives-the-orders-scp-foundation-cover.png` |
 | `a-star-in-a-bottle.mp4` | 54 s | `a-star-in-a-bottle-cover.png` |
+| `chernobyl-today-part-1.mp4` | 45 s | `chernobyl-today-part-1-cover.png` |
 
 Every video here is 1080x1920 (9:16), 30 frames a second, MP4 with H.264
 picture and AAC stereo sound, which is what Instagram asks for. Each one loops
-back into its own first shot.
+back into its own first shot. (The Chernobyl series is three parts posted on different days;
+parts 1 and 2 end on a "coming soon" card and then cut back to the opening.)
 
 To add or refresh a video, run `npm run instagram` inside its project folder
-(`robot-vacuum-explainer/`, `smartphone-explainer/`, `red-team-explainer/`, `fusion-reactor-explainer/`).
+(`robot-vacuum-explainer/`, `smartphone-explainer/`, `red-team-explainer/`, `fusion-reactor-explainer/`, `chernobyl-today-explainer/`).
 The toothbrush video was copied in by hand.
 
 The SCP Foundation video is released under Creative Commons BY-SA 3.0 and its
@@ -25,3 +27,6 @@ caption must carry the credit line given in `scp-foundation-explainer/README.md`
 To refresh it, run `npm run instagram` inside `scp-foundation-explainer/`.
 
 The videos themselves are not stored in git (they are large); only this note is.
+
+The Chernobyl series names real countries. Its facts were checked on 13 December 2026:
+re-check the list in `chernobyl-today-explainer/README.md` on the day each part is posted.

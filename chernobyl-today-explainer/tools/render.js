@@ -73,7 +73,7 @@ if (mode === 'sheets') {
   const outFile = path.join(root, OUT, preview ? 'preview.mp4' : `final${SFX}.mp4`);
   const music = path.join(root, OUT, `music${SFX}.wav`);
   const args = ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-'];
-  if (!preview && fs.existsSync(music)) args.push('-i', music, '-c:a', 'aac', '-b:a', '192k', '-shortest');
+  if (!preview && fs.existsSync(music)) args.push('-i', music, '-af', 'volume=0.93', '-c:a', 'aac', '-b:a', '256k', '-shortest');      // a little headroom: the sound encoder can overshoot on hard drum hits
   if (preview) args.push('-vf', 'scale=540:960:flags=neighbor', '-crf', '24');
   else args.push('-crf', process.env.CRF ?? '17', '-preset', 'slow');
   args.push('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', outFile);
