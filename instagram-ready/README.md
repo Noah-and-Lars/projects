@@ -7,6 +7,7 @@ working file: if a video is in this folder, it can be posted as it is.
 | --- | --- | --- |
 | `how-does-an-electric-toothbrush-work.mp4` | 32 s | `how-does-an-electric-toothbrush-work-cover.png` |
 | `how-does-a-robot-vacuum-work.mp4` | 40 s | `how-does-a-robot-vacuum-work-cover.png` |
+| `who-gives-the-orders-scp-foundation.mp4` | 2 min 12 s | `who-gives-the-orders-scp-foundation-cover.png` |
 
 Every video here is 1080x1920 (9:16), 30 frames a second, MP4 with H.264
 picture and AAC stereo sound, which is what Instagram asks for. Each one loops
@@ -14,5 +15,9 @@ back into its own first shot.
 
 To add or refresh the robot vacuum video, run `npm run instagram` inside
 `robot-vacuum-explainer/`. Other videos are copied in by hand.
+
+The SCP Foundation video is released under Creative Commons BY-SA 3.0 and its
+caption must carry the credit line given in `scp-foundation-explainer/README.md`.
+To refresh it, run `npm run instagram` inside `scp-foundation-explainer/`.
 
 The videos themselves are not stored in git (they are large); only this note is.
