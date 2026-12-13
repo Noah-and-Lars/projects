@@ -148,9 +148,9 @@ bar(8, { bass: 1, riff: 1, to: 8 });                                            
 riser(B(34), B(36) - B(34), 0.7);
 // bar 9: super slow motion. Almost nothing: one deep falling note per hit, a slow heartbeat
 OUT = RISE;
-tone(B(36), 1.5, (x) => 62 * Math.pow(0.55, x / 1.5), { vol: 0.5, decay: 0.9, drive: 4, release: 0.1 });
+tone(B(36), 1.5, (x) => 62 * Math.pow(0.55, x / 1.5), { vol: 0.3, decay: 0.9, drive: 4, release: 0.1 });
 tone(B(36), 1.5, (x) => 186 * Math.pow(0.55, x / 1.5), { vol: 0.14, decay: 0.6, drive: 4, release: 0.1 });
-tone(B(38), 0.8, (x) => 52 * Math.pow(0.7, x / 0.8), { vol: 0.42, decay: 0.5, drive: 4, release: 0.1 });
+tone(B(38), 0.8, (x) => 52 * Math.pow(0.7, x / 0.8), { vol: 0.24, decay: 0.5, drive: 4, release: 0.1 });
 tone(B(38), 0.8, (x) => 156 * Math.pow(0.7, x / 0.8), { vol: 0.12, decay: 0.4, drive: 4, release: 0.1 });
 // a thin, tense high note hangs over the slow motion
 tone(B(36), B(40) - B(36), midi(89), { wave: 'tri', vol: (x) => 0.035 + 0.03 * (x / 1.6), attack: 0.3, release: 0.02, vib: 0.004, pan: 0.3 });
@@ -222,8 +222,8 @@ whoosh(B(32), 0.8, 0.4); jetPass(B(33), 0.35);
 tapeStop(B(34), 0.6);
 // bay doors: a heavy metal clunk; the launcher: a burst of compressed air and a thud
 const clunk = (t, vol = 1) => { noise(t, 0.08, { vol: 0.6 * vol, decay: 0.02, lp: 0.6, hp: 0.1 }); tone(t, 0.3, (x) => 60 + 70 * Math.exp(-x / 0.03), { vol: 0.7 * vol, decay: 0.12, drive: 3 }); tone(t, 0.4, 311, { wave: 'tri', vol: 0.07 * vol, decay: 0.15 }); tone(t, 0.4, 466, { wave: 'tri', vol: 0.05 * vol, decay: 0.1 }); };
-clunk(CUES.doors, 1); clunk(CUES.doors + 0.12, 0.5);
-noise(CUES.eject, 0.5, { vol: 0.5, hp: 0.6, decay: 0.12 }); clunk(CUES.eject, 0.8);
+clunk(CUES.doors, 0.75); clunk(CUES.doors + 0.12, 0.4);
+noise(CUES.eject, 0.5, { vol: 0.5, hp: 0.6, decay: 0.12 }); clunk(CUES.eject, 0.55);
 // ignition and the rocket: a crack, then a long tearing roar that fades as we ride it
 boom(CUES.ignite, 1);
 noise(CUES.ignite, 1.6, { vol: 0.6, lp: (t) => 0.5 - 0.25 * Math.min(1, t), hp: 0.03, env: (t) => Math.min(1, t / 0.01) * Math.exp(-t / 0.7) });
@@ -263,9 +263,20 @@ const mixTo = (withMusic) => {
   }
   return [L, R];
 };
+// a gentle low-pass at 15 kHz (windowed-sinc filter). The limiter squares waves off, and squared-off
+// waves overshoot when the video's sound encoder rounds them again; smoothing first avoids that.
+const TAPS = 63, FC = 15000 / SR, KERNEL = Array.from({ length: TAPS }, (_, i) => { const x = i - (TAPS - 1) / 2; const s = x === 0 ? 2 * FC : Math.sin(2 * Math.PI * FC * x) / (Math.PI * x); return s * (0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (TAPS - 1))); });
+const KSUM = KERNEL.reduce((p, c) => p + c, 0);
+function smoothTop(x) {
+  const y = new Float32Array(N), h = (TAPS - 1) / 2;
+  for (let i = 0; i < N; i++) { let s = 0; for (let k = 0; k < TAPS; k++) s += KERNEL[k] * x[(i + k - h + N) % N]; y[i] = s / KSUM; }
+  return y;
+}
 function write(file, [L, R], gain, peakOut) {
+  for (let i = 0; i < N; i++) { L[i] = Math.tanh(L[i] * gain); R[i] = Math.tanh(R[i] * gain); }
+  L = smoothTop(L); R = smoothTop(R);
   let peak = 0;
-  for (let i = 0; i < N; i++) { L[i] = Math.tanh(L[i] * gain); R[i] = Math.tanh(R[i] * gain); peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i])); }
+  for (let i = 0; i < N; i++) peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
   const norm = peakOut / peak;
   const buf = Buffer.alloc(44 + N * 4);
   buf.write('RIFF', 0); buf.writeUInt32LE(36 + N * 4, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(2, 22);
@@ -277,6 +288,6 @@ function write(file, [L, R], gain, peakOut) {
   console.log('wrote out/' + file, `(${DURATION} s)`);
 }
 // GAIN pushes the mix into the limiter (louder and crunchier); PEAK leaves headroom for the video's sound encoder
-write('music.wav', mixTo(true), Number(process.env.GAIN ?? 2.0), Number(process.env.PEAK ?? 0.60));
+write('music.wav', mixTo(true), Number(process.env.GAIN ?? 1.3), Number(process.env.PEAK ?? 0.76));
 // the effects-only copy is pushed harder into the limiter, so the quiet effects are not lost between the booms
-write('sfx.wav', mixTo(false), Number(process.env.SFX_GAIN ?? 2.0), Number(process.env.SFX_PEAK ?? 0.62));
+write('sfx.wav', mixTo(false), Number(process.env.SFX_GAIN ?? 2.0), Number(process.env.SFX_PEAK ?? 0.74));

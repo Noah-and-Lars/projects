@@ -277,9 +277,9 @@ function cockpitHud(ctx, t, g) {
   const hs = String(hdg).padStart(3, '0'); text(ctx, hs, cx - textW(hs, s) / 2, hy, s, col);
   // speed (left) and height (right) boxes
   const box = (str, bx) => { const bw = textW(str, s) + 20, bh = 8 * s + 16, by = Math.round(cy - bh / 2 - h * 0.12); ctx.fillStyle = col; ctx.fillRect(bx, by, bw, bh); ctx.fillStyle = C.dark; ctx.fillRect(bx + th / 2, by + th / 2, bw - th, bh - th); text(ctx, str, bx + 10, by + 8, s, col); return [bw, by + bh]; };
-  const [, yb] = box('468', x0 + 18);
-  const alt = String(31200 + Math.round((t * 937) % 400)); const bw = textW(alt, s) + 20; box(alt, x1 - 18 - bw);
-  text(ctx, 'M 0.92', x0 + 18, yb + 10, s, col); text(ctx, 'G  5.1', x0 + 18, yb + 14 + 8 * s, s, col);
+  const [, yb] = box('468', x0 + 30);
+  const alt = String(31200 + Math.round((t * 937) % 400)); const bw = textW(alt, s) + 20; box(alt, x1 - 34 - bw);
+  text(ctx, 'M 0.92', x0 + 30, y1 - 30 - 16 * s, s, col); text(ctx, 'G  5.1', x0 + 30, y1 - 22 - 8 * s, s, col);
   ctx.restore();
 }
 

@@ -53,7 +53,7 @@ export function buildCockpit() {
   const arms = { ru: limb(), rf: limb(), lu: limb(), lf: limb() };
 
   // ---- instrument panel: a hooded board with screens (the pictures come from screens.js) ----
-  add(merge([boxG(0.08, 0.5, 0.86, { x: 0.74, y: 0.66 }), boxG(0.34, 0.05, 0.9, { x: 0.66, y: 0.93 }), boxG(0.1, 0.3, 0.3, { x: 0.7, y: 0.36 })]), PAL.panel);   // board, glare shield, centre pedestal
+  add(merge([boxG(0.08, 0.5, 0.86, { x: 0.74, y: 0.66 }), boxG(0.2, 0.05, 0.9, { x: 0.75, y: 0.945 }), boxG(0.1, 0.3, 0.3, { x: 0.7, y: 0.36 })]), PAL.panel);   // board, glare shield, centre pedestal
   const scr = drawScreens();
   const screens = {};
   const face = (name, w, h, y, z) => { const g = new THREE.PlaneGeometry(w, h); g.rotateY(-Math.PI / 2); const m = new THREE.Mesh(g, screenMaterial(scr[name])); m.position.set(0.690, y, z); group.add(m); screens[name] = m; add(boxG(0.012, h + 0.03, w + 0.03, { x: 0.703, y, z }), PAL.chip); };

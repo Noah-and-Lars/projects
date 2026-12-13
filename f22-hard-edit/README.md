@@ -146,3 +146,12 @@ To grab any single moment: `node tools/render.js at 16.0` (the number is the tim
 
 - Font: "Press Start 2P" by CodeMan38, SIL Open Font License (see `assets/`).
 - 3D library: three.js (MIT licence).
+
+## Draft history (what each polish pass changed)
+
+- **Draft 1**: the first complete version with sound.
+- **Pass 1**: on the second beat of every shot the lens now snaps tighter (a real punch-in, not
+  only a shake). The cockpit shot shows the head-up display *and* the screens. The missile
+  freeze frame was re-framed so no label line crosses another. Impact frames are kept half dark.
+  The slow-motion bar before the big drop is quieter, so the drop hits harder. The sound is
+  smoothed before its final level so the peak stays under -1 dBFS after encoding.

@@ -34,7 +34,7 @@ const F = {
   pass(u, tl) {
     const x = 15 - 58 * easeOut(u * 1.15);
     return {
-      jet: { rot: [18, 0, 4], ctl: { ab: 1, vapour: 0.7, pitch: 0.3 } },
+      jet: { rot: [18, 0, 4], ctl: { ab: 1, vapour: 0.25, pitch: 0.3 } },
       cam: cam([x, -3 + 6 * u, 4.5 + 6 * u], [lerp(0, -4, u), 0, 0], lerp(48, 32, easeOut(u))),
       smear: tl > 0.03 && u < 0.2 ? [-0.35, 0.08] : null,
     };
@@ -99,8 +99,8 @@ const F = {
     const roll = 16 + 34 * smooth(u), pitch = 6 + 5 * u;
     return {
       cockpit: { rot: [roll, 0, pitch], stick: [0.8 - 1.2 * smooth(u * 2 - 1), 0.5], info: { power: 0.95 } },
-      cam: cam([0.9, 6.5, 0.1], [5.2, 5.55, 0.0], 62),
-      anchors: { hud: ['cockpit', [HUD_GLASS.x, HUD_GLASS.y1 - 0.03, HUD_GLASS.z]] },
+      cam: cam([0.7, 6.25, 0.1], [5.2, 5.5, 0.0], 62),
+      anchors: { hud: ['cockpit', [HUD_GLASS.x, HUD_GLASS.y0 + 0.01, 0]] },
       hudGlass: { c: ['cockpit', [HUD_GLASS.x, (HUD_GLASS.y0 + HUD_GLASS.y1) / 2, 0]], a: ['cockpit', [HUD_GLASS.x, HUD_GLASS.y0, -HUD_GLASS.z]], b: ['cockpit', [HUD_GLASS.x, HUD_GLASS.y1, HUD_GLASS.z]], roll, pitch },
       noPunch: true,
     };
@@ -162,7 +162,7 @@ const F = {
   // ---------- the missile ----------
   xray(u, tl) {
     const x = clamp01(tl / 0.16);
-    return { missile: ride({ skin: tl < 0.2 ? 1 : 0, burn: 1 }), xray: tl < 0.2 ? x : 0, cam: camM([-1.5, 4, 46], [-1.5, 0, 0], 34, -26), tol: 0.3, freeze: true, nearClouds: false,
+    return { missile: ride({ skin: tl < 0.2 ? 1 : 0, burn: 1 }), xray: tl < 0.2 ? x : 0, cam: camM([1.5, 4, 54], [-0.6, 0.9, 0], 34, -26), tol: 0.3, freeze: true, nearClouds: false, noPunch: true,
       anchors: { mSeeker: Mw([1.5, 0.05, 0.05]), mGuide: Mw([1.05, -0.06, 0.05]), mWarhead: Mw([0.55, 0.06, 0.08]), mMotor: Mw([-0.6, -0.06, 0.05]), mFins: Mw([-1.7, 0.22, 0.1]) } };
   },
   seeker(u, tl, c) {
@@ -183,7 +183,7 @@ const F = {
     // the missile banks and pulls round; its smoke trail curves away behind it and the horizon tips over
     const g = smooth(u * 1.3);
     const puffs = [];
-    for (let i = 0; i < 40; i++) { const k = (i + fract(tl * 9)) / 40; const d = k * 150; puffs.push([...rotZ([-17 - d, -d * d * 0.0026 * g * 4, d * d * 0.004 * g * 4], PITCH), 1.4 + k * 7, 0.82 + 0.18 * hash(i, 3)]); }
+    for (let i = 0; i < 40; i++) { const k = (i + fract(tl * 9)) / 40; const d = k * 70; puffs.push([...rotZ([-16.5 - d, -d * d * 0.012 * g, d * d * 0.006 * g + (hash(i, 7) - 0.5) * 0.8], PITCH), 1.5 + k * 5.5, 0.82 + 0.18 * hash(i, 3)]); }
     return { missile: ride({ rot: [-65 * g, 12 * g, PITCH + 6 * g], steer: [0.6 * g, 0.3 * g], plume: 1.8 }), cam: camM([-16 + 4 * u, 13, 40], [-6, 0, 0], 38, -18 - 34 * g), tol: 0.3, puffs };
   },
   motor(u, tl) {
@@ -222,7 +222,7 @@ const F = {
   return(u) {
     // a long lens that widens as the jet arrives, so it is big in the frame the whole way in
     const x = 15 + 100 * (1 - u) + 130 * (1 - u) ** 3;
-    return { jet: { rot: [18, 0, 4], ctl: { ab: 1, vapour: 0.7 * u, pitch: 0.3 } }, cam: cam([x, -3, 4.5], [0, 0, 0], lerp(11, 48, u ** 2.2)), noPunch: true };
+    return { jet: { rot: [18, 0, 4], ctl: { ab: 1, vapour: 0.25, pitch: 0.3 } }, cam: cam([x, -3, 4.5], [0, 0, 0], lerp(11, 48, u ** 2.2)), noPunch: true };
   },
 };
 
