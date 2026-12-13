@@ -1,0 +1,198 @@
+// Single source of truth for the whole video: tempo, shot times, every word on screen,
+// hit times and sound cues. Picture (shots.js, fx.js, hud.js) and sound (tools/music.js)
+// all read from here, so every cut and hit lands on a beat.
+//
+// 150 BPM at 30 fps: one beat = 0.4 s = exactly 12 frames, one bar = 1.6 s, 16 bars = 25.6 s.
+export const FPS = 30;
+export const BPM = 150;
+export const BEAT = 60 / BPM;
+export const BAR = BEAT * 4;
+export const BARS = 16;
+export const DURATION = BAR * BARS;      // 25.6 s. The video loops.
+export const W = 1080, H = 1920;
+export const LOW_W = 270, LOW_H = 480;
+/** beat number -> seconds */
+export const B = (n) => Math.round(n * BEAT * 1000) / 1000;
+
+// ---- The numbers the video uses (rounded, approximate; sources are in the README) ----
+export const FACTS_USED = { thrustLb: '35,000', ejectG: '40', missileMach: '4' };
+
+// ---- The running order. b0 / b1 are beat numbers (64 beats in all). ----
+// speed: 1 = real speed, lower = slow motion (drives the speed tag, the clouds and the sound).
+// sec: which section it belongs to (0 hook, 1 engines, 2 controls, 3 launch, 4 missile, 5 hit).
+export const SHOTS = [
+  // hook: the jet screams past, the title slams in
+  { id: 'pass', b0: 0, b1: 2, sec: 0 },
+  { id: 'top', b0: 2, b1: 4, sec: 0 },
+  { id: 'pull', b0: 4, b1: 6, sec: 0 },
+  { id: 'dive-in', b0: 6, b1: 8, sec: 0 },
+  // engines: air in, squeeze, burn, blast; the afterburner lights; the nozzles steer
+  { id: 'fan', b0: 8, b1: 10, sec: 1 },
+  { id: 'compressor', b0: 10, b1: 12, sec: 1 },
+  { id: 'burner', b0: 12, b1: 14, sec: 1 },
+  { id: 'blast', b0: 14, b1: 16, sec: 1 },
+  { id: 'engine-whole', b0: 16, b1: 18, sec: 1, slowFrom: 17 },
+  { id: 'spray', b0: 18, b1: 20, sec: 1, speed: 0.06 },
+  { id: 'light', b0: 20, b1: 21, sec: 1, speed: 0.06 },
+  { id: 'climb', b0: 21, b1: 22, sec: 1 },
+  { id: 'vector', b0: 22, b1: 24, sec: 1 },
+  // controls: the pilot moves the stick, computers move the surfaces
+  { id: 'cockpit', b0: 24, b1: 25, sec: 2 },
+  { id: 'stick', b0: 25, b1: 26, sec: 2 },
+  { id: 'eyes', b0: 26, b1: 28, sec: 2 },
+  { id: 'wires', b0: 28, b1: 29, sec: 2 },
+  { id: 'tail', b0: 29, b1: 30, sec: 2 },
+  { id: 'rudders', b0: 30, b1: 31, sec: 2 },
+  { id: 'flaps', b0: 31, b1: 32, sec: 2 },
+  { id: 'roll', b0: 32, b1: 34, sec: 2 },
+  // launch, in super slow motion: doors snap open, the missile is pushed out, its motor lights
+  { id: 'belly', b0: 34, b1: 36, sec: 3, slowFrom: 34 },
+  { id: 'doors', b0: 36, b1: 38, sec: 3, speed: 0.05 },
+  { id: 'eject', b0: 38, b1: 40, sec: 3, speed: 0.05 },
+  { id: 'ignite', b0: 40, b1: 42, sec: 4, fastFrom: 40 },
+  // the missile: the camera rides it
+  { id: 'xray', b0: 42, b1: 44, sec: 4, speed: 0 },
+  { id: 'seeker', b0: 44, b1: 46, sec: 4 },
+  { id: 'search', b0: 46, b1: 48, sec: 4 },
+  { id: 'fins', b0: 48, b1: 50, sec: 4 },
+  { id: 'turn', b0: 50, b1: 52, sec: 4 },
+  { id: 'motor', b0: 52, b1: 54, sec: 4 },
+  { id: 'ride', b0: 54, b1: 56, sec: 4 },
+  // the target drone, the hit, and back to the jet
+  { id: 'drone', b0: 56, b1: 58, sec: 5 },
+  { id: 'closing', b0: 58, b1: 60, sec: 5, slowFrom: 58 },
+  { id: 'hit', b0: 60, b1: 62, sec: 5, speed: 0.08 },
+  { id: 'return', b0: 62, b1: 64, sec: 0 },
+].map((s) => ({ ...s, t0: B(s.b0), t1: B(s.b1) }));
+
+export function shotAt(t) {
+  t = ((t % DURATION) + DURATION) % DURATION;
+  for (const s of SHOTS) if (t >= s.t0 - 1e-6 && t < s.t1 - 1e-6) return s;
+  return SHOTS[SHOTS.length - 1];
+}
+const clamp01 = (u) => Math.min(1, Math.max(0, u));
+const smooth = (u) => { u = clamp01(u); return u * u * (3 - 2 * u); };
+/** 1 = real speed .. 0 = frozen. */
+export function speedAt(t) {
+  const s = shotAt(t);
+  if (s.slowFrom !== undefined) { const a = B(s.slowFrom); return t < a ? 1 : 1 - 0.94 * smooth((t - a) / (s.t1 - a)); }
+  if (s.fastFrom !== undefined) return 0.06 + 0.94 * smooth((t - s.t0) / 0.25);
+  return s.speed ?? 1;
+}
+export function speedTag(t) {
+  const s = shotAt(t);
+  if (s.slowFrom !== undefined && t >= B(s.slowFrom)) return { text: 'SLOWING...', mode: 'slowing' };
+  if (s.id === 'xray') return { text: 'FREEZE FRAME', mode: 'slow' };
+  if (s.fastFrom !== undefined && t < s.t0 + 0.25) return { text: 'SPEEDING UP', mode: 'slowing' };
+  if ((s.speed ?? 1) < 0.5) return { text: 'SUPER SLO-MO', mode: 'slow' };
+  return { text: 'REAL SPEED', mode: 'real' };
+}
+
+// ---- Title (over the hook, and it is what the loop comes back to) ----
+export const TITLE = { t0: 0, out: B(6), lines: [{ text: 'F-22', kind: 'huge', t: 0 }, { text: 'RAPTOR', kind: 'plate', t: B(1) }, { text: 'JET + MISSILE IN 25 SEC', kind: 'sub', t: B(2) }] };
+
+// ---- Section tracker along the top ----
+export const SECTIONS = [{ name: 'ENGINES', t: B(8) }, { name: 'CONTROLS', t: B(24) }, { name: 'LAUNCH', t: B(34) }, { name: 'MISSILE', t: B(40) }];
+
+// ---- Huge words that slam in. One per moment. at = left edge x and top y (1080x1920). ----
+// style: fill colour. size: 'big' fits the width, 'mid' is smaller.
+export const STAMPS = [
+  { b: 8, len: 2, text: 'AIR IN', style: 'cyan', at: [150, 1180] },
+  { b: 10, len: 2, text: 'SQUEEZE', style: 'white', at: [100, 1180] },
+  { b: 12, len: 2, text: 'BURN', style: 'orange', at: [240, 1180] },
+  { b: 14, len: 2, text: 'BLAST', style: 'yellow', at: [170, 1180] },
+  { b: 20, len: 2, text: 'AFTERBURNER', style: 'orange', at: [60, 330] },
+  { b: 22, len: 2, text: 'STEER', style: 'cyan', at: [190, 1220] },
+  { b: 27, len: 1, text: 'FLY-BY-WIRE', style: 'cyan', at: [60, 420] },
+  { b: 32, len: 2, text: 'ROLL', style: 'white', at: [250, 1230] },
+  { b: 36, len: 2, text: 'DOORS OPEN', style: 'white', at: [70, 1240] },
+  { b: 38, len: 2, text: 'PUSHED OUT', style: 'yellow', at: [70, 330] },
+  { b: 40, len: 1, text: 'IGNITION', style: 'orange', at: [110, 1220] },
+  { b: 44, len: 2, text: 'SEEKER', style: 'cyan', at: [150, 1240] },
+  { b: 48, len: 2, text: 'FINS', style: 'white', at: [260, 1240] },
+  { b: 52, len: 2, text: 'ROCKET MOTOR', style: 'orange', at: [60, 330], size: 'mid' },
+  { b: 54, len: 2, text: 'MACH 4', style: 'yellow', at: [150, 1230] },
+  { b: 59, len: 1, text: 'LOCKED', style: 'cyan', at: [150, 330] },
+  { b: 60, len: 1.5, text: 'HIT', style: 'white', at: [330, 1230] },
+].map((s) => ({ ...s, t: B(s.b), dur: B(s.len) }));
+
+// ---- Banners: a slanted strip under the top bar that names what we are looking at ----
+export const BANNERS = [
+  { b0: 16, b1: 20, text: 'TWIN ENGINES' },
+  { b0: 24, b1: 27, text: 'THE CONTROLS' },
+  { b0: 34, b1: 36, text: 'WEAPON BAY' },
+  { b0: 41, b1: 44, text: 'AIM-120 AMRAAM' },
+  { b0: 56, b1: 59, text: 'TARGET DRONE' },
+].map((s) => ({ ...s, t0: B(s.b0), t1: B(s.b1) }));
+
+// ---- Labels with a leader line to a thing in the picture. anchor names come from shots.js ----
+export const LABELS = [
+  { b0: 8.5, b1: 10, text: 'FAN', anchor: 'fan', at: [640, 760], tab: 'cyan' },
+  { b0: 10.5, b1: 12, text: 'COMPRESSOR', anchor: 'comp', at: [560, 700], tab: 'white' },
+  { b0: 12.5, b1: 14, text: 'FUEL + FLAME', anchor: 'burner', at: [520, 640], tab: 'orange' },
+  { b0: 14.5, b1: 16, text: 'TURBINES', anchor: 'turbine', at: [80, 560], tab: 'yellow' },
+  { b0: 18, b1: 20, text: 'FUEL SPRAY', anchor: 'spray', at: [100, 620], tab: 'cyan' },
+  { b0: 22.5, b1: 24, text: 'NOZZLES TILT', anchor: 'nozzle', at: [80, 560], tab: 'cyan' },
+  { b0: 25, b1: 26, text: 'SIDE-STICK', anchor: 'stick', at: [120, 560], tab: 'yellow' },
+  { b0: 26, b1: 27, text: 'HEAD-UP DISPLAY', anchor: 'hud', at: [80, 1180], tab: 'green' },
+  { b0: 28, b1: 29, text: 'AILERONS', anchor: 'aileron', at: [120, 1240], tab: 'cyan' },
+  { b0: 29, b1: 30, text: 'TAIL PLANES', anchor: 'stab', at: [120, 1240], tab: 'cyan' },
+  { b0: 30, b1: 31, text: 'RUDDERS', anchor: 'rudder', at: [120, 1240], tab: 'cyan' },
+  { b0: 31, b1: 32, text: 'WING FLAPS', anchor: 'lef', at: [120, 1240], tab: 'cyan' },
+  { b0: 37, b1: 38, text: '6 MISSILES INSIDE', anchor: 'bay', at: [120, 620], tab: 'white', free: true },
+  { b0: 38.5, b1: 40, text: 'LAUNCHER ARM', anchor: 'arm', at: [520, 1150], tab: 'yellow' },
+  { b0: 42.2, b1: 44, text: 'SEEKER', anchor: 'mSeeker', at: [600, 420], tab: 'cyan' },
+  { b0: 42.5, b1: 44, text: 'GUIDANCE', anchor: 'mGuide', at: [80, 560], tab: 'green' },
+  { b0: 42.8, b1: 44, text: 'WARHEAD', anchor: 'mWarhead', at: [640, 760], tab: 'white' },
+  { b0: 43.1, b1: 44, text: 'ROCKET MOTOR', anchor: 'mMotor', at: [60, 1000], tab: 'orange' },
+  { b0: 43.4, b1: 44, text: 'FINS', anchor: 'mFins', at: [520, 1300], tab: 'yellow' },
+  { b0: 44.5, b1: 46, text: 'RADAR DISH', anchor: 'dish', at: [120, 560], tab: 'cyan' },
+  { b0: 48.5, b1: 50, text: 'THEY TWIST', anchor: 'fin', at: [120, 560], tab: 'yellow' },
+  { b0: 52.5, b1: 54, text: 'SOLID FUEL BURNS', anchor: 'grain', at: [100, 1240], tab: 'orange' },
+].map((s) => ({ ...s, t0: B(s.b0), t1: B(s.b1) }));
+
+// ---- Fact chips: one short line (at most one number per section) ----
+export const CHIPS = [
+  { b0: 21, b1: 22, lines: ['35,000 LB OF PUSH', 'FROM EACH ENGINE'], y: 1230 },
+  { b0: 27, b1: 28, lines: ['STICK > COMPUTERS > WINGS'], y: 1230 },
+  { b0: 31, b1: 32, lines: ['COMPUTERS MOVE THEM'], y: 420 },
+  { b0: 39, b1: 40, lines: ['A 40 G SHOVE.', 'NO ROCKET YET.'], y: 1280 },
+  { b0: 46.5, b1: 48, lines: ['ITS OWN RADAR', 'FINDS THE TARGET'], y: 1230 },
+  { b0: 50.5, b1: 52, lines: ['IT CHASES THE TURN'], y: 1260 },
+  { b0: 56.5, b1: 58, lines: ['NO PILOT ON BOARD.', 'A TEST RANGE.'], y: 1230 },
+].map((s) => ({ ...s, t0: B(s.b0), t1: B(s.b1) }));
+
+// ---- Hits. Every beat gets a punch (zoom + shake); these are the special ones. ----
+// kind 'big' = an impact frame (one frame blown out to black and white), colour split, heavy shake.
+// There is never more than one impact frame in any 0.8 s, well inside the photosensitivity limit.
+export const BIG = [0, 20, 36, 40, 60].map(B);
+/** [time, strength 0..1]: zoom punch and shake. Built from the beats; half-beats in the busiest bars. */
+export const HITS = (() => {
+  const list = [];
+  for (let b = 0; b < 64; b++) {
+    const t = B(b);
+    const big = BIG.includes(t);
+    const quiet = (b >= 17 && b < 20) || (b >= 35 && b < 36) || b === 39 || b === 59 || (b >= 42 && b < 44);   // slow motion holds its breath
+    list.push([t, big ? 1 : quiet ? 0.18 : b % 2 === 0 ? 0.7 : 0.45]);
+  }
+  for (const b of [28.5, 29.5, 30.5, 31.5, 32.5, 33.5, 52.5, 53.5, 54.5, 55.5, 22.5, 23.5]) list.push([B(b), 0.32]);
+  return list.sort((a, b) => a[0] - b[0]);
+})();
+/** Colour-split glitch bursts: [time, length]. */
+export const GLITCH = [[0, 0.14], [B(6), 0.1], [B(8), 0.08], [B(16), 0.08], [B(20), 0.16], [B(24), 0.1], [B(27), 0.14], [B(34), 0.1], [B(36), 0.14], [B(40), 0.18], [B(42), 0.12], [B(46), 0.08], [B(56), 0.1], [B(59), 0.1], [B(60), 0.2], [B(62), 0.1]];
+/** Freeze frames: the picture holds still and gets a white border. */
+export const FREEZES = [[B(42), B(44)]];
+/** Speed lines round the edge of the frame: [t0, t1, strength] */
+export const STREAKS = [[0, B(2), 1], [B(6), B(8), 1], [B(21), B(22), 0.8], [B(32), B(34), 0.7], [B(40), B(42), 1], [B(54), B(56), 1], [B(62), B(64), 0.8]];
+
+// ---- Sound cues for tools/music.js ----
+export const CUES = {
+  pass: 0, sonicBoom: 0.06,
+  punchIn: B(6),
+  afterburner: B(20), crackle: [B(20), B(24)],
+  muffle: [[B(17), B(20)], [B(34), B(40)], [B(58), B(60)]],      // slow motion: the music goes dull until the next hit
+  doors: B(36), eject: B(38), ignite: B(40),
+  freeze: B(42), radar: [B(44), B(48)], lock: B(59),
+  rocket: [B(40), B(60)], impact: B(60), back: B(62),
+  stamps: STAMPS.map((s) => s.t), labels: LABELS.map((l) => l.t0),
+};

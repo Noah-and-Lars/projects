@@ -1,0 +1,148 @@
+# F-22 Raptor: jet + missile in 25 seconds (a "hard edit")
+
+A 25.6-second, vertical (1080x1920), pixel-art video about an **F-22 Raptor**: its engines,
+its controls, and the missile it fires, with the camera riding the missile. It is an
+experiment: the other videos in this series are calm explainers, and this one is cut as
+hard as possible (a cut or a punch-in on every beat, speed ramps, impact frames, shake) to see
+whether that does better. It is drawn entirely by code: no video editor, no drawing program,
+no sampled sounds and no existing music.
+
+The target is an **unmanned target drone over a test range**. Nothing in the video is aimed at
+a person, a country or a real conflict. The jet carries no markings.
+
+## The running order (16 bars at 150 beats a minute; every cut is on a beat)
+
+| Time | Beats | What you see |
+| --- | --- | --- |
+| 0:00 | 0-8 | The jet screams past the camera, title slams in: **F-22 RAPTOR**. Seen from above, a pull into a vertical climb, then the camera dives into a nozzle. |
+| 0:03 | 8-16 | One engine sliced open: **AIR IN** (fan), **SQUEEZE** (compressor), **BURN** (burner), **BLAST** (turbines and tail pipe). |
+| 0:06 | 16-24 | The whole engine; time slows; fuel sprays into the tail pipe; the **AFTERBURNER** lights (first drop). 35,000 lb of push from each engine. The flat nozzles tilt to **STEER**. |
+| 0:09 | 24-34 | The cockpit: side-stick, head-up display, screens. **FLY-BY-WIRE**: the stick talks to computers, the computers move ailerons, tail planes, rudders and wing flaps. A snap **ROLL**. |
+| 0:13 | 34-40 | Super slow motion under the belly: the weapon bay **DOORS OPEN**, the launcher arm **PUSHES** a missile **OUT** (a 40 g shove, no rocket yet). |
+| 0:16 | 40-56 | **IGNITION** (the big drop). Freeze frame: the AIM-120 AMRAAM in five parts. Then each part: the **SEEKER** (its own radar finds the target), the **FINS** (they twist to steer), the **ROCKET MOTOR** (solid fuel), **MACH 4**. |
+| 0:22 | 56-64 | The target drone (no pilot, a test range). **LOCKED**. Slow motion. **HIT**. Hard cut back to the jet flying at the camera, which joins the first frame: the video loops. |
+
+## The facts (approximate, rounded, and only the widely published basics)
+
+Checked in December 2026 against public fact sheets. Real figures vary by version and many
+details are not public; these are ball-park numbers for a general audience.
+
+- **The jet** has two afterburning turbofan engines, each in the "35,000-pound thrust class", with
+  flat ("two-dimensional") nozzles that tilt up and down to help steer. (US Air Force F-22 fact sheet.)
+- **How a jet engine works**: a fan pulls air in, a compressor squeezes it, fuel burns in it, and
+  the hot gas blasts out through turbines (which drive the fan and compressor) and the nozzle. An
+  afterburner sprays extra fuel into the tail pipe for a burst of extra thrust.
+- **Controls**: a side-stick and a throttle. The stick does not pull cables: it sends signals to
+  flight computers, which move the control surfaces ("fly-by-wire"). The surfaces shown are the
+  real kinds: ailerons and flaperons on the wing's trailing edge, leading-edge flaps, all-moving
+  tail planes, and a rudder on each tail fin.
+- **The missile** an F-22 carries in its main bay is the AIM-120 AMRAAM (six of them). It is about
+  3.7 m (12 ft) long. The Air Force fact sheet lists four sections: guidance, armament, propulsion
+  and control. The video shows them as seeker (a small radar of its own in the nose), guidance
+  electronics, warhead (a plain labelled block and nothing more), solid-fuel rocket motor, and
+  steering fins at the tail.
+- **How it leaves the bay**: the doors open and a launcher arm pushes the missile down and out
+  with compressed air and hydraulics, at a peak of about 40 g; the rocket motor only lights once
+  it is clear of the jet. (Federation of American Scientists page on the launcher; the
+  manufacturer's public data sheet gives similar figures.)
+- **"Mach 4"** is the commonly quoted top speed. The official figure is not public (the US Navy's
+  page says "classified"), so treat it as approximate.
+
+Sources: af.mil and acc.af.mil fact sheets (F-22 Raptor, AIM-120 AMRAAM), navair.navy.mil
+(AMRAAM), man.fas.org (LAU-142/A launcher), and the Wikipedia article on the AIM-120 for the
+commonly quoted speed and length.
+
+Not shown or said, on purpose: no company or manufacturer names, no logos, no national
+markings, nothing about tactics, ranges or how to use any of it.
+
+## Flashing-light safety
+
+Bright full-screen flashing can trigger seizures in some viewers. This edit gets its energy from
+cuts, zooms, shake and bass instead:
+
+- only five "impact frames" in the whole video (one frame of black and white), never closer
+  together than 1.6 seconds, and each is kept about half dark;
+- nothing strobes and nothing flashes red;
+- `npm run check` measures the finished file and counts the full-screen flashes in every
+  one-second window. The limit used by broadcasters is three; this video's worst second has two
+  (and those are ordinary cuts between a darker and a brighter shot).
+
+## Set-up on a Mac (one time)
+
+1. Install **Node.js** (version 20 or newer) from <https://nodejs.org> (pick the "LTS" download and run it).
+2. Install **ffmpeg**. If you have Homebrew:
+
+   ```bash
+   brew install ffmpeg
+   ```
+
+3. Open the Terminal app, go into this folder, and install the project's parts:
+
+   ```bash
+   cd f22-hard-edit
+   ```
+
+   ```bash
+   npm install
+   ```
+
+   ```bash
+   npx playwright install chromium
+   ```
+
+## Making the video
+
+```bash
+npm run all
+```
+
+That makes the sound (`out/music.wav` and `out/sfx.wav`) and then two videos: `out/final.mp4`
+(with the music) and `out/final-no-music.mp4` (the same picture with only the sound effects, for
+putting a trending sound over it in the Instagram app). It takes about a minute and a half.
+
+Other commands:
+
+| Command | What it does |
+| --- | --- |
+| `npm run sheets` | Model sheets: fixed views of the jet, engine, cockpit, bay, missile and drone, in `out/sheets/` |
+| `npm run stills` | Two still pictures from every shot, in `out/stills/` |
+| `npm run music` | Only the sound |
+| `npm run video` | Only the videos (uses the sound if it exists) |
+| `node tools/render.js sound` | Puts freshly made sound on the videos without drawing the frames again |
+| `npm run check` | Checks the finished file: size, format, length, loudness, flashes per second |
+| `tools/strips.sh` | Every second frame as contact sheets in `out/strips/`, for checking each cut |
+| `npm run serve` | Plays it live in your browser at <http://localhost:8080> |
+| `npm run instagram` | Copies the finished videos and a cover picture into `../instagram-ready/` (only after approval) |
+
+To grab any single moment: `node tools/render.js at 16.0` (the number is the time in seconds).
+
+## Where things are
+
+| File | What is in it |
+| --- | --- |
+| `src/timeline.js` | **Start here.** The tempo, the list of 36 shots, every word on screen, the hits and the sound cues. |
+| `src/shots.js` | The staging of each shot: camera, how the models are posed, sparks and smoke. |
+| `src/jet.js` | The jet: body, intakes, wings, tails, nozzles, weapon bay. Everything that moves is on a hinge. |
+| `src/engine.js` | The engine sliced open: fan, compressor, burner, turbines, afterburner, nozzle, flowing air. |
+| `src/cockpit.js`, `src/screens.js` | The cockpit and the pictures on its screens. |
+| `src/missile.js` | The missile (with its insides) and the target drone. |
+| `src/world.js` | Sky, clouds and the desert. |
+| `src/fx.js` | The edit effects: zoom punches, shake, impact frames, colour split, smear. |
+| `src/hud.js` | Everything drawn on top: title, stamped words, banners, labels, the head-up display. |
+| `src/materials.js`, `src/pixelpass.js`, `src/geo.js` | The pixel-art look and the building blocks (same recipe as the other videos). |
+| `tools/music.js` | The soundtrack and the sound effects, made from maths. |
+| `tools/render.js`, `tools/check.js` | Drawing the frames; checking the result. |
+
+### Easy things to change
+
+- **Words on screen**: `TITLE`, `STAMPS`, `BANNERS`, `LABELS`, `CHIPS` in `src/timeline.js`.
+- **A calmer edit**: lower the numbers in `HITS` in `src/timeline.js` (shake and zoom), shorten
+  `GLITCH`, or empty `BIG` to remove the impact frames.
+- **No off-beat punch-ins**: remove the three lines after "punch-in" near the end of `src/shots.js`.
+- **The song**: `BASS` and `RIFF` (the notes) and the list of `bar(...)` lines in `tools/music.js`.
+- **Colours**: `PAL` at the top of `src/materials.js`, and `C` at the top of `src/hud.js`.
+
+## Credits
+
+- Font: "Press Start 2P" by CodeMan38, SIL Open Font License (see `assets/`).
+- 3D library: three.js (MIT licence).
