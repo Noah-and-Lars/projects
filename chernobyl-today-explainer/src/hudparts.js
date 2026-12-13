@@ -4,7 +4,7 @@
 // PART is one of src/parts/partN.js; every word and time comes from there.
 import { W, H } from './timeline.js';
 import { C, text, textW, loud, plate, line, rect, frame, clamp01, outBack, hash } from './hud.js';
-import { drawMap } from './map.js';
+import { drawMap, flag } from './map.js';
 
 // ---- hits: flash, glitch bands and speed lines (kept dark: white and amber, no party colours) ----
 function impact(ctx, t, PART) {
@@ -42,7 +42,7 @@ function title(ctx, t, PART) {
   const TITLE = PART.TITLE;
   if (t > TITLE.out + 0.25) return;
   const lift = t > TITLE.out ? -1100 * (((t - TITLE.out) / 0.25) ** 2) : 0;
-  let y = 196 + lift;
+  let y = (TITLE.y ?? 196) + lift;
   for (const ln of TITLE.lines) {
     const base = { plate: 17, sub: 3, small: 6, plain: 10 }[ln.kind];
     const hgt = { plate: 206, sub: 60, small: 66, plain: 104 }[ln.kind];
@@ -93,7 +93,7 @@ function banner(ctx, t, PART) {
 
 // ---- labels with leader lines ----
 function labels(ctx, t, state, PART) {
-  for (const l of PART.LABELS) {
+  for (const l of PART.LABELS ?? []) {
     if (t < l.t0 || t >= l.t1) continue;
     const a = state.anchors[l.anchor];
     if (!a || !a[2]) continue;
@@ -118,7 +118,7 @@ function labels(ctx, t, state, PART) {
 
 // ---- fact box (sits just above the board) ----
 function facts(ctx, t, PART) {
-  for (const f of PART.FACTS) {
+  for (const f of PART.FACTS ?? []) {
     if (t < f.t0 || t >= f.t1) continue;
     const s = 3, pad = 22;
     const tw = Math.max(...f.lines.map((ln) => textW(ln, s)));
@@ -196,7 +196,7 @@ function board(ctx, t, PART) {
 
 // ---- tick lists ----
 function lists(ctx, t, PART) {
-  for (const L of PART.LISTS) {
+  for (const L of PART.LISTS ?? []) {
     if (t < L.t0 || t >= L.t1) continue;
     const age = t - L.t0, out = clamp01((t - (L.t1 - 0.1)) / 0.1);
     const x = 70, w = 940, y = Math.round(L.y - (1 - outBack(age / 0.2)) * 80 - out * 900), h = 92 + L.lines.length * 66;
@@ -210,7 +210,7 @@ function lists(ctx, t, PART) {
       plate(ctx, x + 24, ly, 44, 44, a < 0.07 ? C.white : ln.ok ? C.green : C.orange, { border: 4, shadow: 0 });
       ctx.strokeStyle = C.dark; ctx.lineWidth = 7; ctx.beginPath();
       const cx = x + 46, cy = ly + 22;
-      if (ln.ok) { ctx.moveTo(cx - 11, cy); ctx.lineTo(cx - 3, cy + 8); ctx.lineTo(cx + 11, cy - 8); } else { ctx.moveTo(cx - 10, cy - 5); ctx.lineTo(cx + 10, cy - 5); ctx.moveTo(cx - 10, cy + 6); ctx.lineTo(cx + 10, cy + 6); }      // "=" means: no different
+      if (ln.ok) { ctx.moveTo(cx - 11, cy); ctx.lineTo(cx - 3, cy + 8); ctx.lineTo(cx + 11, cy - 8); } else if (ln.x) { ctx.moveTo(cx - 9, cy - 9); ctx.lineTo(cx + 9, cy + 9); ctx.moveTo(cx + 9, cy - 9); ctx.lineTo(cx - 9, cy + 9); } else { ctx.moveTo(cx - 10, cy - 5); ctx.lineTo(cx + 10, cy - 5); ctx.moveTo(cx - 10, cy + 6); ctx.lineTo(cx + 10, cy + 6); }      // "=" means: no different
       ctx.stroke();
       const n = Math.min(ln.text.length, Math.floor((a / 0.25) * ln.text.length) + 1);
       text(ctx, ln.text.slice(0, n), x + 88, ly + 6, 4, C.white);
@@ -274,18 +274,62 @@ function lower(ctx, t, PART) {
   const ck = PART.clockAt(t).text; text(ctx, ck + ' AFTER', x + 940 - textW(ck + ' AFTER', 3), y + 64, 3, C.yellow);
 }
 
-// ---- the map (end of part 1: the cloud drifts towards the border) ----
+// ---- maps. PART.MAPS: [{ t0, t1, y, tags(t), lit(t), links(t), cloud(t), caption, note }] ----
 function mapPanel(ctx, t, PART) {
-  const M = PART.MAP;
-  if (!M || t < M.t0 || t >= M.t1) return;
-  const age = t - M.t0, y = Math.round(320 + (1 - outBack(age / 0.2)) * -900);
-  const { at } = drawMap(ctx, [48, y, 984, 520], t, { tags: [['UA', 'UKRAINE'], ['BY', 'BELARUS'], ['RU', 'RUSSIA'], ['PL', 'POLAND']] });
-  // a drifting cloud: dithered blocks growing north-west from the plant
-  const p = at([30.1, 51.39]), n = Math.floor(clamp01(age / 1.2) * 46);
-  for (let i = 0; i < n; i++) { const u = i / 46, bx = p[0] - u * 190 + (hash(i, 1) - 0.5) * (20 + u * 110), by = p[1] - u * 150 + (hash(i, 2) - 0.5) * (20 + u * 90); if ((Math.round(bx / 8) + Math.round(by / 8)) % 2) rect(ctx, Math.round(bx / 8) * 8, Math.round(by / 8) * 8, 16, 16, u < 0.3 ? C.orange : C.yellow); }
-  const s = 4, w = textW(M.caption, s) <= 940 ? textW(M.caption, s) : 0;
-  const cap = w ? [M.caption] : [M.caption.slice(0, M.caption.lastIndexOf(' ', 20)), M.caption.slice(M.caption.lastIndexOf(' ', 20) + 1)];
-  cap.forEach((ln, i) => loud(ctx, ln, Math.round((W - textW(ln, 5)) / 2), y + 590 + i * 60, 5, C.white, '#3a3f4c'));
+  for (const M of PART.MAPS ?? []) {
+    if (t < M.t0 || t >= M.t1) continue;
+    const age = t - M.t0, y = Math.round((M.y ?? 320) + (M.still ? 0 : (1 - outBack(age / 0.2)) * -900));
+    const f = (v) => (typeof v === 'function' ? v(t) : v);
+    drawMap(ctx, [48, y, 984, 520], t, { tags: f(M.tags), lit: f(M.lit), links: f(M.links), cloud: f(M.cloud) });
+    if (M.note) { const w = textW(M.note, 3) + 24; rect(ctx, 48 + 984 - w - 8, y + 520 - 46, w, 38, C.dark); text(ctx, M.note, 48 + 984 - w + 4, y + 520 - 39, 3, C.yellow); }
+    if (M.caption) {
+      const cap = f(M.caption), lines = Array.isArray(cap) ? cap : [cap], s = M.capScale ?? 5;
+      lines.forEach((ln, i) => { if (age > 0.3 + i * (M.capStep ?? 0)) loud(ctx, ln, Math.round((W - textW(ln, s)) / 2), y + 590 + i * (8 * s + 22), s, M.capColors?.[i] ? C[M.capColors[i]] : C.white, '#3a3f4c'); });
+    }
+  }
+}
+
+// ---- a country card: flag, name, office, then lines marked FACT or SCENARIO ----
+const KIND = { FACT: ['FACT', '#f4f1e6'], SCENARIO: ['SCENARIO', '#3df2ff'], DUTY: ['TREATY DUTY', '#ffe23d'] };
+function cards(ctx, t, PART) {
+  for (const K of PART.CARDS ?? []) {
+    if (t < K.t0 || t >= K.t1) continue;
+    const age = t - K.t0, out = clamp01((t - (K.t1 - 0.1)) / 0.1);
+    const x = 50, w = 980, y = Math.round((K.y ?? 852) + (1 - outBack(age / 0.2)) * 900 + out * 1200);
+    const hItems = K.items.reduce((a, it) => a + 30 + it.lines.length * 40 + 12, 0), h = 124 + hItems + 10;
+    plate(ctx, x, y, w, h, C.ink, { border: 5, shadow: 10, stroke: C.white });
+    rect(ctx, x + 5, y + 5, w - 10, 108, age < 0.07 ? C.white : '#232836');
+    K.codes.forEach((code, i) => flag(ctx, code, x + 26 + i * 96, y + 22, K.codes.length > 1 ? 7 : 9));
+    const tx = x + 26 + (K.codes.length > 1 ? K.codes.length * 96 + 6 : 132);
+    const ns = [6, 5, 4, 3].find((k) => tx + textW(K.name, k) <= x + w - 20);
+    text(ctx, K.name, tx, y + (K.office ? 22 : 40), ns, C.white);
+    if (K.office) text(ctx, K.office, tx, y + 78, 3, '#c8d0dc');
+    let ly = y + 128;
+    for (const it of K.items) {
+      const a = t - it.t, [label, col] = KIND[it.kind];
+      if (a >= 0) {
+        const cw = textW(label, 2) + 20;
+        rect(ctx, x + 22, ly, cw, 26, a < 0.07 ? C.white : col); text(ctx, label, x + 32, ly + 5, 2, C.dark);
+        it.lines.forEach((ln, i) => { const n = Math.min(ln.length, Math.floor(((a - i * 0.12) / 0.2) * ln.length) + 1); if (n > 0) text(ctx, ln.slice(0, n), x + 22, ly + 34 + i * 40, 4, it.kind === 'SCENARIO' ? C.cyan : C.white); });
+      }
+      ly += 30 + it.lines.length * 40 + 12;
+    }
+  }
+}
+
+// ---- the flags along the bottom: each lights up when its country has been covered ----
+function flagBar(ctx, t, PART) {
+  const F = PART.FLAGS;
+  if (!F || t < F.t0 || t >= F.t1 + 0.2) return;
+  const up = (1 - outBack((t - F.t0) / 0.25)) * 320 + clamp01((t - (F.t1 - 0.1)) / 0.15) * 760;
+  const x = 40, w = 1000, y = 1444 + up, n = F.list.length, gap = (w - 40) / n;
+  plate(ctx, x, y, w, 104, C.ink, { stroke: C.dim, shadow: 7, border: 4 });
+  F.list.forEach(([code, at], i) => {
+    const fx = Math.round(x + 20 + i * gap + (gap - 84) / 2), lit = t >= at, age = t - at;
+    flag(ctx, code, fx, y + 16, 7);
+    if (!lit) { ctx.fillStyle = 'rgba(18,21,31,0.78)'; ctx.fillRect(fx - 4, y + 12, 92, 64); }
+    rect(ctx, fx, y + 82, 84, 8, lit ? (age < 0.12 ? C.white : C.yellow) : C.panel);
+  });
 }
 
 // ---- the end card ----
@@ -315,6 +359,8 @@ export function drawPartHud(ctx, t, state, PART, opts = {}) {
   lists(ctx, t, PART);
   phone(ctx, t, PART);
   mapPanel(ctx, t, PART);
+  cards(ctx, t, PART);
+  flagBar(ctx, t, PART);
   lower(ctx, t, PART);
   facts(ctx, t, PART);
   pops(ctx, t, PART);

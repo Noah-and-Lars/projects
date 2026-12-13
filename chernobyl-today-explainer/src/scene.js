@@ -34,6 +34,9 @@ export function buildScene() {
   const drones = [at(buildDrone(), 130, 2.6, 111, 0.6), at(buildDrone(), 122, 5.5, 106, 2.0), at(buildDrone(), 30, 84, 30, 1.0), at(buildDrone(), -10, 96, 40, 2.4), at(buildDrone(), 50, 70, 60, 0.2)];
   const DRONE_HOME = drones.map((d) => d.group.position.toArray());
   const checkpoint = at(buildCheckpoint(), 560, 0, 300, Math.PI / 2);
+  at(buildTruck(), 566, 0, 322, Math.PI / 2 + 0.1); at(buildPerson('officer'), 553.5, 0, 302.5, 0.3); at(buildPerson('hazmat'), 566.5, 0, 303, -0.4);
+  // a convoy on the road in front of the plant, heading for it
+  const convoy = [at(buildSurveyTruck(), 300, 0, 172, Math.PI), at(buildTruck(), 316, 0, 172, Math.PI), at(buildTruck(), 330, 0, 172, Math.PI), at(buildFireTruck(), 345, 0, 172, Math.PI), at(buildTruck(), 360, 0, 172, Math.PI)];
   const crew = [
     at(buildPerson('hazmat'), 131.5, 0, 113.6, -2.2), at(buildPerson('hazmat'), 125, 0, 110, 0.6), at(buildPerson('engineer'), 133.2, 0, 111.6, -1.9),
     at(buildPerson('firefighter'), 97, 0, 116, 1.2), at(buildPerson('officer'), 147, 0, 106, -0.4), at(buildPerson('hazmat'), 170, 0, 104, 2.6),
@@ -94,6 +97,7 @@ export function buildScene() {
     const blink = Math.floor(t * 1.25) % 2;
     S.mats.beacon.uniforms.uEmissive.value = blink ? 0.95 : 0.25; S.modernMats.beacon.uniforms.uEmissive.value = blink ? 0.25 : 0.95;
     S.blades.forEach((b, i) => { b.rotation.z = t * 0.9 + i; });
+    convoy.forEach((c, i) => { c.group.position.x = [300, 316, 330, 345, 360][i] - (shot.convoyFrom !== undefined ? (t - shot.convoyFrom) * 9 : 0); }); convoy[3].mats.blue.uniforms.uEmissive.value = Math.floor(t * 6) % 2 ? 0.95 : 0.3;
     for (const f of [fire1, fire2]) f.mats.blue.uniforms.uEmissive.value = Math.floor(t * 6) % 2 ? 0.95 : 0.3;
     drones.forEach((d, i) => {
       d.rotors.forEach((r, k) => { r.rotation.y = t * 40 + k; });
@@ -120,6 +124,7 @@ export function buildScene() {
     const L = (x, y, z) => project(LINEUP_AT[0] + x, LINEUP_AT[1] + y, LINEUP_AT[2] + z);
     const anchors = { core: project(2, 52, -4), stack: project(-56, 150, -6), archTop: project(A.group.position.x, 108, ARCH.z) };
     anchors.survey = project(111, 3.4, 100.5);
+    anchors.tableLeader = project(ROOM_AT[0] + R.chairs[10][0], 1.9, ROOM_AT[2] + R.chairs[10][1]); anchors.checkpoint = project(560, 1.3, 300);
     drones.forEach((d, i) => { anchors['drone' + i] = project(d.group.position.x, d.group.position.y + 0.5, d.group.position.z); });
     leaders.forEach((p, i) => { anchors['leader' + i] = L(p.group.position.x, p.group.position.y + 2.35, p.group.position.z); });
     return { t, xray: 0, anchors, old: shot.old ?? 0, nv: shot.nv ?? 0, dim: shot.dim ?? 0 };

@@ -1,7 +1,7 @@
 # Chernobyl, today (a three-part pixel-art series)
 
-**Status:** Part 1 is approved with song B and is in `../instagram-ready/`. Parts 2 and 3 are planned
-below but not built. The shared sets and models exist (`npm run sheets`).
+**Status:** Part 1 is approved with song B and is in `../instagram-ready/`. Part 2 is a full draft
+with sound, waiting for feedback. Part 3 is planned below but not built. The shared sets and models exist (`npm run sheets`).
 
 The idea: the same old plant, the same accident, the same night, but in today's world. What would
 people *decide* to do now: the leaders, the neighbours, the army, and the engineers who in 1986
@@ -12,7 +12,7 @@ It is one project folder with shared models, so the three parts match:
 | Part | Title | Length | What it covers |
 | --- | --- | --- | --- |
 | 1 | THE FIRST HOURS | 44.8 s | 1986: silence, and soldiers sent in close. Today: the world knows at once, the president has to act within hours, people are warned and moved. Ends: "and then the neighbours wake up". |
-| 2 | THE NEIGHBOURS | about 52 s | The map. Ukraine, the countries round it, who leads them now, how they get on, and what each would likely do. The army's part. |
+| 2 | THE NEIGHBOURS | 51.2 s | The map. Ukraine, the countries round it, who leads them now, how they get on, and what each would likely do. The army's part. |
 | 3 | THE COVER | about 54 s | 1986: buried in concrete in 206 days. Today: machines first, a giant shelter built at a distance and slid over, taken apart by remote control. And what is still hard. |
 
 Vertical 1080x1920, 30 frames a second, drawn entirely by code, same look as the rest of the series.
@@ -32,17 +32,19 @@ Vertical 1080x1920, 30 frames a second, drawn entirely by code, same look as the
 | 0:38 | The wind turns north-west. The border is under 20 km away. |
 | 0:42 | "PART 2 COMING SOON". Then a clean cut back to the opening. |
 
-### Part 2: the neighbours
+### Part 2: the neighbours (built, 51.2 s)
 | Time | What you see |
 | --- | --- |
-| 0:00 | The map lights up round the plant. Title and "PART 2 / 3". |
-| 0:04 | Ukraine: the plant's own country. Who leads the response. |
-| 0:10 | Belarus: closest, hit hard in 1986. Border closed; the direct warning agreement was ended in 2026. Would likely rely on its own sensors and the IAEA. |
-| 0:18 | Russia: at war with Ukraine since 2022. Contact would likely go through the IAEA, as it does now. |
-| 0:25 | Poland, Slovakia, Hungary, Romania, Moldova: publish readings, ready iodine, EU aid. |
-| 0:34 | How help gets in: airspace closed, northern border shut, so by road and rail from the west. |
-| 0:40 | The army: 1986, hundreds of thousands sent in close. Today: specialist units, drones, a guarded zone. |
-| 0:47 | The hard part: neighbours who are not talking still share the same air. "PART 3: THE COVER". |
+| 0:00 | The map, the cloud spreading, flags popping up. Title and "PART 2 / 3" in the first second. |
+| 0:03 | **1 Who warned them?** 1986: nobody. A plant in Sweden, over 1,000 km away, raised the alarm two days later. |
+| 0:08 | **2 Today: who does what?** The decision room, then one card per country, each line marked FACT, TREATY DUTY or SCENARIO: Ukraine, Belarus, Russia, Poland, then Slovakia, Hungary and Romania together, then Moldova. A row of flags fills in along the bottom. |
+| 0:32 | **3 How does help get in?** By air: closed. From the north: closed. From the west: road and rail. A convoy. |
+| 0:38 | **4 The army, then and now.** 1986: about 600,000 people sent in, helicopters. Today (scenario): radiation troops, drones and robots first, guards for a closed zone. |
+| 0:45 | The hard part: neighbours who are not talking still share the same air. |
+| 0:48 | "PART 3 COMING SOON". Then a clean cut back to the opening. |
+
+The cloud on the map drifts north-west, as the first one did in 1986. It is labelled EXAMPLE WIND:
+nobody can know where a real one would go.
 
 ### Part 3: the cover
 | Time | What you see |
@@ -126,6 +128,10 @@ that country really did in a similar case. No quotes or speeches are invented fo
 | 6 | FACT | IAEA staff are stationed at the site. | IAEA update, 10 Dec 2026 |
 | 7 | FACT | All eight countries signed up to the 1986 early-warning convention. | Treaty depositary record |
 | 8 | FACT | In 1986 Belarus was among the most heavily contaminated countries. | OECD-NEA |
+| 8a | FACT | Ukraine has had no diplomatic relations with Russia since February 2022. | Ukraine's foreign ministry statement, 24 Feb 2022 |
+| 8b | FACT | Romania gave Moldova iodine tablets in 2022. | Research notes (Romanian donation, 2022) |
+| 8c | FACT | The EU sent Ukraine 5.5 million iodine tablets in 2022. | European Commission, 30 Aug 2022 |
+| 8d | FACT | In 1986 a plant in Sweden, over 1,000 km away, detected the cloud two days later. | OECD-NEA; contemporary reports |
 | 9 | SCENARIO | Ukraine would be obliged to tell the IAEA and its neighbours at once; inspectors on site would likely report within hours. | Treaty duty; they reported the 2025 strike within minutes |
 | 10 | SCENARIO | Ukraine's emergency service and army radiation troops would likely lead; iodine tablets would likely be given out nearby. | Their stated roles; what was done round the Zaporizhzhia plant in 2022 |
 | 11 | SCENARIO | The EU would likely send help through its civil protection scheme, which Ukraine has joined. | It sent 5.5 million iodine tablets in 2022 |
@@ -134,6 +140,8 @@ that country really did in a similar case. No quotes or speeches are invented fo
 | 14 | SCENARIO | Belarus would likely rely on its own sensors and on IAEA channels. | Ukraine moved to end the two countries' direct warning agreement in Sept 2026; both remain in the IAEA convention |
 | 15 | SCENARIO | Contact between Ukraine and Russia on nuclear safety would likely go through the IAEA. | That is how it works now at the Zaporizhzhia plant |
 | 16 | SCENARIO | Help would likely come by road and rail from the west. | Facts 3 and 4; Poland is the main aid route now |
+| 16a | SCENARIO | Moldova would likely ask its neighbours for help again. | Fact 8b |
+| 16b | SCENARIO | Ukraine would likely send radiation troops, drones and robots first, and guard a closed zone. | Their stated roles; the existing exclusion zone |
 | 17 | SCENARIO | Sensor networks across Europe would likely pick up a large release within a day or two, whoever announced it. | 1986; the 2017 ruthenium cloud; the EU's shared network |
 
 ### Wording decisions (settled 13 December 2026)
@@ -205,7 +213,14 @@ Song B is the approved one for part 1. To copy it and a cover picture into `../i
 npm run instagram
 ```
 
-Add `part=2` or `part=3` to the `node tools/...` commands once those parts exist.
+Part 2 (it uses song B's style):
+
+```bash
+npm run part2
+```
+
+That writes `out/part2/final-b.mp4`. For stills or single moments of another part, add `part=2` to
+the `node tools/...` commands, for example `node tools/render.js stills part=2`.
 
 ## Where things are
 
@@ -220,7 +235,7 @@ Add `part=2` or `part=3` to the `node tools/...` commands once those parts exist
 | `src/screens.js` | The drone radiation map, the remote crane desk, the robot camera overlay. |
 | `src/sheets.js` | The model-sheet views. |
 | `src/scene.js` | The director: arranges the world for a shot and moves the camera. |
-| `src/parts/part1.js` | **Start here.** Part 1's timing, camera moves, every word on screen and the sound cues. |
+| `src/parts/part1.js`, `part2.js` | **Start here.** Each part's timing, camera moves, every word on screen and the sound cues. |
 | `src/hudparts.js` | Everything drawn on top: top bar and clock, title, banners, the 1986-against-today board, the phone, the end card. |
 | `tools/music.js` | The soundtrack, made from maths (no samples). |
 | `tools/render.js` | Draws every frame in a hidden browser and hands them to ffmpeg. |

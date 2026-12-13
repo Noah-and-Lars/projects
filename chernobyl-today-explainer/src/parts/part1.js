@@ -181,7 +181,10 @@ export const POPS = [
 ];
 export const PHONE = { t0: T.phone, t1: T.ch3, alertAt: T.phone + 0.4 };
 export const LOWER = { t0: T.address + 0.3, t1: T.ch4, title: 'PRESIDENT OF UKRAINE', sub: 'ADDRESS TO THE NATION' };
-export const MAP = { t0: T.map, t1: T.card, caption: 'AND THEN THE NEIGHBOURS WAKE UP' };
+export const MAPS = [{
+  t0: T.map, t1: T.card, tags: [['UA', 'UKRAINE'], ['BY', 'BELARUS'], ['RU', 'RUSSIA'], ['PL', 'POLAND']],
+  cloud: (t) => ({ grow: (t - T.map) / 1.2 * 0.7, dir: [-270, -215] }), caption: ['AND THEN THE', 'NEIGHBOURS WAKE UP'],
+}];
 export const CARD = { t0: T.card, t1: T.end, part: 'PART 2', teaser: ['THE NEIGHBOURS:', 'WHO WOULD DO WHAT?'] };
 
 export const HITS = [

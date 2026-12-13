@@ -43,10 +43,10 @@ export function flag(ctx, code, x, y, s = 4) {
   }
 }
 
-let cache = null;
+const cache = new Map(), litCache = new Map();
 /** Draws the map once at low resolution, so the coastlines come out as chunky pixels. */
 function baseMap(w, h, proj) {
-  if (cache) return cache;
+  if (cache.has(w + 'x' + h)) return cache.get(w + 'x' + h);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d');
   g.fillStyle = '#10202e'; g.fillRect(0, 0, w, h);                       // sea
@@ -59,7 +59,22 @@ function baseMap(w, h, proj) {
   const img = g.getImageData(0, 0, w, h), d = img.data;
   for (let i = 0; i < d.length; i += 4) { const l = d[i] + d[i + 1] + d[i + 2]; if (l > 330) { d[i] = 0x8a; d[i + 1] = 0x97; d[i + 2] = 0xa8; } d[i + 3] = 255; }
   g.putImageData(img, 0, 0);
-  cache = c; return c;
+  cache.set(w + 'x' + h, c); return c;
+}
+/** One country as a flat bright shape with a pale edge, at the same chunky size as the map. */
+function litShape(code, w, h, proj) {
+  const key = code + w + 'x' + h;
+  if (litCache.has(key)) return litCache.get(key);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  for (const k of code === 'RU' ? ['RU', 'RU2'] : [code]) {
+    g.beginPath(); SHAPES[k].forEach((p, i) => { const [x, y] = proj(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath();
+    g.fillStyle = '#6f86a6'; g.fill(); g.strokeStyle = '#f4f1e6'; g.lineWidth = 1.5; g.stroke();
+  }
+  const img = g.getImageData(0, 0, w, h), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) { d[i + 3] = 0; continue; } const edge = d[i] > 0xb0; d[i] = edge ? 0xf4 : 0x6f; d[i + 1] = edge ? 0xf1 : 0x86; d[i + 2] = edge ? 0xe6 : 0xa6; d[i + 3] = 255; }
+  g.putImageData(img, 0, 0);
+  litCache.set(key, c); return c;
 }
 
 /**
@@ -74,15 +89,17 @@ export function drawMap(ctx, box, t, opts = {}) {
   plate(ctx, bx0 - 8, by0 - 8, bw + 16, bh + 16, C.ink, { border: 4, shadow: 8, stroke: C.dim });
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(baseMap(lw, lh, proj), bx0, by0, lw * S, lh * S);
+  for (const code of opts.lit ?? []) ctx.drawImage(litShape(code, lw, lh, proj), bx0, by0, lw * S, lh * S);
   // a faint grid, like a real situation map
   ctx.fillStyle = 'rgba(160,180,200,0.10)';
   for (let lon = 15; lon < 43; lon += 5) ctx.fillRect(at([lon, 50])[0], by0, 2, bh);
   for (let lat = 45; lat < 57; lat += 5) ctx.fillRect(bx0, at([20, lat])[1], bw, 2);
-  // relationship lines
+  // lines between places: dashed = closed, solid dots = a working route. grow: 0..1 draws part of it
   for (const l of opts.links ?? []) {
-    const a = at(CENTRE[l.from] ?? PLACES[l.from]), b = at(CENTRE[l.to] ?? PLACES[l.to]);
-    const n = Math.hypot(b[0] - a[0], b[1] - a[1]) / 16;
-    for (let i = 0; i < n; i++) { if (l.dash && i % 2) continue; const u = i / n; rect(ctx, a[0] + (b[0] - a[0]) * u - 4, a[1] + (b[1] - a[1]) * u - 4, 10, 10, C.dark); rect(ctx, a[0] + (b[0] - a[0]) * u - 2, a[1] + (b[1] - a[1]) * u - 2, 6, 6, C[l.color]); }
+    const a = at(CENTRE[l.from] ?? PLACES[l.from] ?? l.from), b = at(CENTRE[l.to] ?? PLACES[l.to] ?? l.to);
+    const n = Math.hypot(b[0] - a[0], b[1] - a[1]) / 16, upto = n * (l.grow ?? 1);
+    for (let i = 0; i < upto; i++) { if (l.dash && i % 2) continue; const u = i / n; rect(ctx, a[0] + (b[0] - a[0]) * u - 5, a[1] + (b[1] - a[1]) * u - 5, 12, 12, C.dark); rect(ctx, a[0] + (b[0] - a[0]) * u - 3, a[1] + (b[1] - a[1]) * u - 3, 8, 8, C[l.color]); }
+    if (l.label && (l.grow ?? 1) > 0.6) { const mx = (a[0] + b[0]) / 2 + (l.dx ?? 0), my = (a[1] + b[1]) / 2 + (l.dy ?? 0), w = textW(l.label, 3); rect(ctx, mx - w / 2 - 10, my - 6, w + 20, 40, C.dark); rect(ctx, mx - w / 2 - 6, my - 2, w + 12, 32, C[l.color]); text(ctx, l.label, mx - w / 2, my + 2, 3, C.dark); }
   }
   // the plant: a pulsing marker; Kyiv: a small square
   const p = at(PLACES.plant), k = at(PLACES.kyiv), pulse = 14 + Math.round(8 * Math.abs(Math.sin(t * 4)));
@@ -90,11 +107,21 @@ export function drawMap(ctx, box, t, opts = {}) {
   rect(ctx, p[0] - 8, p[1] - 8, 16, 16, C.dark); rect(ctx, p[0] - 5, p[1] - 5, 10, 10, C.yellow);
   rect(ctx, k[0] - 6, k[1] - 6, 12, 12, C.dark); rect(ctx, k[0] - 3, k[1] - 3, 6, 6, C.white);
   text(ctx, 'KYIV', k[0] + 12, k[1] - 2, 2, C.white, C.dark);
+  // a drifting cloud: dithered blocks growing from the plant. cloud = { grow: 0..1, dir: [dx, dy] in screen pixels }
+  if (opts.cloud && opts.cloud.grow > 0) {
+    const N = 70, n = Math.floor(clamp01(opts.cloud.grow) * N), [dx, dy] = opts.cloud.dir;
+    for (let i = 0; i < n; i++) {
+      const u = i / N, h1 = Math.sin(i * 127.1) * 43758.5453, h2 = Math.sin(i * 311.7) * 43758.5453;
+      const cx = p[0] + u * dx + ((h1 - Math.floor(h1)) - 0.5) * (20 + u * Math.hypot(dx, dy) * 0.55), cy = p[1] + u * dy + ((h2 - Math.floor(h2)) - 0.5) * (20 + u * Math.hypot(dx, dy) * 0.45);
+      const qx = Math.round(cx / 8) * 8, qy = Math.round(cy / 8) * 8;
+      if (qx < bx0 || qx > bx0 + bw - 16 || qy < by0 || qy > by0 + bh - 16) continue;
+      if ((qx / 8 + qy / 8) % 2) rect(ctx, qx, qy, 16, 16, u < 0.3 ? C.orange : C.yellow);
+    }
+  }
   if (opts.tags) for (const [code, name] of opts.tags) {
     const c = at(CENTRE[code]);
     flag(ctx, code, c[0] - 24, c[1] - 30, 4);
-    const w = textW(name, 2);
-    rect(ctx, c[0] - w / 2 - 6, c[1] + 8, w + 12, 24, C.dark); text(ctx, name, c[0] - w / 2, c[1] + 12, 2, C.white);
+    if (name) { const w = textW(name, 2); rect(ctx, c[0] - w / 2 - 6, c[1] + 8, w + 12, 24, C.dark); text(ctx, name, c[0] - w / 2, c[1] + 12, 2, C.white); }
   }
   return { at };
 }
