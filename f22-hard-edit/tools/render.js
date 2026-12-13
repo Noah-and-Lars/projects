@@ -15,7 +15,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { FPS, DURATION, SHOTS } from '../src/timeline.js';
+import { FPS, DURATION, SHOTS, BPM, TAG } from '../src/timeline.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -30,7 +30,7 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const url = `http://127.0.0.1:${server.address().port}/index.html`;
+const url = `http://127.0.0.1:${server.address().port}/index.html?bpm=${BPM}`;
 
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage();
@@ -83,8 +83,8 @@ if (mode === 'sound') {
   }
 } else {
   const preview = mode === 'preview';
-  const outFile = path.join(root, preview ? 'out/preview.mp4' : CALM ? 'out/final-calm.mp4' : 'out/final.mp4');
-  const music = path.join(root, process.env.MUSIC ?? 'out/music.wav');
+  const outFile = path.join(root, preview ? 'out/preview.mp4' : CALM ? `out/final-calm${TAG}.mp4` : `out/final${TAG}.mp4`);
+  const music = path.join(root, process.env.MUSIC ?? `out/music${TAG}.wav`);
   const args = ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-'];
   if (!preview && fs.existsSync(music)) args.push('-i', music, '-c:a', 'aac', '-b:a', '256k', '-aac_pns', '0', '-shortest');
   if (preview) args.push('-vf', 'scale=540:960:flags=neighbor', '-crf', '24');
@@ -102,9 +102,9 @@ if (mode === 'sound') {
   await new Promise((r) => ff.on('close', r));
   console.log(`\nwrote ${path.relative(root, outFile)}`);
   // a second copy with the same picture and only the sound effects, for putting a trending sound over in the app
-  const sfx = path.join(root, 'out/sfx.wav');
+  const sfx = path.join(root, `out/sfx${TAG}.wav`);
   if (!preview && !CALM && fs.existsSync(sfx)) {
-    const alt = path.join(root, 'out/final-no-music.mp4');
+    const alt = path.join(root, `out/final-no-music${TAG}.mp4`);
     await new Promise((r) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', outFile, '-i', sfx, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-aac_pns', '0', '-shortest', '-movflags', '+faststart', alt], { stdio: 'inherit' }).on('close', r));
     console.log(`wrote ${path.relative(root, alt)}`);
   }

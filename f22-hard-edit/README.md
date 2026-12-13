@@ -150,6 +150,23 @@ CALM=1 MUSIC=out/music-e.wav node tools/render.js final
 That writes `out/final-calm.mp4`. To make one of them the main soundtrack, change
 the default in the line `const SONG = ...` in `tools/music.js`.
 
+## Matching a song chosen in Instagram
+
+The tempo is one setting, so the whole edit can be re-timed to a song picked in the app:
+
+```bash
+BPM=139.08 npm run all
+```
+
+That writes `out/final-no-music-139.08bpm.mp4` (picture and sound effects only; add the song in the app).
+
+The first one made this way is for **LONOWN, "worry (ultra slowed)"**. Its tempo was measured from
+the public 30-second preview at 69.54 beats a minute; the video runs at double that (139.08), so
+shot changes land on the song's beats and punch-ins on its half-beats. 64 video beats are 8 bars
+of the song, 27.6 s. The afterburner lights 8.63 s in, the missile ignites at 17.27 s, the hit is at 25.9 s.
+The start point in the song still has to be set by ear in the app: slide it until a drum hit lands
+on the very first frame.
+
 ## Where things are
 
 | File | What is in it |

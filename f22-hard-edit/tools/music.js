@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DURATION, BEAT, BAR, BARS, B, CUES, BIG } from '../src/timeline.js';
+import { DURATION, BEAT, BAR, BARS, B, CUES, BIG, TAG } from '../src/timeline.js';
 
 const SR = 44100;
 const N = Math.round(DURATION * SR);
@@ -369,6 +369,6 @@ function write(file, [L, R], gain, peakOut) {
   console.log('wrote out/' + file, `(${DURATION} s)`);
 }
 // GAIN pushes the mix into the limiter (louder and crunchier); PEAK leaves headroom for the video's sound encoder
-write(SONG === 'a' ? 'music.wav' : `music-${SONG}.wav`, mixTo(true), Number(process.env.GAIN ?? S.gain), Number(process.env.PEAK ?? 0.76));
+write(SONG === 'a' ? `music${TAG}.wav` : `music-${SONG}${TAG}.wav`, mixTo(true), Number(process.env.GAIN ?? S.gain), Number(process.env.PEAK ?? 0.76));
 // the effects-only copy is pushed harder into the limiter, so the quiet effects are not lost between the booms
-if (SONG === 'a' || S.calmFx) write(SONG === 'a' ? 'sfx.wav' : `sfx-${SONG}.wav`, mixTo(false), Number(process.env.SFX_GAIN ?? 2.0), Number(process.env.SFX_PEAK ?? 0.74));
+if (SONG === 'a' || S.calmFx) write(SONG === 'a' ? `sfx${TAG}.wav` : `sfx-${SONG}${TAG}.wav`, mixTo(false), Number(process.env.SFX_GAIN ?? 2.0), Number(process.env.SFX_PEAK ?? 0.74));

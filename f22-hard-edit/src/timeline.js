@@ -4,15 +4,20 @@
 //
 // 150 BPM at 30 fps: one beat = 0.4 s = exactly 12 frames, one bar = 1.6 s, 16 bars = 25.6 s.
 export const FPS = 30;
-export const BPM = 150;
+// The tempo can be changed without touching anything else, to fit another song:
+//   BPM=178 npm run all      (every cut, hit and sound effect moves with it; 64 beats in all)
+const askedBpm = (typeof process !== 'undefined' && process.env && process.env.BPM) || (typeof location !== 'undefined' && new URLSearchParams(location.search).get('bpm'));
+export const BPM = Number(askedBpm) || 150;
 export const BEAT = 60 / BPM;
+/** beat number -> seconds, moved to the nearest frame so a cut is never late */
+export const B = (n) => Math.round(n * BEAT * 30) / 30;
+/** added to output file names when the tempo is not the usual one, e.g. "-139.08bpm" */
+export const TAG = BPM === 150 ? '' : `-${BPM}bpm`;
 export const BAR = BEAT * 4;
 export const BARS = 16;
-export const DURATION = BAR * BARS;      // 25.6 s. The video loops.
+export const DURATION = Math.round(BAR * BARS * 30) / 30;      // 25.6 s. The video loops.
 export const W = 1080, H = 1920;
 export const LOW_W = 270, LOW_H = 480;
-/** beat number -> seconds */
-export const B = (n) => Math.round(n * BEAT * 1000) / 1000;
 
 // ---- The numbers the video uses (rounded, approximate; sources are in the README) ----
 export const FACTS_USED = { thrustLb: '35,000', ejectG: '40', missileMach: '4' };
@@ -89,7 +94,7 @@ export function speedTag(t) {
 }
 
 // ---- Title (over the hook, and it is what the loop comes back to) ----
-export const TITLE = { t0: 0, out: B(6), lines: [{ text: 'F-22', kind: 'huge', t: 0 }, { text: 'RAPTOR', kind: 'plate', t: B(1) }, { text: 'JET + MISSILE IN 25 SEC', kind: 'sub', t: B(2) }] };
+export const TITLE = { t0: 0, out: B(6), lines: [{ text: 'F-22', kind: 'huge', t: 0 }, { text: 'RAPTOR', kind: 'plate', t: B(1) }, { text: 'JET + MISSILE, EXPLAINED', kind: 'sub', t: B(2) }] };
 
 // ---- Section tracker along the top ----
 export const SECTIONS = [{ name: 'ENGINES', t: B(8) }, { name: 'CONTROLS', t: B(24) }, { name: 'LAUNCH', t: B(34) }, { name: 'MISSILE', t: B(40) }];
