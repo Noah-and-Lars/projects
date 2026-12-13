@@ -206,7 +206,7 @@ const LIFT = { full: 1, sneak1: 1.9, sneak1L: 1.8, sneak2: 1.7, sneak2L: 1.65, s
 const GAIN = Number(process.env.GAIN ?? 1.3);
 let peak = 0;
 for (let i = 0; i < N; i++) { L[i] = Math.tanh(L[i] * GAIN); R[i] = Math.tanh(R[i] * GAIN); peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i])); }
-const norm = Number(process.env.PEAK ?? 0.6) / peak;
+const norm = Number(process.env.PEAK ?? 0.57) / peak;
 const fade = Math.round(0.004 * SR);
 const buf = Buffer.alloc(44 + N * 4);
 buf.write('RIFF', 0); buf.writeUInt32LE(36 + N * 4, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(2, 22);
