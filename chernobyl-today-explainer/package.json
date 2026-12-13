@@ -11,7 +11,8 @@
     "music": "node tools/music.js",
     "video": "node tools/render.js final",
     "part1": "node tools/music.js part=1 && node tools/render.js final part=1",
-    "serve": "npx http-server -p 8080 -c-1 ."
+    "serve": "npx http-server -p 8080 -c-1 .",
+    "part1-song-b": "node tools/music.js part=1 song=b && node tools/render.js final part=1 song=b"
   },
   "dependencies": {
     "@fontsource/press-start-2p": "^5.0.0",

@@ -191,6 +191,14 @@ about two minutes.
 | `node tools/render.js at 17.9` | Any single moment (the number is the time in seconds) |
 | `npm run serve` | Plays part 1 live in your browser at <http://localhost:8080> |
 
+**Two songs to compare.** `npm run part1` uses song A. For the harder, more tense song B:
+
+```bash
+npm run part1-song-b
+```
+
+That writes `out/part1/final-b.mp4`. The picture and the sound effects are the same; only the music changes.
+
 Add `part=2` or `part=3` to the `node tools/...` commands once those parts exist.
 
 ## Where things are

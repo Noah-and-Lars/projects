@@ -9,6 +9,9 @@ import { BEAT, BAR } from '../src/timeline.js';
 
 const partArg = process.argv.find((a) => a.startsWith('part='));
 const PARTNO = Number(partArg ? partArg.slice(5) : 1);
+// song=a (the first soundtrack) or song=b (harder and more tense). Sound effects are the same in both.
+const songArg = process.argv.find((a) => a.startsWith('song='));
+const SONG = songArg ? songArg.slice(5) : 'a';
 const { DURATION, T, CUES, PLAN } = await import(`../src/parts/part${PARTNO}.js`);
 
 const SR = 44100;
@@ -164,9 +167,74 @@ function dark(t0, ci, { tick = false, heavy = false } = {}) {
   for (let s = 0; s < 16; s += 2) bassNote(t0 + s * STEP, root, STEP * 1.2, s % 8 === 0 ? 0.7 : 0.4);
   if (tick) for (let s = 0; s < 16; s += 4) { tone(t0 + s * STEP, 0.012, 2400, { wave: 'sine', vol: 0.2, decay: 0.006, pan: 0.3 }); tone(t0 + (s + 2) * STEP, 0.012, 1700, { wave: 'sine', vol: 0.13, decay: 0.006, pan: -0.3 }); }
 }
+// ---- song B: hard and tense -----------------------------------------------------------
+// A racing bass line that keeps hitting the note one step above "home" (that clash is what
+// sounds tense), a kick on every beat, an alarm-like tune of close notes, short stabs of
+// chords off the beat, a clock ticking all the way through, and risers into every big moment.
+const ROOTS_B = [40, 40, 41, 43, 40, 40, 36, 35];                       // E E F G | E E C B
+const BASS_B = [0, 0, 12, 0, 1, 0, 12, 0, 0, 12, 0, 1, 0, 10, 12, 7];   // sixteen steps; the 1s are the clash
+const ALARM_B = [76, 76, 77, 76, 79, 76, 77, 75];                       // E E F E G E F D#
+function songB(t0, b, style, o) {
+  const root = ROOTS_B[b % 8];
+  // how hard this bar plays: 0 = heartbeat and clock, 1 = half power, 2 = full drums, 3 = everything
+  const lvl = style === 'full' ? (o.tune === false ? 2 : 3) : style === 'half' ? (o.thin ? 1 : 2) : style === 'dark' ? (o.heavy ? 1 : 0) : 0;
+  if (style === 'stop') {
+    tone(t0, BAR, midi(28), { wave: 'sine', vol: 0.42, attack: 0.02, release: 0.2, drive: 1.8 });
+    for (const s of [0, 6]) { kick(t0 + s * STEP, 0.5); kick(t0 + s * STEP + 0.16, 0.3); }
+    noise(t0 + BAR * 0.5, BAR * 0.5, { vol: 0.2, hp: 0.5, swell: true });
+    return;
+  }
+  if (style === 'build') {
+    // riser: the roll gets faster, the pitch climbs, the noise swells
+    for (let s = 0; s < 16; s++) { const t = t0 + s * STEP; if (s % 4 === 0) kick(t, 0.6); snare(t, 0.06 + s * 0.02); if (s >= 8) snare(t + STEP / 2, 0.05 + s * 0.016); if (s >= 12) { snare(t + STEP / 4, 0.1); snare(t + (STEP * 3) / 4, 0.1); } bassNote(t, root + (s % 2 ? 12 : 0), STEP * 0.8, 0.8); }
+    noise(t0, BAR, { vol: 0.3, hp: 0.4, swell: true });
+    tone(t0, BAR, (x) => 80 * Math.pow(12, x / BAR), { wave: 'saw', vol: 0.06, attack: 0.6, release: 0.02, drive: 2 });
+    tone(t0, BAR, (x) => 82 * Math.pow(12, x / BAR), { wave: 'saw', vol: 0.05, attack: 0.6, release: 0.02, pan: 0.5 });
+    return;
+  }
+  // the clock, always
+  for (let s = 0; s < 16; s += 2) tone(t0 + s * STEP, 0.012, s % 4 ? 1700 : 2400, { wave: 'sine', vol: s % 4 ? 0.1 : 0.16, decay: 0.006, pan: s % 4 ? -0.3 : 0.3 });
+  // sub: one long low note under everything
+  tone(t0, BAR, midi(root - 12), { wave: 'sine', vol: lvl ? 0.2 : 0.34, attack: 0.02, release: 0.08, drive: 1.6 });
+  if (lvl === 0) {
+    for (const s of [0, 8]) { kick(t0 + s * STEP, 0.55); kick(t0 + s * STEP + 0.17, 0.32); }       // heartbeat
+    tone(t0, BAR, midi(root + 24), { wave: 'saw', vol: 0.03, attack: 0.5, release: 0.2, vib: 0.006, pan: -0.4 });
+    tone(t0, BAR, midi(root + 25), { wave: 'saw', vol: 0.025, attack: 0.7, release: 0.2, vib: 0.006, pan: 0.4 });  // a note one step up: uneasy
+    if (style === 'slow') for (const [s, m] of [[4, 76], [12, 77]]) tone(t0 + s * STEP, 0.5, midi(m), { wave: 'sine', vol: 0.07, decay: 0.25, pan: s > 8 ? 0.5 : -0.5 });
+    return;
+  }
+  for (let s = 0; s < 16; s++) {
+    const t = t0 + s * STEP, onKick = lvl >= 2 ? s % 4 === 0 : s % 8 === 0;
+    if (onKick) kick(t, 0.74);
+    if (lvl >= 2 && s % 8 === 4) { snare(t, 0.34); clap(t, 0.22); }
+    if (lvl === 1 && s === 8) snare(t, 0.26);
+    hat(t, lvl >= 2 ? (s % 4 === 2 ? 0.14 : 0.06) : s % 2 ? 0 : 0.06, s % 2 ? 0.4 : -0.3, lvl >= 2 && s % 4 === 2);
+    // bass: ducked on the kick so the two do not fight (this is what makes it "pump")
+    const bv = (onKick ? 0.35 : 0.95) * (lvl === 1 ? 0.75 : 1);
+    tone(t, STEP * 0.72, midi(root + BASS_B[s]), { wave: 'saw', vol: 0.15 * bv, release: 0.012, drive: 2.6 });
+    tone(t, STEP * 0.72, midi(root + BASS_B[s]), { wave: 'tri', vol: 0.3 * bv, release: 0.012 });
+    if (lvl >= 3) tone(t, STEP * 0.5, midi(root + BASS_B[s] + 12) * 1.007, { duty: 0.25, vol: 0.05 * bv, release: 0.01, pan: 0.3 });
+    if (o.fill && s >= 12) { snare(t, 0.14 + (s - 12) * 0.06); if (s === 15) snare(t + STEP / 2, 0.3); }
+  }
+  // stabs: short hard chords off the beat
+  if (lvl >= 2) for (const s of [3, 6, 11, 14]) [12, 15, 19, 24].forEach((d, k) => tone(t0 + s * STEP, 0.09, midi(root + 12 + d), { wave: 'saw', vol: 0.05, release: 0.03, drive: 2, pan: k % 2 ? 0.45 : -0.45 }));
+  // the alarm tune: eight quick notes, close together
+  if (lvl >= 3 || o.tune) {
+    const up = (root - 40) + UP, v = lvl >= 3 ? 0.11 : 0.075;
+    ALARM_B.forEach((m, i) => {
+      const t = t0 + i * 2 * STEP;
+      tone(t, STEP * 1.5, midi(m + up), { duty: 0.25, vol: v, vib: 0.004, release: 0.03, pan: 0.15 });
+      tone(t, STEP * 1.5, midi(m + up) * 1.007, { duty: 0.25, vol: v * 0.5, release: 0.03, pan: -0.3 });
+      tone(t + 0.15, STEP, midi(m + up), { duty: 0.125, vol: v * 0.22, release: 0.03, pan: -0.6 });
+      if (o.big) tone(t, STEP * 1.5, midi(m + up + 7), { duty: 0.5, vol: v * 0.55, release: 0.03, pan: 0.4 });
+    });
+  }
+}
+
 const bars = PLAN.length;
 for (let b = 0; b < bars; b++) {
   const t0 = b * BAR, ci = b % 4, [style, o = {}] = PLAN[b];
+  if (SONG === 'b') { songB(t0, b, style, o); continue; }
   if (style === 'full') full(t0, ci, o);
   else if (style === 'half') half(t0, ci, o);
   else if (style === 'slow') slow(t0, ci, o);
@@ -232,7 +300,7 @@ for (let i = 0; i < N; i++) {
   buf.writeInt16LE(Math.round(L[i] * norm * edge * 32767), 44 + i * 4);
   buf.writeInt16LE(Math.round(R[i] * norm * edge * 32767), 46 + i * 4);
 }
-const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), `../out/part${PARTNO}/music.wav`);
+const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), `../out/part${PARTNO}/music${SONG === 'a' ? '' : '-' + SONG}.wav`);
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, buf);
-console.log(`wrote out/part${PARTNO}/music.wav (${DURATION} s)`);
+console.log(`wrote ${path.relative(path.resolve(path.dirname(out), '../..'), out)} (${DURATION} s)`);

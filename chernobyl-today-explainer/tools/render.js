@@ -21,6 +21,10 @@ const partArg = process.argv.find((a) => a.startsWith('part='));
 const PARTNO = Number(partArg ? partArg.slice(5) : 1);
 process.argv = process.argv.filter((a) => a !== partArg);
 const OUT = `out/part${PARTNO}`;
+// song=b uses the second soundtrack (out/partN/music-b.wav) and writes final-b.mp4
+const songArg = process.argv.find((a) => a.startsWith('song='));
+const SONG = songArg ? songArg.slice(5) : 'a', SFX = SONG === 'a' ? '' : '-' + SONG;
+process.argv = process.argv.filter((a) => a !== songArg);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.woff2': 'font/woff2', '.png': 'image/png' };
 
 const server = http.createServer((req, res) => {
@@ -66,8 +70,8 @@ if (mode === 'sheets') {
   }
 } else {
   const preview = mode === 'preview';
-  const outFile = path.join(root, OUT, preview ? 'preview.mp4' : 'final.mp4');
-  const music = path.join(root, OUT, 'music.wav');
+  const outFile = path.join(root, OUT, preview ? 'preview.mp4' : `final${SFX}.mp4`);
+  const music = path.join(root, OUT, `music${SFX}.wav`);
   const args = ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-'];
   if (!preview && fs.existsSync(music)) args.push('-i', music, '-c:a', 'aac', '-b:a', '192k', '-shortest');
   if (preview) args.push('-vf', 'scale=540:960:flags=neighbor', '-crf', '24');
