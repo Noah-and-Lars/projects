@@ -1,9 +1,12 @@
 // Glue: sets up the renderer and exposes drawing functions for tools/render.js.
+// Opened in a normal browser (npm run serve) it simply plays the video on a loop.
 import * as THREE from 'three';
-import { W, H, LOW_W, LOW_H } from './timeline.js';
+import { W, H, LOW_W, LOW_H, FPS, DURATION } from './timeline.js';
 import { buildScene } from './scene.js';
+import { stateAt } from './shots.js';
 import { createPixelPass } from './pixelpass.js';
 import { initHud } from './pixfont.js';
+import { drawHud } from './hud.js';
 import { SHEETS, drawSheetHud } from './sheets.js';
 
 THREE.ColorManagement.enabled = false;
@@ -28,9 +31,17 @@ function drawState(st) {
   ctx.drawImage(low, 0, 0, W, H);
   return state;
 }
+function draw(t, opts = {}) {
+  const state = drawState(stateAt(t));
+  if (!opts.noHud) drawHud(ctx, t, state, opts);
+  return state;
+}
 
 await initHud();
+window.renderFrame = (frame, opts) => { draw(frame / FPS, opts); return out.toDataURL('image/png'); };
+window.renderTime = (t, opts) => { draw(t, opts); return out.toDataURL('image/png'); };
+window.debugState = (t) => ({ anchors: draw(t).anchors });
 window.sheetNames = SHEETS.map((s) => s.name);
 window.renderSheet = (name, noHud) => { const sheet = SHEETS.find((s) => s.name === name); drawState(sheet); if (!noHud) drawSheetHud(ctx, sheet); return out.toDataURL('image/png'); };
 window.ready = true;
-if (!navigator.webdriver) { drawState(SHEETS[0]); drawSheetHud(ctx, SHEETS[0]); }
+if (!navigator.webdriver) { const start = performance.now(); const loop = () => { draw(((performance.now() - start) / 1000) % DURATION); requestAnimationFrame(loop); }; loop(); }

@@ -74,7 +74,7 @@ export function buildMicro() {
     for (const a of arrows) { a.visible = on > 0; a.scale.set(1, field >= 0 ? Math.max(0.12, field) : Math.min(-0.12, field), 1); a.position.y = 0; }
     aMat.uniforms.uColor.value.set(Math.abs(field) > 0.6 ? PAL.wave : PAL.waveDeep);
     wave.mesh.visible = on > 0;
-    wave.draw((u) => { const x = -60 + u * 120; return [x, 58 + 12 * Math.cos(phase - (x / 120) * TAU * 1.5), -24]; });
+    wave.draw((u) => { const x = -60 + u * 120; return [x, -74 + 9 * Math.cos(phase - (x / 120) * TAU * 1.5), -24]; });
     back.uniforms.uColor.value.copy(cold).lerp(warm, heat);
     blobMat.uniforms.uColor.value.copy(cold2).lerp(warm2, heat);
     oMat.uniforms.uHeat.value = heat * 0.35;

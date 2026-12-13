@@ -6,7 +6,14 @@
   "description": "Code-rendered pixel-art explainer video: how a microwave heats food",
   "scripts": {
     "sheets": "node tools/render.js sheets",
-    "serve": "npx http-server -p 8080 -c-1 ."
+    "stills": "node tools/render.js stills",
+    "preview": "node tools/render.js preview",
+    "music": "node tools/music.js",
+    "video": "node tools/render.js final",
+    "all": "node tools/music.js && node tools/render.js final && node tools/check.js",
+    "check": "node tools/check.js",
+    "serve": "npx http-server -p 8080 -c-1 .",
+    "instagram": "node tools/instagram.js"
   },
   "dependencies": {
     "@fontsource/press-start-2p": "^5.0.0",
