@@ -53,8 +53,9 @@ const WIDE = { pos: R(9.8, 5.3, 12.8), look: R(-2.5, 1.9, -5), fov: 50 };
 const TABLE = { pos: R(-9.8, 3.5, 8.8), look: R(0.5, 1.1, 2.8), fov: 40 };
 const HIGH = { pos: [330, 250, 440], look: [-40, 50, 0], fov: 44, block: 'wreck', kit: true };
 export const KEYS = [
-  { t: 0, ...HOOK, dim: 0.6 },
-  { t: 3.2, ...HOOK, pos: [144, 32, 218], dim: 0.6, ease: 'lin' },
+  // the opening: the plant from high above, smoke drifting away (its own shot, not part 1's)
+  { t: 0, pos: [220, 200, 330], look: [-10, 158, 20], fov: 44, block: 'wreck', kit: true, dim: 0.3 },
+  { t: 3.2, pos: [206, 192, 314], look: [-10, 152, 20], fov: 44, dim: 0.3, ease: 'lin' },
   // 1986
   { t: 3.2, cut: true, pos: [262, 22, 300], look: [-30, 62, 0], fov: 44, block: 'wreck', old: 1 },
   { t: 4.8, pos: [252, 24, 292], look: [-30, 62, 0], fov: 44, ease: 'lin' },
@@ -121,7 +122,7 @@ const cloudFrom = (t0, rate, max = 1) => (t) => ({ grow: Math.min(max, Math.max(
 const one = (code, t0, t1, extra = {}) => ({ t0, t1, y: 296, lit: [code].flat(), tags: [code].flat().map((c) => [c, '']), cloud: cloudFrom(T.ch2, 0.035, 0.95), note: 'EXAMPLE WIND', ...extra });
 export const MAPS = [
   // the hook: flags pop up one by one while the cloud spreads
-  { t0: 0, t1: T.then, y: 800, still: true, tags: (t) => ALL.filter((_, i) => t > 0.9 + i * 0.22).map((c) => [c, '']), cloud: cloudFrom(0.4, 0.32, 0.9) },
+  { t0: 0, t1: T.then, y: 740, still: true, tags: (t) => ALL.filter((_, i) => t > 0.9 + i * 0.22).map((c) => [c, '']), cloud: cloudFrom(0.4, 0.32, 0.9) },
   // 1986: the cloud reaches the top of the map; nobody was warned
   { t0: T.sweden, t1: T.ch2, y: 330, tags: [['UA', ''], ['BY', ''], ['PL', '']], cloud: cloudFrom(T.sweden, 0.5, 1.5), links: [{ from: 'plant', to: [22.5, 57.3], color: 'sepia', dash: true, label: 'TO SWEDEN', dy: -150, dx: -120 }] },
   one('UA', T.ukraine, T.belarus),

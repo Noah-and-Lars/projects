@@ -35,7 +35,7 @@ Vertical 1080x1920, 30 frames a second, drawn entirely by code, same look as the
 ### Part 2: the neighbours (built, 51.2 s)
 | Time | What you see |
 | --- | --- |
-| 0:00 | The map, the cloud spreading, flags popping up. Title and "PART 2 / 3" in the first second. |
+| 0:00 | The plant from high above, the map over it, the cloud spreading, flags popping up. Title and "PART 2 / 3" in the first second. |
 | 0:03 | **1 Who warned them?** 1986: nobody. A plant in Sweden, over 1,000 km away, raised the alarm two days later. |
 | 0:08 | **2 Today: who does what?** The decision room, then one card per country, each line marked FACT, TREATY DUTY or SCENARIO: Ukraine, Belarus, Russia, Poland, then Slovakia, Hungary and Romania together, then Moldova. A row of flags fills in along the bottom. |
 | 0:32 | **3 How does help get in?** By air: closed. From the north: closed. From the west: road and rail. A convoy. |
