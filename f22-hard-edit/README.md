@@ -167,6 +167,17 @@ of the song, 27.6 s. The afterburner lights 8.63 s in, the missile ignites at 17
 The start point in the song still has to be set by ear in the app: slide it until a drum hit lands
 on the very first frame.
 
+### Version 2 for that song: big moments moved onto its accents
+
+A screen recording of the song in the app showed where its drums really hit. With the song started at
+0:00 its bass drops in at 3.45 s and again at 17.26 s, which the video already matched, but the
+afterburner (8.63 s) fell on a weak beat. `LAYOUT=worry` moves it to the song's accent at 9.5 s and the
+bay doors to the accent at 16.0 s; the wide cockpit shot and the wing-flaps shot were dropped to make room.
+
+```bash
+BPM=139.08 LAYOUT=worry npm run all
+```
+
 ## Where things are
 
 | File | What is in it |

@@ -15,7 +15,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { FPS, DURATION, SHOTS, BPM, TAG } from '../src/timeline.js';
+import { FPS, DURATION, SHOTS, BPM, TAG, LAYOUT } from '../src/timeline.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -30,7 +30,7 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const url = `http://127.0.0.1:${server.address().port}/index.html?bpm=${BPM}`;
+const url = `http://127.0.0.1:${server.address().port}/index.html?bpm=${BPM}&layout=${LAYOUT}`;
 
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage();

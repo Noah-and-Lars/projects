@@ -9,10 +9,21 @@ export const FPS = 30;
 const askedBpm = (typeof process !== 'undefined' && process.env && process.env.BPM) || (typeof location !== 'undefined' && new URLSearchParams(location.search).get('bpm'));
 export const BPM = Number(askedBpm) || 150;
 export const BEAT = 60 / BPM;
-/** beat number -> seconds, moved to the nearest frame so a cut is never late */
-export const B = (n) => Math.round(n * BEAT * 30) / 30;
+// LAYOUT=worry moves a few moments onto the accents of one particular song (LONOWN, "worry (ultra slowed)",
+// started at 0:00 and used with BPM=139.08). Everything is still written in the usual beat numbers below;
+// this table says where each of those beats ends up. Two short shots (the wide cockpit view and the wing
+// flaps) are squeezed to nothing to make room.
+//   afterburner: beat 20 -> 22 (the song's big accent at 9.5 s)      bay doors: beat 36 -> 37 (accent at 16.0 s)
+const askedLayout = (typeof process !== 'undefined' && process.env && process.env.LAYOUT) || (typeof location !== 'undefined' && new URLSearchParams(location.search).get('layout')) || '';
+export const LAYOUT = askedLayout;
+const MOVES = { worry: [[0, 0], [16, 16], [18, 19], [20, 22], [24, 26], [25, 26], [28, 29], [31, 32], [32, 32], [34, 34], [36, 37], [38, 38], [64, 64]] }[LAYOUT];
+const moved = (n) => { if (!MOVES) return n; for (let i = 1; i < MOVES.length; i++) { const [a0, b0] = MOVES[i - 1], [a1, b1] = MOVES[i]; if (n <= a1) return a1 === a0 ? b1 : b0 + ((n - a0) / (a1 - a0)) * (b1 - b0); } return n; };
+/** a plain beat count -> seconds, on the nearest frame */
+export const RB = (n) => Math.round(n * BEAT * 30) / 30;
+/** beat number of the running order -> seconds (after any moves), on the nearest frame so a cut is never late */
+export const B = (n) => RB(moved(n));
 /** added to output file names when the tempo is not the usual one, e.g. "-139.08bpm" */
-export const TAG = BPM === 150 ? '' : `-${BPM}bpm`;
+export const TAG = (BPM === 150 ? '' : `-${BPM}bpm`) + (LAYOUT ? `-${LAYOUT}` : '');
 export const BAR = BEAT * 4;
 export const BARS = 16;
 export const DURATION = Math.round(BAR * BARS * 30) / 30;      // 25.6 s. The video loops.
@@ -119,7 +130,7 @@ export const STAMPS = [
   { b: 54, len: 2, text: 'MACH 4', style: 'yellow', at: [150, 1230] },
   { b: 59, len: 1, text: 'LOCKED', style: 'cyan', at: [150, 330] },
   { b: 60, len: 1.5, text: 'HIT', style: 'white', at: [330, 1230] },
-].map((s) => ({ ...s, t: B(s.b), dur: B(s.len) }));
+].map((s) => ({ ...s, t: B(s.b), dur: B(s.b + s.len) - B(s.b) })).filter((s) => s.dur > 0.05);
 
 // ---- Banners: a slanted strip under the top bar that names what we are looking at ----
 export const BANNERS = [
@@ -174,13 +185,15 @@ export const BIG = [0, 20, 36, 40, 60].map(B);
 /** [time, strength 0..1]: zoom punch and shake. Built from the beats; half-beats in the busiest bars. */
 export const HITS = (() => {
   const list = [];
+  // slow motion holds its breath: [from, to) in running-order beats
+  const QUIET = [[17, 20], [35, 36], [39, 40], [59, 60], [42, 44]].map(([x, y]) => [B(x), B(y)]);
   for (let b = 0; b < 64; b++) {
-    const t = B(b);
-    const big = BIG.includes(t);
-    const quiet = (b >= 17 && b < 20) || (b >= 35 && b < 36) || b === 39 || b === 59 || (b >= 42 && b < 44);   // slow motion holds its breath
+    const t = RB(b);
+    const big = BIG.some((x) => Math.abs(x - t) < 0.01);
+    const quiet = QUIET.some(([x, y]) => t >= x - 0.01 && t < y - 0.01);
     list.push([t, big ? 1 : quiet ? 0.18 : b % 2 === 0 ? 0.7 : 0.45]);
   }
-  for (const b of [8.5, 10.5, 12.5, 14.5, 22.5, 23.5, 28.5, 29.5, 30.5, 31.5, 32.5, 33.5, 44.5, 46.5, 48.5, 50.5, 52.5, 53.5, 54.5, 55.5, 56.5]) list.push([B(b), 0.32]);
+  for (const b of [8.5, 10.5, 12.5, 14.5, 22.5, 23.5, 28.5, 29.5, 30.5, 31.5, 32.5, 33.5, 44.5, 46.5, 48.5, 50.5, 52.5, 53.5, 54.5, 55.5, 56.5]) { const t = B(b); if (!list.some((h) => Math.abs(h[0] - t) < 0.05)) list.push([t, 0.32]); }
   return list.sort((a, b) => a[0] - b[0]);
 })();
 /** Colour-split glitch bursts: [time, length]. */
