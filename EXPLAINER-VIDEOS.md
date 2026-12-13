@@ -174,6 +174,10 @@ A 40-second final render takes about a minute and a half.
   on every cut. Keep patterns regular and in key.
 - **The sound encoder can overshoot** on hard drum hits: the render now leaves headroom and uses 256k AAC.
   Measure the peak of the finished mp4, not only the wav.
+- **The flicker mistake happened again, on a wall**: the pictures on the decision room's video wall were
+  flat boxes at the same depth and fought over pixels as the camera moved. The person spotted it at once.
+  The rule is not only for floors: anything flat on top of anything flat needs a gap. Check consecutive
+  frames (not every 12th) of every moving shot that shows layered flat things.
 - **Series endings**: parts end on a "PART N COMING SOON" card (no dates) and cut back to the opening.
 
 ## Learned on the F-22 hard edit

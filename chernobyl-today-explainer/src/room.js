@@ -23,7 +23,10 @@ export function buildDecisionRoom() {
   // ---- the video wall: a big map in the middle, feeds and charts either side ----
   const sx0 = -8.4, sy0 = 1.5, sw = 16.8, sh = 3.9, sz = -D / 2 + 0.06;
   k.add(PAL.outline, blk(sx0 - 0.2, sx0 + sw + 0.2, sy0 - 0.2, sy0 + sh + 0.2, sz - 0.05, sz));
-  const scr = (c, x0, x1, y0, y1, name, e = 0.6) => k.add(c, blk(sx0 + x0, sx0 + x1, sy0 + y0, sy0 + y1, sz, sz + 0.04), { emissive: e }, name);
+  // Every picture on the wall sits a few centimetres in front of the one behind it. (Two flat things at
+  // exactly the same depth fight over the same pixels and flicker when the camera moves.)
+  const LAYER = { land: 1, site: 4, plume: 2, plume2: 3, rec: 2, feedGlow: 2, barsR: 2, barsY: 2, barsG: 2, rowsA: 2, rowsR: 2, rowsG: 2 };
+  const scr = (c, x0, x1, y0, y1, name, e = 0.6) => k.add(c, blk(sx0 + x0, sx0 + x1, sy0 + y0, sy0 + y1, sz, sz + 0.04 + (LAYER[name] ?? 0) * 0.03), { emissive: e }, name);
   scr(0x16304a, 5.0, 11.8, 0.1, 3.8, 'map', 0.5);                                           // the map
   for (let i = 0; i < 16; i++) scr(0x27506e, 5.3 + r() * 5.6, 5.3 + r() * 5.6 + 0.5 + r(), 0.4 + r() * 3, 0.4 + r() * 3 + 0.3 + r() * 0.5, 'land', 0.55);
   scr(PAL.hot, 8.1, 8.5, 2.0, 2.4, 'site', 0.95);                                           // the plant
