@@ -35,6 +35,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `smartphone-explainer/` | What happens when you tap? | The "hype" one: 150 BPM, neon, whip pans. |
 | `red-team-explainer/` | Hired to break in (a red team's job) | Newest. People, buildings, night vision, a real-looking terminal. **Copy from this one.** |
 | `scp-foundation-explainer/` | Who gives the orders? (SCP Foundation chain of command) | 2:12 long. 26 characters from one `buildPerson(look)`, hero shots, a running order list that drives picture and music. CC BY-SA 3.0 (see its README). |
+| `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
 Each project folder is self-contained and has its own README with a story table.
@@ -133,6 +134,25 @@ A 40-second final render takes about a minute and a half.
 - **Material under a share-alike licence** (the SCP Wiki is CC BY-SA 3.0): credit card in the
   video, credit line for the caption, licence in the README, and tag anything that is fan lore
   rather than from the source.
+
+## What the first Instagram numbers showed
+
+The account is live (a "Reel creator" professional account) and the robot vacuum and red
+team videos are posted. Early figures, from small samples (under 100 views each):
+
+- **The first 3 to 4 seconds decide everything.** The vacuum video opens with a few seconds
+  at normal speed before its title lands, and about half its viewers swiped away in that
+  time. Only a few percent reached the end of 40 seconds.
+- **The red team video, whose title is on screen inside the first second, had a skip rate of
+  about 23%** (roughly three in four stayed past the opening).
+- So: put the most striking shot **and** the title in the very first second. No slow build-up.
+- The middle of the vacuum video lost people slowly and steadily, with no cliff, so the
+  numbered-chapter structure holds up for those who stay.
+- Shorter is safer. A long video is fine for a topic with fans, but plan it so parts can
+  also be posted as separate short reels.
+- Captions that worked as a pattern: a one-line hook, a numbered list of what the video
+  shows, a question to invite comments, "Made with AI.", then about ten hashtags. The person
+  ticks Instagram's AI label when posting.
 
 ## Checks before sending a video
 
