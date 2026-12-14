@@ -22,7 +22,7 @@ const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '-
 const page = await browser.newPage();
 page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GPU stall')) console.log('[page]', m.text()); });
 page.on('pageerror', (e) => console.log('[page error]', e.message));
-await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
+await page.goto(`http://127.0.0.1:${server.address().port}/index.html${process.env.DEBUG ? '?debug' : ''}`);
 await page.waitForFunction(() => window.ready === true, null, { timeout: 30000 });
 const png = (d) => Buffer.from(d.slice(d.indexOf(',') + 1), 'base64');
 
