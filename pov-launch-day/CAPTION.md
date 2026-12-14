@@ -15,7 +15,7 @@ POV series #1. Follow for #2.
 
 Made with AI.
 
-#povlaunch #pov #rocketlaunch #astronaut #space #spaceflight #rocket #cockpit #3danimation #reels
+#pov #rocketlaunch #astronaut #space #3danimation
 
 ---
 

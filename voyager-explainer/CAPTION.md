@@ -21,7 +21,7 @@ If you could add one sound of Earth to the record today, what would it be?
 
 Made with AI.
 
-#voyager1 #voyager #space #nasa #goldenrecord #deepspace #astronomy #pixelart #science #explained
+#voyager1 #space #nasa #deepspace #astronomy
 
 ## Posting notes
 

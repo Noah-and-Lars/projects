@@ -18,7 +18,7 @@ Which part should get its own video: the engine, the cockpit or the missile?
 
 Made with AI.
 
-#f22 #f22raptor #fighterjet #aviation #howitworks #jetengine #afterburner #pixelart #engineering #explained #edit
+#machinesatfullpower #f22raptor #fighterjet #aviation #howitworks
 
 ## Posting notes
 

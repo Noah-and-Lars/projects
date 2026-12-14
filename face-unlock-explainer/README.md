@@ -94,7 +94,7 @@ writes 17 model sheets to `out/sheets/` and joins them six to a page (`check-1.p
 >
 > Made with AI.
 >
-> #faceid #faceunlock #howitworks #smartphone #tech #3dscanning #infrared #explained #pixelart #didyouknow
+> #faceid #howitworks #smartphone #tech #didyouknow
 
 The 30,000 figure is for phones with 3D face unlock (see Facts). Tick Instagram's AI label when posting.
 

@@ -20,7 +20,7 @@ What's your guess for its top speed? 👇
 
 Made with AI.
 
-#machinesatfullpower #racecar #motorsport #pitstop #downforce #howitworks #engineering #pixelart #hardedit #cars
+#machinesatfullpower #racecar #motorsport #pitstop #howitworks
 
 ## Posting notes
 

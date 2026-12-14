@@ -65,7 +65,7 @@ lid has only lines, a coloured stripe and a barcode.
 >
 > Made with AI.
 >
-> #harddrive #hdd #howitworks #computer #tech #engineering #explained #pixelart #stem #didyouknow
+> #harddrive #howitworks #tech #pixelart #didyouknow
 
 ## Set-up (Mac)
 

@@ -66,7 +66,7 @@ little town have no names.
 >
 > Made with AI.
 >
-> #contactless #tapandpay #howitworks #nfc #payments #tech #engineering #explained #pixelart #didyouknow
+> #contactless #howitworks #nfc #tech #didyouknow
 
 ## Where things live
 

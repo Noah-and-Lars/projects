@@ -46,7 +46,7 @@ The oven, the kitchen and the meal are generic; no real brand is shown.
 >
 > Made with AI.
 >
-> #microwave #howitworks #science #physics #engineering #explained #pixelart #stem #sciencefacts #didyouknow
+> #microwave #howitworks #science #pixelart #didyouknow
 
 ## Set-up (Mac)
 

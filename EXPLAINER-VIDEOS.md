@@ -462,7 +462,7 @@ team videos are posted. Early figures, from small samples (under 100 views each)
 - Shorter is safer. A long video is fine for a topic with fans, but plan it so parts can
   also be posted as separate short reels.
 - Captions that worked as a pattern: a one-line hook, a numbered list of what the video
-  shows, a question to invite comments, "Made with AI.", then about ten hashtags. The person
+  shows, a question to invite comments, "Made with AI.", then **at most 5 hashtags** (Instagram now allows only 5; mix 1 series tag, 2 topic tags, 2 broad ones). The person
   ticks Instagram's AI label when posting.
 
 ### F-22 hard edit numbers (first hours)
