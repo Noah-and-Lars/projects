@@ -1,27 +1,26 @@
 # How does a hard drive work? (explainer video)
 
-A 40 second vertical video (1080x1920, 30 fps) in the series' pixel-art look, made entirely
-by code. Same recipe as the microwave video: real speed, slow right down, four numbered
-questions, all the parts named, then back up to speed into the opening shot so it loops.
+A 25 second vertical video (1080x1920, 30 fps) in the series' pixel-art look, made entirely
+by code. A shortened version of the microwave recipe: real speed, slow down while moving in,
+three numbered steps, then back up to speed into the opening shot so it loops.
 The title is on screen inside the first second.
 
 **Status: checkpoint 1 (plan and model sheets).** No timing, words or music yet.
 
-## Story (plan)
+## Story (plan, cut to about 25 s)
+
+The person asked for a shorter video ("people leave like halfway through"), so the plan is
+about 25 seconds with fewer, punchier words on screen.
 
 | Time | What happens |
 | --- | --- |
-| 0-3 s | Real speed: an opened drive on a desk, disk spinning, arm flicking across. Title "HOW DOES A HARD DRIVE WORK?" and a hook line in the first second. |
-| 3-6 s | Time slows right down; the camera dives toward the head. |
-| 6-13 s | 1 What spins? Three mirror-smooth disks (platters) coated in a magnetic layer, on a motor in the middle: 7,200 turns a minute (120 a second). The edge passes under the head at about 120 km/h. |
-| 13-20 s | 2 What reads it? The arm and its heads (one on each side of every disk), swung by a coil between two strong magnets. It jumps across the disk in about a hundredth of a second. |
-| 20-28 s | 3 How close does it fly? The centrepiece. The head floats on a cushion of air about 3 nanometres up. Zoom out: a smoke speck is a rock, a dust speck a boulder, a hair a giant log. |
-| 28-34 s | 4 Where's the data? The magnetic layer from above: rows of tiny magnets pointing up or down = 1s and 0s. The head flips them to write and senses them to read. |
-| 34-38 s | All the parts named in order (tracker fills). |
-| 38-40 s | Back to real speed, the arm parks on its ramp, hard cut back to the first shot. |
+| 0-2 s | Hook, already moving: the opened drive on the desk, disk spinning, arm flicking across. Title "HOW DOES A HARD DRIVE WORK?" and a hook line in the first second. |
+| 2-8 s | 1 Spin + read: slowing down while the camera moves in. The disks turn 120 times a second; the arm jumps across in about a hundredth of a second (a coil between magnets swings it). |
+| 8-16 s | 2 The centrepiece, in slow motion: the head floats about 3 nanometres up. Zoom out: a dust speck is a boulder, a hair a giant log. |
+| 16-22 s | 3 The data: tiny magnets pointing up or down = 1s and 0s; the head flips them to write. |
+| 22-25 s | Back to real speed with a quick flash of the parts' names, the arm parks, loop to the first shot. |
 
-Comment prompt idea: "OLD DRIVE OR SSD?" with a drawn arrow pointing down.
-Possible extra if it fits: why you must never knock a running drive (the head hits the disk: a "head crash").
+Comment prompt: "OLD DRIVE OR SSD?" with a drawn arrow pointing down.
 
 ## Facts (typical, rounded; checked)
 

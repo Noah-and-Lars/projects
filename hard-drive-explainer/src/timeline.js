@@ -6,7 +6,7 @@ export const FPS = 30;
 export const BPM = 120;
 export const BEAT = 60 / BPM;
 export const BAR = BEAT * 4;
-export const DURATION = 40;
+export const DURATION = 25;
 export const W = 1080, H = 1920;
 export const LOW_W = 270, LOW_H = 480;
 
