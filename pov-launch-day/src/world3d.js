@@ -39,7 +39,66 @@ const stand = (w, h, d, hex, x, z, parent) => ob(w, h, d, hex, x, h / 2, z, pare
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 function beam(a, b, t, hex, parent) { const m = new THREE.Mesh(G, Mt(hex)); const d = b.clone().sub(a); m.scale.set(t, t, d.length()); m.position.copy(a).add(b).multiplyScalar(0.5); m.lookAt(b.clone()); parent.add(m); return m; }
 
-// a cloud: a heap of white blocks, flat underneath; s = size in metres
+
+// ---- noise and the land's shape ----
+function vn2(x, z) { const xi = Math.floor(x), zi = Math.floor(z), fx = x - xi, fz = z - zi, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+  const h = (a, b) => hash(a * 157.31 + b * 311.7); return lerp(lerp(h(xi, zi), h(xi + 1, zi), u), lerp(h(xi, zi + 1), h(xi + 1, zi + 1), u), v); }
+const fbm = (x, z) => 0.55 * vn2(x, z) + 0.3 * vn2(x * 2.1 + 5, z * 2.1) + 0.15 * vn2(x * 4.3 + 9, z * 4.3);
+export const coastZ = (x) => -7000 + 1500 * (fbm(x / 6000, 3.7) - 0.5) * 2 + 500 * (vn2(x / 1500, 8) - 0.5);
+const inRect = (x, z, x0, x1, z0, z1, m) => Math.min(seg(x, x0 - m, x0), 1 - seg(x, x1, x1 + m), seg(z, z0 - m, z0), 1 - seg(z, z1, z1 + m));
+// height of the land in metres (sea floor below 0 off the coast; flat round the pad, the hangars and the town)
+export function landH(x, z) {
+  const d = Math.hypot(x, z + 300);
+  let amp = 95 * ease(seg(d, 2600, 9000));
+  amp *= 1 - inRect(x, z, -2900, -400, -6100, -4900, 500);
+  let h = amp * (fbm(x / 2600, z / 2600) - 0.35) * 1.6 + 6 * (fbm(x / 400, z / 400) - 0.5) * ease(seg(d, 1500, 3000));
+  const c = coastZ(x);
+  h = lerp(h, -12, ease(seg(z, c + 150, c - 250)));                     // down under the sea past the coast
+  return h;
+}
+
+// ---- a cumulus cloud as faceted round puffs: a flat base, a heaped dome ----
+const PUFF = new THREE.IcosahedronGeometry(1, 1);
+function cloudPuffs(seed, s) {
+  const out = [];
+  const n = 9 + Math.floor(hash(seed * 3.3) * 9);
+  for (let k = 0; k < n; k++) {
+    const u = hash(seed * 13 + k * 1.7) - 0.5, v = hash(seed * 5 + k * 2.3) - 0.5;
+    const dome = Math.cos(u * Math.PI) * Math.cos(v * 2.4);
+    const r = (0.16 + 0.22 * dome + hash(seed * 7 + k) * 0.08) * s;
+    out.push({ x: u * s * 1.1, y: r * 0.45 + dome * 0.32 * s * hash(seed + k * 2.9), z: v * s * 0.8, sx: r * 1.15, sy: r * 0.85, sz: r, c: k % 4 ? 0 : 1 });
+  }
+  for (let k = 0; k < 4; k++) out.push({ x: (k / 3 - 0.5) * s * 0.9, y: 0.06 * s, z: (hash(seed + k) - 0.5) * s * 0.4, sx: 0.32 * s, sy: 0.09 * s, sz: 0.28 * s, c: 2 });   // shaded flat base
+  return out;
+}
+const CLOUD_COL = [new THREE.Color('#f6f8fb'), new THREE.Color('#e1e8f0'), new THREE.Color('#b9c6d4')];
+// many clouds in one instanced mesh: list of { x, y, z, s, seed, rot }
+function cloudField(list, emissive = '#5c6a7a') {
+  const parts = list.flatMap((c) => cloudPuffs(c.seed, c.s).map((p) => ({ p, c })));
+  const mat = new THREE.MeshLambertMaterial({ flatShading: true, emissive: new THREE.Color(emissive), side: THREE.DoubleSide });
+  const im = new THREE.InstancedMesh(PUFF, mat, parts.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  parts.forEach(({ p, c }, i) => {
+    const a = c.rot ?? hash(c.seed) * 6.28, ca = Math.cos(a), sa = Math.sin(a);
+    q.setFromEuler(e.set(hash(i) * 0.6, hash(i * 3) * 6.28, hash(i * 5) * 0.6));
+    m.compose(V(c.x + p.x * ca - p.z * sa, c.y + p.y, c.z + p.x * sa + p.z * ca), q, V(p.sx, p.sy, p.sz));
+    im.setMatrixAt(i, m); im.setColorAt(i, CLOUD_COL[p.c]);
+  });
+  return im;
+}
+// a road that follows the land: a ribbon through points [x, z]
+function road(pts, w, hex, parent, lift = 0.6) {
+  const pos = [], idx = [];
+  const P = []; for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 40)); for (let k = 0; k < n; k++) P.push([lerp(x0, x1, k / n), lerp(z0, z1, k / n)]); } P.push(pts[pts.length - 1]);
+  P.forEach(([x, z], i) => { const [xa, za] = P[Math.max(0, i - 1)], [xb, zb] = P[Math.min(P.length - 1, i + 1)]; const dx = xb - xa, dz = zb - za, l = Math.hypot(dx, dz) || 1, nx = -dz / l * w / 2, nz = dx / l * w / 2;
+    pos.push(x + nx, landH(x + nx, z + nz) + lift, z + nz, x - nx, landH(x - nx, z - nz) + lift, z - nz); if (i) { const b = (i - 1) * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, Mt(hex, { side: THREE.DoubleSide })); parent.add(m); return m;
+}
+
+// a small cloud of puffs as its own group (for steam that moves)
+function cloudGroup(parent, seed, s) { const g = new THREE.Group(); g.add(cloudField([{ x: 0, y: 0, z: 0, s, seed }], '#707b88')); parent.add(g); return g; }
+// (old) a cloud: a heap of white blocks, flat underneath; s = size in metres
 function cloud(parent, seed, s, x, y, z) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = hash(seed) * 6.28; parent.add(g);
   const n = 10 + Math.floor(hash(seed * 3.3) * 8);
@@ -54,16 +113,15 @@ function cloud(parent, seed, s, x, y, z) {
 }
 
 function earthTexture() {
-  const W = 1024, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  const W = 2048, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
   const n2 = (x, y, s, o = 0) => { x += o; const xi = Math.floor(x / s), yi = Math.floor(y / s), fx = x / s - xi, fy = y / s - yi; const h = (a, b) => hash(((a % (W / s)) + W / s) % (W / s) * 57.1 + b * 13.7 + s); const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy); return lerp(lerp(h(xi, yi), h(xi + 1, yi), u), lerp(h(xi, yi + 1), h(xi + 1, yi + 1), u), v); };
   for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
-    const land = 0.55 * n2(x, y, 64) + 0.3 * n2(x, y, 16) + 0.15 * n2(x, y, 6);
+    const land = 0.5 * n2(x, y, 128) + 0.3 * n2(x, y, 32) + 0.2 * n2(x, y, 8);
     const swirl = 0.6 * n2(x + 7 * Math.sin(y / 9), y, 24, 400) + 0.4 * n2(x, y * 1.5, 8, 900);
-    let col = land > 0.53 ? (land > 0.66 ? '#8d7c52' : land > 0.58 ? '#4d7838' : '#b9ad74') : (land > 0.49 ? '#2f78b8' : '#1d4f94');
-    if (swirl > 0.6) col = swirl > 0.67 ? '#f5f8fc' : '#cfdcec';
+    let col = land > 0.53 ? (land > 0.67 ? '#8d7c52' : land > 0.62 ? '#6a7a44' : land > 0.56 ? '#4d7838' : '#b9ad74') : (land > 0.5 ? '#3583c0' : land > 0.42 ? '#24609f' : '#1b4a8a');
     c.fillStyle = col; c.fillRect(x, y, 2, 2);
   }
-  const t = new THREE.CanvasTexture(cv); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.wrapS = THREE.RepeatWrapping; return t;
+  const t = new THREE.CanvasTexture(cv); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.wrapS = THREE.RepeatWrapping; return t;
 }
 
 export function buildWorld(scene, camera) {
@@ -91,18 +149,54 @@ export function buildWorld(scene, camera) {
 
   // ---- the ground round the pad (flat, true scale) ----
   const ground = new THREE.Group(); W.add(ground);
-  ob(120000, 1, 60000, '#5c8244', 0, -0.5, 24000, ground);                        // land behind and round the pad
-  ob(120000, 1, 9000, '#5c8244', 0, -0.5, -2500, ground);
-  ob(120000, 1, 200000, '#2766a6', 0, -0.6, -107000, ground);                     // sea from 7 km downrange
-  ob(120000, 1.2, 300, '#d8c68e', 0, -0.2, -7100, ground);                        // beach
-  for (let i = 0; i < 60; i++) ob(300 + hash(i) * 1200, 1.3, 14, '#4b88c4', (hash(i * 2) - 0.5) * 40000, -0.1, -7400 - hash(i * 3) * 30000, ground);
-  for (let i = 0; i < 160; i++) ob(60 + hash(i) * 600, 1.5, 50 + hash(i * 3) * 500, ['#6e9550', '#527a3c', '#82a35b', '#3e6530'][i % 4], (hash(i * 5) - 0.5) * 16000, 0, 3000 - hash(i * 7) * 9800, ground);
-  for (let i = 0; i < 120; i++) stand(25 + hash(i * 9) * 70, 12 + hash(i * 4) * 10, 25 + hash(i) * 60, '#2e5227', (hash(i * 11) - 0.5) * 9000, 2500 - hash(i * 13) * 9000, ground);
-  // roads and markings
-  ob(16, 2, 9000, '#8b8b87', 60, 0, -2800, ground); ob(14000, 2, 14, '#8b8b87', 0, 0, -1500, ground);
-  ob(16000, 2, 14, '#8b8b87', 0, 0, -6200, ground); ob(14, 2, 6000, '#8b8b87', -1100, 0, -3000, ground);
-  ob(14, 2, 5000, '#8b8b87', 1600, 0, 1000, ground);
-  for (let i = 0; i < 40; i++) ob(3, 2.2, 20, '#e6e2cc', 60, 0.2, -250 - i * 170, ground);
+  // far fill out to the horizon (land behind, sea ahead), just under the detailed land
+  ob(300000, 1, 150000, '#557a40', 0, -14, 87000, ground);
+  ob(300000, 1, 300000, '#2766a6', 0, -2, -160000, ground);
+  // the detailed land: 40 x 26 km of rolling ground, each triangle one flat colour (fields, woods, sand, rock)
+  {
+    const X0 = -20000, X1 = 20000, Z0 = -14000, Z1 = 12000, NX = 260, NZ = 170;
+    const g = new THREE.PlaneGeometry(X1 - X0, Z1 - Z0, NX, NZ); g.rotateX(-Math.PI / 2); g.translate((X0 + X1) / 2, 0, (Z0 + Z1) / 2);
+    const pa = g.attributes.position; for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), z = pa.getZ(i); pa.setY(i, landH(x, z)); }
+    const ng = g.toNonIndexed(); const P = ng.attributes.position, cols = [];
+    const FIELD = ['#6f9a4e', '#86a85a', '#5b8741', '#9fae62', '#7a9447', '#a9a06a'].map((c) => new THREE.Color(c));
+    for (let i = 0; i < P.count; i += 3) {
+      const x = (P.getX(i) + P.getX(i + 1) + P.getX(i + 2)) / 3, z = (P.getZ(i) + P.getZ(i + 1) + P.getZ(i + 2)) / 3, y = (P.getY(i) + P.getY(i + 1) + P.getY(i + 2)) / 3;
+      const c = coastZ(x), wood = fbm(x / 900 + 3, z / 900) > 0.58;
+      let col;
+      if (z < c + 120 && z > c - 160) col = new THREE.Color('#dccb92');                       // beach
+      else if (y > 55) col = new THREE.Color(y > 75 ? '#8e8a78' : '#6c7a4e');                   // hill tops
+      else if (wood) col = new THREE.Color(hash(Math.floor(x / 60) * 7 + Math.floor(z / 60)) > 0.5 ? '#355f2c' : '#2f5627');
+      else col = FIELD[Math.floor(hash(Math.floor(x / 420) * 13.1 + Math.floor(z / 300) * 7.7) * FIELD.length)];
+      for (let k = 0; k < 3; k++) cols.push(col.r, col.g, col.b);
+    }
+    ng.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); ng.computeVertexNormals();
+    const land = new THREE.Mesh(ng, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, color: new THREE.Color('#9a9a9a') })); ground.add(land);
+    // the sea: a big low-poly swell that catches the light
+    const sg2 = new THREE.PlaneGeometry(40000, 30000, 160, 120); sg2.rotateX(-Math.PI / 2); sg2.translate(0, 0, -21000);
+    const sp2 = sg2.attributes.position; for (let i = 0; i < sp2.count; i++) sp2.setY(i, 1.4 * Math.sin(sp2.getX(i) / 37 + sp2.getZ(i) / 53) + 1.0 * vn2(sp2.getX(i) / 90, sp2.getZ(i) / 90) - 0.5);
+    sg2.computeVertexNormals();
+    ground.add(new THREE.Mesh(sg2, new THREE.MeshLambertMaterial({ color: new THREE.Color('#215a92'), flatShading: true, emissive: new THREE.Color('#06142a') })));
+    // white surf along the beach
+    const surf = []; for (let x = -20000; x <= 20000; x += 120) surf.push([x, coastZ(x) - 190]);
+    road(surf, 22, '#e8f0f4', ground, 0.4);
+    // woods: thousands of low-poly trees where the land is wooded
+    const trees = []; for (let i = 0; i < 26000 && trees.length < 9000; i++) {
+      const x = (hash(i * 1.13) - 0.5) * 22000, z = 9000 - hash(i * 2.71) * 15500;
+      if (fbm(x / 900 + 3, z / 900) < 0.6 || z < coastZ(x) + 250 || Math.hypot(x, z) < 700 || inRect(x, z, -2900, -400, -6100, -4900, 100) > 0) continue;
+      trees.push([x, z, 0.7 + hash(i * 5) * 0.8]);
+    }
+    const tg = new THREE.ConeGeometry(5, 16, 6); tg.translate(0, 8, 0);
+    const tm = new THREE.InstancedMesh(tg, new THREE.MeshLambertMaterial({ flatShading: true, color: new THREE.Color('#9a9a9a') }), trees.length);
+    const mm = new THREE.Matrix4(), tc = [new THREE.Color('#2d5a28'), new THREE.Color('#3b6b2f'), new THREE.Color('#24491f')];
+    trees.forEach(([x, z, k], i) => { mm.makeScale(k, k * (0.8 + hash(i) * 0.6), k); mm.setPosition(x, landH(x, z) - 0.5, z); tm.setMatrixAt(i, mm); tm.setColorAt(i, tc[i % 3]); });
+    ground.add(tm);
+  }
+  // roads that follow the land
+  road([[60, -300], [60, -2000], [200, -3500], [-300, -5000], [-1200, -5600], [-2400, -5500]], 14, '#7f7f7b', ground);
+  road([[-8000, -1500], [-2000, -1520], [0, -1500], [3000, -1450], [9000, -1700]], 12, '#7f7f7b', ground);
+  road([[-9000, -6000], [-5000, -5900], [-2900, -5800], [0, -6100], [4000, -6300], [9000, -6000]], 12, '#7f7f7b', ground);
+  road([[1500, -1450], [1600, 1500], [2500, 5000], [2300, 9000]], 11, '#7f7f7b', ground);
+  road([[60, -300], [60, -2000]], 2, '#e6e2cc', ground, 0.8);
   // the pad: concrete apron, flame trench, lightning masts, water tower, spherical tanks, a crawler way
   ob(380, 2, 380, '#bdbab1', 0, 0.3, 0, ground); ob(30, 3, 300, '#4f4c48', 0, 0.5, 120, ground);
   ob(40, 2.4, 1400, '#a7a49b', 0, 0.2, 900, ground);
@@ -113,10 +207,14 @@ export function buildWorld(scene, camera) {
   // buildings: a big assembly hall, hangars, a town by the coast
   stand(150, 140, 200, '#dcdad2', 420, -2300, ground); ob(151, 26, 201, '#3d6fa6', 420, 104, -2300, ground);
   for (let i = 0; i < 6; i++) { stand(80, 22, 55, '#b8c0c8', 1000 + i * 120, -1300, ground); ob(82, 4, 57, '#8e9aa6', 1000 + i * 120, 24, -1300, ground); }
-  for (let i = 0; i < 90; i++) {
-    const x = -2600 + (i % 15) * 130 + hash(i) * 50, z = -5200 - Math.floor(i / 15) * 150 + hash(i * 3) * 60;
-    stand(35 + hash(i * 5) * 55, 8 + hash(i * 7) * (i % 11 ? 20 : 70), 30 + hash(i * 9) * 50, ['#e4ddd0', '#c9c3b6', '#a9b4bf', '#d9c9b0', '#b46a50'][i % 5], x, z, ground);
+  const roof = new THREE.ConeGeometry(0.75, 1, 4); roof.rotateY(Math.PI / 4);
+  for (let i = 0; i < 140; i++) {
+    const x = -2750 + (i % 14) * 160 + hash(i) * 60, z = -5050 - Math.floor(i / 14) * 105 + hash(i * 3) * 40;
+    const tall = i % 13 === 0, w = 22 + hash(i * 5) * 30, d = 18 + hash(i * 9) * 26, h = tall ? 40 + hash(i) * 50 : 7 + hash(i * 7) * 8;
+    stand(w, h, d, ['#e8e1d2', '#d6cdbd', '#c3ccd4', '#e2d2b4'][i % 4], x, z, ground);
+    if (!tall) { const r = new THREE.Mesh(roof, Mt(['#a4553d', '#8c4a3a', '#6d6f75'][i % 3])); r.scale.set(w * 1.45, 6 + hash(i) * 3, d * 1.45); r.position.set(x, h + r.scale.y / 2, z); ground.add(r); }
   }
+
 
   // ---- the launch tower, right beside the cabin: lattice, gantry arms reaching to us, cables, lights ----
   const tw = 6, th = 80, red = '#b5482c', redLo = '#7d3020';
@@ -143,16 +241,15 @@ export function buildWorld(scene, camera) {
 
   // steam and smoke rolling out from the pad
   const steam = [];
-  for (let i = 0; i < 30; i++) steam.push({ g: cloud(ground, 300 + i, 12 + hash(i) * 18, 0, 0, 0), a: (hash(i * 3) - 0.5) * 3.4 - Math.PI / 2, r0: 30 + hash(i * 5) * 50, sp: 8 + hash(i * 7) * 14 });
+  for (let i = 0; i < 30; i++) steam.push({ g: cloudGroup(ground, 300 + i, 14 + hash(i) * 20), a: (hash(i * 3) - 0.5) * 3.4 - Math.PI / 2, r0: 30 + hash(i * 5) * 50, sp: 8 + hash(i * 7) * 14 });
 
   // ---- the cloud layer: volumes on and around our path that we fly into, and a wide deck ----
   const clouds = new THREE.Group(); W.add(clouds);
   const path = (h) => -0.45 * h * clamp((h - 300) / 4000);                     // rough downrange at a height (for placing clouds on the path)
-  for (let i = 0; i < 7; i++) { const h = 1850 + i * 120 + hash(i) * 60; cloud(clouds, 40 + i, 260 + hash(i * 3) * 220, (hash(i * 5) - 0.5) * 140, h, path(h) + (hash(i * 7) - 0.5) * 120); }
-  for (let i = 0; i < 260; i++) {
-    const a = hash(i * 3.7) * 6.283, r = 300 + Math.pow(hash(i * 1.9), 0.8) * 26000;
-    cloud(clouds, 500 + i, 300 + hash(i * 2.2) * 900, Math.cos(a) * r, 1800 + hash(i * 4.1) * 700, Math.sin(a) * r - 1500);
-  }
+  const field = [];
+  for (let i = 0; i < 7; i++) { const h = 1850 + i * 120 + hash(i) * 60; field.push({ x: (hash(i * 5) - 0.5) * 140, y: h, z: path(h) + (hash(i * 7) - 0.5) * 120, s: 300 + hash(i * 3) * 250, seed: 40 + i }); }
+  for (let i = 0; i < 420; i++) { const a = hash(i * 3.7) * 6.283, r = 350 + Math.pow(hash(i * 1.9), 0.8) * 30000; field.push({ x: Math.cos(a) * r, y: 1800 + hash(i * 4.1) * 600, z: Math.sin(a) * r - 1500, s: 300 + hash(i * 2.2) * 1100, seed: 500 + i }); }
+  clouds.add(cloudField(field));
 
   // ---- the Earth: a cap of a sphere of true radius, with sea, land and cloud systems, and the air glowing at the edge ----
   const earth = new THREE.Group(); W.add(earth); earth.position.set(0, -R_EARTH - 40, 0);
@@ -166,7 +263,24 @@ export function buildWorld(scene, camera) {
     fragmentShader: 'uniform vec3 glowCol; varying vec3 vN; varying vec3 vV; void main(){ float f = 1.0 - abs(dot(vN, vV)); gl_FragColor = vec4(glowCol * pow(f, 14.0) * 0.9, 1.0); }',
   }));
   earth.add(atm);
+  // cloud systems on the Earth: thousands of flattened puffs in swirling bands, sitting above the surface
+  {
+    const list = [];
+    for (let i = 0; i < 9000 && list.length < 2600; i++) {
+      const th = 0.01 + Math.sqrt(hash(i * 1.7)) * 0.33, ph = hash(i * 3.1) * 6.283;
+      const band = vn2(Math.cos(ph) * th * 40 + Math.sin(th * 30) * 2, Math.sin(ph) * th * 40);
+      if (band < 0.55) continue;
+      const n = V(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph));
+      list.push({ n, s: 4000 + hash(i * 5) * 9000 * (band - 0.4) * 2, i });
+    }
+    const im = new THREE.InstancedMesh(PUFF, new THREE.MeshLambertMaterial({ flatShading: true, emissive: new THREE.Color('#3a4656') }), list.length);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion();
+    list.forEach(({ n, s, i }, j) => { q.setFromUnitVectors(V(0, 1, 0), n); m.compose(n.clone().multiplyScalar(R_EARTH + 2500), q, V(s, s * 0.22, s * (0.6 + hash(i) * 0.6))); im.setMatrixAt(j, m); im.setColorAt(j, CLOUD_COL[i % 3 === 0 ? 1 : 0]); });
+    earth.add(im);
+  }
 
+  scene.fog = new THREE.FogExp2(0xb4daf4, 0.00003);
+  starM.fog = false; sunDisc.material.fog = false;
   const inv = new THREE.Matrix4(), rot = new THREE.Quaternion(), tmp = new THREE.Vector3();
   const skyAt = (alt) => {   // zenith and horizon colours by altitude (km)
     const k = clamp(alt / 26);
@@ -180,6 +294,7 @@ export function buildWorld(scene, camera) {
       pose.decompose(tmp, rot, new THREE.Vector3()); skyRot.quaternion.copy(rot).invert();
       const alt = (EYE + height(t)) / 1000, [zen, hor, below] = skyAt(alt);
       SU.zen.value.set(zen); SU.hor.value.set(hor); SU.below.value.set(below);
+      scene.fog.color.set(hor); scene.fog.density = 0.000045 / (1 + alt * alt * 0.5);
       SU.upW.value.set(0, 1, 0).applyQuaternion(skyRot.quaternion);
       SU.sun.value.copy(SUNW).applyQuaternion(skyRot.quaternion);
       SU.dip.value = Math.sqrt(2 * alt * 1000 / R_EARTH);                   // the horizon sinks as we climb
