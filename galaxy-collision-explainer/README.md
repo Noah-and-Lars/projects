@@ -10,7 +10,7 @@ payoff near the end, with the 2025 twist that it may never happen at all.
 
 | Time | Shows |
 | --- | --- |
-| 0-2.5 s | Andromeda filling the night sky over blocky wooded hills and a cabin, already growing. Title "THE MILKY WAY IS GOING TO CRASH" (0.07 s), big yellow hook plate "IT'S ALREADY ON ITS WAY" (0.62 s). No time given. |
+| 0-2.5 s | Andromeda filling the night sky over blocky wooded hills and a cabin, already growing. Title "A GIANT GALAXY IS HEADING FOR US" (0.07 s, "US" on the big red plate), big yellow hook plate "WILL IT HIT?" (0.62 s). No time given; the ending answers the question. |
 | 2.5-7.5 s | 1 HOW FAR, HOW FAST? Speed counter (km/h) while the camera pulls out from the Milky Way to show both galaxies at true distance. |
 | 7.5-13.75 s | 2 THE CRASH: "FAST FORWARD ???" - the simulation: first pass, tidal tails, falling back, one big galaxy. Two stars glide past each other with a gap counter: "ALMOST NONE COLLIDE". |
 | 13.75-18.75 s | 3 YOUR NIGHT SKY: the same hills, the sky changing ("??? YEARS LATER"). |

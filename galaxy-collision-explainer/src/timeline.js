@@ -42,10 +42,10 @@ export const FACTS_ = {
 // ---- Title (hook): on screen inside the first second. It never says WHEN. ----
 export const TITLE = {
   lines: [
-    { t: 0.07, text: 'THE MILKY WAY', kind: 'plain' },
-    { t: 0.3, text: 'IS GOING TO', kind: 'plain' },
-    { t: 0.45, text: 'CRASH', kind: 'plate' },
-    { t: 0.62, text: "IT'S ALREADY ON ITS WAY", kind: 'hook' },
+    { t: 0.07, text: 'A GIANT GALAXY', kind: 'plain' },
+    { t: 0.3, text: 'IS HEADING FOR', kind: 'plain' },
+    { t: 0.45, text: 'US', kind: 'plate' },
+    { t: 0.62, text: 'WILL IT HIT?', kind: 'hook' },
   ],
   out: 2.3,
 };
