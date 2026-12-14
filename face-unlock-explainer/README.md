@@ -4,7 +4,7 @@ A ~24 second vertical video (1080x1920, 30 fps) in the series' pixel-art look, m
 by code. Same recipe as the hard drive video: title in the first second, numbered steps,
 fly-ins instead of cuts into close-ups, an ending that loops.
 
-**Status: checkpoint 2 (full draft with sound). Model sheets approved (plain blocky face, dots tracing the features). Waiting for the person's OK.**
+**Status: approved (first full draft).** The finished video is copied to `instagram-ready/` with `npm run instagram`.
 
 No brands: the phone is made up (no logo, its own camera layout and lock screen), and the
 video says "face unlock", never a product name.
@@ -78,6 +78,25 @@ sh tools/sheetcheck.sh
 ```
 
 writes 17 model sheets to `out/sheets/` and joins them six to a page (`check-1.png` ...).
+
+## Caption suggestion
+
+> Your phone just fired 30,000 invisible dots at your face. Here's why.
+>
+> 1. A tiny laser at the top of the screen sprays a pattern of infrared dots: invisible to you, not to the phone
+> 2. An infrared camera sees how the dots bend over your nose, brows and eyes (a flood light helps in the dark)
+> 3. That becomes a 3D map of your face, turned into numbers
+> 4. The numbers are checked inside a locked part of the chip. Your face data never leaves the phone
+> 5. A stranger's chance of getting in: under 1 in a million. A printed photo is flat, so it fails
+> 6. But an identical twin sometimes can get in!
+>
+> Face unlock or passcode? 👇
+>
+> Made with AI.
+>
+> #faceid #faceunlock #howitworks #smartphone #tech #3dscanning #infrared #explained #pixelart #didyouknow
+
+The 30,000 figure is for phones with 3D face unlock (see Facts). Tick Instagram's AI label when posting.
 
 ## Set-up (Mac)
 

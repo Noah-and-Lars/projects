@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = path.join(root, 'out/final.mp4');
 const dest = path.resolve(root, '../instagram-ready');
-const name = 'how-a-hard-drive-works';
+const name = 'how-does-face-unlock-work';
 if (!fs.existsSync(src)) { console.error('No out/final.mp4 yet. Run "npm run all" first.'); process.exit(1); }
 fs.mkdirSync(dest, { recursive: true });
 fs.copyFileSync(src, path.join(dest, `${name}.mp4`));

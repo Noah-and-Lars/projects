@@ -46,6 +46,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `pov-launch-day/` | POV: launch day (POV series #1) | 32 s, approved. First-person from a made-up crewed capsule: 3D cockpit, gloved hands flicking switches, a real 3D world outside, a pressure failure, one flash, then black and the two lines. No music: synthesised roar, radio, clicks, alarms. |
 | `pov-1-hour-sleep/` | POV: you only slept 1 hour a night (POV series #2) | 26 s, approved first draft. Soft, warm blocky low-poly 3D, first person through your own eyes in a cosy flat (bedroom, kitchen, bathroom); hoodie sleeves and bare hands, tiredness shown on screen, regular subtitles, two checked fact cards, a bouncy synthesised tune that slows and wobbles. |
 | `card-tap-explainer/` | What happens when you tap your card? | 24 s, approved first draft. A made-up contactless card tapped on a made-up reader in a café; the card turns see-through (coil and chip), the reader's field powers it (too far vs close enough, with gauges), a one-time code panel, a model town for the trip to the bank with a real-time stopwatch. Plain blocky faces. |
+| `face-unlock-explainer/` | How does face unlock work? | 24 s, approved first draft. A blocky person in a bedroom at night; a made-up phone (no logo) whose top edge holds dot projector, infrared camera, flood light and front camera; dots that trace the face, the infrared view, a colour depth map, a locked vault in the main chip, a flat photo that fails and an identical twin that gets in. Says "face unlock" on screen, never a brand. |
 | `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
@@ -413,6 +414,37 @@ A 40-second final render takes about a minute and a half.
 - **Facts**: "about 2 seconds" in the plan became "under 2 seconds" (sources range from under a second to a
   few seconds); the stopwatch shows a typical 1.4 s. Payment security is "what it does and why" only.
 - Renders in under a minute for 24 s.
+
+## Learned on the face unlock video
+
+- **Plain blocky faces only.** A sculpted face (nose ridge, cheeks, lips, a jaw that narrows) was rejected straight
+  away: "what happened to the guys face? ... just make it a plain blocky face". What was approved: a proper cube head
+  with slightly bevelled edges, solid block eyes with a small white glint, chunky brow blocks, a mouth line, blocky
+  hair with a fringe, and one small cube nose. Eyes, brows and mouth are small raised blocks (so they show in a depth
+  map) painted by position in the shader, so nothing flat sits on the face.
+- **"Make the dots outline his facial features properly."** A realistic even scatter of dots read as random noise.
+  What worked: rows of dots just outside the edge of each feature block, round the face and jaw, and over every side
+  of the nose block, with the even pattern thinned out (`outlineDots` in `materials.js`). A dots-only view (face dark,
+  dots lit) makes the point that the phone "sees" a face. The README says the real pattern is an even scatter.
+- **Projected patterns in a shader**: the dots are fixed in the projector's angles (a matrix from the phone's dot
+  projector), so they land where real rays would, bend over a nose, stay in neat rows on a flat photo, and only hit
+  surfaces facing the phone. Fewer, bigger dots far away (a level-of-detail step) so they never shrink below a pixel.
+- **A depth map that reads**: colour bands by distance straight out from the face (the head's own frame), not from the
+  phone, or the phone's tilt turns the whole face into diagonal stripes. Clamp the value before drawing contour
+  lines, or the sides of the head fill with stripes and anything out of range gets a dark edge.
+- **Lighting a night room inside the four-tone look**: a cool room light, a warm pool round the lamp and a cool pool
+  round the phone screen, stepped into a few levels with a dither (`nightLight`). Black glass (lenses, the cut-out)
+  is drawn unlit, or the top tone turns it grey.
+- **A phone the hands can hold**: blocky hands are huge, so the phone is drawn about 2x real size. The hand sits
+  behind the phone's lower half; a hand target too close to the phone pokes through the screen. A phone held up to
+  the face shows its back to a camera in front of the person: put the camera so the phone sits below the face.
+- **Fly-ins that pass through people**: a straight fly from the person to the screen went through the arm. Two legs
+  (round the side of the phone away from the arm, then in) fixed it. Check every fly-in frame by frame.
+- **A status bar** (LOCKED / UNLOCKED / NOT YOU, plus what kind of picture is on screen: infrared view, depth map,
+  inside the chip) kept the story readable through four very different looks.
+- **Dates on screens**: the lock screen said Sunday for a Monday; the commander caught it. Check weekdays.
+- **Brands**: "face unlock" on screen, a made-up phone and lock screen, made-up app icons; the caption uses #faceid
+  only as a search tag. The best-known system's maker's own pages were the sources (named only in the README).
 
 ## What the first Instagram numbers showed
 
