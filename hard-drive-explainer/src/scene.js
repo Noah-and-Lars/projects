@@ -71,15 +71,17 @@ export function buildScene() {
     D.root.updateMatrixWorld(true);
     const L = (x, y, z) => project(a.set(x, y, z).applyMatrix4(D.root.matrixWorld).toArray());
     const head = D.headAt(5);
+    const G3 = (x, y, z) => project([GAP_AT[0] + x, GAP_AT[1] + y, GAP_AT[2] + z]);
     const anchors = {
       platter: L(HD.disk.x + 30, HD.stack[2] + 1.3, HD.disk.z + 20), hub: L(HD.disk.x, HD.stack[2] + 3, HD.disk.z),
       arm: L(HD.pivot.x - 10, HD.stack[2] + 3, HD.pivot.z + 24), pivot: L(HD.pivot.x, HD.Hh - 2, HD.pivot.z),
-      head: project(head), coil: L(HD.pivot.x + 14, HD.stack[1] + 4, HD.pivot.z - 12), ramp: L(...(HD.rampAt ?? [0, 0, 0])),
+      head: project(head), coil: project(D.coilAt()), ramp: L(...(HD.rampAt ?? [0, 0, 0])),
       connector: L(HD.L / 2, 4, 0), pcb: L(20, -3, 0), filter: L(-HD.L / 2 + 11, 15, HD.Wd / 2 - 16),
-      gapHead: project([GAP_AT[0] - 300, GAP_AT[1] + 60, GAP_AT[2]]), gapDust: project([GAP_AT[0] - 6500, GAP_AT[1] + 2400, GAP_AT[2] - 2200]),
-      bitsTip: project([BITS_AT[0], BITS_AT[1] + 60, BITS_AT[2]]),
+      gapHead: G3(-582, 12, 0), gapGap: G3(-575, 1.5, 0), gapDisk: G3(-575, -8, 0), gapSmoke: G3(-2200, 300, -600), gapDust: G3(-6500, 1500, -2200),
+      gapHair: G3(-110000, 62000, -70000), gapHeadFar: G3(-600, 0, 0),
+      bitsTip: project([BITS_AT[0] + (st.bits?.tipX ?? 0), BITS_AT[1] + 80, BITS_AT[2]]),
     };
-    return { t, xray, anchors };
+    return { t, xray, anchors, camDist: camera.position.distanceTo(v.set(...look)) * (close ? 1e-6 : 1) };
   }
   return { scene, camera, update, shell: D.shell };
 }

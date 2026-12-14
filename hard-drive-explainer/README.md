@@ -1,26 +1,30 @@
 # How does a hard drive work? (explainer video)
 
-A 25 second vertical video (1080x1920, 30 fps) in the series' pixel-art look, made entirely
+A 24 second vertical video (1080x1920, 30 fps) in the series' pixel-art look, made entirely
 by code. A shortened version of the microwave recipe: real speed, slow down while moving in,
 three numbered steps, then back up to speed into the opening shot so it loops.
 The title is on screen inside the first second.
 
-**Status: checkpoint 1 (plan and model sheets).** No timing, words or music yet.
+**Status: checkpoint 2 (full draft with sound).** Waiting for the person's feedback.
 
-## Story (plan, cut to about 25 s)
+## Story (24 s, 12 bars at 120 beats a minute)
 
-The person asked for a shorter video ("people leave like halfway through"), so the plan is
-about 25 seconds with fewer, punchier words on screen.
+The person asked for a shorter video ("people leave like halfway through"), so it is 24 seconds
+with few words on screen.
 
 | Time | What happens |
 | --- | --- |
-| 0-2 s | Hook, already moving: the opened drive on the desk, disk spinning, arm flicking across. Title "HOW DOES A HARD DRIVE WORK?" and a hook line in the first second. |
-| 2-8 s | 1 Spin + read: slowing down while the camera moves in. The disks turn 120 times a second; the arm jumps across in about a hundredth of a second (a coil between magnets swings it). |
-| 8-16 s | 2 The centrepiece, in slow motion: the head floats about 3 nanometres up. Zoom out: a dust speck is a boulder, a hair a giant log. |
-| 16-22 s | 3 The data: tiny magnets pointing up or down = 1s and 0s; the head flips them to write. |
-| 22-25 s | Back to real speed with a quick flash of the parts' names, the arm parks, loop to the first shot. |
+| 0-2 s | Real speed: the opened drive on the desk, disk spinning, arm flicking between tracks with little clicks. Title and "ITS HEAD FLIES 3 NANOMETRES UP" inside the first second. |
+| 2-2.5 s | "SLOW DOWN": time slows while the camera moves in. |
+| 2.5-8 s | 1 SPIN + READ: the three platters edge-on ("120 TURNS A SECOND"), then the arm from above jumping across twice ("A HUNDREDTH OF A SECOND"). |
+| 8-16 s | 2 HOW CLOSE? Dive to the head, cut to the 3 nm gap drawn to scale, then the camera pulls back: smoke and dust ("BOULDER!"), then a hair ("A GIANT LOG", over 20,000 times thicker than the gap). A zoom counter in the top bar runs from x1 to over x2,000,000 and back down. |
+| 16-21 s | 3 WHERE'S THE DATA? Tracks of tiny magnets (up = 1, down = 0) slide under the head, which flips every bit it passes. |
+| 21-22.5 s | The parts named in quick succession and the comment prompt "OLD DRIVE OR SSD?" with a bobbing arrow. |
+| 22.5-24 s | Speeding back up into the opening shot; the last frame joins the first. |
 
-Comment prompt: "OLD DRIVE OR SSD?" with a drawn arrow pointing down.
+Not to scale or simplified on purpose: "real speed" spins the disk about 3 turns a second as
+drawn (the true 120 would look still at 30 frames a second); the bits close-up is drawn bigger
+than the gap close-up; the arm's jumps are shown in slow motion.
 
 ## Facts (typical, rounded; checked)
 
@@ -50,6 +54,15 @@ lid has only lines, a coloured stripe and a barcode.
 1. Install Node.js (the "LTS" version) from nodejs.org.
 2. Install ffmpeg: `brew install ffmpeg`
 3. In Terminal, inside this folder: `npm install`, then `npx playwright install chromium`.
+
+## Making the video
+
+```bash
+npm run all
+```
+
+makes the music (`out/music.wav`), the video `out/final.mp4` and runs the checks (format, loudness, flashes).
+`python3 tools/flicker.py` counts flicker every half second.
 
 ## Making the model sheets
 

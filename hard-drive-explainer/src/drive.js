@@ -264,7 +264,8 @@ export function buildDrive() {
   /** The world position of head i (0..5). */
   const tmp = new THREE.Vector3();
   function headAt(i) { swing.updateMatrixWorld(true); return tmp.set(...heads[i]).applyMatrix4(swing.matrixWorld).toArray(); }
+  function coilAt() { swing.updateMatrixWorld(true); return tmp.set(-14, HD.stack[1] + 3.6, 0).applyMatrix4(swing.matrixWorld).toArray(); }
   function updateCentre() { platters.updateMatrixWorld(true); centre.setFromMatrixPosition(platters.matrixWorld); for (const m of M.platters) m.uniforms.uCentre.value.copy(centre); }
   setArm(R_PARK);
-  return { root, shell, parts, platters, swing, lid, pcb, M, setGhost, setArm, headAt, updateCentre };
+  return { root, shell, parts, platters, swing, lid, pcb, M, setGhost, setArm, headAt, coilAt, updateCentre };
 }

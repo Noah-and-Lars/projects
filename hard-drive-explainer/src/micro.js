@@ -1,4 +1,6 @@
-// The two close-up worlds. They sit far away from the desk so they never show in the room.
+// The two close-up worlds. They sit at the origin like the room, but the room is hidden while a
+// close-up is on screen and the other way round. (They used to sit far away, but positions in the
+// hundreds of thousands lost precision on the graphics card and the thin layers jittered.)
 //   GAP_AT   the head flying over the disk, to scale: 1 unit = 1 nanometre.
 //            The head floats about 3 nm up. A smoke particle, a dust speck and a hair
 //            sit on the disk nearby at their real sizes.
@@ -7,10 +9,10 @@
 import * as THREE from 'three';
 import { PAL, partMaterial } from './materials.js';
 import { TAU, Kit, rng, bx, blk, cy, ball, barGeo, merge } from './geo.js';
-import { FACTS } from './timeline.js';
+import { FACTS_N as FACTS } from './timeline.js';
 
-export const GAP_AT = [0, 200000, 0];
-export const BITS_AT = [0, -300000, 0];
+export const GAP_AT = [0, 0, 0];
+export const BITS_AT = [0, 0, 0];
 
 /** A rough rock: a ball with its corners pushed in and out. */
 function rock(r, seed) {
@@ -32,6 +34,19 @@ function mergeArrow() {
   return merge([new THREE.BoxGeometry(1.6, 9, 1.6).translate(0, -2.5, 0), new THREE.ConeGeometry(3.4, 5, 4).rotateY(Math.PI / 4).translate(0, 4.5, 0)]);
 }
 
+/** Break points from a to b: small steps near the head (x = -600, z = 0), growing further away.
+ *  Huge single faces seen from a few units away drew unevenly frame to frame, so long things are cut up. */
+function breaks(a, b, focus, step = 40, grow = 1.35) {
+  const out = new Set([a, b]);
+  for (const dir of [-1, 1]) { let x = focus, st = step; while ((dir < 0 ? x > a : x < b)) { out.add(Math.max(a, Math.min(b, x))); x += dir * st; st *= grow; } }
+  return [...out].sort((p, q) => p - q);
+}
+/** A box from corners, cut into pieces along x and z. */
+function slab(k, color, x0, x1, y0, y1, z0, z1, opts = null, name = null) {
+  const xs = breaks(x0, x1, -600), zs = breaks(z0, z1, 0);
+  for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < zs.length - 1; j++) k.add(color, blk(xs[i], xs[i + 1], y0, y1, zs[j], zs[j + 1]), opts, name);
+}
+
 export function buildMicro() {
   const group = new THREE.Group();
 
@@ -42,17 +57,21 @@ export function buildMicro() {
     const k = new Kit();
     // the disk's layers, cut open at the front edge (z = 0): substrate, magnetic layer, carbon, lubricant
     const X0 = -120000, X1 = 60000, Z0 = -60000;
-    k.add(PAL.substrate, blk(X0, X1, -400, -22, Z0, 0));
-    k.add(PAL.magLayer, blk(X0, X1, -22, -6, Z0, 0));
-    k.add(PAL.carbon, blk(X0, X1, -6, -1.5, Z0, 0));
-    k.add(PAL.lube, blk(X0, X1, -1.5, 0, Z0, 0));
+    // the layers are only a slice deep; behind them one solid block carries the top surface back.
+    // (long thin stacked layers blinked through each other at a distance: the depth buffer is coarse)
+    const ZL = -40;
+    slab(k, PAL.substrate, X0, X1, -400, -22, ZL, 0);
+    slab(k, PAL.magLayer, X0, X1, -22, -6, ZL, 0);
+    slab(k, PAL.carbon, X0, X1, -6, -1.5, ZL, 0);
+    slab(k, PAL.lube, X0, X1, -1.5, 0, ZL, 0);
+    slab(k, PAL.lube, X0, X1, -400, 0, Z0, ZL, null, 'back');
     // the magnetic layer is made of grains: show their boundaries on the cut face (slightly in front, with a gap)
     for (let x = -1200; x < 1200; x += 9 + ((x * 7) % 5 + 5) % 5) k.add(0x4a3e66, blk(x, x + 1.2, -21, -7, 0.3, 0.6), null, 'grain');
     // the head (its slider): a huge block. Its underside flies FLY nm above the disk. Steps on its
     // underside are the shaped "air bearing" that makes it fly.
     const F = FACTS.flyNm;
-    k.add(PAL.slider, blk(-600, 200000, F + 40, 300000, -40000, 0.4), null, 'slider');
-    k.add(PAL.slider, blk(-600, 60000, F, F + 40, -30000, 0.4), null, 'rail');
+    slab(k, PAL.slider, -600, 200000, F + 40, 300000, -40000, 0.4, null, 'slider');
+    slab(k, PAL.slider, -600, 60000, F, F + 40, -30000, 0.4, null, 'rail');
     // the trailing edge (left, the disk moves from right to left under it): the write pole and the
     // read sensor are layers in its tip, drawn as coloured stripes on the end face
     k.add(0xd9b24a, blk(-640, -600, F, 2000, -400, 0.4), null, 'tip');
@@ -77,13 +96,14 @@ export function buildMicro() {
   const top = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), partMaterial(0xffffff), nb);
   const bot = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), partMaterial(0xffffff), nb);
   const arrowGeo = mergeArrow();
-  const arrow = new THREE.InstancedMesh(arrowGeo, partMaterial(PAL.white, { emissive: 0.3 }), nb);
+  const arrow = new THREE.InstancedMesh(arrowGeo, partMaterial(PAL.white), nb);
   for (const m of [top, bot, arrow]) { m.frustumCulled = false; bits.add(m); }
   {
     const k = new Kit();
     const span = B.n * B.len, depth = B.tracks * (B.wid + B.guard);
-    k.add(PAL.substrate, blk(-span, span, -30, -B.hgt / 2 - 0.5, -depth, depth));
-    k.add(PAL.carbon, blk(-span, span, -B.hgt / 2 - 0.5, -B.hgt / 2, -depth, depth));
+    // (layers kept a few units thick: the depth buffer is coarse, and thin stacked layers blinked through each other)
+    k.add(PAL.substrate, blk(-span, span, -40, -B.hgt / 2 - 4, -depth, depth));
+    k.add(PAL.carbon, blk(-span, span, -B.hgt / 2 - 4, -B.hgt / 2, -depth, depth));
     // guard bands between the tracks
     for (let i = 0; i <= B.tracks; i++) { const z = (i - B.tracks / 2) * (B.wid + B.guard); k.add(PAL.magLayer, blk(-span, span, -B.hgt / 2, B.hgt / 2 - 1, z - B.guard / 2, z + B.guard / 2)); }
     k.build(bits);
@@ -92,7 +112,7 @@ export function buildMicro() {
   const tip = new THREE.Group(); bits.add(tip);
   {
     const k = new Kit();
-    k.add(PAL.slider, blk(-18, 18, 30, 140, -50, 50));
+    k.add(PAL.slider, blk(-14, 14, 30, 60, -40, 40));
     k.add(0xd9b24a, blk(-14, 14, 22, 30, -22, 22));
     k.add(PAL.north, blk(-10, -4, 19, 22, -16, 16), { emissive: 0.7 }, 'writer');
     k.add(PAL.wave, blk(4, 10, 19, 22, -16, 16), { emissive: 0.7 }, 'reader');
@@ -111,15 +131,16 @@ export function buildMicro() {
     if (st.gap) {
       const ph = st.gap.air ?? 0;
       for (let i = 0; i < airN; i++) {
+        // slow, short streaks just in front of the cut edge, so they read clearly in the close-up
         const u = ((i * 0.618 + ph) % 1 + 1) % 1;
-        const x = 1500 - u * 3600, y = 0.8 + (i % 3) * 0.9, z = -(i % 5) * 40 + 0.5;
-        p.set(x, y, z); s.set(60 + (i % 4) * 25, 0.35, 0.5);
+        const x = -380 - u * 320, y = 0.7 + (i % 3) * 0.8, z = 0.5;
+        p.set(x, y, z); s.set(3 + (i % 3) * 1.5, 0.3, 0.3);
         air.setMatrixAt(i, m4.compose(p, q.identity(), s));
       }
       air.instanceMatrix.needsUpdate = true;
     }
     if (st.bits) {
-      const { slide = 0, write = -1, tipX = 0 } = st.bits;
+      const { slide = 0, from = null, tipX = 0 } = st.bits;
       tip.position.set(tipX, 0, 0);
       let n = 0;
       for (let tr = 0; tr < B.tracks; tr++) for (let i = 0; i < B.n; i++, n++) {
@@ -128,8 +149,8 @@ export function buildMicro() {
         const idx = i + Math.floor(slide);
         let up = pattern(tr, idx);
         // the middle track: bits that have passed under the writer take the new pattern
-        if (tr === (B.tracks - 1) >> 1 && write >= 0 && x < tipX) up = pattern(tr + 7, idx);
-        const gapX = 0.8;
+        if (tr === (B.tracks - 1) >> 1 && from !== null && x < tipX && x > tipX - (slide - from) * B.len) up = pattern(tr + 7, idx) ^ (pattern(tr, idx) === pattern(tr + 7, idx) ? 1 : 0);      // every bit that passes under the writer gets flipped
+        const gapX = 2.4;           // a clear dark gap between neighbours (a thin one shimmered as the track moved)
         // lower and upper halves of each little magnet
         p.set(x, -B.hgt / 4, z); s.set(B.len - gapX, B.hgt / 2, B.wid);
         bot.setMatrixAt(n, m4.compose(p, q.identity(), s)); bot.setColorAt(n, col.set(up ? PAL.south : PAL.north));
