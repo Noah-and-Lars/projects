@@ -41,6 +41,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `microwave-explainer/` | How does a microwave heat food? | 40 s, built on the robot vacuum's recipe (real speed, slow motion, four questions, recap, loop) with the title inside the first second. A detailed oven in a real-looking kitchen, a see-through case, two close-up worlds (door screen, water molecules). Approved. |
 | `voyager-explainer/` | The farthest thing we've ever sent (Voyager 1) | 45 s, approved. Deep space, a detailed probe, 1977 in old film, Jupiter and Saturn, music that fades to near silence. Real name "Voyager 1" on screen. Distance must be re-checked on posting day. |
 | `australia-cyber-map/` | Australia's cyber attack wave (Dec 2026), on a map | **Shelved, not posted.** First test of a clean, non-pixel style (black outline map on off-white, one red accent, Inter font). The person judged it "not good enough": too still, map too small, opening counted up instead of slamming in. The style itself worked; reuse it with more motion and a bigger subject. |
+| `race-car-hard-edit/` | Machines at Full Power #2: the race car | 26 s hard edit timed to an Instagram song ("addiction (Slowed)", 174.8 BPM) that is added in the app; the file itself has sound effects only. A made-up open-wheel car (number 62), detailed engine cutaway, 20-person pit crew, a real-looking circuit. Approved after four drafts. |
 | `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
@@ -258,6 +259,32 @@ A 40-second final render takes about a minute and a half.
   The first 40 ms are now held slightly lower; measure the finished mp4, not only the wav.
 - **Ending words over a push-in**: let the text fade before the camera glides back to the opening shot, or the
   probe flies through the words.
+
+## Learned on the race car hard edit
+
+- **Timed to a song nobody here can hear**: the commander measured the tempo, first beat, section changes and big
+  hits from a screen recording. Everything sits on that beat grid (`BPM` in `timeline.js`), the big moments on the
+  section changes and heaviest hits. Three copies are made: effects only (to post), a click track (a bell on each
+  section change) to check against the song, and a stand-in beat. The song never goes in the repo.
+- **Lessons from the F-22's numbers, applied**: frame 1 is full colour and already moving (the car head-on in its tyre
+  smoke), the shock title "0-100 KM/H IN 2.6 SECONDS" plus a small series tag is on screen in the first second, each
+  section has its own "wow" readout (0-100 counter, rev dial bouncing off the limiter, gear box, falling speed, pit
+  timer), one shareable line ("in theory it could drive upside down", shown by rolling the camera over), a
+  "GUESS THE TOP SPEED" prompt with a drawn arrow before 350 KM/H, and a follow card over the last bar that keeps the loop.
+- **"The camera bounces around too much ... value that edit feeling over jitteriness"**: the person dislikes shake.
+  No per-beat shake, no camera kicks, no sliding glitch strips; a clean zoom on the beat and a short jolt only on two
+  big hits. Then "it needs more excitement": add it with the edit, not shake: a quick smooth zoom-in on every cut,
+  speed lines, more slam-in words, slow-fast speed ramps on fly-bys, a whoosh on every cut.
+- **People must not go through things**: the car drove out of the pit box through the crew. The crew now clear the way
+  on the green light; the clearance is checked in numbers (`crewAt` in `pit.js` gives every position) and frame by frame.
+- **Close-ups of a crowd turn into coloured blocks**: the pit stop reads best from straight above (top-down), with
+  one wheel per close-up. Engine close-ups need one bold part and a short label each, and a camera square to the cut.
+- **A long thin car in a tall frame**: head-on, top-down (camera rolled 90 degrees) or a fly-by; side views crop it.
+- **Flat painted things live in one shader** (track lines, kerbs, grid, pit box): no flat-on-flat, no flicker. A low
+  camera right by a red and white kerb at 350 km/h made it strobe; keep fast cameras off the kerbs.
+- **ffmpeg seeking**: `-ss` before `-i` jumped to the wrong time on these files; pick frames with
+  `select='between(n,A,B)'` instead when checking consecutive frames.
+- **Don't commit `node_modules`**: copy the project's `.gitignore` when starting from another folder (`cp -r dir/*` skips it).
 
 ## What the first Instagram numbers showed
 
