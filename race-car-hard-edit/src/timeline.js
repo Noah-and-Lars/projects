@@ -103,6 +103,10 @@ export const SECTIONS = ['LAUNCH', 'ENGINE', 'GEARS', 'DOWNFORCE', 'BRAKES', 'PI
 
 // ---- Huge words that slam in. at = left edge x and top y (1080x1920). ----
 export const STAMPS = [
+  { b: 14, len: 1.5, text: 'BOOST', style: 'green', at: [250, 330] },
+  { b: 26, len: 2, text: 'FLAT OUT', style: 'white', at: [110, 330] },
+  { b: 44, len: 1.2, text: 'BRAKE!', style: 'orange', at: [200, 1290] },
+  { b: 70, len: 1, text: 'GO GO GO', style: 'green', at: [120, 330] },
   { b: 8, len: 2, text: '1,000 HP', style: 'yellow', at: [120, 1280] },
   { b: 16, len: 2, text: 'MAX REVS', style: 'orange', at: [90, 330] },
   { b: 18, len: 1, text: '8 GEARS', style: 'white', at: [130, 1290] },
@@ -190,7 +194,7 @@ export const GLITCH = [[B(8), 0.1], [B(18), 0.08], [B(28), 0.1], [B(40), 0.16], 
 /** Freeze frames: the picture holds still and gets a white border. */
 export const FREEZES = [[B(56), B(58)]];
 /** Speed lines round the edge of the frame: [t0, t1, strength] */
-export const STREAKS = [[0, B(2), 1], [B(6), B(8), 0.8], [B(26), B(28), 0.9], [B(40), B(44), 0.7], [B(44), B(45.2), 0.8], [B(70), B(74), 1]];
+export const STREAKS = [[0, B(8), 0.8], [B(20), B(22), 0.7], [B(26), B(30), 0.9], [B(36), B(44), 0.7], [B(44), B(45.2), 0.9], [B(70), B(74), 1]];
 
 // ---- Sound cues for tools/music.js ----
 export const CUES = {

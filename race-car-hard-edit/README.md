@@ -141,3 +141,6 @@ Easy things to change: words on screen are in `src/timeline.js` (`TITLE`, `STAMP
   The glitch no longer knocks strips of the picture sideways, the speed lines change 10 times a second instead of
   every frame, and the two fly-bys are slower with a lighter smear so the car is easy to see. Cuts, punch-ins, speed
   ramps, slow motion and the two impact frames are unchanged.
+- **Draft 3** (owner: "it needs more excitement"), still without shake: every cut lands with a quick smooth zoom-in,
+  bigger clean zoom hits on the beat, speed lines through the fast parts, four more slam-in words (BOOST, FLAT OUT,
+  BRAKE!, GO GO GO), slow-fast speed ramps on both fly-bys, and a rush of air on every cut in the sound.

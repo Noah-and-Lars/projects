@@ -190,7 +190,7 @@ function stamps(ctx, t) {
     if (p.dur - age < 0.07 && Math.floor(age * 30) % 2) continue;      // flicker out
     const [x, y] = p.at;
     const list = p.size === 'mid' ? [9, 8, 7] : [22, 20, 18, 16, 14, 13, 12, 11, 10, 9, 8];
-    let s = list.find((k) => x + textW(p.text, k) <= W - 56) ?? list[list.length - 1];
+    let s = list.find((k) => x + textW(p.text, k + 4) <= W - 40) ?? list[list.length - 1];         // leaves room for the slam
     if (age < 0.034) s += 4; else if (age < 0.067) s += 1;
     const col = age < 0.034 ? C.white : C[p.style];
     ctx.save();

@@ -23,7 +23,7 @@ export function punchAt(t, calm = false) {
     const age = t - ht;
     if (age < -1e-6 || age > 0.3) continue;
     // steady camera: a small, clean zoom on the beat; only the biggest hits get a short jolt
-    zoom += (s >= 1 ? 0.07 : 0.025 * s) * Math.exp(-age / 0.05);
+    zoom += (s >= 1 ? 0.1 : 0.07 * s) * Math.exp(-age / 0.06);
     if (s >= 1) amp += 12 * Math.exp(-age / 0.05);
   }
   if (globalThis.CALM) { zoom *= 0.45; amp *= 0.2; }

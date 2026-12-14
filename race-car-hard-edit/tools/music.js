@@ -197,6 +197,8 @@ tone(TIMER.t1, 0.12, 1568, { wave: 'square', duty: 0.5, vol: 0.07, decay: 0.06 }
 screech(B(70.6), 0.5, 0.2);
 // flat out past the camera, crowd
 whoosh(B(72) + 0.25, 0.7, 0.7); crowd(B(72), B(74) - B(72), 0.16);
+// every cut gets a short rush of air
+SHOTS.forEach((sh) => { if (sh.t0 > 0) whoosh(sh.t0 - 0.12, 0.22, 0.22, sh.b0 % 4 ? 0.3 : -0.3); });
 // words: a soft swish for every stamp, a tick for every label
 CUES.stamps.forEach((t) => whoosh(t - 0.04, 0.16, 0.18));
 CUES.labels.forEach((t) => tone(t, 0.04, 2400, { wave: 'square', duty: 0.25, vol: 0.04, decay: 0.02 }));
