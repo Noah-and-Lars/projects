@@ -1,6 +1,6 @@
-// The models: the two particles (with their trails and the dotted "linked" line), the burst they
-// are born in, the two coins (the analogy), the measuring device, Earth and the far-off world.
-// Sizes: a coin has radius 1. Planets have radius 1 and are scaled by the scene.
+// The models: the two photons (particles of light, with their trails, their polarisation arrows and the
+// dotted "linked" line), the burst they are born in, the measuring device, Earth and the far-off world.
+// Sizes: a photon's core has radius 1. Planets have radius 1 and are scaled by the scene.
 import * as THREE from 'three';
 import { PAL, partMaterial, haloMaterial, texMaterial, planetMaterial } from './materials.js';
 import { bx, merge } from './geo.js';
@@ -22,9 +22,27 @@ export function buildParticle(kind) {
   trail.frustumCulled = false;
   const tail = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), partMaterial(c[2], { emissive: 0.6, id: 0 }), N);
   tail.frustumCulled = false;
+  // the polarisation arrow: which way this photon's light wave vibrates, a double-headed arrow through it.
+  // Before it is measured it has no set direction: drawn as a fast-turning, see-through blur (ghosts).
+  const arrowGeo = (() => {
+    const L = 3.5, head = new THREE.ConeGeometry(0.72, 1.0, 4).rotateY(Math.PI / 4);
+    return merge([bx(0.46, 2 * L - 1.4, 0.46), head.clone().translate(0, L - 0.5, 0), head.clone().rotateZ(Math.PI).translate(0, -L + 0.5, 0)]);
+  })();
+  const arrowCol = kind === 'cool' ? 0xd8f0ff : 0xffe6c0;
+  const pol = new THREE.Group(); group.add(pol);
+  const arrow = new THREE.Mesh(arrowGeo, partMaterial(arrowCol, { emissive: 0.35 }));
+  pol.add(arrow);
+  const ghosts = [0.45, 0.3, 0.18].map((a) => { const m = new THREE.Mesh(arrowGeo, partMaterial(arrowCol, { emissive: 0.35, alpha: a })); pol.add(m); return m; });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3();
   return {
     group, trail, tail,
+    /** angle in degrees (0 = vertical, 90 = horizontal), blur 0..1 (1 = not measured yet: a turning blur), show */
+    setPol({ show = true, angle = 0, blur = 0 } = {}) {
+      pol.visible = show;
+      arrow.rotation.z = angle * Math.PI / 180;
+      arrow.material.uniforms.uAlpha.value = blur > 0.5 ? 0.55 : 1;
+      ghosts.forEach((g, i) => { g.visible = blur > 0; g.rotation.z = (angle - (i + 1) * 26 * blur) * Math.PI / 180; });
+    },
     /** pts: past positions, newest first (world). size: the core's radius */
     setTrail(pts, size = 1) {
       const n = Math.min(N, pts.length);
@@ -49,7 +67,7 @@ export function buildLink() {
   const A = new THREE.Vector3(), B = new THREE.Vector3();
   return {
     mesh,
-    /** trim: leave this much empty at each end (so the dots stop at a coin's rim) */
+    /** trim: leave this much empty at each end (so the dots stop at a photon's glow) */
     set(a, b, { gap = 3, size = 0.35, pulse = 1, trim = 0 } = {}) {
       A.set(...a); B.set(...b);
       if (trim) { const d = B.clone().sub(A).normalize().multiplyScalar(trim); A.add(d); B.sub(d); }
@@ -83,46 +101,10 @@ export function buildBurst() {
   };
 }
 
-// ---------------------------------------------------------------- coins
-function face(letter, metal, dark) {
-  const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S;
-  const g = cv.getContext('2d');
-  const hex = (n) => '#' + n.toString(16).padStart(6, '0');
-  g.fillStyle = hex(metal); g.fillRect(0, 0, S, S);
-  // a raised rim and a ring of little dots, as on a real coin
-  g.fillStyle = hex(dark);
-  for (let a = 0; a < 360; a += 2) { const r = a * Math.PI / 180; g.fillRect(64 + Math.cos(r) * 56 - 3, 64 + Math.sin(r) * 56 - 3, 6, 6); }
-  g.fillStyle = hex(metal);
-  for (let a = 0; a < 360; a += 1) { const r = a * Math.PI / 180; g.fillRect(64 + Math.cos(r) * 51 - 2, 64 + Math.sin(r) * 51 - 2, 4, 4); }
-  for (let a = 0; a < 360; a += 15) { const r = a * Math.PI / 180; g.fillStyle = hex(dark); g.fillRect(64 + Math.cos(r) * 45 - 3, 64 + Math.sin(r) * 45 - 3, 6, 6); }
-  // a big blocky letter: H for heads, T for tails
-  g.fillStyle = hex(dark);
-  if (letter === 'H') { g.fillRect(38, 34, 14, 60); g.fillRect(76, 34, 14, 60); g.fillRect(38, 57, 52, 13); }
-  else { g.fillRect(34, 34, 60, 14); g.fillRect(57, 34, 14, 60); }
-  return cv;
-}
-
-/** A big coin standing on its edge. Heads looks along +z, tails along -z. metal 'silver' or 'gold'. */
-export function buildCoin(metal) {
-  const m = metal === 'gold' ? [PAL.gold, PAL.goldDark] : [PAL.silver, PAL.silverDark];
-  const group = new THREE.Group();
-  const geo = new THREE.CylinderGeometry(1, 1, 0.16, 40);
-  // the caps' texture coordinates: flip so the letters read the right way round from outside
-  const uv = geo.attributes.uv, pos = geo.attributes.position;
-  for (let i = 0; i < uv.count; i++) if (Math.abs(pos.getY(i)) > 0.079) uv.setXY(i, (pos.getY(i) > 0 ? 1 : -1) * pos.getX(i) * 0.5 + 0.5, -pos.getZ(i) * 0.5 + 0.5);
-  const side = partMaterial(m[1]);
-  const heads = texMaterial(face('H', m[0], m[1]), { smooth: true }), tails = texMaterial(face('T', m[0], m[1]), { smooth: true });
-  const coin = new THREE.Mesh(geo, [side, heads, tails]);
-  coin.rotation.x = Math.PI / 2;
-  const spinner = new THREE.Group(); spinner.add(coin); group.add(spinner);
-  // CylinderGeometry: group 1 is the top cap (+y), group 2 the bottom cap (-y). Rotated by +90 deg about x,
-  // +y goes to +z. So heads faces +z.
-  return { group, spinner };
-}
-
 // ---------------------------------------------------------------- the measuring device
-// A chunky square frame round the coin, two pointed magnet blocks above and below it (real spin
-// measurements use a magnet like this), a box on top with a little screen and a lamp.
+// A chunky square frame holding a polarising splitter: a glass cube with a slanted coating inside that
+// sends vertical light one way and horizontal light the other (real experiments use exactly this),
+// a detector for each way, a box on top with a little screen.
 function screenCanvas() { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 48; return cv; }
 export function buildDetector() {
   const group = new THREE.Group();
@@ -137,10 +119,16 @@ export function buildDetector() {
   const bolts = [];
   for (const sx of [-1, 1]) for (const sy of [-0.45, 0.45]) bolts.push(bx(0.14, 0.14, 0.12, sx * (W + T / 2), sy * W, D + 0.06));
   add(bolts, PAL.plateGrey);
-  // the magnets: a pointed top block (north, muted red) and a flat bottom block (south, muted blue)
-  const north = new THREE.Mesh(merge([bx(1.4, 0.32, 0.8, 0, W - 0.16, 0), new THREE.CylinderGeometry(0.7, 0.1, 0.55, 4, 1).rotateY(Math.PI / 4).translate(0, W - 0.6, 0)]), partMaterial(PAL.magnetN));
-  const south = new THREE.Mesh(bx(1.4, 0.4, 0.8, 0, -W + 0.2, 0), partMaterial(PAL.magnetS));
-  group.add(north, south);
+  // the splitter cube (see-through glass) with its slanted coating, on a small mount
+  const glass = new THREE.Mesh(bx(2.2, 2.2, 2.2), partMaterial(PAL.glass, { alpha: 0.28 }));
+  const coat = new THREE.Mesh(bx(3.0, 0.08, 2.1, 0, 0, 0, [0, 0, Math.PI / 4]), partMaterial(PAL.coating, { alpha: 0.55 }));
+  group.add(glass, coat);
+  add([bx(0.5, W - 1.1, 0.5, 0, -W + (W - 1.1) / 2, 0)], PAL.frameLight);
+  // two detectors, one for each way out: above (vertical) and to the side (horizontal)
+  add([bx(0.9, 0.5, 0.9, 0, W - 0.25, 0), bx(0.5, 0.9, 0.9, W - 0.25, 0, 0)], PAL.frameDark);
+  const eyeOn = partMaterial(PAL.white, { emissive: 1, id: 0 }), eyeOff = partMaterial(0x1a2026);
+  const eyeV = new THREE.Mesh(bx(0.5, 0.1, 0.5, 0, W - 0.55, 0), eyeOff), eyeH = new THREE.Mesh(bx(0.1, 0.5, 0.5, W - 0.55, 0, 0), eyeOff);
+  group.add(eyeV, eyeH);
   // the box on top with its screen and lamp
   add([bx(2.6, 1.0, 0.9, 0, W + T + 0.5, 0)], PAL.frameDark);
   const cv = screenCanvas(), g = cv.getContext('2d');
@@ -158,14 +146,26 @@ export function buildDetector() {
   return {
     group,
     /** text on the little screen ('?' while waiting), the lamp on/off, colour of the text */
-    set({ text = '', lamp: on = false, color = '#52e07a', blink = false } = {}) {
+    /** result: null (waiting: '?'), 'V' (vertical) or 'H' (horizontal). The matching detector lights up. */
+    set({ result = null, lamp: on = false, color = '#52e07a', blink = false } = {}) {
       lamp.visible = on; lampOff.visible = !on;
-      const key = text + color + blink;
+      eyeV.material = result === 'V' ? eyeOn : eyeOff; eyeH.material = result === 'H' ? eyeOn : eyeOff;
+      const key = result + color + blink;
       if (key === last) return;
       last = key;
       g.fillStyle = '#0c1418'; g.fillRect(0, 0, 128, 48);
       g.fillStyle = '#16242a'; for (let y = 0; y < 48; y += 4) g.fillRect(0, y, 128, 2);
-      if (text && !blink) { g.font = '16px PressStart2P'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(text, 64, 26); }
+      if (blink) { scr.userData.tex.needsUpdate = true; return; }
+      g.fillStyle = color;
+      if (!result) { g.font = '16px PressStart2P'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 64, 26); }
+      else {
+        // a big double-headed arrow, the way the screen shows the result
+        g.save(); g.translate(64, 24); if (result === 'H') g.rotate(Math.PI / 2);
+        g.fillRect(-3, -12, 6, 24);
+        g.beginPath(); g.moveTo(-9, -11); g.lineTo(9, -11); g.lineTo(0, -21); g.fill();
+        g.beginPath(); g.moveTo(-9, 11); g.lineTo(9, 11); g.lineTo(0, 21); g.fill();
+        g.restore();
+      }
       scr.userData.tex.needsUpdate = true;
     },
   };

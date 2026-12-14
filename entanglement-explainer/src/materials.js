@@ -12,11 +12,11 @@ export const PAL = {
   coolCore: 0xeaf6ff, cool: 0x8fd0ff, coolDeep: 0x2c5f9a,
   warmCore: 0xfff4e0, warm: 0xffc070, warmDeep: 0x8a4a1c,
   link: 0xb8b0ff,
-  // the coins
-  silver: 0xc9d2dc, silverDark: 0x7e8896, gold: 0xe2b85a, goldDark: 0x9a7428,
+  // the splitter cube in the measuring device
+  glass: 0xbfe8f0, coating: 0xb8b0ff,
   // the measuring devices
   frame: 0x3a3f4a, frameDark: 0x262a32, frameLight: 0x6a7282, plateGrey: 0x9aa3b0,
-  screenOff: 0x0e1418, lamp: 0x52e07a, magnetN: 0xa65a4e, magnetS: 0x4e6a9a,
+  screenOff: 0x0e1418, lamp: 0x52e07a,
   white: 0xf4f1e6, yellow: 0xffe23d, cyan: 0x3df2ff, green: 0x52e07a, red: 0xe8413c,
 };
 

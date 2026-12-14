@@ -5,17 +5,17 @@
 // state = {
 //   clock, cam: { pos, look, fov, near, roll }, light: [x,y,z], space: { band, starFade, sunDir },
 //   galaxy: { pos, rot, scale, fade },  burst: { pos, age },
-//   pA / pB: { pos, scale, trail: [[x,y,z] newest first] },  link: { a, b, pulse, gap, size },
-//   coinA / coinB: { pos, rot, spin, scale },  detA / detB: { pos, rot, scale, text, lamp, color, blink },
+//   pA / pB: { pos, rot, scale, trail: [[x,y,z] newest first], pol: { show, angle, blur } },  link: { a, b, pulse, gap, size, trim },
+//   detA / detB: { pos, rot, scale, result: null | 'V' | 'H', lamp, color, blink },
 //   earth / far: { pos, scale, spin, sun, clouds },  star: { pos, scale },
-//   anchors: { name: [x,y,z] | ['coinA', [x,y,z] in its own space] }
+//   anchors: { name: [x,y,z] | ['detA', [x,y,z] in its own space] }
 // }
 import * as THREE from 'three';
 import { W, H, LOW_W, LOW_H } from './timeline.js';
 import { G } from './materials.js';
 import { DEG } from './geo.js';
 import { buildSpace, buildGalaxy, buildStar } from './space.js';
-import { buildParticle, buildLink, buildBurst, buildCoin, buildDetector, buildPlanet } from './models.js';
+import { buildParticle, buildLink, buildBurst, buildDetector, buildPlanet } from './models.js';
 
 export function buildScene() {
   const scene = new THREE.Scene();
@@ -26,11 +26,10 @@ export function buildScene() {
   for (const p of [pA, pB]) scene.add(p.group, p.trail, p.tail);
   const link = buildLink(); scene.add(link.mesh);
   const burst = buildBurst(); scene.add(burst.group);
-  const coinA = buildCoin('silver'), coinB = buildCoin('gold'); scene.add(coinA.group, coinB.group);
   const detA = buildDetector(), detB = buildDetector(); scene.add(detA.group, detB.group);
   const earth = buildPlanet(0), far = buildPlanet(1); scene.add(earth.group, far.group);
   const star = buildStar(); scene.add(star.group);
-  const sets = { pA, pB, coinA, coinB, detA, detB, earth, far, star, galaxy, burst };
+  const sets = { pA, pB, detA, detB, earth, far, star, galaxy, burst };
 
   const v = new THREE.Vector3(), look = new THREE.Vector3();
   const project = (p) => { v.set(p[0], p[1], p[2]).project(camera); return [(v.x * 0.5 + 0.5) * W, (-v.y * 0.5 + 0.5) * H, v.z < 1 && v.z > -1 ? 1 : 0]; };
@@ -56,17 +55,11 @@ export function buildScene() {
       if (!o) continue;
       place(p.group, o);
       p.setTrail(o.trail ?? [], o.scale ?? 1);
+      p.setPol(o.pol ?? { show: false });
       p.trail.visible = p.tail.visible = !!(o.trail && o.trail.length);
     }
     link.mesh.visible = !!s.link;
     if (s.link) link.set(s.link.a, s.link.b, s.link);
-    for (const [k, c] of [['coinA', coinA], ['coinB', coinB]]) {
-      const o = s[k];
-      c.group.visible = !!o;
-      if (!o) continue;
-      place(c.group, o);
-      c.spinner.rotation.set(0, (o.spin ?? 0) * DEG, 0);
-    }
     for (const [k, d] of [['detA', detA], ['detB', detB]]) {
       const o = s[k];
       d.group.visible = !!o;

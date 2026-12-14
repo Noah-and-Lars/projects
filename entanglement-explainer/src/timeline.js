@@ -15,8 +15,8 @@ const bar = (n) => +(n * BAR).toFixed(4);
 // ---- Scene times (seconds) ----
 export const T = {
   hook: 0,          // the pair bursts apart and streaks across the galaxy (already moving at frame 0)
-  ch1: bar(1),      // 1 A LINKED PAIR: two spinning coins that are never both heads
-  ch2: bar(4),      // 2 MEASURE ONE: on Earth -> the far one is instantly the opposite
+  ch1: bar(1),      // 1 A LINKED PAIR: two photons; neither has a set polarisation until one is measured
+  ch2: bar(4),      // 2 MEASURE ONE: on Earth (vertical) -> the far one is instantly the opposite (horizontal)
   ch3: bar(7),      // 3 FASTER THAN LIGHT? NO: each list looks random until they are compared
   end: bar(10),     // PROVEN. NOBEL PRIZE 2022. STILL NO ONE KNOWS WHY. -> the question
   loop: DURATION,
