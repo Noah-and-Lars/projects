@@ -256,7 +256,11 @@ vec3 saturn(float lat, float lon){
   if (t > 0.12 && t < 0.22) c = vec3(0.80, 0.66, 0.45);
   if (t < -0.12 && t > -0.22) c = vec3(0.82, 0.69, 0.47);
   if (abs(t) > 0.32 && abs(t) < 0.40) c = vec3(0.84, 0.72, 0.52);
-  if (abs(t) > 0.62) c = vec3(0.66, 0.64, 0.60);
+  // towards the poles: more thin bands in deeper butterscotch, no grey (as in the 1980 photos)
+  if (abs(t) > 0.46 && abs(t) < 0.52) c = vec3(0.82, 0.70, 0.50);
+  if (abs(t) > 0.58) c = vec3(0.80, 0.68, 0.48);
+  if (abs(t) > 0.66 && abs(t) < 0.72) c = vec3(0.74, 0.62, 0.43);
+  if (abs(t) > 0.80) c = vec3(0.76, 0.64, 0.45);
   return c;
 }
 void main(){
