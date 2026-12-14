@@ -4,7 +4,7 @@ A ~40 second vertical explainer (1080x1920, 30 fps) about the wave of cyber atta
 organisations in early December 2026. **First video in the new clean style**: smooth vector lines on
 off-white paper, thin black outlines, one accent colour (red). No pixel art, no glow.
 
-Status: **checkpoint 1 (style test frames + facts list)**. Waiting for the person's OK.
+Status: **checkpoint 2 (full draft with sound)**. Style frames approved. Waiting for the person's OK.
 
 ## Story (planned timing, ~40 s)
 
@@ -53,7 +53,16 @@ final number, and any new attribution or official tally.
 npm install --no-save world-atlas@2 topojson-client@3 @fontsource/inter@5 @fontsource/ibm-plex-mono@5
 node tools/geo.js            # assets/australia.json (already in git)
 node tools/render.js stills  # out/stills/*.png (checkpoint frames)
+node tools/music.js          # out/music.wav + out/sfx.wav (LEVELS=1 prints loudness per 2 s)
+node tools/render.js final   # out/final.mp4 + out/final-no-music.mp4 (about 1 minute)
+node tools/check.js          # format, loudness, true peak, flash count
 ```
+
+Sound: in-house, made from maths in `tools/music.js` (D minor, 120 BPM, 20 bars = exactly 40 s so it
+loops): muted eighth-note bass, soft kick on every beat, ticking hi-hats, a dark pad, a quiet high
+"alarm" figure under the diagrams. Effects (pings for pins, whooshes for cards, pen ticks) on their own
+bus; `final-no-music.mp4` has effects only, for a trending song. Draft measured: about -12 LUFS,
+true peak about -1.5 dBFS, 0 full-screen flashes.
 
 In a cloud session Playwright is pre-installed; do not install it (delete `node_modules/playwright*` if npm pulls one in).
 

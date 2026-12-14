@@ -46,7 +46,7 @@ function camera(t) {
     const z = from.zoom * Math.pow(6 / from.zoom, x);
     return { lon: lerp(from.lon, p.lon, x), lat: lerp(from.lat, p.lat, x), zoom: z };
   }
-  const p = PINS[ZOOM_PIN], x = easeOut(seg(t, o0, o0 + 0.8));   // pull back out to the whole country
+  const p = PINS[ZOOM_PIN], x = easeIO(seg(t, o0, o0 + 0.6));   // pull back out to the whole country
   return { lon: lerp(p.lon, HOME.lon, x), lat: lerp(p.lat, HOME.lat, x), zoom: 6 * Math.pow(1 / 6, x) };
 }
 
@@ -129,9 +129,9 @@ function header(ctx, t, a = 1) {
   // the counter races up in the hook, then counts organisations as the replay goes, then holds
   let n;
   if (t < SEC.replay[0]) n = Math.round(HEADLINE.count * easeOut(seg(t, 0.03, 1.75)));
-  else n = HEADLINE.count;
+  else n = Math.round(HEADLINE.count * (1 - seg(t, SEC.outro[1] - 0.35, SEC.outro[1] - 0.05)));
   const y = 452;
-  const nw = txt(ctx, String(n).padStart(2, '0') + (HEADLINE.plus ? '+' : ''), 72, y, { font: '800 150px Inter', color: RED, spacing: -4 });
+  const nw = txt(ctx, String(n).padStart(2, '0') + (HEADLINE.plus && n === HEADLINE.count ? '+' : ''), 72, y, { font: '800 150px Inter', color: RED, spacing: -4 });
   txt(ctx, HEADLINE.unit[0], 72 + Math.max(nw, 160) + 22, y - 66, { font: '800 46px Inter' });
   txt(ctx, HEADLINE.unit[1], 72 + Math.max(nw, 160) + 22, y - 12, { font: '700 46px Inter', color: GREY });
   txt(ctx, HEADLINE.source, 1000, 1500, { font: '500 20px Plex', color: GREY, align: 'right', spacing: 1 });
@@ -258,14 +258,14 @@ const DRAW = {
   // a known hole in old software; the fix exists but was not installed
   unpatched(ctx, u, y0) {
     const s = (a, b) => ease(seg(u, a, b));
-    const top = y0 + 40;
+    const top = y0 - 30;
     // a wall of servers, one of them old
     for (let k = 0; k < 4; k++) {
       const x = 110 + k * 220, old = k === 2;
-      box(ctx, x, top + 300, 180, 300, { a: s(0.05 + k * 0.08, 0.35 + k * 0.08), stroke: old ? RED : INK, width: old ? 5 : 3 });
+      box(ctx, x, top + 300, 180, 280, { a: s(0.05 + k * 0.08, 0.35 + k * 0.08), stroke: old ? RED : INK, width: old ? 5 : 3 });
       ctx.save(); ctx.globalAlpha *= s(0.05 + k * 0.08, 0.35 + k * 0.08);
       icon(ctx, 'server', x + 30, top + 360, 120, old ? RED : INK, 6);
-      txt(ctx, old ? 'v 1.0' : 'v 4.2', x + 90, top + 550, { font: '700 32px Plex', color: old ? RED : GREY, align: 'center' });
+      txt(ctx, old ? 'v 1.0' : 'v 4.2', x + 90, top + 540, { font: '700 32px Plex', color: old ? RED : GREY, align: 'center' });
       ctx.restore();
     }
     // the update note that nobody installed
@@ -280,20 +280,20 @@ const DRAW = {
     // attackers' traffic comes in through the old one only
     for (let k = 0; k < 3; k++) {
       const p = clamp((u - 1.4 - k * 0.35) / 0.9);
-      const pts = [[120 + k * 40, top + 760], [570, top + 760], [570, top + 560]];
+      const pts = [[120 + k * 40, top + 680], [570, top + 680], [570, top + 560]];
       ctx.save(); ctx.globalAlpha *= s(1.3, 1.5);
-      if (k === 0) { ctx.strokeStyle = RED; ctx.lineWidth = 3; ctx.setLineDash([10, 8]); ctx.beginPath(); ctx.moveTo(110, top + 760); ctx.lineTo(570, top + 760); ctx.lineTo(570, top + 610); ctx.stroke(); ctx.setLineDash([]); }
+      if (k === 0) { ctx.strokeStyle = RED; ctx.lineWidth = 3; ctx.setLineDash([10, 8]); ctx.beginPath(); ctx.moveTo(110, top + 680); ctx.lineTo(570, top + 680); ctx.lineTo(570, top + 590); ctx.stroke(); ctx.setLineDash([]); }
       travel(ctx, pts, p);
       ctx.restore();
     }
     ctx.save(); ctx.globalAlpha *= s(2.0, 2.3);
-    txt(ctx, 'WAY IN', 610, top + 700, { font: '800 32px Inter', color: RED });
+    txt(ctx, 'WAY IN', 600, top + 660, { font: '800 32px Inter', color: RED });
     ctx.restore();
   },
   // a flood of fake visits until the bank's app stops answering; nothing is stolen
   flood(ctx, u, y0) {
     const s = (a, b) => ease(seg(u, a, b));
-    const sx = 540, sy = y0 + 520;
+    const sx = 540, sy = y0 + 420;
     // streams of dots from everywhere
     ctx.save(); ctx.globalAlpha *= s(0.1, 0.3);
     const n = Math.floor(10 + 90 * clamp(u / 1.8));
@@ -336,15 +336,15 @@ const DRAW = {
     for (let k = 0; k < 4; k++) {
       const p = clamp((u - 0.5 - k * 0.22) / 0.7);
       if (p <= 0) continue;
-      const x = lerp(dx + 220, 760, easeIO(p)), y = lerp(dy + 80, dy + 80 + 30 * k, easeIO(p));
+      const x = lerp(dx + 200, 560 + k * 95, easeIO(p)), y = lerp(dy + 70, dy + 90, easeIO(p));
       icon(ctx, 'file', x, y, 90, p < 1 ? RED : INK, 7);
     }
     ctx.save(); ctx.globalAlpha *= s(0.5, 0.7);
-    txt(ctx, 'COPIED', 560, dy + 40, { font: '700 26px Plex', color: RED, align: 'center', spacing: 2 });
+    txt(ctx, 'COPIED', 700, dy + 30, { font: '700 26px Plex', color: RED, align: 'center', spacing: 2 });
     ctx.restore();
     // the demand note
     ctx.save(); ctx.globalAlpha *= s(1.6, 1.9);
-    const ny = dy + 430;
+    const ny = dy + 390;
     ctx.translate(540, ny + 140); ctx.rotate(-0.025 * s(1.6, 1.9)); ctx.translate(-540, -(ny + 140));
     box(ctx, 160, ny, 760, 280, { fill: '#fff', stroke: RED, width: 5, r: 4 });
     icon(ctx, 'lock', 200, ny + 50, 110, RED, 8);
@@ -391,8 +391,11 @@ function checklist(ctx, t, a) {
 function outro(ctx, t, a) {
   if (a <= 0) return;
   ctx.save(); ctx.globalAlpha = a;
-  const y = 1330;
-  OUTRO.ask.forEach((l, i) => txt(ctx, l, 80, y + i * 64, { font: '800 56px Inter', color: i ? RED : INK }));
+  const y = 560;   // in the band between the counter and the map
+  txt(ctx, OUTRO.ask.join(' '), 76, y, { font: '800 50px Inter' });
+  // a small arrow pointing down to the comments
+  const b = Math.sin(t * 9) * 5;
+  arrow(ctx, 1000, y - 50 + b, 1000, y + 10 + b, { color: RED, width: 6, head: 22 });
   ctx.restore();
 }
 
@@ -414,7 +417,7 @@ export function drawFrame(ctx, t) {
     drawPins(ctx, cam, t, mapA);
   }
   // header: title and counter in the hook, replay and ending
-  const headA = t < h0 + 0.3 ? 1 - ease(seg(t, h0, h0 + 0.3)) : ease(seg(t, o0, o0 + 0.4));
+  const headA = t < h0 + 0.3 ? 1 - ease(seg(t, h0, h0 + 0.3)) : ease(seg(t, o0 + 0.5, o0 + 0.8));
   header(ctx, t, headA);
   dayRuler(ctx, t, t < SEC.replay[1] ? ease(seg(t, SEC.replay[0], SEC.replay[0] + 0.3)) * (1 - ease(seg(t, h0, h0 + 0.3))) : 0);
   if (t >= SEC.replay[0] && t < SEC.replay[1] + 0.1) ATTACKS.forEach((_, i) => card(ctx, cam, t, i));
@@ -424,7 +427,7 @@ export function drawFrame(ctx, t) {
     for (let j = 0; j < 4; j++) diagram(ctx, t, j);
   }
   if (t >= d0 && t < d1 + 0.01) checklist(ctx, t, ease(seg(t, d0, d0 + 0.3)) * (1 - ease(seg(t, d1 - 0.3, d1))));
-  if (t >= o0) outro(ctx, t, ease(seg(t, o0 + 0.3, o0 + 0.6)) * (1 - ease(seg(t, o1 - 0.45, o1 - 0.2))));
+  if (t >= o0) outro(ctx, t, ease(seg(t, o0 + 0.7, o0 + 1.0)) * (1 - ease(seg(t, o1 - 0.45, o1 - 0.2))));
   frameMarks(ctx);
 }
 
@@ -434,4 +437,16 @@ export const STILLS = {
   '2-attack-card': REPLAY_T[0] + CARD_LEN * 0.6,
   '3-how-phishing': DIA_T0 + DIA_LEN * 0.85,
   '4-checklist': SEC.todo[1] - 0.6,
+};
+
+// moments the sound lines up with (read by tools/music.js)
+export const CUES = {
+  hookPins: HOOK_T,
+  cards: REPLAY_T,
+  dive: SEC.how[0],
+  diagrams: [0, 1, 2, 3].map((j) => DIA_T0 + j * DIA_LEN),
+  ticks: TODO.map((_, i) => SEC.todo[0] + 0.5 + i * 1.6 + 0.25),
+  rows: TODO.map((_, i) => SEC.todo[0] + 0.5 + i * 1.6 - 0.35),
+  outro: SEC.outro[0],
+  reset: SEC.outro[1] - 0.35,
 };
