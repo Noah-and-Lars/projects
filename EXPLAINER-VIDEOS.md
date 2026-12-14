@@ -42,6 +42,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `voyager-explainer/` | The farthest thing we've ever sent (Voyager 1) | 45 s, approved. Deep space, a detailed probe, 1977 in old film, Jupiter and Saturn, music that fades to near silence. Real name "Voyager 1" on screen. Distance must be re-checked on posting day. |
 | `australia-cyber-map/` | Australia's cyber attack wave (Dec 2026), on a map | **Shelved, not posted.** First test of a clean, non-pixel style (black outline map on off-white, one red accent, Inter font). The person judged it "not good enough": too still, map too small, opening counted up instead of slamming in. The style itself worked; reuse it with more motion and a bigger subject. |
 | `race-car-hard-edit/` | Machines at Full Power #2: the race car | 26 s hard edit timed to an Instagram song ("addiction (Slowed)", 174.8 BPM) that is added in the app; the file itself has sound effects only. A made-up open-wheel car (number 62), detailed engine cutaway, 20-person pit crew, a real-looking circuit. Approved after four drafts. |
+| `pov-launch-day/` | POV: launch day (POV series #1) | 32 s, approved. First-person from a made-up crewed capsule: 3D cockpit, gloved hands flicking switches, a real 3D world outside, a pressure failure, one flash, then black and the two lines. No music: synthesised roar, radio, clicks, alarms. |
 | `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
@@ -287,6 +288,45 @@ A 40-second final render takes about a minute and a half.
 - **ffmpeg seeking**: `-ss` before `-i` jumped to the wrong time on these files; pick frames with
   `select='between(n,A,B)'` instead when checking consecutive frames.
 - **Don't commit `node_modules`**: copy the project's `.gitignore` when starting from another folder (`cp -r dir/*` skips it).
+
+## Learned on POV: launch day
+
+- **The style took four rounds, and the words meant different things than first read.** "Flat style but more
+  detailed components" was first built as a 2D vector cockpit (rejected: "not 2D, still blocky and 3D, like you're
+  seeing from the astronaut's eyes"). Then 3D with a staged outside (window views were painted layers moved by
+  hand: "a bit plain", then "the outside is 2D, not 3D like in real life, I want this to feel immersive"). Then a
+  real world at true scale (accepted in principle, then "more realistic 3D shapes, not plain"). What finally
+  worked: **blocky/low-poly 3D, flat-shaded, crisp at full resolution (no pixel downscale), first person, with real
+  lighting and a real world outside.** Show 3D test stills early when a brief says "style".
+- **How the cockpit is built** (`src/scene3d.js`): the panel is five flat sections folded round the eye (ceiling,
+  overhead, main, switch console, lower console), plus angled side wings. The 2D painter from the first test
+  (`cockpit.js`) paints the flat faces (plates, labels, live screens, dial faces, caution lights) into one canvas
+  texture each frame, and records every raised part (`REG.list` in `draw.js`) instead of drawing it; `scene3d.js`
+  builds those as 3D blocks at the same layout pixel (`frameAt(x, y)` maps a layout pixel to a 3D point and the
+  panel's axes). So the 2D layout and the 3D switches never drift apart. The window is a hole cut in the texture.
+- **A real world outside makes it feel real** (`src/world3d.js`): the cabin stays at the origin and the whole world
+  is moved by the inverse of the rocket's pose (height, downrange, pitch, roll from the timeline). Parallax then
+  comes for free: the tower beside the cabin slides past fast, the coast barely moves. A cloud layer at 1.8-2.7 km
+  is flown into (a white plane in the window fades in) and out of. Earth is a sphere cap at **a fifth of true radius**
+  so its curve shows at ~25 km (true scale was visually flat). `logarithmicDepthBuffer` lets glove and Earth share a scene.
+- **"Realistic shapes" in this style** = low-poly, flat-shaded, lots of instances: rolling terrain where each
+  triangle is one colour (fields, woods, sand), ~9,000 instanced cone trees, roads as ribbons that follow the land,
+  houses with roofs, a low-poly sea swell, clouds as instanced icosahedron puffs with darker flat bases, 3D cloud
+  systems on the Earth, distance haze (exponential fog that thins with altitude). Boxes for clouds read as "plain".
+- **Light sells it**: the sun is a shadow-casting directional light whose direction comes from the world, so it
+  only enters through the window hole (the panel section has a `customDepthMaterial` with the alpha test) and lands
+  on console, gloves and legs; the patch moves when the rocket rolls. Three r170 light intensities need about
+  `x Math.PI` to match the old look. A point light per screen glows on the gloves; a red one washes the cabin.
+- **First-person hands**: a two-bone arm from a shoulder below the frame, the fingertip (not the hand centre)
+  placed on the target, the finger aimed *along* the panel when pushing a lever up so its length shows. The head
+  glances at what the hand touches (`LOOKS` in `frame.js`), once to a side panel.
+- **Sound with no music** (`tools/sound.js`): the person asked for engine noise "muffled because they are in the
+  cockpit": a steeply low-passed roar with surges, low pops and a cabin resonance, loudest at liftoff, under the
+  radio and clicks. High "tink" rattle read as "crystal noise"; dull low knocks replaced it. Levelling: fixed soft
+  drive, then the lower of the peak limit and the -12 LUFS gain. A copy without radio chirps/murmur is made too.
+- **Tone**: no "signal lost" wording, original radio calls, one two-frame flash, then black and silence; the
+  person kept "They still climb in." over "Yet they still climb in."
+- The flicker counter reads high on this one because of deliberate per-frame vibration; check consecutive frames by eye.
 
 ## What the first Instagram numbers showed
 
