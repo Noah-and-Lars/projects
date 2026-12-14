@@ -2,7 +2,7 @@
 // top bar (speed, speed meter, zoom counter), title, chapter banners, labels, fact boxes,
 // stamped words, the tracker along the bottom and the comment prompt.
 // Words stay out of the right ~12% (Instagram's buttons) and the bottom ~18% (the caption).
-import { W, H, T, TITLE, BANNERS, LABELS, FACTS, POPS, CHAIN, CHAIN_OUT, HITS, PROMPT, ZOOMS, MAPSPOTS, speedTag, speedAt } from './timeline.js';
+import { W, H, T, TITLE, BANNERS, LABELS, FACTS, POPS, CHAIN, CHAIN_OUT, HITS, PROMPT, ZOOMS, MAPSPOTS, LOCKSTATE, VIEWS, STREAM, COMPARE, LEGEND } from './timeline.js';
 const CX = 495;              // the middle of the safe area (0 .. 950)
 import { C, clamp01, outBack, hash, text, textW, loud, plate, line } from './pixfont.js';
 
@@ -43,8 +43,9 @@ function title(ctx, t) {
   const lift = t > TITLE.out ? -1100 * (((t - TITLE.out) / 0.25) ** 2) : 0;
   let y = 200 + lift;
   for (const ln of TITLE.lines) {
-    const base = ln.kind === 'plate' ? 10 : ln.kind === 'sub' ? 3 : 9;
-    const hgt = ln.kind === 'plate' ? 150 : ln.kind === 'sub' ? 60 : 96;
+    const want = ln.kind === 'plate' ? 10 : ln.kind === 'sub' ? 3 : 8;
+    let base = want; while (base > 3 && textW(ln.text, base) > (ln.kind === 'plate' ? 820 : 880)) base--;      // fit inside the safe area
+    const hgt = ln.kind === 'plate' ? 8 * base + 70 : ln.kind === 'sub' ? 60 : 8 * base + 34;
     const age = t - ln.t;
     if (age >= 0) {
       const s = base + (ln.kind === 'sub' ? 0 : age < 0.034 ? 3 : age < 0.067 ? 1 : 0);      // slams in big, then settles
@@ -132,16 +133,16 @@ function labels(ctx, t, state) {
 function facts(ctx, t) {
   for (const f of FACTS) {
     if (t < f.t0 || t >= f.t1) continue;
-    const s = 3, pad = 22;
+    const s = f.big ? 4 : 3, pad = 22;
     const tw = Math.max(...f.lines.map((ln) => textW(ln, s)));
-    const w = tw + pad * 2 + 62, h = f.lines.length * 34 + pad * 2 - 10;
+    const lh = 8 * s + 10, w = tw + pad * 2 + 62, h = f.lines.length * lh + pad * 2 - 10;
     const x = Math.round(CX - w / 2), pop = outBack((t - f.t0) / 0.18);
     const out = clamp01((t - (f.t1 - 0.1)) / 0.1);
     const y = Math.round(1236 + (1 - pop) * 80 + out * 700);
-    plate(ctx, x, y, w, h, t - f.t0 < 0.07 ? C.white : C.ink, { shadow: 8, border: 5, stroke: C.yellow });
+    plate(ctx, x, y, w, h, t - f.t0 < 0.07 ? C.white : f.big ? C.pinkDark : C.ink, { shadow: 8, border: 5, stroke: f.big ? C.white : C.yellow });
     plate(ctx, x + pad - 4, y + h / 2 - 22, 44, 44, C.yellow, { border: 4, shadow: 0 });
     text(ctx, '!', x + pad + 8, y + h / 2 - 12, 3, C.dark);
-    f.lines.forEach((ln, i) => text(ctx, ln, x + pad + 58, y + pad + i * 34, s, C.white, C.dark));
+    f.lines.forEach((ln, i) => text(ctx, ln, x + pad + 58, y + pad + i * lh, s, C.white, C.dark));
   }
 }
 
@@ -163,33 +164,80 @@ function pops(ctx, t) {
   }
 }
 
-// ---- top bar: speed tag, speed meter, zoom counter ----
-const fmtZoom = (z) => { z = Math.max(1, z); const d = Math.pow(10, Math.max(0, Math.floor(Math.log10(z)) - 1)); return 'X' + (Math.round(z / d) * d).toLocaleString('en-US'); };
-function topBar(ctx, t, state) {
-  const y = 100, h = 48;
-  const tag = speedTag(t), speed = speedAt(t);
-  plate(ctx, 20, y, 48, h, C.pink, { shadow: 4 });
-  ctx.fillStyle = C.white;
-  for (const dx of [0, 14]) { ctx.beginPath(); ctx.moveTo(32 + dx, y + 12); ctx.lineTo(44 + dx, y + 24); ctx.lineTo(32 + dx, y + 36); ctx.fill(); }
-  const fill = tag.mode === 'real' ? C.panel : tag.mode === 'slowing' ? C.cyan : C.yellow;
-  plate(ctx, 64, y, 300, h, fill, { shadow: 4 });
-  text(ctx, tag.text, 78, y + 12, 3, tag.mode === 'real' ? C.white : C.dark);
-  // meter: 1 bar = slow motion, 4 = real speed
-  plate(ctx, 372, y, 176, h, C.ink, { shadow: 4 });
-  const full = Math.round(1 + 3 * speed);
-  for (let i = 0; i < 4; i++) {
-    ctx.fillStyle = C.panel; ctx.fillRect(382 + i * 40, y + 12, 32, h - 24);
-    if (i >= full) continue;
-    ctx.fillStyle = i < 2 ? C.cyan : C.yellow;
-    ctx.fillRect(382 + i * 40, y + 12, 32, h - 24);
+// ---- top bar: a padlock with the phone's state, and what kind of picture we are looking at ----
+function padlock(ctx, x, y, s, col, open) {
+  // a pixel padlock, s = size of one block
+  ctx.fillStyle = C.dark; ctx.fillRect(x - s, y + 3 * s - s, 8 * s, 6 * s + 2 * s);
+  ctx.fillStyle = col; ctx.fillRect(x, y + 3 * s, 6 * s, 5 * s);
+  ctx.fillStyle = C.dark; ctx.fillRect(x + 2.5 * s, y + 4.5 * s, s, 2 * s);
+  const sx = open ? x + 3 * s : x;
+  ctx.fillStyle = col;
+  ctx.fillRect(sx + s * 0.5, y, s, 3 * s); ctx.fillRect(sx + s * 0.5, y - s, 5 * s, s); ctx.fillRect(sx + 4.5 * s, y, s, open ? s : 3 * s);
+}
+function topBar(ctx, t) {
+  const y = 100, h = 56;
+  let st = LOCKSTATE[0];
+  for (const l of LOCKSTATE) if (t >= l.t) st = l;
+  const age = t - st.t;
+  const col = st.state === 'open' ? C.green : st.state === 'no' ? C.pink : C.white;
+  const word = st.state === 'open' ? 'UNLOCKED' : st.state === 'no' ? 'NOT YOU' : 'LOCKED';
+  const fill = age < 0.07 && t > 0.2 ? C.white : C.ink;
+  plate(ctx, 20, y, 330, h, fill, { shadow: 5, stroke: col });
+  const shake = st.state === 'no' && age < 0.4 ? Math.round(Math.sin(age * 60) * 3) * 4 : 0;
+  padlock(ctx, 40 + shake, y + 14, 4, col, st.state === 'open');
+  text(ctx, word, 92, y + 16, 3, fill === C.white ? C.dark : col);
+  const v = VIEWS.find((w) => t >= w.t0 && t < w.t1);
+  if (v) {
+    const s = 2, w = textW(v.text, s) + 36, va = t - v.t0, slide = Math.round((1 - outBack(va / 0.2)) * 400);
+    plate(ctx, 362 + slide, y + 6, w, h - 12, C.panel, { shadow: 4, stroke: C.dim });
+    text(ctx, v.text, 380 + slide, y + 20, s, C.yellow);
   }
-  // how far we have zoomed in, compared with the opening shot
-  const zoom = 300 / Math.max(1e-9, state.camDist ?? 300);
-  plate(ctx, 556, y, 96, h, C.panel, { shadow: 4 });
-  text(ctx, 'ZOOM', 568, y + 17, 2, C.white);
-  plate(ctx, 648, y, 292, h, C.lcd, { shadow: 4 });
-  const z = fmtZoom(zoom), col = zoom > 1000 ? C.pink : zoom > 3 ? C.cyan : C.yellow;
-  text(ctx, z, 928 - textW(z, 3), y + 12, 3, col);
+}
+
+// ---- the map turning into numbers: digits stream from the face to the chip ----
+function stream(ctx, t, state) {
+  if (t < STREAM.t0 || t >= STREAM.t1) return;
+  const a = state.anchors[STREAM.from], b = state.anchors[STREAM.to];
+  if (!a || !b) return;
+  for (let i = 0; i < 26; i++) {
+    const start = STREAM.t0 + i * 0.03, u = clamp01((t - start) / 0.55);
+    if (u <= 0 || u >= 1) continue;
+    const k = u * u * (3 - 2 * u), wob = Math.sin(i * 2.3) * 160 * Math.sin(Math.PI * u);
+    const x = a[0] + (b[0] - a[0]) * k + wob, y = a[1] + (b[1] - a[1]) * k + Math.cos(i * 1.7) * 60 * Math.sin(Math.PI * u);
+    const str = (hash(i, 3) * 9.99).toFixed(2);
+    text(ctx, str, x - 40, y - 12, 3, C.dark); text(ctx, str, x - 44, y - 16, 3, i % 3 ? C.cyan : C.yellow);
+  }
+}
+
+// ---- inside the vault: the new map's numbers against the saved ones, row by row ----
+function compare(ctx, t) {
+  if (t < COMPARE.t0 || t >= COMPARE.t1) return;
+  const age = t - COMPARE.t0, s = 4, x = 210, y = Math.round(340 + (1 - outBack(age / 0.2)) * -60), w = 560, rh = 52;
+  const h = 70 + COMPARE.rows.length * rh + 20;
+  plate(ctx, x, y, w, h, C.ink, { border: 5, shadow: 8, stroke: C.cyan });
+  text(ctx, 'NOW', x + 70, y + 22, 3, C.cyan); text(ctx, 'SAVED', x + 300, y + 22, 3, C.yellow);
+  COMPARE.rows.forEach(([n, m], i) => {
+    const rt = COMPARE.t0 + i * COMPARE.step;
+    if (t < rt) return;
+    const yy = y + 70 + i * rh;
+    text(ctx, n, x + 60, yy, s, C.white); text(ctx, m, x + 290, yy, s, C.white);
+    if (t >= rt + 0.12) {
+      const ok = C.green, cx = x + 500, cy = yy + 14;
+      ctx.strokeStyle = C.dark; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(cx - 18, cy); ctx.lineTo(cx - 6, cy + 12); ctx.lineTo(cx + 18, cy - 14); ctx.stroke();
+      ctx.strokeStyle = ok; ctx.lineWidth = 6; ctx.stroke();
+    }
+  });
+}
+
+// ---- depth legend: near = red ... far = blue ----
+function legend(ctx, t) {
+  const L = LEGEND.find((l) => t >= l.t0 && t < l.t1);
+  if (!L) return;
+  const age = t - L.t0, x = Math.round(150 + (1 - outBack(age / 0.2)) * -700), y = 1140, cols = ['#f23a40', '#ff9a33', '#ffeb4d', '#5ad873', '#4073f2'];
+  plate(ctx, x, y, 690, 64, C.ink, { shadow: 6, stroke: C.white });
+  text(ctx, 'NEAR', x + 20, y + 20, 3, C.white);
+  cols.forEach((c, i) => { ctx.fillStyle = C.dark; ctx.fillRect(x + 160 + i * 72, y + 12, 64, 40); ctx.fillStyle = c; ctx.fillRect(x + 164 + i * 72, y + 16, 56, 32); });
+  text(ctx, 'FAR', x + 540 + 30, y + 20, 3, C.white);
 }
 
 // ---- the tracker along the bottom: SPIN > READ > FLY > BITS ----
@@ -292,16 +340,17 @@ function youAreHere(ctx, t) {
 export function drawHud(ctx, t, state, opts = {}) {
   ctx.imageSmoothingEnabled = false;
   impact(ctx, t);
-  gapLine(ctx, t, state);
+  stream(ctx, t, state);
   labels(ctx, t, state);
   zoomBox(ctx, t, state);
-  youAreHere(ctx, t);
   chain(ctx, t);
+  legend(ctx, t);
+  compare(ctx, t);
   facts(ctx, t);
   pops(ctx, t);
   prompt(ctx, t);
   title(ctx, t);
   banner(ctx, t);
-  topBar(ctx, t, state);
+  topBar(ctx, t);
   if (opts.watermark) text(ctx, opts.watermark, W - 30 - textW(opts.watermark, 2), 60, 2, '#6a7080');
 }

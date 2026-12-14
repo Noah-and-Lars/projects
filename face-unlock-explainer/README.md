@@ -4,21 +4,26 @@ A ~24 second vertical video (1080x1920, 30 fps) in the series' pixel-art look, m
 by code. Same recipe as the hard drive video: title in the first second, numbered steps,
 fly-ins instead of cuts into close-ups, an ending that loops.
 
-**Status: checkpoint 1 (plan, fact check, model sheets). Waiting for the person's OK.**
+**Status: checkpoint 2 (full draft with sound). Model sheets approved (plain blocky face, dots tracing the features). Waiting for the person's OK.**
 
 No brands: the phone is made up (no logo, its own camera layout and lock screen), and the
 video says "face unlock", never a product name.
 
-## Plan (~24 s, 12 bars at 120 beats a minute)
+## Story (24 s, 12 bars at 120 beats a minute)
 
 | Time | What happens |
 | --- | --- |
-| 0-2 s | Night, a bedroom. A blocky person picks up their phone; a burst of dots sprays across their face. Title: "YOUR PHONE JUST FIRED 30,000 DOTS AT YOUR FACE". |
-| 2-8 s | 1 THE DOTS: the camera flies to the top edge of the phone. Labels: dot projector, infrared camera, flood light, front camera. The dots fire; the flood light glows. Then the view switches to what the infrared camera sees: a grey face covered in white dots ("INVISIBLE TO YOU"). |
-| 8-13.5 s | 2 THE 3D MAP: the dots bend over the nose and cheeks; the face turns into a coloured depth map (red = near, blue = far). |
-| 13.5-18 s | 3 THE MATCH: the map becomes numbers and flies into the main chip; inside it, a walled-off vault holds the stored face map. They match: the padlock opens, the screen shows UNLOCKED. "1 IN A MILLION" chance a stranger gets in. |
-| 18-22 s | 4 A PHOTO? A printed photo held up to the phone: the dots stay in neat rows, the depth map is one flat colour: LOCKED. Then the "wait, what?": "BUT AN IDENTICAL TWIN SOMETIMES CAN!" (a twin sits down, the phone opens). |
-| 22-24 s | "FACE UNLOCK OR PASSCODE?" with a drawn arrow down to the comments, then back into picking up the phone (loop). |
+| 0-2 s | Night, a bedroom. The phone is already coming up at frame 1; at 0.3 s a burst of red dots sprays across the face, tracing the eyes, brows, nose, mouth and jaw. Title inside the first second: "YOUR PHONE JUST / FIRED 30,000 / DOTS AT YOUR FACE". |
+| 2-5.6 s | 1 THE DOTS. No cut: the camera swings round the side of the phone (clear of the arm, the lamp glowing behind) to its top edge. Labels: dot projector, infrared camera, flood light, front camera. "ZAP!": the laser fires ("A TINY LASER, SPLIT INTO 30,000 DOTS"), then the flood light glows. A zoom box on the infrared camera: "WHAT DOES IT SEE?" |
+| 5.6-8 s | The infrared camera's view (top bar: INFRARED CAMERA VIEW): a grey face covered in white dots ("INVISIBLE TO YOU, NOT TO IT"); the flood light goes off and only the dots are left: "THAT'S YOU!" |
+| 8-13.5 s | 2 THE 3D MAP. The camera circles the head; the dots bend over the nose block ("BUMPS SHIFT THE DOTS: THAT GIVES THE DEPTH"); "3D MAP!": the face turns into colour bands (legend NEAR ... FAR). |
+| 13.5-18 s | 3 THE MATCH. Back to the person: numbers stream from the face into the phone; the camera flies to the screen, which turns see-through; a zoom box on the main chip; inside it, the locked vault with the saved map. NOW and SAVED numbers are compared row by row, "MATCH!", the padlock opens; the screen: Unlocked, then the home screen ("A STRANGER'S CHANCE: UNDER 1 IN A MILLION"). |
+| 18-22.2 s | 4 A PHOTO? A printed photo of the face is held up: the dots stay in plain rows; its depth map is one flat colour: "FLAT!", "LOCKED", top bar NOT YOU ("A PHOTO IS FLAT: NO DEPTH, NO ENTRY"). Then the identical twin sits beside them; the phone turns to the twin's face: "UNLOCKED?!" / "BUT AN IDENTICAL TWIN SOMETIMES CAN!" |
+| 22.2-24 s | "FACE UNLOCK OR PASSCODE?" with an arrow down to the comments; the phone goes down and comes back up into the opening shot (the last frame joins the first). |
+
+A bar along the top always shows whether the phone is LOCKED, UNLOCKED or NOT YOU, and what kind of
+picture is on screen (infrared view, depth map, inside the chip). A tracker along the bottom ticks
+DOTS, 3D MAP, MATCH.
 
 Not to scale or simplified on purpose: the people are blocky (big heads), so the phone is
 drawn about 2x real size to suit the hands; far fewer and bigger dots are drawn than the real
@@ -48,6 +53,23 @@ Face ID Security Guide; Wikipedia "Face ID"; dot projector module data sheets an
 structured-light projectors. (Names appear here only as sources; nothing in the video names a brand.)
 
 The video explains what it does and why. It gives no tips on fooling it.
+
+## Sound
+
+`tools/music.js` (synthesised, no samples) writes `out/music.wav`: the series' E minor tune at 120 beats a
+minute, one style per bar (full, half time, slow for the infrared view, a build into the chip), with effects in
+key: a glittering spray when the dots fire, a laser zap, the flood light's hum, a click into the infrared view,
+a rising arpeggio for each depth map, whooshes on the fly-ins, blips for the numbers and each matched row, a
+chime for the match, two low buzzes for "not you", a rising "huh?" for the twin.
+
+## Making the video
+
+```bash
+npm run all
+```
+
+makes the music, the video `out/final.mp4` and runs the checks (format, loudness, flashes, red).
+`python3 tools/flicker.py` counts flicker every half second.
 
 ## Model sheets
 

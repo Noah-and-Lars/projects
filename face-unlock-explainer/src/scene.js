@@ -92,7 +92,9 @@ export function buildScene() {
     const inDie = st.show === 'die';
     room.group.visible = me.group.visible = !inDie;
     die.group.visible = inDie;
-    // ---- the person and the phone ----
+    // ---- the twin (posed first: the phone may aim at their face), the person and the phone ----
+    twin.group.visible = !!st.twin && !inDie;
+    if (st.twin) { twin.pose({ ...st.twin }); twin.group.updateMatrixWorld(true); }
     const mp = st.me ?? {};
     me.pose({ ...ROOM_SEAT, ...mp, handR: null, handL: null });
     const lift = mp.lift ?? 1;
@@ -120,9 +122,6 @@ export function buildScene() {
     }
     me.pose({ ...ROOM_SEAT, ...mp, handL, handR });
     me.group.updateMatrixWorld(true);
-    // the twin, sitting beside them
-    twin.group.visible = !!st.twin && !inDie;
-    if (st.twin) twin.pose({ ...st.twin });
     phone.setScreen(st.screen ?? 'lock', st.screenFade ?? 1);
 
     // ---- the dots: a projector at the dot projector, looking out of the screen ----

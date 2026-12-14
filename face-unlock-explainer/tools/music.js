@@ -150,16 +150,18 @@ function build(t0, ci) {
 // what each of the 12 bars plays
 const PLAN = [];
 const set = (b, style, opts = {}) => { PLAN[b] = [style, opts]; };
-set(0, 'full');                                                             // hook: the drive running
-set(1, 'half', { thin: true });                                             // time slows, 1 spin + read
-set(2, 'half', { tune: true }); set(3, 'half', { tune: true, heavy: true, fill: true });   // the platters, the arm
-set(4, 'build');                                                            // 2 dive to the head
-set(5, 'slow');                                                             //   the 3 nm gap
-set(6, 'slow', { rise: true });                                             //   dust
-set(7, 'full', { big: true });                                              //   a hair
-set(8, 'half', { tune: true }); set(9, 'half', { tune: true, heavy: true, fill: true });  // 3 the data
-set(10, 'half', { heavy: true });                                           // the parts, the comment prompt
-set(11, 'full');                                                            // back up to speed and round again
+set(0, 'full');                                                             // hook: the phone comes up, the dots
+set(1, 'half', { thin: true });                                             // 1 fly to the top edge
+set(2, 'half', { tune: true });                                             //   the parts, the laser, the flood light
+set(3, 'slow');                                                             //   the infrared view, the dots alone
+set(4, 'half', { tune: true });                                             // 2 round the head
+set(5, 'full', { big: true });                                              //   the depth map
+set(6, 'half', { heavy: true, fill: true });                                // 3 the numbers, into the phone
+set(7, 'build');                                                            //   inside the chip, row by row
+set(8, 'full', { big: true });                                              //   match, unlocked
+set(9, 'half', { heavy: true });                                            // 4 a photo: flat, locked
+set(10, 'half', { tune: true, fill: true });                                //   the twin
+set(11, 'full');                                                            // the prompt, and round again
 
 for (let b = 0; b < bars; b++) {
   const t0 = b * BAR, ci = b % 4, [style, o] = PLAN[b];       // the last bar is D, which leads back to E minor at the loop
@@ -169,35 +171,41 @@ for (let b = 0; b < bars; b++) {
   else if (style === 'build') build(t0, ci);
 }
 
-// ---- sound effects -------------------------------------------------------------------
+// ---- sound effects (notes from the song's key, E minor) ----------------------------------
 crash(0, 0.2);
 CUES.titleWords.forEach((t, i) => { tone(t, 0.1, (x) => 90 + 200 * Math.exp(-x / 0.03), { wave: 'tri', vol: 0.26, decay: 0.05 }); if (i === 1) clap(t, 0.22); });
 CUES.chapters.forEach((t) => {
   impact(t, 0.7);
   [0, 3, 7, 12].forEach((d, j) => tone(t + j * 0.05, 0.06, midi(76 + d), { duty: 0.25, vol: 0.09, pan: -0.3 }));
 });
-CUES.bigHits.forEach((t) => impact(t, 1.05));
-// the drive at real speed: a high whine and the arm's little clicks as it jumps
-const whine = (t0, t1, vol) => { tone(t0, t1 - t0, midi(88), { wave: 'sine', vol, attack: 0.05, release: 0.1, pan: 0.2 }); tone(t0, t1 - t0, 120, { wave: 'tri', vol: vol * 1.6, attack: 0.05, release: 0.1 }); };
-const click = (t) => { noise(t, 0.03, { vol: 0.2, decay: 0.006, hp: 0.5, pan: -0.2 }); tone(t, 0.02, midi(64), { duty: 0.125, vol: 0.05 }); };
-whine(0, T.slowing + 0.3, 0.03); whine(T.again, DURATION, 0.03);
-for (let t = 0; t < T.slowing; t += 0.32) click(t);
-for (let t = T.again - DURATION; t < 0; t += 0.32) if (t + DURATION >= T.again) click(t + DURATION);
-// time slows: everything winds down like a tape stopping
-tone(T.slowing, 0.9, (x) => 1200 * Math.pow(0.07, x / 0.9), { duty: 0.25, vol: 0.11, vib: 0.01, release: 0.05 });
-tone(T.slowing, 0.9, (x) => 200 * Math.pow(0.3, x / 0.9), { wave: 'saw', vol: 0.12, release: 0.05, drive: 2 });
-// the arm's jumps: a quick rising zip each
-CUES.zips.forEach((t, i) => { zip(t, 0.3, i ? 1800 : 500, i ? 500 : 1800, 0.1, i ? -0.3 : 0.3); click(t + 0.32); });
-// the dive to the head: rising whoosh into the gap
-noise(T.ch2 + 0.5, T.gap - T.ch2 - 0.5, { vol: 0.24, hp: 0.5, swell: true }); zip(T.ch2 + 0.5, T.gap - T.ch2 - 0.5, 300, 2400, 0.06);
-// the gap: a soft hiss of air, then a ping as each label lands
-noise(T.gap, T.dust - T.gap, { vol: 0.05, hp: 0.85, decay: 3, attack: 0.3 });
-// pulling back: falling whooshes
-for (const t of [T.dust - 0.2, T.hair]) { noise(t, 1, { vol: 0.2, hp: 0.4, decay: 0.4, attack: 0.15 }); tone(t, 1, (x) => 900 * Math.pow(0.15, x), { wave: 'tri', vol: 0.07, release: 0.05 }); }
-// writing: a blip in key for every bit the head flips, two a beat
-for (let t = T.write; t < T.recap - 0.2; t += BEAT / 2) tone(t, 0.05, midi([76, 79, 83, 79][Math.round((t - T.write) / (BEAT / 2)) % 4]), { duty: 0.125, vol: 0.06, pan: 0.3 });
-// back up to speed
-tone(T.outro, 0.5, (x) => 180 * Math.pow(6, x / 0.5), { duty: 0.25, vol: 0.09, release: 0.02 });
+// the dots firing: a quick glittering spray, many tiny high blips scattered left and right
+const spray = (t0, n = 26) => { for (let i = 0; i < n; i++) { const t = t0 + i * 0.016, m = [88, 91, 95, 100, 93][i % 5]; tone(t, 0.03, midi(m), { duty: 0.125, vol: 0.045, pan: Math.sin(i * 2.1) * 0.8 }); } noise(t0, 0.45, { vol: 0.09, hp: 0.85, decay: 0.12 }); };
+CUES.fire.forEach((t) => spray(t));
+spray(T.ch4 + 0.4, 18); spray(T.twin + 0.3, 18);
+// the laser: a short bright zap down
+tone(CUES.laser, 0.22, (x) => 2400 * Math.pow(0.25, x / 0.22), { duty: 0.25, vol: 0.12, release: 0.02 }); spray(CUES.laser + 0.05, 14);
+// the flood light: a soft swelling hum
+tone(CUES.flood, 0.9, midi(52), { wave: 'sine', vol: 0.12, attack: 0.25, release: 0.3 }); tone(CUES.flood, 0.9, midi(59), { wave: 'tri', vol: 0.05, attack: 0.3, release: 0.3 });
+// switching to the infrared camera: a click, and a low buzz under the view
+noise(CUES.ir, 0.03, { vol: 0.3, decay: 0.008, hp: 0.5 }); tone(CUES.ir, 1.0, midi(40), { wave: 'saw', vol: 0.05, attack: 0.05, release: 0.2 });
+// the flood light goes off: a falling tone
+tone(CUES.dark, 0.5, (x) => 600 * Math.pow(0.3, x / 0.5), { wave: 'tri', vol: 0.09, release: 0.05 });
+// the depth map appearing: a rising arpeggio
+CUES.depth.forEach((t) => [64, 67, 71, 76, 79, 83].forEach((m, j) => tone(t + j * 0.045, 0.12, midi(m), { duty: 0.25, vol: 0.08, pan: j % 2 ? 0.4 : -0.4 })));
+// whooshes on the fly-ins and zoom boxes
+CUES.whooshes.forEach((t) => { noise(t, 0.55, { vol: 0.2, hp: 0.45, swell: true }); zip(t, 0.5, 300, 1600, 0.05); });
+// the numbers streaming, then compared row by row
+for (let i = 0; i < 14; i++) tone(T.ch3 + 0.05 + i * 0.07, 0.04, midi([76, 79, 83, 88][i % 4]), { duty: 0.125, vol: 0.05, pan: (i % 2) * 0.6 - 0.3 });
+CUES.rows.forEach((t, i) => blip(t + 0.12, [79, 83, 86, 88][i], 0.1, 0.2));
+// match: a bright major chime; unlocked: a soft click and a sparkle
+[71, 76, 79, 83, 88].forEach((m, j) => tone(CUES.match + j * 0.06, 0.4, midi(m), { wave: 'tri', vol: 0.12, decay: 0.25, pan: j % 2 ? 0.3 : -0.3 }));
+noise(CUES.unlock, 0.03, { vol: 0.28, decay: 0.008, hp: 0.6 }); tone(CUES.unlock + 0.03, 0.3, midi(88), { wave: 'tri', vol: 0.1, decay: 0.2 }); tone(CUES.unlock + 0.1, 0.4, midi(95), { wave: 'tri', vol: 0.08, decay: 0.25 });
+// not you: two low buzzes, a "no" (notes from the key)
+for (const [d, m] of [[0, 52], [0.16, 47]]) tone(CUES.fail + d, 0.14, midi(m), { wave: 'saw', vol: 0.16, release: 0.02, drive: 1.6 });
+// the twin unlocks it: a rising "huh?" blip
+tone(CUES.twin, 0.35, (x) => midi(71) * Math.pow(1.5, x / 0.35), { duty: 0.25, vol: 0.1, release: 0.03 }); blip(CUES.twin + 0.38, 83, 0.1);
+// the prompt
+blip(CUES.prompt, 76, 0.12, 0); blip(CUES.prompt + 0.12, 83, 0.12, 0);
 // the tracker's ticks, labels and fact boxes
 CUES.ticks.forEach((t) => blip(t, 84, 0.12, 0.3));
 CUES.labels.forEach((t, i) => blip(t, [79, 81, 83, 86][i % 4], 0.07, i % 2 ? 0.45 : -0.45));
