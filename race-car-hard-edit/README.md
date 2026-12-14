@@ -7,7 +7,34 @@ slides past, tempo is one setting). It is timed to the song the owner picked in 
 (**"addiction (Slowed)"**, LONOWN and Asenssia, about 174.8 beats a minute). The song is **not**
 in this folder and never will be: the video is delivered without it and the song is added in the app.
 
-**Status: checkpoint 1, model sheets.** The timing, words on screen and sound come next.
+**Status: checkpoint 2, full draft.** Model sheets approved.
+
+## The running order (76 beats at 174.8 a minute, about 26.1 s; every cut is on a beat)
+
+| Time | Beats | What you see |
+| --- | --- | --- |
+| 0:00 | 0-8 | Lights out, tyre smoke, the car launches; the title **0-100 KM/H IN 2.6 SECONDS** and the tag **MACHINES AT FULL POWER #2** in the first second; a counter runs 0 to 100 km/h and stops at 2.6 s. |
+| 0:02.7 | 8-18 | (the song's first change) The engine cover goes see-through: **1,000 HP**, pistons, turbo, battery boost and electric motor; a rev counter climbs and bounces off the limiter: **MAX REVS**. |
+| 0:06.2 | 18-28 | **8 GEARS**: the steering wheel's shift lights fill and the car shifts up on every beat, 1 to 8; the gearbox cut open; a fly-by. |
+| 0:09.6 | 28-44 | **DOWNFORCE**: air streams over the wings, arrows press the car down; the camera rolls over and on the song's second change (13.7 s) the car is shown driving on the ceiling: **UPSIDE DOWN?!** "In theory, it could drive on a ceiling." |
+| 0:15.1 | 44-54 | Slow motion: **HARDEST BRAKING**, the speed falls 300 to 80 km/h, a brake disc glows (over 1,000 °C), the driver is thrown forward: **5 G**. |
+| 0:18.5 | 54-72 | **THE PIT STOP**: freeze frame (about 20 crew, wheel gun, jack, new tyre), then a timer runs to 2.00 s while each wheel is done on a beat (1, 2, 3, 4: the 3 and 4 land on the song's big hits near 22.7 and 23.4 s). **GUESS THE TOP SPEED** with an arrow down to the comments. |
+| 0:24.7 | 72-76 | (the song's third change) **350 KM/H** past the camera; then back on the grid behind the car, the five red lights come on one by one with the follow card **MACHINES AT FULL POWER / FOLLOW FOR #3**. The next frame is the lights going out: the loop. |
+
+## The song (not in this folder)
+
+"addiction (Slowed)" by LONOWN and Asenssia, the part Instagram picks by default. Its tempo (about
+174.8 beats a minute), its first beat (at 0.0 s) and its section changes (about 2.7, 13.7 and 24.7 s)
+were measured from a screen recording, and are estimates of about a tenth of a second. Every cut is
+on that beat grid. No AI has heard the song: check it in the app.
+
+Three copies of the video are made:
+
+| File | Sound | Use |
+| --- | --- | --- |
+| `out/final-no-music.mp4` | sound effects only | **the one to post**: add the song in Instagram |
+| `out/final-click.mp4` | effects + a click on every beat (bell on the song's section changes) | to check the timing |
+| `out/final.mp4` | effects + a stand-in beat at the same tempo, made from maths | to feel the edit before posting |
 
 ## The car, the people, the place
 
@@ -48,17 +75,35 @@ Note for the words on screen: the 2026 rules cut downforce by about 30%, which i
 "upside down" line says "in theory" and the speed it would need is not shown.
 Not shown on purpose: no real team, driver, sponsor, series name or logo, no crashes.
 
-## Model sheets
+## Making it
+
+In a cloud session (Playwright and Chromium are already there):
 
 ```bash
 npm install --no-save three@0.170 @fontsource/press-start-2p
 ```
 
+On a Mac: Node 20+, `brew install ffmpeg`, then `npm install` and `npx playwright install chromium`.
+
 ```bash
-node tools/render.js sheets
+npm run all
 ```
 
-The pictures land in `out/sheets/`. The views are listed in `src/sheets.js`.
+That makes the sound and all three videos in `out/` (about 3 minutes). Then:
+
+```bash
+npm run check -- out/final-no-music.mp4
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm run sheets` | Model sheets: fixed views of the car, people and circuit, in `out/sheets/` |
+| `npm run stills` | Two pictures from every shot, in `out/stills/` |
+| `node tools/render.js at 12.5` | One moment (the number is seconds) |
+| `npm run check` | Size, format, length, loudness and flashes per second of a finished file |
+
+Easy things to change: words on screen are in `src/timeline.js` (`TITLE`, `STAMPS`, `BANNERS`, `LABELS`,
+`CHIPS`); the tempo is one setting (`BPM=175 npm run all`).
 
 ## Where things are
 
@@ -70,6 +115,10 @@ The pictures land in `out/sheets/`. The views are listed in `src/sheets.js`.
 | `src/track.js` | The circuit: barriers, grandstand, pit wall, garages, start lights. |
 | `src/materials.js` | Colours, the pixel-art shader, the sky and the painted circuit floor. |
 | `src/scene.js` | Poses everything from a "state" (see `src/sheets.js` for examples). |
+| `src/timeline.js` | **Start here.** Tempo, the 34 shots, every word on screen, hits, readouts. |
+| `src/shots.js` | The staging of every shot: camera, car speed, smoke, air, the crew's moment. |
+| `src/hud.js`, `src/fx.js` | Words, counters, the rev dial, arrows; punch-ins, shake, glitches. |
+| `tools/music.js` | Sound effects, the stand-in beat and the click track, made from maths. |
 
 ## Credits
 

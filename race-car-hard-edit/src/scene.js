@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { LOW_W, LOW_H, W, H } from './timeline.js';
 import { G, PAL, partMaterial } from './materials.js';
 import { DEG, buildSpecks, cy, merge, blk } from './geo.js';
-import { buildTrack } from './track.js';
+import { buildTrack, BOX } from './track.js';
 import { buildCar } from './car.js';
 import { buildPerson, buildWheelGun, buildJack, buildSpareWheel } from './people.js';
 import { crewAt } from './pit.js';
@@ -70,8 +70,8 @@ export function buildScene() {
     // --- the crew ---
     crewRoot.visible = !!pit;
     if (pit) {
-      const base = s.car?.pos ?? [0, 0, 0], ry = s.car?.rot?.[1] ?? 0;
-      crewRoot.position.set(base[0], 0, base[2]); crewRoot.rotation.set(0, ry * DEG, 0);
+      const sc = s.scroll ?? [BOX.x, 0, BOX.z];                 // the crew stand in our box on the circuit
+      crewRoot.position.set(BOX.x - sc[0], 0, BOX.z - sc[2]); crewRoot.rotation.set(0, 0, 0);
       pit.people.forEach((c, i) => { crew[i].pose({ ...c, visible: !(s.crew.hide ?? []).includes(i) }); if (crew[i].gun) place(crew[i].gun, c.gun); });
       jacks.forEach((j, i) => { const J = pit.jacks[i]; j.position.set(...J.pos); j.rotation.set(J.tilt, J.rot[1] * DEG, 0); });
       spares.forEach((w, i) => { const sw = pit.wheels[i]; w.visible = !!sw; if (sw) { w.position.set(...sw.pos); w.scale.set(1, 1, sw.w / 0.15); } });

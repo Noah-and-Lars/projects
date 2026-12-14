@@ -13,7 +13,7 @@ export const SHEETS = [
   { name: '04-car-top', car: car(), scroll: onGrid, cam: cam([0.01, 9, 0], [0, 0, 0], 40, 90) },
   { name: '05-car-nose-low', car: car({ steer: 0.25 }), scroll: onGrid, cam: cam([4.6, 0.35, 1.0], [1.2, 0.35, 0], 42) },
   { name: '06-cutaway-power-unit', car: car({ engine: 0.6, turboHeat: 0.5 }), xray: 1, scroll: onGrid, cam: cam([0.6, 2.4, 3.4], [-0.9, 0.3, 0], 38, 0, 0.1), tol: 0.08 },
-  { name: '07-engine-pistons', car: car({ engine: 1.2, turboHeat: 0.5 }, { skin: 0 }), scroll: onGrid, cam: cam([-0.72, 0.62, -1.3], [-0.72, 0.38, 0], 38, -90, 0.05), tol: 0.03 },
+  { name: '07-engine-pistons', car: car({ engine: 1.2, turboHeat: 0.5 }, { skin: 0 }), scroll: onGrid, cam: cam([-0.72, 1.48, 0.46], [-0.72, 0.4, -0.2], 75, 0, 0.05), tol: 0.03 },
   { name: '08-turbo-gearbox', car: car({ engine: 2.0, turboHeat: 0.7 }, { skin: 0 }), scroll: onGrid, cam: cam([-0.75, 1.2, 1.35], [-1.5, 0.35, 0], 40, 0, 0.05), tol: 0.03 },
   { name: '09-brake-glowing', car: car({ heat: 0.9 }), scroll: onGrid, cam: cam([2.35, 0.62, 0.3], [1.7, 0.36, 0.72], 50, 0, 0.05), tol: 0.03 },
   { name: '10-brake-cool-no-tyre', car: car({ heat: 0.0, bare: [1] }), scroll: onGrid, cam: cam([2.7, 0.7, 1.8], [1.7, 0.36, 0.7], 34, 0, 0.05), tol: 0.03 },

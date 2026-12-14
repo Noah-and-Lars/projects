@@ -3,11 +3,12 @@
 // and the green symbols on the cockpit's head-up display.
 // All text is the bundled pixel font, drawn from an 8-pixel master and scaled up by whole
 // numbers so every pixel stays crisp.
-import { W, H, B, TITLE, SECTIONS, STAMPS, BANNERS, LABELS, CHIPS, STREAKS, FREEZES, speedTag, DURATION } from './timeline.js';
+import { W, H, B, BEAT, TITLE, SECTIONS, STAMPS, BANNERS, LABELS, CHIPS, STREAKS, FREEZES, speedTag, DURATION, LAUNCH, REVS, GEARS_T, BRAKE, TIMER, GUESS, ENDCARD, FACTS } from './timeline.js';
+import { launchT } from './shots.js';
 
 export const C = {
   dark: '#06070c', ink: '#12151f', panel: '#232836', white: '#f4f1e6', orange: '#ff8a2a', orangeDark: '#8a3c10', yellow: '#ffe23d', cyan: '#3df2ff',
-  green: '#52e07a', grey: '#aab3c2', dim: '#4a5261', hud: '#7dff9a',
+  green: '#52e07a', grey: '#aab3c2', dim: '#4a5261', hud: '#7dff9a', violet: '#4a2f8c', red: '#ff3b2f',
 };
 const clamp01 = (u) => Math.min(1, Math.max(0, u));
 const outBack = (u) => { u = clamp01(u); const c = 1.9; return 1 + (c + 1) * (u - 1) ** 3 + c * (u - 1) ** 2; };
@@ -91,32 +92,32 @@ function streaks(ctx, t) {
   }
 }
 
-// ---- title ----
+// ---- title: series tag, then the shock line, all inside the first second ----
 function title(ctx, t) {
-  // the last shot runs into the first, but the title only lands on the first frame
   if (t > TITLE.out + 0.2) return;
   const lift = t > TITLE.out ? -1300 * (((t - TITLE.out) / 0.2) ** 2) : 0;
-  let y = 250 + lift;
+  let y = TITLE.y + lift;
   for (const ln of TITLE.lines) {
-    const base = ln.kind === 'huge' ? 26 : ln.kind === 'plate' ? 17 : 4;
-    const hgt = ln.kind === 'huge' ? 250 : ln.kind === 'plate' ? 204 : 60;
     const age = t - ln.t;
-    if (age >= 0) {
-      const s = base + (ln.kind === 'sub' ? 0 : age < 0.034 ? 3 : age < 0.067 ? 1 : 0);      // slams in big, then settles
-      const w = textW(ln.text, s), x = Math.round((W - w) / 2), dy = Math.round((base - s) * 4);
-      const first = age < 0.034;
-      if (ln.kind === 'plate') {
-        ctx.save(); ctx.translate(W / 2, y + 80); ctx.rotate(-0.035); ctx.translate(-W / 2, -(y + 80));
-        plate(ctx, x - 30, y + dy + 6, w + 60, 8 * s + 44, first ? C.white : C.orange, { border: 6, shadow: 12, shadowColor: C.dark });
-        text(ctx, ln.text, x, y + dy + 28, s, first ? C.dark : C.white, first ? null : C.orangeDark);
+    if (ln.kind === 'tag') {
+      const s = 4, w = textW(ln.text, s), x = Math.round((W - w) / 2);
+      if (age >= 0) { plate(ctx, x - 22, y, w + 44, 8 * s + 28, C.violet, { shadow: 6, stroke: C.yellow }); text(ctx, ln.text, x, y + 14, s, C.yellow); }
+      y += 90;
+    } else if (ln.kind === 'huge') {
+      const base = 12, s = base + (age < 0.034 ? 2 : 0), w = textW(ln.text, s), x = Math.round((W - w) / 2);
+      if (age >= 0) loud(ctx, ln.text, x, y + (base - s) * 4, s, C.white, C.orange);
+      y += 136;
+    } else {
+      const base = 8, s = base + (age < 0.034 ? 2 : age < 0.067 ? 1 : 0), w = textW(ln.text, s), x = Math.round((W - w) / 2);
+      if (age >= 0) {
+        const first = age < 0.034;
+        ctx.save(); ctx.translate(W / 2, y + 50); ctx.rotate(-0.035); ctx.translate(-W / 2, -(y + 50));
+        plate(ctx, x - 28, y + (base - s) * 4, w + 56, 8 * s + 40, first ? C.white : C.orange, { border: 6, shadow: 12 });
+        text(ctx, ln.text, x, y + (base - s) * 4 + 20, s, first ? C.dark : C.white, first ? null : C.orangeDark);
         ctx.restore();
-      } else if (ln.kind === 'sub') {
-        const drop = (1 - outBack(age / 0.16)) * 50;
-        plate(ctx, x - 20, y + drop, w + 40, 8 * s + 28, C.ink, { shadow: 5, stroke: C.cyan });
-        text(ctx, ln.text, x, y + drop + 14, s, C.cyan);
-      } else loud(ctx, ln.text, x, y + dy + 6, s, C.white, C.orange);
+      }
+      y += 120;
     }
-    y += hgt;
   }
 }
 
@@ -199,7 +200,7 @@ function stamps(ctx, t) {
   }
 }
 
-// ---- top bar: speed tag on the left, section tracker on the right ----
+// ---- top bar: speed tag on the left, the current section (with its number) on the right ----
 function topBar(ctx, t) {
   const y = 104, h = 52;
   const tag = speedTag(t);
@@ -209,78 +210,125 @@ function topBar(ctx, t) {
   const fill = tag.mode === 'real' ? C.panel : tag.mode === 'slowing' ? C.cyan : C.yellow;
   plate(ctx, 68, y, 324, h, fill, { shadow: 4 });
   text(ctx, tag.text, 84, y + 14, 3, tag.mode === 'real' ? C.white : C.dark);
-  // tracker: four boxes that light up as each section starts
-  const x0 = 404, bw = 164;
-  for (let i = 0; i < SECTIONS.length; i++) {
-    const sct = SECTIONS[i], next = SECTIONS[i + 1], x = x0 + i * bw;
-    const on = t >= sct.t, now = on && (!next || t < next.t) && t < B(62);
-    const age = t - sct.t;
-    plate(ctx, x, y, bw + 4, h, now ? (age < 0.1 ? C.white : C.orange) : on ? C.panel : C.ink, { shadow: i === SECTIONS.length - 1 ? 4 : 0 });
-    text(ctx, sct.name, x + Math.round((bw + 4 - textW(sct.name, 2)) / 2), y + 18, 2, now ? C.dark : on ? C.white : C.dim);
-  }
+  let i = 0; for (let k = 0; k < SECTIONS.length; k++) if (t >= SECTIONS[k].t - 1e-6) i = k;
+  const sct = SECTIONS[i], age = t - sct.t;
+  const x0 = 404, w = W - 20 - x0;
+  plate(ctx, x0, y, w, h, age < 0.1 ? C.white : C.violet, { shadow: 4 });
+  const label = `${i + 1}/${SECTIONS.length} ${sct.name}`;
+  text(ctx, label, x0 + Math.round((w - textW(label, 3)) / 2), y + 14, 3, age < 0.1 ? C.dark : C.white);
+  // little progress pips under it
+  for (let k = 0; k < SECTIONS.length; k++) { ctx.fillStyle = k < i ? C.yellow : k === i ? C.white : C.dim; ctx.fillRect(x0 + 8 + k * Math.floor((w - 16) / SECTIONS.length), y + h + 6, Math.floor((w - 16) / SECTIONS.length) - 8, 8); }
 }
 
-// ---- lock-on bracket round the target ----
-function lockOn(ctx, t, st, anchors) {
-  const a = anchors.target;
-  if (!a || !a[2]) return;
-  const s = st.shot;
-  const age = t - (s.id === 'search' ? s.t0 + 0.4 : s.t0);
-  if (age < 0) return;
-  const r0 = s.id === 'search' ? 44 : s.id === 'drone' ? 250 : 150;
-  const r = Math.round(r0 * (1 + 1.4 * clamp01(1 - age / 0.16)) / 4) * 4, k = Math.round(r * 0.45), th = 10;
-  const col = st.lock === 2 || (s.id === 'search' && age > 0.2) ? C.cyan : C.yellow;
-  const ax = Math.round(a[0]), ay = Math.round(a[1]);
-  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    const cx = ax + sx * r, cy = ay + sy * r;
-    ctx.fillStyle = C.dark; ctx.fillRect(Math.min(cx, cx - sx * k) - 4, cy - th / 2 - 4, k + 8, th + 8); ctx.fillRect(cx - th / 2 - 4, Math.min(cy, cy - sy * k) - 4, th + 8, k + 8);
-    ctx.fillStyle = age < 0.25 && Math.floor(age * 20) % 2 ? C.white : col; ctx.fillRect(Math.min(cx, cx - sx * k), cy - th / 2, k, th); ctx.fillRect(cx - th / 2, Math.min(cy, cy - sy * k), th, k);
+// ---- a big number readout in a plate at the bottom (speed, time) ----
+function readout(ctx, big, small, y, { col = C.white, fill = C.ink, stroke = C.yellow, flash = false } = {}) {
+  const s = 10, s2 = 4;
+  const w = textW(big, s) + (small ? textW(small, s2) + 30 : 0) + 64, h = 8 * s + 48;
+  const x = Math.round((W - w) / 2);
+  plate(ctx, x, y, w, h, flash ? C.yellow : fill, { shadow: 8, border: 6, stroke });
+  text(ctx, big, x + 32, y + 24, s, flash ? C.dark : col);
+  if (small) text(ctx, small, x + 32 + textW(big, s) + 30, y + 24 + 8 * s - 8 * s2, s2, flash ? C.dark : C.grey);
+}
+function launchCounter(ctx, t, st) {
+  if (t < LAUNCH.t0 || t >= LAUNCH.t1) return;
+  const lt = launchT(t), v = Math.min(999, Math.floor(st.kmh));
+  const done = v >= 100;
+  readout(ctx, `${String(Math.min(v, done && lt < 2.6 + 0.4 ? 100 : v)).padStart(3, ' ')} KM/H`, done ? '2.6 S' : `${lt.toFixed(1)} S`, 1560, { flash: done && lt < 2.6 + 0.12 && Math.floor(lt * 20) % 2 === 0, stroke: done ? C.yellow : C.white });
+}
+function gearBox(ctx, t, st) {
+  const g = st.gear; if (!g) return;
+  const x = 760, y = 1440, w = 270, h = 250;
+  plate(ctx, x, y, w, h, C.ink, { shadow: 8, border: 6, stroke: C.green });
+  text(ctx, 'GEAR', x + Math.round((w - textW('GEAR', 4)) / 2), y + 20, 4, C.grey);
+  const d = String(g.gear);
+  text(ctx, d, x + Math.round((w - textW(d, 18)) / 2), y + 70, 18, g.flash ? C.cyan : C.yellow);
+  text(ctx, '/8', x + w - 70, y + h - 46, 3, C.grey);
+}
+// a round rev counter: 0..15 (x1000 rpm), the red zone at the top end; the needle climbs and hits the limiter
+function revDial(ctx, t) {
+  if (t < REVS.t0 || t >= REVS.t1) return;
+  const k = Math.min(1, (t - REVS.t0) / (REVS.max - REVS.t0));
+  let rpm = 3500 + 9200 * (k ** 1.6);
+  if (t >= REVS.max) rpm = 12500 + 500 * Math.sin(t * 60);          // bouncing on the limiter
+  const cx = 540, cy = 1800, r = 250;
+  const start = Math.PI * 1.08, end = Math.PI * 1.92, ang = (v) => start + (end - start) * (v / 15000);
+  // backing plate
+  ctx.fillStyle = C.dark; ctx.fillRect(cx - r - 40, cy - r - 40, 2 * r + 80, r + 70);
+  ctx.fillStyle = C.ink; ctx.fillRect(cx - r - 32, cy - r - 32, 2 * r + 64, r + 54);
+  // segments
+  for (let i = 0; i < 30; i++) {
+    const v = (i + 0.5) * 500, a = ang(v), on = v <= rpm;
+    const red = v >= 12000, col = on ? (red ? (t >= REVS.max && Math.floor(t * 12) % 2 ? C.white : C.red) : v > 9000 ? C.yellow : C.green) : C.panel;
+    const x1 = cx + Math.cos(a) * (r - 60), y1 = cy + Math.sin(a) * (r - 60);
+    ctx.save(); ctx.translate(Math.round(x1 / 4) * 4, Math.round(y1 / 4) * 4); ctx.rotate(a);
+    ctx.fillStyle = C.dark; ctx.fillRect(-4, -14, 68, 28); ctx.fillStyle = col; ctx.fillRect(0, -10, 60, 20); ctx.restore();
+  }
+  for (const n of [0, 5, 10, 15]) { const a = ang(n * 1000), str = String(n); text(ctx, str, cx + Math.cos(a) * (r - 110) - textW(str, 3) / 2, cy + Math.sin(a) * (r - 110) - 12, 3, C.grey); }
+  // needle
+  const a = ang(rpm);
+  line(ctx, [[cx, cy], [cx + Math.cos(a) * (r - 70), cy + Math.sin(a) * (r - 70)]], 18, C.dark);
+  line(ctx, [[cx, cy], [cx + Math.cos(a) * (r - 70), cy + Math.sin(a) * (r - 70)]], 10, C.orange);
+  text(ctx, 'RPM X1000', cx - textW('RPM X1000', 3) / 2, cy - 90, 3, C.grey);
+}
+function brakeSpeed(ctx, t, st) {
+  if (t < BRAKE.t0 - 0.7 || t >= B(54)) return;
+  readout(ctx, `${String(Math.round(st.kmh)).padStart(3, ' ')} KM/H`, null, 1560, { stroke: C.orange });
+}
+function pitTimer(ctx, t) {
+  if (t < TIMER.show[0] || t >= TIMER.show[1]) return;
+  const v = Math.min(FACTS.stop, (FACTS.stop * (t - TIMER.t0)) / (TIMER.t1 - TIMER.t0));
+  const done = t >= TIMER.t1;
+  readout(ctx, `${v.toFixed(2)} S`, 'PIT STOP', 1560, { flash: done && t < TIMER.t1 + 0.15, stroke: done ? C.green : C.yellow });
+}
+// fat arrows pressing the car down into the track (they follow the car when the picture turns over)
+function arrows(ctx, t, st, anchors) {
+  const sid = st.shot.id;
+  if (!['air-front', 'press', 'roll-over', 'upside'].includes(sid)) return;
+  const pulse = 1 + 0.18 * Math.exp(-((t / BEAT) % 1) / 0.15);
+  for (const k of ['fw', 'body', 'rw']) {
+    const a = anchors[k], b = anchors[k + 'D'];
+    if (!a || !b || !a[2]) continue;
+    let dx = b[0] - a[0], dy = b[1] - a[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    const len = 150 * pulse, wid = 34 * pulse, tipX = a[0], tipY = a[1];
+    const bx = tipX - dx * len, by = tipY - dy * len, nx = -dy, ny = dx;
+    const poly = (o, col) => {
+      ctx.fillStyle = col; ctx.beginPath();
+      ctx.moveTo(tipX + dx * o, tipY + dy * o);
+      ctx.lineTo(tipX - dx * 70 + nx * (wid * 1.9 + o), tipY - dy * 70 + ny * (wid * 1.9 + o));
+      ctx.lineTo(tipX - dx * 70 + nx * (wid * 0.8 + o), tipY - dy * 70 + ny * (wid * 0.8 + o));
+      ctx.lineTo(bx + nx * (wid * 0.8 + o) - dx * o, by + ny * (wid * 0.8 + o) - dy * o);
+      ctx.lineTo(bx - nx * (wid * 0.8 + o) - dx * o, by - ny * (wid * 0.8 + o) - dy * o);
+      ctx.lineTo(tipX - dx * 70 - nx * (wid * 0.8 + o), tipY - dy * 70 - ny * (wid * 0.8 + o));
+      ctx.lineTo(tipX - dx * 70 - nx * (wid * 1.9 + o), tipY - dy * 70 - ny * (wid * 1.9 + o));
+      ctx.closePath(); ctx.fill();
+    };
+    poly(8, C.dark); poly(0, C.yellow);
   }
 }
-
-// ---- the head-up display: green symbols on the glass, laid out like a real one ----
-// Fixed to the jet: speed box (left), height box (right), heading tape (top), a small cross where the nose points.
-// Fixed to the world: the horizon line and the pitch ladder, which tilt and slide as the jet rolls and climbs.
-function cockpitHud(ctx, t, g) {
-  if (!g || !g.c[2]) return;
-  const x0 = Math.round(Math.min(g.a[0], g.b[0])), x1 = Math.round(Math.max(g.a[0], g.b[0])), y0 = Math.round(Math.min(g.a[1], g.b[1])), y1 = Math.round(Math.max(g.a[1], g.b[1]));
-  const w = x1 - x0, h = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-  if (w < 120) return;
-  const col = C.hud, th = Math.max(4, Math.round(w / 90) * 2), s = w > 520 ? 3 : 2;
-  ctx.save();
-  ctx.beginPath(); ctx.rect(x0 + 6, y0 + 6, w - 12, h - 12); ctx.clip();
-  // pitch ladder and horizon
-  ctx.save();
-  ctx.translate(cx, cy); ctx.rotate((-g.roll * Math.PI) / 180);
-  const perDeg = h / 26;                                   // the glass shows about 26 degrees top to bottom
-  ctx.fillStyle = col;
-  for (let d = -30; d <= 40; d += 5) {
-    const y = Math.round((g.pitch - d) * perDeg);
-    if (d === 0) { ctx.fillRect(-w, y - th / 2, w * 2, th); continue; }
-    const half = w * 0.2, gap = w * 0.07;
-    for (const sgn of [-1, 1]) {
-      if (d > 0) ctx.fillRect(sgn > 0 ? gap : -half, y - th / 2, half - gap, th);
-      else for (let k = 0; k < 3; k++) ctx.fillRect((sgn > 0 ? gap : -half) + k * ((half - gap) / 3), y - th / 2, (half - gap) / 3 - th, th);        // dashed below the horizon
-      ctx.fillRect(sgn > 0 ? half - th : -half, d > 0 ? y : y - th * 2, th, th * 2.5);
-    }
-    text(ctx, String(Math.abs(d)), half + 8, y - 4 * s, s, col); text(ctx, String(Math.abs(d)), -half - 8 - textW(String(Math.abs(d)), s), y - 4 * s, s, col);
+// the comment prompt, with a drawn arrow pointing down at the comments
+function guess(ctx, t) {
+  if (t < GUESS.t0 || t >= GUESS.t1) return;
+  const age = t - GUESS.t0, pop = outBack(age / 0.14);
+  const lines = ['GUESS THE', 'TOP SPEED'], s = 7;
+  const w = textW(lines[1], s) + 80, h = 2 * 8 * s + 24 + 70, x = Math.round((W - w) / 2), y = Math.round(1380 + (1 - pop) * 120);
+  plate(ctx, x, y, w, h, age < 0.07 ? C.white : C.violet, { shadow: 10, border: 6, stroke: C.yellow });
+  lines.forEach((ln, i) => text(ctx, ln, x + Math.round((w - textW(ln, s)) / 2), y + 35 + i * (8 * s + 24), s, age < 0.07 ? C.dark : C.white));
+  const bob = Math.round(Math.abs(Math.sin(age * 9)) * 24 / 4) * 4, ax = W / 2, ay = y + h + 30 + bob;
+  for (const [o, col] of [[8, C.dark], [0, C.yellow]]) {
+    ctx.fillStyle = col;
+    ctx.fillRect(ax - 22 - o, ay - o, 44 + 2 * o, 70 + o);
+    ctx.beginPath(); ctx.moveTo(ax - 70 - o * 1.6, ay + 60 - o); ctx.lineTo(ax + 70 + o * 1.6, ay + 60 - o); ctx.lineTo(ax, ay + 140 + o * 1.4); ctx.closePath(); ctx.fill();
   }
-  ctx.restore();
-  // where the jet is actually going: a small circle with wings and a tail
-  const fx = Math.round(cx), fy = Math.round(cy + h * 0.06), r = Math.round(w * 0.03);
-  ctx.fillStyle = col;
-  ctx.fillRect(fx - r, fy - r, 2 * r, th); ctx.fillRect(fx - r, fy + r - th, 2 * r, th); ctx.fillRect(fx - r, fy - r, th, 2 * r); ctx.fillRect(fx + r - th, fy - r, th, 2 * r);
-  ctx.fillRect(fx - r * 3, fy - th / 2, r * 2, th); ctx.fillRect(fx + r, fy - th / 2, r * 2, th); ctx.fillRect(fx - th / 2, fy - r * 2, th, r);
-  // heading tape
-  const hy = y0 + 16, hdg = 284 + Math.round(g.roll * 0.15);
-  for (let i = -3; i <= 3; i++) { const x = Math.round(cx + i * w * 0.11); ctx.fillRect(x - th / 2, hy + 8 * s + 6, th, i % 2 ? 8 : 16); }
-  const hs = String(hdg).padStart(3, '0'); text(ctx, hs, cx - textW(hs, s) / 2, hy, s, col);
-  // speed (left) and height (right) boxes
-  const box = (str, bx) => { const bw = textW(str, s) + 20, bh = 8 * s + 16, by = Math.round(cy - bh / 2 - h * 0.12); ctx.fillStyle = col; ctx.fillRect(bx, by, bw, bh); ctx.fillStyle = C.dark; ctx.fillRect(bx + th / 2, by + th / 2, bw - th, bh - th); text(ctx, str, bx + 10, by + 8, s, col); return [bw, by + bh]; };
-  const [, yb] = box('468', x0 + 30);
-  const alt = String(31200 + Math.round((t * 937) % 400)); const bw = textW(alt, s) + 20; box(alt, x1 - 34 - bw);
-  text(ctx, 'M 0.92', x0 + 30, y1 - 30 - 16 * s, s, col); text(ctx, 'G  5.1', x0 + 30, y1 - 22 - 8 * s, s, col);
-  ctx.restore();
+}
+// the follow card over the last bar: small, so the lights coming on behind it still show
+function endCard(ctx, t) {
+  if (t < ENDCARD.t0 || t >= ENDCARD.t1) return;
+  const age = t - ENDCARD.t0, slide = (1 - outBack(age / 0.16)) * -700;
+  const l1 = 'MACHINES AT FULL POWER', l2 = 'FOLLOW FOR #3';
+  const w = Math.max(textW(l1, 4), textW(l2, 7)) + 64, x = Math.round((W - w) / 2 + slide), y = 1430;
+  plate(ctx, x, y, w, 8 * 4 + 8 * 7 + 80, C.violet, { shadow: 10, border: 6, stroke: C.yellow });
+  text(ctx, l1, x + Math.round((w - textW(l1, 4)) / 2), y + 26, 4, C.yellow);
+  text(ctx, l2, x + Math.round((w - textW(l2, 7)) / 2), y + 26 + 32 + 22, 7, C.white);
 }
 
 // ---- freeze frame: a white border and a corner tag ----
@@ -296,11 +344,17 @@ export function drawHud(ctx, t, st, r, opts = {}) {
   ctx.imageSmoothingEnabled = false;
   const anchors = r.anchors ?? {};
   streaks(ctx, t);
-  cockpitHud(ctx, t, r.glass);
-  lockOn(ctx, t, st, anchors);
+  arrows(ctx, t, st, anchors);
   labels(ctx, t, anchors);
+  revDial(ctx, t);
+  gearBox(ctx, t, st);
+  launchCounter(ctx, t, st);
+  brakeSpeed(ctx, t, st);
+  pitTimer(ctx, t);
   chips(ctx, t);
   stamps(ctx, t);
+  guess(ctx, t);
+  endCard(ctx, t);
   title(ctx, t);
   banner(ctx, t);
   freeze(ctx, t);

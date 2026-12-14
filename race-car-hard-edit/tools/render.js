@@ -3,8 +3,9 @@
 //   node tools/render.js sheets    -> out/sheets/*.png   (the model sheets: fixed views of every model)
 //   node tools/render.js stills    -> out/stills/*.png   (two moments from every shot)
 //   node tools/render.js preview   -> out/preview.mp4    (half size, no sound, quick)
-//   node tools/render.js final     -> out/final.mp4      (full size, with out/music.wav if it exists)
-//                                     out/final-no-music.mp4 (same picture, sound effects only)
+//   node tools/render.js final     -> out/final.mp4      (full size, with the stand-in beat in out/music.wav)
+//                                     out/final-no-music.mp4 (same picture, sound effects only: the one to post)
+//                                     out/final-click.mp4    (effects + a click on every beat, for checking the timing)
 //   node tools/render.js sound     -> puts out/music.wav and out/sfx.wav on the videos already rendered
 //   node tools/render.js songs     -> out/final-song-b.mp4 ... the same picture with each alternative song
 //   node tools/render.js at 12.5   -> out/stills/t_12.50.png (any single moment)
@@ -107,6 +108,8 @@ if (mode === 'sound') {
     const alt = path.join(root, `out/final-no-music${TAG}.mp4`);
     await new Promise((r) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', outFile, '-i', sfx, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-aac_pns', '0', '-shortest', '-movflags', '+faststart', alt], { stdio: 'inherit' }).on('close', r));
     console.log(`wrote ${path.relative(root, alt)}`);
+    const click = path.join(root, `out/click${TAG}.wav`), clk = path.join(root, `out/final-click${TAG}.mp4`);
+    if (fs.existsSync(click)) { await new Promise((r) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', outFile, '-i', click, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-aac_pns', '0', '-shortest', '-movflags', '+faststart', clk], { stdio: 'inherit' }).on('close', r)); console.log(`wrote ${path.relative(root, clk)}`); }
   }
 }
 await browser.close();

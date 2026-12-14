@@ -186,7 +186,7 @@ function buildPowerUnit(heatTurbo) {
   k.add(PAL.steelDark, blk(x1 + 0.03, x0 - 0.03, 0.08, 0.12, -0.12, 0.12));
   // the right bank: a solid block and head, tilted 45 degrees
   const bank = (s) => { const o = new THREE.Group(); o.position.set(0, 0.28, s * 0.03); o.rotation.x = s * 45 * DEG; return o; };
-  const right = bank(1); g.add(right);
+  const right = bank(-1); g.add(right);          // the solid bank (on the left side of the car)
   const kr = new Kit();
   kr.add(PAL.block, blk(x1, x0, 0, 0.2, -0.09, 0.09));
   kr.add(PAL.head, blk(x1 - 0.01, x0 + 0.01, 0.2, 0.29, -0.1, 0.1));
@@ -194,26 +194,28 @@ function buildPowerUnit(heatTurbo) {
   for (let i = 0; i < 3; i++) kr.add(PAL.ink, blk(x1 + 0.08 + i * 0.2, x1 + 0.13 + i * 0.2, 0.31, 0.36, -0.03, 0.03));   // ignition coils
   kr.build(right);
   // the left bank, cut open: three cylinders with pistons and rods that move
-  const left = bank(-1); g.add(left);
+  const left = bank(1); g.add(left);              // the cut-open bank (on the right side, open towards the ground and outwards)
   const kl = new Kit();
-  kl.add(PAL.block, blk(x1, x0, 0, 0.2, 0.07, 0.09));                                 // inner wall only: the outside is open
+  kl.add(PAL.block, blk(x1, x0, 0, 0.2, -0.09, -0.07));                               // back wall only: the side facing the vee is open
   kl.add(PAL.block, blk(x1, x1 + 0.02, 0, 0.2, -0.09, 0.09)); kl.add(PAL.block, blk(x0 - 0.02, x0, 0, 0.2, -0.09, 0.09));
-  kl.add(PAL.head, blk(x1 - 0.01, x0 + 0.01, 0.2, 0.29, 0.03, 0.1));
+  kl.add(PAL.head, blk(x1 - 0.01, x0 + 0.01, 0.2, 0.29, -0.1, -0.03));
   const bores = [];
   for (let i = 0; i < 3; i++) {
     const cx = x1 + 0.11 + i * 0.22 * (L / 0.67);
-    kl.add(PAL.steel, sweep([[0.044, 0.04], [0.05, 0.04], [0.05, 0.2], [0.044, 0.2]], -Math.PI * 0.25, Math.PI * 1.25, { segs: 10 }).translate(cx, 0, 0));
+    kl.add(PAL.steel, sweep([[0.044, 0.04], [0.05, 0.04], [0.05, 0.2], [0.044, 0.2]], Math.PI * 0.75, Math.PI * 2.25, { segs: 10 }).translate(cx, 0, 0));
     bores.push(cx);
   }
   kl.build(left);
   const pistons = bores.map((cx, i) => {
     const p = new THREE.Group(); p.position.set(cx, 0.12, 0); left.add(p);
     const pk = new Kit();
-    pk.add(PAL.alu, cy(0.042, 0.042, 0.045, 0, 0.02, 0, 'y', 12));
+    pk.add(PAL.white, cy(0.042, 0.042, 0.045, 0, 0.02, 0, 'y', 12));
     pk.add(PAL.steelDark, cy(0.043, 0.043, 0.006, 0, 0.035, 0, 'y', 12));
     pk.add(PAL.steel, blk(-0.01, 0.01, -0.12, 0.0, -0.012, 0.012));                   // connecting rod
     pk.build(p);
-    return { g: p, phase: [0, 2.094, 4.189][i] };
+    const fire = new THREE.Mesh(cy(0.04, 0.04, 0.03, cx, 0.185, 0, 'y', 10), partMaterial(PAL.hot, { emissive: 0.95 }));
+    left.add(fire);
+    return { g: p, fire, phase: [0, 2.094, 4.189][i] };
   });
   // crankshaft with counterweights (turns)
   const crank = new THREE.Group(); crank.position.set(0, 0.2, 0); g.add(crank);
@@ -234,10 +236,10 @@ function buildPowerUnit(heatTurbo) {
   }
   for (const s of [-1, 1]) k.add(PAL.turbo, barGeo([x1 - 0.04, 0.38, s * 0.12], [tx + 0.04, ty, s * 0.05], 0.05), { heat: 0 }, 'pipes');
   // MGU-K: the electric motor on the side of the engine, orange high-voltage cables to the battery
-  k.add(PAL.steelDark, cy(0.06, 0.06, 0.16, -0.62, 0.22, 0.2, 'x', 12));
-  k.add(PAL.orangeCable, cy(0.062, 0.062, 0.02, -0.62, 0.22, 0.2, 'x', 12));
-  k.add(PAL.orangeCable, barGeo([-0.55, 0.24, 0.24], [-0.33, 0.2, 0.2], 0.022));
-  k.add(PAL.orangeCable, barGeo([-0.33, 0.2, 0.2], [-0.25, 0.18, 0.12], 0.022));
+  k.add(PAL.steelDark, cy(0.06, 0.06, 0.16, -0.62, 0.22, -0.2, 'x', 12));
+  k.add(PAL.orangeCable, cy(0.062, 0.062, 0.02, -0.62, 0.22, -0.2, 'x', 12));
+  k.add(PAL.orangeCable, barGeo([-0.55, 0.24, -0.24], [-0.33, 0.2, -0.2], 0.022));
+  k.add(PAL.orangeCable, barGeo([-0.33, 0.2, -0.2], [-0.25, 0.18, -0.12], 0.022));
   // the battery under the fuel tank, in green cells
   k.add(PAL.ink, blk(-0.36, 0.02, 0.06, 0.1, -0.2, 0.2));
   for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) k.add(PAL.battery, blk(-0.35 + i * 0.062, -0.35 + i * 0.062 + 0.054, 0.1, 0.18, -0.19 + j * 0.13, -0.19 + j * 0.13 + 0.115), { emissive: 0 }, 'cells');
@@ -297,7 +299,7 @@ function buildPowerUnit(heatTurbo) {
     group: g,
     set({ angle = 0, heat = 0.35 }) {
       crank.rotation.x = angle;
-      for (const p of pistons) p.g.position.y = 0.12 + Math.cos(angle + p.phase) * 0.035;
+      for (const p of pistons) { const c = Math.cos(angle + p.phase); p.g.position.y = 0.12 + c * 0.035; p.fire.visible = c > 0.75 && Math.sin(angle + p.phase) < 0; }
       for (const w of wheels) w.rotation.x = angle * 1.7;
       for (const gg of gears) gg.g.rotation.x = angle * 0.6 * gg.dir;
       for (const m of hot) if (m) m.uniforms.uHeat.value = heat;
