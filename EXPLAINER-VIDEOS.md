@@ -38,6 +38,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `fusion-reactor-explainer/` | A star in a bottle (how a fusion reactor works) | 54 s. The most detailed machine so far: a reactor built in 18 slices that fly off, in a concrete and steel hall. Three slow-motion stretches with a speed readout. |
 | `chernobyl-today-explainer/` | What if Chernobyl happened today? (three parts) | Parts 1 and 2 done (45 s, 51 s); part 3 planned in its README but on hold. One folder, shared models, one timing file per part in `src/parts/`. Names real countries: facts must be re-checked on posting day. |
 | `f22-hard-edit/` | F-22 Raptor: jet + missile in 25 seconds | An experiment: a "hard edit" (a cut or punch-in on every beat, speed ramps, impact frames) with a phonk soundtrack. Approved and **posted on Instagram** (fastest start and best like rate of the series in its first half hour). Real names allowed for the jet and the missile only. |
+| `microwave-explainer/` | How does a microwave heat food? | 40 s, built on the robot vacuum's recipe (real speed, slow motion, four questions, recap, loop) with the title inside the first second. A detailed oven in a real-looking kitchen, a see-through case, two close-up worlds (door screen, water molecules). Approved. |
 | `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
@@ -201,6 +202,33 @@ A 40-second final render takes about a minute and a half.
 - **An effects-only copy** (`final-no-music.mp4`) is made alongside the music version, for trending sounds.
 - `npm install` in a cloud session pulls a second Playwright from `package.json`; delete
   `node_modules/playwright*` afterwards or the render cannot find the browser.
+
+## Learned on the microwave video
+
+- **Title in the first second, action already under way.** The video opens mid-movement (the meal is half
+  way through the door at frame 0) and the first title word lands at 0.07 s. The loop point sits in the
+  middle of that movement: the last half second is a hard cut back to it.
+- **One stage, plain descriptions**: `scene.js` poses everything from a state (camera, door, meal, what is
+  see-through, where the waves are); `shots.js` makes a state for any moment and `sheets.js` is a list of
+  fixed states. Model sheets and video share all the code, so approved sheets look the same in the video.
+- **Never let a part just vanish.** The tunnel was switched to "outline only" on a beat so the waves inside
+  could be seen, and the person read it as a mistake by the AI. Fix: its walls fade to a dotted see-through
+  and a solid frame along its edges stays (`setGuideSee` in `microwave.js`). If something must open up, fade
+  it and leave a frame, or move it visibly.
+- **Things that stand for an idea must sit on the thing they act on.** Hot spots drawn as glowing balls
+  floating in the box read as bubbles. Flat orange and icy-blue discs just over the food, staying put while
+  the plate turns under them, were accepted.
+- **Show a wave doing something, not lying there.** A standing wave next to the door screen was hard to
+  read. One burst that travels in, hits the screen on the beat and travels back was clear.
+- **A mesh at pixel size** is a one-pixel checkerboard fixed to the screen (no shimmer when the camera
+  moves); the close-up uses real round holes cut by the shader.
+- **Patterns instead of stacked flats**: tiles, grout and worktop planks are worked out in the shader from
+  the position in the room (`surfaceMaterial`), so there is nothing to fight over pixels.
+- **A real-looking display**: four seven-bar digits built from little boxes, unlit bars drawn dim, low glow
+  so the digits stay sharp. It shows the clock, a countdown tied to the video's own clock, then "End".
+- **Sound effects in key too**: label blips and chapter flourishes were moved onto notes of the song's key.
+- `tools/flicker.py` counts pixels that change and change straight back; `tools/frames.sh` lays frames of the
+  finished video side by side at the size the 3D is drawn. Quiet numbers in a steady shot mean no flicker.
 
 ## What the first Instagram numbers showed
 

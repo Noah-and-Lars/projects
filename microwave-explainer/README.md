@@ -5,7 +5,7 @@ explainers, made entirely by code. It follows the robot vacuum video's recipe: r
 slow right down, four numbered questions, all the parts named, then back up to speed into
 the opening shot so it loops. The title is on screen inside the first second.
 
-**Status: full draft with sound (checkpoint 2), waiting for feedback. Not yet approved.**
+**Status: approved.** The finished video is copied to `instagram-ready/` with `npm run instagram`.
 
 ## Story
 
@@ -31,6 +31,22 @@ second); the door-screen close-up is not to scale (a real wave is about 80 times
 a hole); water molecules twist to follow the wave rather than flipping fully over; the
 tunnel is shown on top of the box, where many home ovens feed from the side wall.
 The oven, the kitchen and the meal are generic; no real brand is shown.
+
+## Caption suggestion
+
+> Your microwave never heats the food directly. It shakes the water inside it.
+>
+> 1. A magnetron turns electricity into microwaves
+> 2. A metal tunnel leads them into a metal box, where they bounce around
+> 3. The holes in the door are too small for them to escape
+> 4. Water in the food twists back and forth billions of times a second. That is the heat
+> 5. The plate turns so the food passes through the hot spots
+>
+> Did you know why the plate spins?
+>
+> Made with AI.
+>
+> #microwave #howitworks #science #physics #engineering #explained #pixelart #stem #learnontiktok #didyouknow
 
 ## Set-up (Mac)
 
