@@ -63,10 +63,18 @@ are already installed). On a Mac: Node 20+, `brew install ffmpeg`, `npm install`
 
 ## Checks done on the draft
 
-- `tools/check.js`: 1080x1920, h264 High yuv420p, 30 fps, 25.00 s, AAC stereo; true peak -3.7 dBFS, -12.1 LUFS;
+- `tools/check.js`: 1080x1920, h264 High yuv420p, 30 fps, 25.00 s, AAC stereo; true peak -1.9 dBFS, -12.4 LUFS;
   no full-screen flashes over the limit; no large red areas. The effects-only copy is -20 LUFS.
 - The last frame runs straight into the first (the loop joins with no jump).
 - Stills of every second and strips of frames at every cut were looked at.
 - `tools/flicker.py` counts are high wherever stars genuinely move (the crash, the camera pull-back); in the
   still night-sky shots a few hundred pixels of the galaxy twinkle as it slowly grows (single-pixel stars).
 - Not checked: the music has never been listened to by ear.
+
+## Music
+
+Vast, eerie deep space (the person asked for "space" or "eerie" music), no drum kit: a huge slow drone in D,
+sub-bass swells (with their octave so phones can hear them), wide pads changing chord about every 5 seconds,
+distant metallic shimmer, soft low pulses on the cuts, a rumble that builds through the crash, a near-silent
+held breath before the reveal, one huge low hit on "IN ABOUT 4.5 BILLION YEARS" and an unresolved note
+hanging under "...OR MAYBE NEVER". Quiet parts are lifted (`MUSIC_LEVEL` in `tools/music.js`).

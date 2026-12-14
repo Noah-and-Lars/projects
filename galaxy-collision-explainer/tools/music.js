@@ -1,8 +1,8 @@
 // Makes the soundtrack from nothing but maths (no samples, no existing song).
-// Big, slow and spacious, in D minor at 96 BPM: a deep boom and a wide pad for the opening, a soft
-// pulse while the camera pulls out, full drums for the crash, a hush for the two stars, a long build
-// through the night sky into the reveal (the year counter ticks faster and faster), a huge hit on the
-// answer, a deeper one on "...OR MAYBE NEVER", then a soft pad that runs back into the opening.
+// Vast, slow and eerie deep space, in D minor, with no drum kit: a huge drone, deep sub-bass swells,
+// wide pads that change chord about every 5 seconds, distant metallic shimmer, soft low pulses on the cuts,
+// a rumble that builds through the crash, a held breath (near silence) before the reveal, one huge low hit
+// on IN ABOUT 4.5 BILLION YEARS and an unresolved note hanging under ...OR MAYBE NEVER.
 // The sound effects are on their own bus.
 //   node tools/music.js   ->   out/music.wav (music + effects)   and   out/sfx.wav (effects only)
 // LEVELS=1 prints the loudness of each 2.5-second bar.
@@ -103,42 +103,62 @@ function bar(n, o) {
   if (o.pad) pad(t0, CHORD[c], BAR * (steps / 16), o.pad, o.padAttack ?? 0.3);
 }
 
-// ---------------- the running order (bars of 2.5 s) ----------------
-const boom = (t, vol = 0.7) => { tone(t, 2.2, (x) => 34 + 40 * Math.exp(-x / 0.08), { vol, decay: 0.9, drive: 1.8, release: 0.4 }); noise(t, 1.6, { vol: vol * 0.35, lp: 0.08, decay: 0.5 }); };
-// 0-2.5 s: the opening. A deep boom on the first frame, the pad, a slow lead
-boom(0.02, 0.6); crash(0.07, 0.22);
-bar(0, { bass: 'held', bassVol: 0.4, pad: 0.15, padAttack: 0.05, arp: 0.05 });
-lead(0.07, 74, BEAT * 1.5, 0.12); lead(B(2), 72, BEAT * 0.9, 0.11); lead(B(3), 69, BEAT * 1.2, 0.12);
-// 2.5-7.5 s: chapter 1. A soft pulse, the arpeggio, a kick every half bar
-bar(1, { drums: 'half', bass: 'eighths', arp: 0.07, pad: 0.12 });
-bar(2, { drums: 'half', bass: 'eighths', arp: 0.08, pad: 0.12, high: true });
-// 7.5-11.25 s: the crash. Full drums, the bass drives, a big crash on the first pass
-crash(T.ch2, 0.3);
-bar(3, { drums: 'full', bass: 'eighths', arp: 0.09, pad: 0.14 });
-bar(4, { drums: 'full', bass: 'eighths', arp: 0.09, pad: 0.14, high: true, len: 8 });
-crash(T.pass, 0.34); boom(T.pass, 0.45);
-lead(T.ch2, 74, BEAT * 2.5, 0.13); lead(T.pass, 77, BEAT * 1.5, 0.13); lead(T.tails, 76, BEAT * 1.4, 0.12); lead(T.merged, 74, BEAT * 1.4, 0.13);
-// 11.25-13.75 s: two stars. Hushed: the pad and a few bells
-pad(T.stars, [50, 53, 57], T.ch3 - T.stars, 0.1, 0.2);
-[[0, 74], [1, 77], [2, 81], [3, 79]].forEach(([b, m], i) => bell(T.stars + b * BEAT, m + 12, 0.08, i % 2 ? 0.3 : -0.3));
-bell(T.none, 86, 0.08, 0); bell(T.none + BEAT, 81, 0.07, 0.2);
-// 13.75-18.75 s: chapter 3. The build: the pulse comes back, the arpeggio climbs, a riser and a snare roll
-for (const n of [5.5, 6.5]) bar(n, { drums: n > 6 ? 'four' : 'half', bass: 'eighths', arp: 0.08 + (n - 5.5) * 0.02, pad: 0.13, high: n > 6, lift: n > 6 });
-noise(T.sky4, T.reveal - T.sky4, { vol: 0.3, hp: (t) => 0.05 + 0.6 * (t / 1.25) ** 2, lp: 0.9, env: (t) => (t / (T.reveal - T.sky4)) ** 1.8 });
-for (let x = 0; x < T.reveal - T.sky4; x += BEAT / 4 * (x < 0.6 ? 1 : 0.5)) snare(T.sky4 + x, 0.06 + 0.18 * x);
-// 18.75-20 s: the year counter spins. No drums; a rising drone under fast ticks
-tone(T.reveal, T.answer - T.reveal, (x) => midi(50) * Math.pow(2, x / (T.answer - T.reveal)), { wave: 'saw', vol: 0.06, attack: 0.1, release: 0.05 });
-pad(T.reveal, [50, 53, 57], T.answer - T.reveal, 0.1, 0.3);
-// 20 s: the answer. A huge hit, the full band for a bar
-boom(T.answer, 0.7); crash(T.answer, 0.34);
-bar(8, { drums: 'four', bass: 'eighths', arp: 0.09, pad: 0.15, len: 8 });
-// 21.25 s: "...OR MAYBE NEVER": everything stops on a deep, falling hit, then only the pad
-boom(T.never, 0.8); tone(T.never, 1.2, (x) => 220 * Math.pow(0.25, x / 1.2), { wave: 'saw', vol: 0.08, decay: 0.6 });
-pad(T.never + 0.1, [46, 50, 53], T.prompt - T.never, 0.13, 0.2);
-// 22.5-25 s: the ending. Soft pad and bells, a swell back into the opening
-pad(T.prompt, [50, 53, 57], DURATION - T.prompt - 0.2, 0.15, 0.3); tone(T.prompt, DURATION - T.prompt, midi(38), { wave: 'tri', vol: 0.12, attack: 0.3, release: 0.3 });
-[[0, 74], [2, 72], [4, 69]].forEach(([b, m], i) => bell(T.prompt + b * BEAT, m + 12, 0.08, i % 2 ? 0.25 : -0.25));
-noise(T.again - 0.6, DURATION - (T.again - 0.6), { vol: 0.14, hp: 0.3, lp: 0.5, env: 'swell' });
+// ---------------- the running order: vast, slow, eerie (no drum kit) ----------------
+const D = 38;                                                     // D2
+// a huge slow drone: detuned low tones that drift in and out of phase (an octave up too, for phone speakers)
+function drone(t0, dur, m, vol) {
+  const sw = (x) => Math.min(1, x / 1.2) * Math.min(1, (dur - x) / 1.0 + 0.0001);
+  for (const [d, p] of [[1, -0.4], [1.0035, 0.4], [0.9972, 0]]) tone(t0, dur, midi(m) * d, { wave: 'tri', vol: (x) => vol * sw(x) * (0.8 + 0.2 * Math.sin(x * 0.7 + d * 40)), pan: p, attack: 0.5, release: 1.0 });
+  tone(t0, dur, midi(m + 12), { wave: 'saw', vol: (x) => vol * 0.12 * sw(x), attack: 0.8, release: 1.0 });
+}
+// deep sub swells: a low sine that breathes, with its octave so a phone can hear it
+const swell = (t, dur, m, vol = 0.35) => { const e = (x) => Math.sin(Math.PI * Math.min(1, x / dur)) ** 2; tone(t, dur, midi(m), { vol: (x) => vol * e(x) }); tone(t, dur, midi(m + 12), { wave: 'tri', vol: (x) => vol * 0.35 * e(x) }); };
+// wide pads with slow attacks
+const wpad = (t, chord, dur, vol = 0.12) => chord.forEach((m, i) => {
+  for (const [d, p] of [[1, -0.7], [1.006, 0.7]]) tone(t, dur, midi(m + 12) * d, { wave: 'saw', vol: vol * 0.13, attack: 1.4, release: 1.5, pan: p * (i % 2 ? 1 : -1), vib: 0.002 });
+  tone(t, dur, midi(m), { wave: 'tri', vol: vol * 0.45, attack: 1.2, release: 1.5, pan: (i - 1) * 0.4 });
+});
+// distant metallic shimmer: inharmonic high pings that fade slowly
+const shimmer = (t, m, vol = 0.035, pan = 0) => { tone(t, 2.5, midi(m), { vol, decay: 1.2, pan, release: 0.5 }); tone(t, 2.0, midi(m) * 2.76, { vol: vol * 0.45, decay: 0.7, pan: -pan, release: 0.4 }); tone(t, 1.5, midi(m) * 5.4, { vol: vol * 0.2, decay: 0.4, pan, release: 0.3 }); };
+// a soft low pulse to mark a cut
+const pulse = (t, vol = 0.45) => { tone(t, 0.9, (x) => midi(D - 12) * (1 + 0.6 * Math.exp(-x / 0.05)), { vol, decay: 0.35, release: 0.2 }); tone(t, 0.6, midi(D), { wave: 'tri', vol: vol * 0.4, decay: 0.3 }); };
+const hit = (t, vol = 0.8) => { tone(t, 3.0, (x) => 30 + 45 * Math.exp(-x / 0.09), { vol, decay: 1.2, drive: 1.6, release: 0.5 }); noise(t, 2.5, { vol: vol * 0.35, lp: 0.05, decay: 0.9 }); tone(t, 2.5, midi(D), { wave: 'tri', vol: vol * 0.3, decay: 1.4 }); };
+
+const DM = [50, 53, 57], BB = [46, 50, 53], GM = [43, 46, 50], ASUS = [45, 50, 52];
+// one long drone under almost everything; it drops out for the held breath before the reveal
+drone(0, T.sky4 + 0.6, D, 0.16);
+drone(T.answer, DURATION - T.answer, D, 0.16);
+drone(T.ch2, T.stars - T.ch2, D - 5, 0.1);                       // a second, darker drone (A1) under the crash
+// very slow chords: about one every 5 seconds
+wpad(0, DM, 5.2, 0.14); wpad(5, BB, 5.2, 0.13); wpad(T.ch2 + 2.5, GM, 3.8, 0.13);
+wpad(T.stars, DM, T.ch3 - T.stars + 0.6, 0.12); wpad(T.ch3 + 0.5, BB, 3.0, 0.13); wpad(T.sky3, GM, 2.0, 0.14); wpad(T.sky4, ASUS, 1.0, 0.13);
+// sub swells
+swell(0, 4.5, D - 12, 0.4); swell(T.ch1 + 2, 5, D - 14, 0.35); swell(T.ch3, 4.5, D - 12, 0.35);
+// shimmer: a few distant pings, sparse at first, more as the sky fills
+const SHIM = [[0.8, 86], [2.1, 81], [3.4, 88], [5.2, 84], [6.6, 89], [11.6, 86], [12.3, 81], [12.9, 93], [14.2, 86], [14.9, 88], [15.6, 84], [16.2, 91], [16.7, 89], [17.1, 86], [17.5, 93]];
+SHIM.forEach(([t, m], i) => shimmer(t, m, 0.035, i % 2 ? 0.6 : -0.6));
+// soft pulses mark the cuts
+for (const t of [T.ch1, T.ch2, T.stars, T.ch3, T.sky2, T.sky3, T.sky4]) pulse(t, 0.4);
+// the crash: a low rumble that builds from the first pass and falls away as the galaxies merge
+noise(T.ch2, T.stars - T.ch2 + 0.4, { vol: 0.9, lp: 0.025, hp: 0.0015, env: (x) => Math.min(1, (x / (T.pass - T.ch2 + 0.8)) ** 1.5) * Math.min(1, (T.stars + 0.4 - T.ch2 - x) / 0.9) });
+hit(T.pass, 0.55);
+tone(T.pass, 2.6, (x) => midi(D - 12) * Math.pow(2, -x / 6), { wave: 'saw', vol: 0.06, decay: 1.5 });
+// chapter 3: the drone rises in steps as the sky fills, then a long swell into ...
+tone(T.sky3, T.sky4 + 0.6 - T.sky3, midi(D + 12), { wave: 'tri', vol: (x) => 0.04 + x * 0.04, attack: 0.3, release: 0.5, vib: 0.004 });
+noise(T.sky4 - 0.6, 1.4, { vol: 0.18, hp: 0.4, lp: 0.6, env: (x) => (x / 1.4) ** 2 });
+// ... the held breath: almost silence from 18.1 s, only a faint high whine and the ticking counter
+tone(T.sky4 + 0.6, T.answer - T.sky4 - 0.6, midi(93), { vol: (x) => 0.012 + x * 0.006, attack: 0.3, release: 0.05 });
+// IN ABOUT 4.5 BILLION YEARS: one huge low hit with the full chord
+hit(T.answer, 0.9); wpad(T.answer, [38, 45, 50, 53, 57], 1.4, 0.16); swell(T.answer, 1.6, D - 12, 0.4);
+// ...OR MAYBE NEVER: the chord falls away and an eerie, unresolved note hangs (D with a sharp G# above, slowly bending)
+hit(T.never, 0.6);
+tone(T.never, DURATION - T.never - 0.3, (x) => midi(80) * (1 + 0.004 * Math.sin(x * 4.5)), { vol: 0.045, attack: 0.4, release: 0.6, pan: 0.3 });
+tone(T.never, DURATION - T.never - 0.3, midi(64), { wave: 'tri', vol: 0.05, attack: 0.6, release: 0.6, pan: -0.3 });
+wpad(T.never + 0.3, [50, 52, 57], DURATION - T.never - 0.5, 0.11);
+[[T.prompt + 0.3, 86], [T.prompt + 1.2, 80], [T.prompt + 2.0, 88]].forEach(([t, m], i) => shimmer(t, m, 0.03, i % 2 ? 0.5 : -0.5));
+// a soft swell back into the opening boom (the loop)
+noise(T.again - 0.4, DURATION - (T.again - 0.4), { vol: 0.12, hp: 0.3, lp: 0.4, env: 'swell' });
+hit(0.02, 0.55);
 
 // ---------------- sound effects ----------------
 OUT = SFX;
@@ -172,7 +192,7 @@ blip(T.prompt, 74, 0.06);
 
 // ---------------- mix ----------------
 // how loud the music is in each part: big, then quieter and quieter (the plan), ending near silence
-const MUSIC_LEVEL = [[0, 1], [T.stars, 1], [T.stars + 0.3, 1.5], [T.ch3 - 0.2, 1.5], [T.ch3, 1.1], [T.never + 0.2, 1.1], [T.never + 0.6, 1.5], [T.prompt, 1.5], [T.prompt + 0.4, 2.2], [DURATION, 2.2]];
+const MUSIC_LEVEL = [[0, 1], [T.stars, 1], [T.stars + 0.3, 1.4], [T.ch3, 1.4], [T.ch3 + 0.3, 1.2], [T.sky4, 1.2], [T.answer - 0.01, 1.2], [T.answer, 1], [T.never + 0.4, 1], [T.never + 1, 2.0], [DURATION, 2.0]];
 const levelAt = (t) => { for (let i = 1; i < MUSIC_LEVEL.length; i++) { const [a, x] = MUSIC_LEVEL[i - 1], [b, y] = MUSIC_LEVEL[i]; if (t <= b) return x + (y - x) * ((t - a) / Math.max(1e-6, b - a)); } return 1; };
 const radio = () => 0;
 const mixTo = (withMusic) => {
@@ -223,5 +243,5 @@ function write(file, [L, R], gain, peakOut) {
   fs.writeFileSync(out, buf);
   console.log('wrote out/' + file, `(${DURATION} s)`);
 }
-write('music.wav', mixTo(true), Number(process.env.GAIN ?? 1.5), Number(process.env.PEAK ?? 0.62));
+write('music.wav', mixTo(true), Number(process.env.GAIN ?? 1.5), Number(process.env.PEAK ?? 0.8));
 write('sfx.wav', mixTo(false), Number(process.env.SFX_GAIN ?? 2.0), Number(process.env.SFX_PEAK ?? 0.39));
