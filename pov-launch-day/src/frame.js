@@ -1,7 +1,5 @@
 // Draws one frame at time t. Every element is a function of t only, so any frame can be drawn alone.
 import { C, clamp, lerp, seg, ease, easeIO, easeOut, hash, vnoise, mixHex, text, textW, rr, SANS } from './draw.js';
-import { drawCockpit, drawStraps, L } from './cockpit.js';
-import { drawHand } from './hands.js';
 import { skyAt } from './window.js';
 import { FPS, DURATION, BOOM, FLASH_LEN, MET, ALT, VEL, RADIO, CAUTION_AT, CAUTION_RESET, ALARM_AT, END } from './timeline.js';
 
@@ -54,12 +52,14 @@ function title(ctx, t) {
   const a = 1 - seg(t, 2.4, 2.8);
   if (a <= 0) return;
   ctx.save(); ctx.globalAlpha = a;
-  const w1 = textW(ctx, 'POV:', 50, 800, SANS, 1), w2 = textW(ctx, 'LAUNCH DAY', 50, 800, SANS, 1);
-  const x = 52, y = 34, w = w1 + w2 + 64;
-  rr(ctx, x, y, w, 78, 10, 'rgba(8,10,14,0.86)');
-  rr(ctx, x, y, 8, 78, 4, C.amber);
-  text(ctx, 'POV:', x + 28, y + 41, { size: 50, weight: 800, color: C.amber, align: 'left', spacing: 1 });
-  text(ctx, 'LAUNCH DAY', x + 40 + w1, y + 41, { size: 50, weight: 800, color: C.white, align: 'left', spacing: 1 });
+  const F = 84, w1 = textW(ctx, 'POV:', F, 800, SANS, 1), w2 = textW(ctx, 'LAUNCH DAY', F, 800, SANS, 1);
+  const w = w1 + w2 + 88, x = 470 - w / 2, y = 150, h = 124;
+  const pop = 1 + 0.08 * (1 - easeOut(seg(t, 0, 0.25)));
+  ctx.translate(470, y + h / 2); ctx.scale(pop, pop); ctx.translate(-470, -(y + h / 2));
+  rr(ctx, x, y, w, h, 14, 'rgba(8,10,14,0.88)');
+  rr(ctx, x, y, 10, h, 5, C.amber);
+  text(ctx, 'POV:', x + 36, y + h / 2 + 3, { size: F, weight: 800, color: C.amber, align: 'left', spacing: 1 });
+  text(ctx, 'LAUNCH DAY', x + 52 + w1, y + h / 2 + 3, { size: F, weight: 800, color: C.white, align: 'left', spacing: 1 });
   ctx.restore();
 }
 
@@ -106,42 +106,62 @@ function endCard(ctx, t) {
   text(ctx, END.line2.text, 515, 830 + l1.length * 80 + 100, { size: 76, weight: 800, color: '#ffffff', a: a2 });
 }
 
-export function drawFrame(ctx, t, opts = {}) {
+// where the astronaut is looking (degrees: yaw + = left, pitch + = up), eased between key moments
+const LOOKS = [[0, 0, 2], [1.0, -3, -2], [1.8, 0, 3], [3.6, 1, 5], [4.8, 0, 0], [5.4, 4, -4], [6.6, 0, 1], [9.0, 0, 3],
+  [10.3, 2, -5], [12.4, 0, 0], [15.3, 0, 0], [15.6, -3, -2], [16.5, -5, -2], [17.6, 0, 3], [19.2, -1, 0], [20.0, -3, -5], [BOOM, -3, -6]];
+export function headAt(t) {
+  let i = 0; while (i < LOOKS.length - 2 && LOOKS[i + 1][0] <= t) i++;
+  const [t0, y0, p0] = LOOKS[i], [t1, y1, p1] = LOOKS[i + 1], x = easeIO(seg(t, t0, t1));
+  return { yaw: lerp(y0, y1, x), pitch: lerp(p0, p1, x) - 5 };
+}
+
+function vignette(ctx) {
+  // the edge of the helmet visor: a soft dark rim round the frame
+  const g = ctx.createRadialGradient(540, 900, 700, 540, 960, 1250);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 1080, 1920);
+}
+
+// world = { renderer, w (buildCockpit3D result), hands (update fn) }
+export function drawFrame(ctx, t, opts = {}, world) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#171b21'; ctx.fillRect(0, 0, 1080, 1920);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 1080, 1920);
   if (t >= BOOM) {
     if (t < BOOM + FLASH_LEN) { ctx.fillStyle = '#fff6e6'; ctx.fillRect(0, 0, 1080, 1920); return; }
     endCard(ctx, t); return;
   }
   const S = stateAt(t);
   const sh = opts.still ? { x: 0, y: 0, amp: 0, rot: 0 } : S.shake;
-  if (opts.still) { S.winShakeX = S.winShakeY = S.rhcX = S.rhcY = S.bodyY = 0; }
-  ctx.save();
-  if (opts.zoom) { const { x, y, s } = opts.zoom; ctx.translate(540, 960); ctx.scale(s, s); ctx.translate(-x, -y); }
-  ctx.save();
-  ctx.translate(540 + sh.x, 960 + sh.y); ctx.rotate(sh.rot); ctx.translate(-540, -960);
-  drawCockpit(ctx, S);
-  ctx.restore();
-  drawStraps(ctx, S);
-  if (!opts.noHands) { drawHand(ctx, 'L', t, sh); drawHand(ctx, 'R', t, sh); }
-  // a slow red tint once the master alarm is on (steady, never flashing)
-  ctx.restore();
-  const red = 0.07 * seg(t, ALARM_AT, ALARM_AT + 1.5);
+  if (opts.still) { S.rhcX = S.rhcY = 0; }
+  const { renderer, w, hands } = world;
+  w.update(S);
+  hands(t, sh);
+  const cam = w.camera;
+  let hd = opts.look ?? headAt(t);
+  if (opts.lookPx) { const p = w.frameAt(opts.lookPx[0], opts.lookPx[1]).pos; hd = { yaw: (Math.atan2(-p.x, -p.z) * 180) / Math.PI, pitch: (Math.atan2(p.y, Math.hypot(p.x, p.z)) * 180) / Math.PI }; }
+  cam.fov = opts.fov ?? 80; cam.updateProjectionMatrix();
+  cam.position.set(sh.x * 0.0008, sh.y * -0.0008, 0);
+  cam.rotation.set((hd.pitch * Math.PI) / 180 + sh.y * 0.0009, (hd.yaw * Math.PI) / 180 + sh.x * 0.0009, sh.rot * 2, 'YXZ');
+  if (opts.cam) { cam.position.set(opts.cam[0], opts.cam[1], opts.cam[2]); cam.lookAt(opts.cam[3], opts.cam[4], opts.cam[5]); }
+  renderer.render(w.scene, cam);
+  ctx.drawImage(renderer.domElement, 0, 0, 1080, 1920);
+  if (!opts.noText) vignette(ctx);
+  const red = 0.08 * seg(t, ALARM_AT, ALARM_AT + 1.5);
   if (red > 0) { ctx.fillStyle = `rgba(255,40,30,${red})`; ctx.fillRect(0, 0, 1080, 1920); }
   if (!opts.noText) { title(ctx, t); subtitle(ctx, t); }
 }
 
 // checkpoint stills: name -> [t, options]
 export const STILLS = {
-  '1-panel-at-rest': [3.2, { still: true, noText: true, noHands: false }],
-  '2-first-frame-0.4s': [0.4, {}],
-  '3-switch-closeup-pump-b': [10.72, { zoom: { x: 450, y: 1130, s: 2.1 }, noText: true }],
-  '4-window-at-1.6s': [1.6, { zoom: { x: 540, y: 330, s: 2.0 }, noText: true, still: true }],
-  '5-window-at-9s': [9.0, { zoom: { x: 540, y: 330, s: 2.0 }, noText: true, still: true }],
-  '6-window-at-20s': [20.0, { zoom: { x: 540, y: 330, s: 2.0 }, noText: true, still: true }],
-  '7-climb-12s': [12.0, {}],
-  '8-warning-16.3s': [16.3, {}],
-  '9-master-alarm-19.3s': [19.3, {}],
-  '10-abort-guard-21.2s': [21.2, {}],
+  '1-cockpit-at-rest-3.2s': [3.2, { still: true, noText: true }],
+  '2-first-frame-0.3s': [0.3, {}],
+  '3-closeup-flick-pump-b': [10.74, { still: true, noText: true, lookPx: [430, 1150], fov: 34 }],
+  '4-window-at-0.3s': [0.3, { still: true, noText: true, lookPx: [540, 330], fov: 42 }],
+  '5-window-at-6.6s': [6.6, { still: true, noText: true, lookPx: [540, 330], fov: 42 }],
+  '6-window-at-20s': [20.0, { still: true, noText: true, lookPx: [540, 330], fov: 42 }],
+  '7-warning-16.3s': [16.3, {}],
+  '8-master-alarm-19.3s': [19.3, {}],
+  '9-closeup-abort-guard-20.6s': [20.6, { still: true, noText: true, lookPx: [800, 1150], fov: 36 }],
+  '10-abort-21.5s': [21.5, {}],
   '11-end-card': [28.5, {}],
 };

@@ -11,10 +11,15 @@ so the sky can go from blue to black inside 22 seconds.
 
 ## Style
 
-Flat style, not pixel art: every part is drawn in a 2D canvas from solid colours with crisp edges and at
-most three tones (base, light edge, dark edge), but with a lot of components (breakers, toggles with
-guards, rotary knobs, dials, caution lights, screens with live numbers, a checklist, the hand
-controller, harness straps, gloved hands).
+Blocky 3D (three.js) with flat colours, rendered crisp at full size (no pixel downscale, no dithering),
+seen through the astronaut's eyes: the camera is the head, it shakes and glances around.
+The cockpit is a folded panel of flat sections (ceiling, overhead, main, switch console, lower console),
+each tilted towards the eye. Their faces are painted by the 2D painter (`cockpit.js`: plates, labels,
+screens with live numbers, dial faces, caution lights), and every raised part is a real 3D block built on
+top at the same spot: toggle levers, hinged guard covers, knobs, breakers, dial rings and needles, screen
+bezels, the window frame, the hand controller, the checklist board. The painter records those parts in
+`REG.list` instead of drawing them, so 2D layout and 3D parts never drift apart.
+(A first, fully 2D flat test was rejected: the person wanted 3D.)
 
 ## Story
 
@@ -33,16 +38,18 @@ controller, harness straps, gloved hands).
 | --- | --- |
 | `src/timeline.js` | All timing: radio calls, warning times, the end card. |
 | `src/draw.js` | Palette and one function per component (toggle, guard, knob, breaker, gauge, caution light). |
-| `src/window.js` | The outside view: sky colour by altitude, tower, clouds, the Earth's edge, stars. |
-| `src/cockpit.js` | Layout of every panel (`L` holds the points the hands aim at). |
-| `src/hands.js` | Arms and gloves; each hand follows a list of timed waypoints. |
+| `src/window.js` | Window outline and sky colour by altitude (also the old 2D outside view). |
+| `src/cockpit.js` | Layout and 2D paint of every panel (`L` holds the points the hands aim at). |
+| `src/scene3d.js` | The 3D cockpit: panel sections, raised parts, window frame, outside (tower, clouds, Earth, stars), lights. |
+| `src/hands3d.js` | Blocky arms and gloves: timed fingertip waypoints, a two-bone arm, finger curls per pose. |
+| `src/hands.js` | The old 2D hands (first test only). |
 | `src/frame.js` | State at time t (switch positions, lights, readouts, shake), subtitles, title, flash, end card. |
 | `tools/render.js` | `stills`, `at <t...>`, `preview`, `final`. |
 
 ## Set-up
 
-Nothing to install in a cloud session (Chromium and Playwright are already there; the 2D canvas needs no
-libraries). On a Mac: Node 20+, `brew install ffmpeg`, `npm install playwright`, `npx playwright install chromium`.
+In a cloud session: `npm install --no-save three@0.170` (Chromium and Playwright are already there).
+On a Mac: Node 20+, `brew install ffmpeg`, `npm install --no-save three@0.170 playwright`, `npx playwright install chromium`.
 
     node tools/render.js stills     # checkpoint stills in out/stills/
 

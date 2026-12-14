@@ -27,6 +27,10 @@ export const mixHex = (a, b, x) => {
 };
 
 export const SANS = 'Inter', MONO = 'Plex';
+// In 3D mode the 2D painter draws only the flat parts (plates, labels, screens, dial faces) and records
+// every raised part (switch, guard, knob, breaker, needle) here, so scene3d.js can build it in 3D.
+export const REG = { on: false, list: [] };
+const reg = (o) => { REG.list.push(o); };
 export function text(ctx, s, x, y, { size = 18, weight = 600, font = SANS, color = C.label, align = 'center', base = 'middle', spacing = 0, a = 1 } = {}) {
   if (a <= 0) return 0;
   ctx.save(); ctx.globalAlpha *= a; ctx.font = `${weight} ${size}px ${font}`; ctx.letterSpacing = `${spacing}px`;
@@ -83,6 +87,7 @@ export function toggle(ctx, x, y, s, { label = null, up = 'ON', down = 'OFF', si
   if (label) text(ctx, label, x, y + labelY * k, { size: 15 * Math.min(1.2, k), weight: 700, spacing: 0.5 });
   text(ctx, up, x + 30 * k, y - 26 * k, { size: 11 * k, weight: 700, color: C.labelDim, align: 'left' });
   text(ctx, down, x + 30 * k, y + 26 * k, { size: 11 * k, weight: 700, color: C.labelDim, align: 'left' });
+  if (REG.on) { circle(ctx, x, y, 21 * k, C.edge); circle(ctx, x, y, 18 * k, C.panelLo); reg({ type: 'toggle', x, y, s, k }); return; }
   // the washer and hex nut
   circle(ctx, x, y, 21 * k, C.edge);
   circle(ctx, x, y, 19 * k, C.metalLo);
@@ -105,6 +110,7 @@ export function toggle(ctx, x, y, s, { label = null, up = 'ON', down = 'OFF', si
 
 // A guard: two side rails and a hinged cover. open = 0 (closed over the switch) .. 1 (flipped up).
 export function guard(ctx, x, y, open, { color = C.red, dark = '#a3221b', w = 70, h = 96, stripes = false } = {}) {
+  if (REG.on) { reg({ type: 'guard', x, y, open, color, dark, w, h, stripes }); return; }
   // rails
   for (const sx of [-1, 1]) {
     rr(ctx, x + sx * (w / 2) - 7, y - h / 2, 14, h, 4, C.edge);
@@ -153,6 +159,7 @@ export function knob(ctx, x, y, r, pos, { marks = [], label = null, spread = 0.9
     text(ctx, m, x + Math.cos(a) * (r + labelGap), y + Math.sin(a) * (r + labelGap) - 2, { size: 12, weight: 700, color: C.labelDim });
   });
   if (label) text(ctx, label, x, y + r + 22, { size: 14, weight: 700, spacing: 1 });
+  if (REG.on) { circle(ctx, x, y, r + 4, C.edge); reg({ type: 'knob', x, y, r, ang: angOf(pos) }); return; }
   circle(ctx, x + 4, y + 5, r + 2, 'rgba(0,0,0,0.4)');
   circle(ctx, x, y, r + 2, C.edge);
   // knurled skirt
@@ -171,6 +178,7 @@ export function knob(ctx, x, y, r, pos, { marks = [], label = null, spread = 0.9
 
 // Circuit breaker: a black button with a white collar that shows when it has popped out.
 export function breaker(ctx, x, y, pulled = false) {
+  if (REG.on) { circle(ctx, x, y, 12, C.edge); reg({ type: 'breaker', x, y, pulled }); return; }
   circle(ctx, x, y, 12, C.edge);
   if (pulled) circle(ctx, x, y, 10.5, C.white);
   circle(ctx, x, y, pulled ? 7.5 : 10, '#1a1c20');
@@ -200,6 +208,7 @@ export function gauge(ctx, x, y, r, v, { label = '', unit = '', nums = [], arcs 
   text(ctx, unit, x, y + r * 0.3, { size: r * 0.13, weight: 600, color: C.labelDim });
   // needle
   const a = ang(clamp(v, -0.02, 1.02));
+  if (REG.on) { reg({ type: 'gauge', x, y, r, ang: a }); return; }
   ctx.save(); ctx.translate(x, y); ctx.rotate(a);
   ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.moveTo(-r * 0.18, 5); ctx.lineTo(r * 0.88, 3); ctx.lineTo(r * 0.88, 7); ctx.lineTo(-r * 0.18, 11); ctx.fill();
   ctx.fillStyle = C.white; ctx.beginPath(); ctx.moveTo(-r * 0.2, -4); ctx.lineTo(r * 0.9, -1.2); ctx.lineTo(r * 0.9, 1.2); ctx.lineTo(-r * 0.2, 4); ctx.closePath(); ctx.fill();

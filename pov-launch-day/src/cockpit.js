@@ -1,7 +1,7 @@
 // The cockpit: hull, window frame, panels and every switch, light, dial and screen.
 // drawCockpit(ctx, S) draws it from a plain state S (built in frame.js), so any moment can be drawn alone.
-import { C, clamp, lerp, mixHex, hash, vnoise, text, textW, rr, circle, screw, plate, bracket, toggle, guard, knob, breaker, gauge, annun, MONO, SANS } from './draw.js';
-import { WIN, drawWindowView, drawWindowFrame, windowBolts } from './window.js';
+import { REG, C, clamp, lerp, mixHex, hash, vnoise, text, textW, rr, circle, screw, plate, bracket, toggle, guard, knob, breaker, gauge, annun, MONO, SANS } from './draw.js';
+import { WIN, winPath, drawWindowView, drawWindowFrame, windowBolts } from './window.js';
 
 // Where things are (the hands aim at these points).
 export const L = {
@@ -18,7 +18,7 @@ export const L = {
   evtBtn: { x: 822, y: 1030 },       // EVENT TIMER start button
   mCaution: { x: 962, y: 1018 },
   mAlarm: { x: 962, y: 930 },
-  rhc: { x: 845, y: 1610 },          // hand controller grip
+  rhc: { x: 800, y: 1560 },          // hand controller grip
   clip: { x: 186, y: 1500 },         // checklist
 };
 
@@ -52,6 +52,7 @@ function breakerPanel(ctx, x, y, w, h, title, cols, rows, names, pulledSet) {
 }
 
 function mfdFrame(ctx, x, y, w, h, title, keys) {
+  if (REG.on) REG.list.push({ type: 'mfd', x, y, w, h, keys: keys.length });
   rr(ctx, x - 4, y - 4, w + 8, h + 8, 14, C.edge);
   rr(ctx, x, y, w, h, 12, '#2a2f36');
   rr(ctx, x, y, w - 3, h - 3, 12, '#3a414a');
@@ -182,6 +183,7 @@ function cautionPanel(ctx, S) {
 }
 
 function pushButton(ctx, x, y, w, h, label, press = 0) {
+  if (REG.on) REG.list.push({ type: 'button', x, y, w, h, press });
   rr(ctx, x - w / 2 - 3, y - h / 2 - 3, w + 6, h + 6, 7, C.edge);
   const d = press * 3;
   rr(ctx, x - w / 2, y - h / 2 + d, w, h - d, 5, '#4d5560');
@@ -189,6 +191,7 @@ function pushButton(ctx, x, y, w, h, label, press = 0) {
   text(ctx, label, x, y + d / 2 + 1, { size: 13, weight: 800, color: C.label, spacing: 1 });
 }
 function pushLight(ctx, x, y, w, h, lines, col, off, on, press = 0) {
+  if (REG.on) REG.list.push({ type: 'light', x, y, w, h, press });
   rr(ctx, x - w / 2 - 4, y - h / 2 - 4, w + 8, h + 8, 8, C.edge);
   rr(ctx, x - w / 2, y - h / 2, w, h, 6, '#22262b');
   const d = press * 3;
@@ -238,8 +241,8 @@ function lowerPanels(ctx, S) {
   toggle(ctx, 800, 1390, 1, { label: 'PWR', up: 'ON', down: 'OFF', size: 0.75, labelY: -52 });
   toggle(ctx, 890, 1390, 1, { label: 'MODE', up: 'AUTO', down: 'DIR', size: 0.75, labelY: -52 });
   breaker(ctx, 990, 1372, false); breaker(ctx, 990, 1412, false);
-  // lower left: checklist board on a clip
-  checklist(ctx, S);
+  // lower left: checklist board on a clip (in 3D it is its own board on the knee)
+  if (!REG.on) checklist(ctx, S);
   // floor and foot well
   ctx.fillStyle = C.hull; ctx.fillRect(-80, 1740, 1240, 300);
   plate(ctx, 360, 1566, 370, 170, { title: 'CABIN' });
@@ -249,8 +252,8 @@ function lowerPanels(ctx, S) {
   text(ctx, 'O2', 640, 1622, { size: 13, weight: 700 });
 }
 
-function checklist(ctx, S) {
-  ctx.save(); ctx.translate(L.clip.x, L.clip.y); ctx.rotate(-0.045);
+export function checklist(ctx, S, x = L.clip.x, y = L.clip.y, rot = -0.045) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
   rr(ctx, -158, -206, 316, 430, 14, C.edge);
   rr(ctx, -154, -202, 308, 422, 12, '#8e959e');
   rr(ctx, -154, -202, 308, 10, 6, '#aeb5bd');
@@ -336,3 +339,21 @@ export function drawCockpit(ctx, S) {
 }
 
 export function drawStraps(ctx, S) { straps(ctx, S); }
+
+// 3D version: the flat layer only. Raised parts are recorded in REG.list; the window is a hole.
+export function drawCockpitFlat(ctx, S) {
+  REG.on = true; REG.list.length = 0;
+  hull(ctx, S);
+  breakerPanel(ctx, 34, 132, 228, 380, 'CB  MAIN A', 3, 5, ['FCS', 'NAV', 'IMU', 'DISP 1', 'DISP 2', 'HTR', 'O2 V', 'N2 V', 'FAN 1', 'PMP A', 'PMP B', 'CL 1', 'TLM', 'REC', 'VHF'], new Set([5]));
+  breakerPanel(ctx, 818, 132, 228, 380, 'CB  MAIN B', 3, 5, ['ENG 1', 'ENG 2', 'ENG 3', 'SEQ A', 'SEQ B', 'PYRO', 'RCS A', 'RCS B', 'CHUTE', 'ABT A', 'ABT B', 'CWS', 'BAT 1', 'BAT 2', 'INV'], new Set());
+  drawWindowFrame(ctx);
+  plate(ctx, 22, 548, 1036, 330, { screws: false });
+  screenAscent(ctx, S); screenAttitude(ctx, S); screenProp(ctx, S);
+  cautionPanel(ctx, S);
+  switchPanel(ctx, S);
+  lowerPanels(ctx, S);
+  // cut the window out
+  ctx.save(); ctx.globalCompositeOperation = 'destination-out'; winPath(ctx, 2); ctx.fill(); ctx.restore();
+  REG.on = false;
+  return REG.list.slice();
+}

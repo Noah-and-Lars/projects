@@ -24,7 +24,7 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage();
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('[page]', m.text()); });
 page.on('pageerror', (e) => console.log('[page error]', e.message));
@@ -43,7 +43,7 @@ if (mode === 'stills') {
 } else if (mode === 'at') {
   fs.mkdirSync(O('stills'), { recursive: true });
   for (const t of process.argv.slice(3).map(Number)) {
-    fs.writeFileSync(O(`stills/t_${t.toFixed(2)}.png`), png(await page.evaluate((tt) => window.renderTime(tt), t)));
+    fs.writeFileSync(O(`stills/t_${t.toFixed(2)}.png`), png(await page.evaluate(([tt, o]) => window.renderTime(tt, o), [t, JSON.parse(process.env.OPTS ?? '{}')])));
     console.log('wrote', `out/stills/t_${t.toFixed(2)}.png`);
   }
 } else if (mode === 'sound') {

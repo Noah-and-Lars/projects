@@ -2,7 +2,7 @@
 import { C, clamp, lerp, seg, ease, easeIO, hash, vnoise, mixHex, circle } from './draw.js';
 import { ALT } from './timeline.js';
 
-export const WIN = { cx: 540, cy: 330, top: 168, bot: 492, wt: 172, wb: 212, r: 38 };
+export const WIN = { cx: 540, cy: 330, top: 152, bot: 506, wt: 188, wb: 230, r: 40 };
 
 export function winPath(ctx, grow = 0) {
   const { cx, top, bot, wt, wb, r } = WIN;
