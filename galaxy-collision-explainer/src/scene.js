@@ -50,7 +50,12 @@ export function buildScene() {
     space.update(camera, s.sky ?? {});
     scene.updateMatrixWorld(true);
     const anchors = {};
-    for (const k in s.anchors ?? {}) anchors[k] = project(s.anchors[k]);
+    for (const k in s.anchors ?? {}) if (k !== 'crash') anchors[k] = project(s.anchors[k]);
+    if (s.anchors?.crash) {
+      const [a, b] = gal.crash.centres(s.gal.t);
+      anchors.mw = project(gal.toWorld(a)); anchors.m31 = project(gal.toWorld(b));
+      anchors.mid = project(gal.toWorld(a.map((x, i) => (x + b[i]) / 2)));
+    }
     return { anchors, pass: { tol: s.tol ?? 0.5, exposure: s.exposure ?? 1, dust: s.dust ?? 1, sat: s.sat } };
   }
   return { scene, camera, apply, project, crash: gal.crash };

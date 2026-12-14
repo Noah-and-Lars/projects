@@ -4,17 +4,20 @@ A ~25-second vertical video (1080x1920, 30 fps), made entirely by code in the sa
 style as the rest of the series. The hook withholds **when** the crash happens; the answer is the
 payoff near the end, with the 2025 twist that it may never happen at all.
 
-**Status: checkpoint 1 (style stills / model sheets).** Nothing is in `instagram-ready/` yet.
+**Status: checkpoint 2 (full draft with sound, `out/final.mp4`).** Nothing is in `instagram-ready/` yet.
+
+Experiment in this video: **no chapter tracker** along the bottom (the person asked to drop it, to see whether
+it changes how many people leave). Chapter headings, words and timing are otherwise as in the series.
 
 ## Story (plan, ~25 s, 96 BPM, 10 bars)
 
 | Time | Shows |
 | --- | --- |
 | 0-2.5 s | Andromeda filling the night sky over blocky wooded hills and a cabin, already growing. Title "A GIANT GALAXY IS HEADING FOR US" (0.07 s, "US" on the big red plate), big yellow hook plate "WILL IT HIT?" (0.62 s). No time given; the ending answers the question. |
-| 2.5-7.5 s | 1 HOW FAR, HOW FAST? Speed counter (km/h) while the camera pulls out from the Milky Way to show both galaxies at true distance. |
-| 7.5-13.75 s | 2 THE CRASH: "FAST FORWARD ???" - the simulation: first pass, tidal tails, falling back, one big galaxy. Two stars glide past each other with a gap counter: "ALMOST NONE COLLIDE". |
-| 13.75-18.75 s | 3 YOUR NIGHT SKY: the same hills, the sky changing ("??? YEARS LATER"). |
-| 18.75-22.5 s | The reveal: the year counter spins up, "IN ABOUT 4.5 BILLION YEARS", then the stamp "...OR MAYBE NEVER" (2025 study: 50/50). |
+| 2.5-7.5 s | 1 HOW FAR, HOW FAST? Speed counter (0 to 400,000 km/h) while the camera pulls out from the Milky Way (YOU ARE HERE) to show both galaxies at true distance: glow, name brackets and a dotted 2.5 MILLION LIGHT-YEARS ruler. |
+| 7.5-13.75 s | 2 THE CRASH: "FAST FORWARD ??? YEARS" (SIMULATION) - first pass (CRASH!), tidal tails, falling back, ONE GIANT GALAXY (bracket, glow). 11.25 s: two stars glide past each other (NOT TO SCALE) with a gap counter to 40,000,000,000,000 km, stamp ALMOST NONE COLLIDE. |
+| 13.75-18.75 s | 3 YOUR NIGHT SKY: the same hills. TODAY (Andromeda a faint smudge, labelled), ??? YEARS LATER (huge), THE CRASH (torn galaxies, new stars), MUCH LATER (one giant glow). |
+| 18.75-22.5 s | WHEN? The year counter spins up to 4,500,000,000, "IN ABOUT 4.5 BILLION YEARS" (20 s), then the red stamp "...OR MAYBE NEVER" (21.25 s) and the fact box "NEW 2025 STUDY: ONLY A 50/50 CHANCE IT HITS IN THE NEXT 10 BILLION YEARS". |
 | 22.5-25 s | "WOULD YOU WANT TO SEE IT?" with an arrow, then back to the opening (loop). |
 
 ## Facts used (typical rounded figures; re-check on posting day)
@@ -55,4 +58,15 @@ are already installed). On a Mac: Node 20+, `brew install ffmpeg`, `npm install`
 
 - `npm run sheets` - model sheets into `out/sheets/`
 - `node tools/render.js at 1.2 5` - stills at any time
-- `npm run all` - music, video, checks (after checkpoint 2)
+- `npm run all` - music, video (`out/final.mp4`, and `out/final-no-music.mp4` with effects only), checks
+- A 25 s final render takes about 4 minutes (the crash simulation runs as the frames are drawn).
+
+## Checks done on the draft
+
+- `tools/check.js`: 1080x1920, h264 High yuv420p, 30 fps, 25.00 s, AAC stereo; true peak -3.7 dBFS, -12.1 LUFS;
+  no full-screen flashes over the limit; no large red areas. The effects-only copy is -20 LUFS.
+- The last frame runs straight into the first (the loop joins with no jump).
+- Stills of every second and strips of frames at every cut were looked at.
+- `tools/flicker.py` counts are high wherever stars genuinely move (the crash, the camera pull-back); in the
+  still night-sky shots a few hundred pixels of the galaxy twinkle as it slowly grows (single-pixel stars).
+- Not checked: the music has never been listened to by ear.

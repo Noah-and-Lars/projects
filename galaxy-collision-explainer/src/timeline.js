@@ -15,11 +15,18 @@ export const LOW_W = 270, LOW_H = 480;
 // ---- Scene times (seconds) ----
 export const T = {
   hook: 0,        // Andromeda fills the night sky over the hills, already growing. Title + hook line (no time given!)
-  ch1: 2.5,       // 1 HOW FAR, HOW FAST: speed counter, the camera pulls out from the Milky Way to show both
-  wide: 5.0,      //   both galaxies in one picture: the 2.5 million light-year ruler
-  ch2: 7.5,       // 2 THE CRASH: fast forward (time hidden), they pass through each other, tidal tails
+  ch1: 2.5,       // 1 HOW FAR, HOW FAST: speed counter, the camera pulls out from the Milky Way ...
+  wide: 5.0,      //   ... both galaxies in one picture: names and the 2.5 million light-year ruler
+  ch2: 7.5,       // 2 THE CRASH: fast forward (time hidden): the simulation
+  pass: 8.6,      //   the first pass
+  tails: 9.4,     //   stars flung out in tidal tails
+  merged: 10.4,   //   one giant galaxy
   stars: 11.25,   //   two stars glide past each other: the gap counter
-  ch3: 13.75,     // 3 YOUR NIGHT SKY: the sky over the same hills, changing (years hidden as ???)
+  none: 12.5,     //   ALMOST NONE COLLIDE
+  ch3: 13.75,     // 3 YOUR NIGHT SKY: the same hills, the sky changing (years hidden as ???)
+  sky2: 15.0,     //   Andromeda huge
+  sky3: 16.25,    //   the crash: the sky ablaze
+  sky4: 17.5,     //   much later: one giant glow
   reveal: 18.75,  // THE REVEAL: the year counter spins up ...
   answer: 20.0,   //   ... IN ABOUT 4.5 BILLION YEARS
   never: 21.25,   //   ... OR MAYBE NEVER (50/50, 2025 study)
@@ -59,23 +66,65 @@ export const BANNERS = [
 // ---- The tracker along the bottom ----
 export const CHAIN = [
   { t: 6.4, name: 'FAR' },
-  { t: 12.9, name: 'CRASH' },
+  { t: T.merged + 0.3, name: 'CRASH' },
   { t: 18.2, name: 'SKY' },
   { t: T.answer, name: 'WHEN?' },
 ];
 export const CHAIN_OUT = T.prompt;
 
-// ---- Flash and zoom punches: [time, strength 0..1]. 0.8 and up also flashes ----
+// ---- Flash and zoom punches: [time, strength 0..1]. 0.8 and up also flashes (never more than 3 a second) ----
 export const HITS = [
   [0.07, 0.4], [0.45, 0.7],
-  [T.ch1, 0.8], [T.ch2, 0.8], [T.ch3, 0.8], [T.answer, 0.6], [T.never, 0.85], [T.prompt, 0.6],
+  [T.ch1, 0.8], [T.ch2, 0.8], [T.stars, 0.6], [T.none, 0.6], [T.ch3, 0.8], [T.sky2, 0.6], [T.sky3, 0.6], [T.sky4, 0.6],
+  [T.reveal, 0.6], [T.answer, 0.8], [T.never, 0.85], [T.prompt, 0.6],
 ];
 
+// ---- Labels on things. anchor = a named point (see shots.js); at = where the plate sits.
+// Keep x + width under 950 and the plates above y = 1380 (the tracker) ----
+export const LABELS = [
+  { t0: 2.75, t1: 3.9, text: 'YOU ARE HERE', anchor: 'sun', at: [560, 1240], tab: 'yellow', bracket: 18 },
+  { t0: 4.0, t1: T.ch2 - 0.1, text: 'MILKY WAY', anchor: 'mw', at: [620, 1300], tab: 'cyan', bracket: 40 },
+  { t0: 4.4, t1: T.ch2 - 0.1, text: 'ANDROMEDA', anchor: 'm31', at: [600, 500], tab: 'yellow', bracket: 52 },
+  { t0: T.ch2 + 0.15, t1: T.pass, text: 'MILKY WAY', anchor: 'mw', at: [620, 480], tab: 'cyan' },
+  { t0: T.ch2 + 0.3, t1: T.pass, text: 'ANDROMEDA', anchor: 'm31', at: [600, 1270], tab: 'yellow' },
+  { t0: T.merged, t1: T.stars, text: 'ONE GIANT GALAXY', anchor: 'mid', at: [250, 1180], tab: 'yellow', bracket: 120 },
+  { t0: T.ch3 + 0.25, t1: T.sky2, text: 'ANDROMEDA TODAY', anchor: 'skyM31', at: [380, 560], tab: 'yellow', bracket: 26 },
+];
+
+// ---- Fact boxes ----
+export const FACTS = [
+  { t0: T.tails, t1: T.merged - 0.05, lines: ['STARS GET FLUNG OUT', 'IN LONG TAILS'] },
+  { t0: T.stars + 0.3, t1: T.ch3 - 0.05, lines: ['STARS ARE SO FAR APART', 'THEY ALMOST NEVER HIT'] },
+  { t0: T.sky3 + 0.1, t1: T.sky4 - 0.05, lines: ['NEW STARS LIGHT UP', 'THE WHOLE SKY'] },
+  { t0: T.never + 0.35, t1: T.prompt - 0.05, lines: ['NEW 2025 STUDY: ONLY A', '50/50 CHANCE IT HITS IN', 'THE NEXT 10 BILLION YEARS'] },
+];
+
+// ---- Stamped words ----
+export const POPS = [
+  { t: T.pass, dur: 0.8, text: 'CRASH!', at: [110, 1150], style: 'red', big: true },
+  { t: T.none, dur: 1.15, text: 'ALMOST NONE COLLIDE', at: [60, 1240], style: 'green', mid: true },
+];
+
+// ---- Counters ----
+export const SPEED = { t0: T.ch1 + 0.1, t1: T.ch2 - 0.05, go: T.ch1 + 0.2, full: T.ch1 + 1.3 };      // 0 -> 400,000 km/h
+export const RULER = { t0: T.wide - 0.3, t1: T.ch2 - 0.1 };                                       // dotted line, 2.5 million light-years
+export const FFWD = { t0: T.ch2 + 0.05, t1: T.stars - 0.05 };                                    // FAST FORWARD >> ??? YEARS
+export const GAP = { t0: T.stars + 0.1, t1: T.ch3 - 0.05 };                                       // the gap between the two stars
+export const SKYTAG = [                                                                              // which night sky we are looking at
+  { t0: T.ch3, t1: T.sky2, text: 'TODAY' },
+  { t0: T.sky2, t1: T.sky3, text: '??? YEARS LATER' },
+  { t0: T.sky3, t1: T.sky4, text: 'THE CRASH' },
+  { t0: T.sky4, t1: T.reveal, text: 'MUCH LATER' },
+];
+export const YEARS = { t0: T.reveal, spin: T.answer, t1: T.prompt - 0.05 };                       // the year counter in the reveal
+
 // ---- The comment prompt, with a drawn arrow pointing down ----
-export const PROMPT = { t0: T.prompt, t1: T.again, lines: ['WOULD YOU WANT', 'TO SEE IT?'] };
+export const PROMPT = { t0: T.prompt, t1: T.again - 0.1, lines: ['WOULD YOU WANT', 'TO SEE IT?'] };
 
 export const CUES = {
   chapters: BANNERS.map((b) => b.t0),
   titleWords: TITLE.lines.map((l) => l.t),
   ticks: CHAIN.map((c) => c.t),
+  labels: LABELS.map((l) => l.t0),
+  facts: FACTS.map((f) => f.t0),
 };

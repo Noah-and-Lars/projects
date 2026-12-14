@@ -61,5 +61,8 @@ export function buildGalaxies() {
       });
     }
   }
-  return { group, set, crash };
+  /** a point in simulation space -> world space (both galaxies share one placement in crash mode) */
+  const v = new THREE.Vector3();
+  const toWorld = (p) => { v.set(p[0], p[1], p[2]).applyMatrix4(parts[0].group.matrixWorld); return [v.x, v.y, v.z]; };
+  return { group, set, crash, toWorld };
 }

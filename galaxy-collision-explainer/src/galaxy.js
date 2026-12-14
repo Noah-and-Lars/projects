@@ -229,19 +229,19 @@ export function buildCrash() {
     st.k++;
   }
   const fresh = () => ({ p: Float64Array.from(pos), v: Float64Array.from(vel), cc: c.map((q) => q.slice()), k: 0 });
-  // checkpoints every 100 steps, made on demand, so any moment can be drawn quickly and the same way every time
+  // checkpoints every 400 steps, made on demand, so any moment can be drawn quickly and the same way every time
   const saved = [fresh()];
   const copy = (s) => ({ p: Float64Array.from(s.p), v: Float64Array.from(s.v), cc: s.cc.map((q) => q.slice()), k: s.k });
   let live = copy(saved[0]);
   function stateAt(t) {
     const k = Math.max(0, Math.floor(t / dt + 1e-9));
-    if (live.k > k || k - live.k > 100) {
-      const ci = Math.min(Math.floor(k / 100), saved.length - 1);
+    if (live.k > k || k - live.k > 400) {
+      const ci = Math.min(Math.floor(k / 400), saved.length - 1);
       live = copy(saved[ci]);
     }
     while (live.k < k) {
       step(live);
-      if (live.k % 100 === 0 && live.k / 100 === saved.length) saved.push(copy(live));
+      if (live.k % 400 === 0 && live.k / 400 === saved.length) saved.push(copy(live));
     }
     return { st: live, frac: t - k * dt };
   }

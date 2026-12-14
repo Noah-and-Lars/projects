@@ -1,8 +1,8 @@
 // Everything drawn on top of the 3D picture at full size (1080x1920): title and hook line, chapter
 // banners, counters, stamped words, the tracker and the comment prompt.
 // Words stay out of the right ~12% (Instagram's buttons) and the bottom ~18% (the caption).
-import { W, H, T, TITLE, BANNERS, CHAIN, CHAIN_OUT, HITS, PROMPT } from './timeline.js';
-import { C, clamp01, outBack, hash, text, textW, loud, plate } from './pixfont.js';
+import { W, H, T, TITLE, BANNERS, CHAIN, CHAIN_OUT, HITS, PROMPT, LABELS, FACTS, POPS, SPEED, RULER, FFWD, GAP, SKYTAG, YEARS } from './timeline.js';
+import { C, clamp01, outBack, hash, text, textW, loud, plate, line } from './pixfont.js';
 export const CX = 495;              // the middle of the safe area (0 .. 950)
 
 // ---- hits: a soft flash on the biggest moments (never more than 3 a second) ----
@@ -108,10 +108,199 @@ function prompt(ctx, t) {
   }
 }
 
+
+// ---- labels with leader lines; some lock a target bracket onto the thing ----
+function labels(ctx, t, state) {
+  for (const l of LABELS) {
+    if (t < l.t0 || t >= l.t1) continue;
+    const a = state.anchors[l.anchor];
+    if (!a || !a[2]) continue;
+    const age = t - l.t0, col = C[l.tab];
+    const s = 3, w = textW(l.text, s) + 44, h = 48;
+    const [x, y] = l.at;
+    const ax = Math.round(a[0]), ay = Math.round(a[1]);
+    const ex = ax < x + w / 2 ? x : x + w, ey = y + h / 2;
+    const u = clamp01(age / 0.12);
+    // the leader line starts at the edge of the bracket, not in the middle of the thing
+    const r = l.bracket ?? 0, dx = ex - ax, dy = ey - ay, dl = Math.hypot(dx, dy) || 1;
+    const sx = ax + (dx / dl) * r * 1.2, sy = ay + (dy / dl) * r * 1.2;
+    const lx = sx + (ex - sx) * u, ly = sy + (ey - sy) * u;
+    line(ctx, [[sx, sy], [lx, ly]], 9, C.dark);
+    line(ctx, [[sx, sy], [lx, ly]], 4, col);
+    if (l.bracket) {
+      const rr = Math.round(l.bracket * (1 + 1.2 * clamp01(1 - age / 0.18)) / 4) * 4, k = Math.max(12, Math.round(rr * 0.45)), th = 8;
+      for (const [qx, qy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const cx = ax + qx * rr, cy = ay + qy * rr;
+        ctx.fillStyle = C.dark; ctx.fillRect(Math.min(cx, cx - qx * k) - 3, cy - th / 2 - 3, k + 6, th + 6); ctx.fillRect(cx - th / 2 - 3, Math.min(cy, cy - qy * k) - 3, th + 6, k + 6);
+        ctx.fillStyle = age < 0.25 && Math.floor(age * 20) % 2 ? C.white : col; ctx.fillRect(Math.min(cx, cx - qx * k), cy - th / 2, k, th); ctx.fillRect(cx - th / 2, Math.min(cy, cy - qy * k), th, k);
+      }
+    } else {
+      ctx.fillStyle = C.dark; ctx.fillRect(ax - 10, ay - 10, 20, 20);
+      ctx.fillStyle = col; ctx.fillRect(ax - 6, ay - 6, 12, 12);
+    }
+    if (age > 0.1) {
+      const open = clamp01((age - 0.1) / 0.1), cw = Math.max(16, Math.round(w * open)), px = ex === x ? x : x + w - cw;
+      plate(ctx, px, y, cw, h, age < 0.24 ? col : C.ink, { border: 4, shadow: 5, stroke: col });
+      if (open >= 1) text(ctx, l.text, x + 22, y + 12, s, age < 0.24 ? C.dark : C.white);
+    }
+  }
+}
+
+// ---- fact box (above the tracker) ----
+function facts(ctx, t) {
+  for (const f of FACTS) {
+    if (t < f.t0 || t >= f.t1) continue;
+    const s = 3, pad = 22;
+    const tw = Math.max(...f.lines.map((ln) => textW(ln, s)));
+    const w = tw + pad * 2 + 62, h = f.lines.length * 34 + pad * 2 - 10;
+    const x = Math.round(CX - w / 2), pop = outBack((t - f.t0) / 0.18), out = clamp01((t - (f.t1 - 0.1)) / 0.1);
+    const y = Math.round(1540 - h + (1 - pop) * 80 + out * 700);      // just above the caption area (no tracker in this video)
+    plate(ctx, x, y, w, h, t - f.t0 < 0.07 ? C.white : C.ink, { shadow: 8, border: 5, stroke: C.yellow });
+    plate(ctx, x + pad - 4, y + h / 2 - 22, 44, 44, C.yellow, { border: 4, shadow: 0 });
+    text(ctx, '!', x + pad + 8, y + h / 2 - 12, 3, C.dark);
+    f.lines.forEach((ln, i) => text(ctx, ln, x + pad + 58, y + pad + i * 34, s, C.white, C.dark));
+  }
+}
+
+// ---- stamped words ----
+function pops(ctx, t) {
+  for (const p of POPS) {
+    const age = t - p.t;
+    if (age < 0 || age >= p.dur) continue;
+    if (p.dur - age < 0.1 && Math.floor(age * 30) % 2) continue;
+    const [x, y] = p.at;
+    const fit = (list) => list.find((k) => x + textW(p.text, k) <= 930) ?? list[list.length - 1];
+    let s = p.big ? fit([13, 12, 11, 10, 9, 8]) : fit([8, 7, 6, 5, 4]);
+    if (age < 0.034) s += p.big ? 4 : 2; else if (age < 0.067) s += 1;
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(-0.07); ctx.transform(1, 0, -0.2, 1, 0, 0);
+    loud(ctx, p.text, 0, 0, s, age < 0.034 ? C.white : C[p.style], p.style === 'red' ? C.redDark : C.blueDark);
+    ctx.restore();
+  }
+}
+
+/** a small dark panel that slides in from the left */
+function panel(ctx, t, t0, w, h, y = 300) {
+  const slide = Math.round((1 - outBack((t - t0) / 0.2)) * -560);
+  const x = 30 + slide;
+  plate(ctx, x, y, w, h, C.ink, { border: 4, shadow: 6, stroke: C.white });
+  return x;
+}
+const commas = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+// ---- 1: Andromeda's speed towards us ----
+function speed(ctx, t) {
+  if (t < SPEED.t0 || t >= SPEED.t1) return;
+  const x = panel(ctx, t, SPEED.t0, 600, 150);
+  text(ctx, 'COMING AT US AT', x + 22, 320, 3, C.grey);
+  const u = clamp01((t - SPEED.go) / (SPEED.full - SPEED.go)), v = 400000 * (1 - (1 - u) ** 3);
+  const str = commas(Math.round(v / 1000) * 1000) + ' KM/H';
+  text(ctx, str, x + 22, 372, 6, u >= 1 ? C.yellow : C.white, C.dark);
+}
+
+// ---- 1: the dotted ruler between the two galaxies ----
+function ruler(ctx, t, state) {
+  if (t < RULER.t0 || t >= RULER.t1) return;
+  const a = state.anchors.mw, b = state.anchors.m31;
+  if (!a || !b) return;
+  const age = t - RULER.t0, u = clamp01(age / 0.5);
+  const x = 250, y0 = Math.round(b[1] + 70), y1 = Math.round(a[1] - 60), yu = Math.round(y0 + (y1 - y0) * u);
+  // end caps and a dashed line, off to the left of the galaxies
+  for (const [col, wd] of [[C.dark, 14], [C.white, 6]]) {
+    ctx.fillStyle = col;
+    for (let y = y0; y < yu; y += 36) ctx.fillRect(x - wd / 2, y, wd, Math.min(20, yu - y));
+    ctx.fillRect(x - 30 - (wd - 6) / 2, y0 - wd / 2, 60 + wd - 6, wd);
+    if (u >= 1) ctx.fillRect(x - 30 - (wd - 6) / 2, y1 - wd / 2, 60 + wd - 6, wd);
+  }
+  if (age > 0.45) {
+    const lines = ['2.5 MILLION', 'LIGHT-YEARS'], s = 3, ym = Math.round((y0 + y1) / 2) - 50;
+    const w = Math.max(...lines.map((l) => textW(l, s))) + 40;
+    plate(ctx, x - w / 2, ym, w, 100, age < 0.55 ? C.white : C.ink, { border: 4, shadow: 6, stroke: C.yellow });
+    lines.forEach((l, i) => text(ctx, l, x - textW(l, s) / 2, ym + 20 + i * 36, s, age < 0.55 ? C.dark : C.yellow));
+  }
+}
+
+// ---- 2: FAST FORWARD, with the years hidden ----
+function ffwd(ctx, t) {
+  if (t < FFWD.t0 || t >= FFWD.t1) return;
+  const x = panel(ctx, t, FFWD.t0, 470, 112);
+  // two play arrows that blink
+  ctx.fillStyle = Math.floor(t * 4) % 2 ? C.cyan : C.white;
+  for (const k of [0, 1]) { ctx.beginPath(); ctx.moveTo(x + 22 + k * 26, 318); ctx.lineTo(x + 46 + k * 26, 336); ctx.lineTo(x + 22 + k * 26, 354); ctx.fill(); }
+  text(ctx, 'FAST FORWARD', x + 96, 324, 3, C.white);
+  text(ctx, '??? YEARS', x + 22, 368, 3, Math.floor(t * 6) % 2 ? C.yellow : C.orange);
+  text(ctx, 'SIMULATION', x + 300, 374, 2, C.dim);
+}
+
+// ---- 2: the gap between two stars (drawn much closer than they really are) ----
+function gap(ctx, t) {
+  if (t < GAP.t0 || t >= GAP.t1) return;
+  const x = panel(ctx, t, GAP.t0, 640, 190);
+  text(ctx, 'TYPICAL GAP BETWEEN STARS', x + 22, 320, 2, C.grey);
+  const u = clamp01((t - GAP.t0 - 0.15) / 0.9), v = 40e12 * (1 - (1 - u) ** 3);
+  text(ctx, commas(v) + ' KM', x + 22, 356, 4, u >= 1 ? C.green : C.white);
+  text(ctx, '(ABOUT 4 LIGHT-YEARS)', x + 22, 410, 2, C.cyan);
+  text(ctx, 'NOT TO SCALE', x + 22, 446, 2, C.dim);
+}
+
+// ---- 3: which night sky this is ----
+function skyTag(ctx, t) {
+  const g = SKYTAG.find((k) => t >= k.t0 && t < k.t1);
+  if (!g) return;
+  const age = t - g.t0, s = 4, w = textW(g.text, s) + 56, x = Math.round(CX - w / 2), y = 330;
+  const shown = g.text;
+  plate(ctx, x, y + Math.round((1 - outBack(age / 0.18)) * -60), w, 8 * s + 36, age < 0.07 ? C.white : C.ink, { border: 4, shadow: 6, stroke: g.text === 'TODAY' ? C.cyan : C.yellow });
+  text(ctx, shown, x + 28, y + 18 + Math.round((1 - outBack(age / 0.18)) * -60), s, age < 0.07 ? C.dark : C.white);
+}
+
+// ---- the reveal: WHEN? the year counter spins up, then the answer, then the twist ----
+function years(ctx, t) {
+  if (t < YEARS.t0 || t >= YEARS.t1) return;
+  const age = t - YEARS.t0, pop = outBack(age / 0.2);
+  const y = Math.round(420 + (1 - pop) * 100);
+  // WHEN?
+  loud(ctx, 'WHEN?', CX - textW('WHEN?', 10) / 2, y - 140, 10, C.white, C.blueDark);
+  // the counter: digits spin, slow down, and stop on 4,500,000,000
+  const u = clamp01((t - YEARS.t0) / (YEARS.spin - YEARS.t0)), v = 4.5e9 * (1 - (1 - u) ** 4);
+  let str = commas(v);
+  if (u < 1) str = str.replace(/\d/g, (d, i) => (i > 2 && hash(i, Math.floor(t * 30)) > 0.4 ? String(Math.floor(hash(i + 7, Math.floor(t * 30)) * 10)) : d));
+  const s = 7, w = textW('4,500,000,000', s) + 60;
+  plate(ctx, CX - w / 2, y, w, 8 * s + 50, C.ink, { border: 5, shadow: 10, stroke: u >= 1 ? C.yellow : C.white });
+  text(ctx, str, CX - textW(str, s) / 2, y + 25, s, u >= 1 ? C.yellow : C.white, C.dark);
+  text(ctx, 'YEARS', CX - textW('YEARS', 4) / 2, y + 8 * s + 70, 4, C.white, C.dark);
+  // the answer
+  if (t >= T.answer) {
+    const a = t - T.answer, lines = ['IN ABOUT', '4.5 BILLION YEARS'], hs = 5;
+    const ww = Math.max(...lines.map((l) => textW(l, hs))) + 60, yy = y + 8 * s + 130 + Math.round((1 - outBack(a / 0.18)) * -80);
+    ctx.save(); ctx.translate(CX, yy + 50); ctx.rotate(-0.02); ctx.translate(-CX, -(yy + 50));
+    plate(ctx, CX - ww / 2, yy, ww, 2 * 8 * hs + 70, a < 0.06 ? C.white : C.yellow, { border: 6, shadow: 10, stroke: C.dark });
+    lines.forEach((l, i) => text(ctx, l, CX - textW(l, hs) / 2, yy + 26 + i * (8 * hs + 18), hs, C.dark));
+    ctx.restore();
+  }
+  // the twist: a red stamp
+  if (t >= T.never) {
+    const a = t - T.never, st = '...OR MAYBE NEVER', ss = 7 + (a < 0.034 ? 3 : a < 0.067 ? 1 : 0);
+    const sw = textW(st, ss) + 70, sy = y + 8 * s + 330;
+    ctx.save(); ctx.translate(CX, sy + 50); ctx.rotate(-0.08); ctx.translate(-CX, -(sy + 50));
+    plate(ctx, CX - sw / 2, sy, sw, 8 * ss + 50, a < 0.06 ? C.white : C.red, { border: 8, shadow: 12, stroke: C.white });
+    text(ctx, st, CX - textW(st, ss) / 2, sy + 25, ss, a < 0.06 ? C.dark : C.white, C.redDark);
+    ctx.restore();
+  }
+}
+
 export function drawHud(ctx, t, state, opts = {}) {
   ctx.imageSmoothingEnabled = false;
   impact(ctx, t);
-  chain(ctx, t);
+  ruler(ctx, t, state);
+  labels(ctx, t, state);
+  // (the chapter tracker along the bottom is left out of this video, as an experiment: chain(ctx, t))
+  speed(ctx, t);
+  ffwd(ctx, t);
+  gap(ctx, t);
+  skyTag(ctx, t);
+  facts(ctx, t);
+  years(ctx, t);
+  pops(ctx, t);
   prompt(ctx, t);
   title(ctx, t);
   banner(ctx, t);
