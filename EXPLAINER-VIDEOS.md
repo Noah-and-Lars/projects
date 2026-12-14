@@ -44,6 +44,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `australia-cyber-map/` | Australia's cyber attack wave (Dec 2026), on a map | **Shelved, not posted.** First test of a clean, non-pixel style (black outline map on off-white, one red accent, Inter font). The person judged it "not good enough": too still, map too small, opening counted up instead of slamming in. The style itself worked; reuse it with more motion and a bigger subject. |
 | `race-car-hard-edit/` | Machines at Full Power #2: the race car | 26 s hard edit timed to an Instagram song ("addiction (Slowed)", 174.8 BPM) that is added in the app; the file itself has sound effects only. A made-up open-wheel car (number 62), detailed engine cutaway, 20-person pit crew, a real-looking circuit. Approved after four drafts. |
 | `pov-launch-day/` | POV: launch day (POV series #1) | 32 s, approved. First-person from a made-up crewed capsule: 3D cockpit, gloved hands flicking switches, a real 3D world outside, a pressure failure, one flash, then black and the two lines. No music: synthesised roar, radio, clicks, alarms. |
+| `pov-1-hour-sleep/` | POV: you only slept 1 hour a night (POV series #2) | 26 s, approved first draft. Soft, warm blocky low-poly 3D, first person through your own eyes in a cosy flat (bedroom, kitchen, bathroom); hoodie sleeves and bare hands, tiredness shown on screen, regular subtitles, two checked fact cards, a bouncy synthesised tune that slows and wobbles. |
 | `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
@@ -356,6 +357,31 @@ A 40-second final render takes about a minute and a half.
   end above about 71% of the height.
 - **Real speed that reads**: a disk turning 120 times a second looks still at 30 frames a second; it is drawn at about 3 turns a
   second, with the arm flicking between tracks and little clicks in the sound. The README says so.
+
+## Learned on POV: 1 hour sleep
+
+- **Strictly first person means no face, anywhere.** The person: "it only shows your arms and body not your face as
+  the user is seeing from the characters eyes". The first stills had a real mirror reflection with a blocky face; it was
+  replaced by a steamed-up mirror (a "zzz" smiley drawn in the fog). Check every reflective thing (mirrors, dark phone
+  screens, night windows, shiny appliances): only hands, sleeves, legs and things you hold may be seen.
+- **Soft blocky look**: `RoundedBoxGeometry` with `flatShading` gives bevelled, friendly blocks; warm hemisphere fill,
+  one shadow-casting light per room, and a faint blurred "screen" layer over the picture for the soft glow. Lights in
+  r170: hemisphere intensities without the `x Math.PI`, directional and point lights with it. A point light right at
+  the hands (the phone glow) turns skin white; keep such lights tiny.
+- **Rooms far apart, one shown at a time** (`ROOM_AT` in `flat.js`): each has its own lights and only the active one is
+  visible, so lights never leak between rooms. Walls and floors are painted canvas planes (tiles, planks, window holes
+  cut with alpha), so nothing flat sits on anything flat; the flicker check stayed at zero in still shots.
+- **Hands follow props through "grips"** (`GRIP` in `shots.js`): a prop has a pose (in the world or in front of the
+  face) and the palm, finger direction and back-of-hand direction are given in the prop's own frame. Mugs, phone,
+  cereal box, toothbrush and duck all use this, so a hand never floats off what it holds. A held thing that ends up
+  without a visible hand (the cereal box at the bottom of the frame) reads as floating: frame it so the hand shows.
+- **Tiredness on screen** (`frame.js`): saturation and hue drift via canvas filters, a strip-by-strip sideways wave for
+  wobbly walls, edge blur through a radial mask, darker corners, and eyelids as two curved black shapes. Keep the lids
+  flat while the eyes are mostly open, or the frame turns into a porthole.
+- **A tune that gets tired** (`tools/music.js`): the beat clock integrates a tempo curve (128 to 86 BPM) and every voice
+  follows a pitch curve (growing wobble, then a tape-stop droop into the pillow). Levelled with a fixed drive and gain
+  to -12 LUFS; the effects-only copy to -20 LUFS.
+- Renders fast (about 6 minutes for 26 s at full size): three small rooms, one shadow light at a time.
 
 ## What the first Instagram numbers showed
 
