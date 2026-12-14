@@ -132,3 +132,12 @@ Easy things to change: words on screen are in `src/timeline.js` (`TITLE`, `STAMP
 - `python3 tools/flicker.py out/final-no-music.mp4` counts pixels that change and change straight back; the
   highest counts are in the launch and the roll-over, where the whole picture is moving fast (looked at frame by frame).
 - Loudness of the effects-only copy about -13 LUFS, true peak under -2 dBFS.
+
+## Draft history
+
+- **Draft 1**: first full version (head-on opening, top-down pit stop, labelled engine shots from the commander's notes).
+- **Draft 2** (owner: "the camera bounces around too much ... value that edit feeling over jitteriness"): no more
+  shake on every beat and no camera kicks; only a small clean zoom on the beat and a short jolt on the two biggest hits.
+  The glitch no longer knocks strips of the picture sideways, the speed lines change 10 times a second instead of
+  every frame, and the two fly-bys are slower with a lighter smear so the car is easy to see. Cuts, punch-ins, speed
+  ramps, slow motion and the two impact frames are unchanged.

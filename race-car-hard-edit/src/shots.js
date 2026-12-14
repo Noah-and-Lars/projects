@@ -164,8 +164,8 @@ const F = {
     return { car: carAt(t), scroll: run(s, t), cam: cam([0.42, 0.74, 0.0], [0.86, 0.6, 0], 44, 0, 0.02), tol: 0.01 };
   },
   'pass-side'(u, tl, s, t) {
-    const rel = lerp(-16, 10, u);                     // the car, relative to the camera, along the straight
-    return { car: carAt(t, { set: { drs: 1 } }), scroll: run(s, t, [0, 0, 2.5]), cam: cam([-rel, 0.7, -6.5], [-rel - 6, 0.5, 0], 34), smear: Math.abs(rel) < 8 ? [-0.4, 0] : null };
+    const rel = lerp(-11, 7, u);                     // the car, relative to the camera, along the straight
+    return { car: carAt(t, { set: { drs: 1 } }), scroll: run(s, t, [0, 0, 2.5]), cam: cam([-rel, 0.7, -6.5], [-rel - 6, 0.5, 0], 34), smear: Math.abs(rel) < 3 ? [-0.25, 0] : null };
   },
   // ---------- downforce ----------
   'air-front'(u, tl, s, t) {
@@ -231,8 +231,8 @@ const F = {
   },
   // ---------- flat out, then back to the grid ----------
   'flat-pass'(u, tl, s, t) {
-    const rel = lerp(-34, 16, u);
-    return { car: carAt(t, { set: { drs: 1 } }), scroll: run(s, t, [0, 0, 1.5]), cam: cam([-rel, 0.45, 3.0], [-rel - 6, 0.6, 0], lerp(30, 50, smooth(u))), smear: Math.abs(rel) < 10 ? [0.4, 0] : null, noPunch: true };
+    const rel = lerp(-22, 12, u);
+    return { car: carAt(t, { set: { drs: 1 } }), scroll: run(s, t, [0, 0, 1.5]), cam: cam([-rel, 0.45, 3.0], [-rel - 6, 0.6, 0], lerp(30, 50, smooth(u))), smear: Math.abs(rel) < 4 ? [0.25, 0] : null, noPunch: true };
   },
   lights(u, tl, s, t) {
     const n = LIGHTS_ON.filter((x) => t >= x - 1e-6).length;
@@ -253,8 +253,7 @@ export function stateAt(t) {
   // on the second beat of a shot the lens snaps tighter: a punch-in, drawn fresh so the pixels stay clean
   const beat = Math.floor((t - s.t0) / BEAT + 1e-4);
   if (beat % 2 === 1 && !st.noPunch && !st.freeze) st.cam.fov *= 0.84;
-  // every hit also kicks the camera round a few degrees; it springs straight back
-  if (!st.freeze) for (const [ht, k] of HITS) { const age = t - ht; if (age > -1e-6 && age < 0.25 && k >= 0.3) st.cam.roll = (st.cam.roll ?? 0) + (Math.round(ht / BEAT * 2) % 2 ? -1 : 1) * 5 * k * Math.exp(-age / 0.06); }
+  // (no camera kicks on the hits: the camera stays steady and the cuts carry the energy)
   st.shot = s; st.u = u; st.t = t; st.clock = clock; st.speed = speedAt(t);
   st.kmh = kmhAt(t); st.gear = gearAt(t);
   return st;

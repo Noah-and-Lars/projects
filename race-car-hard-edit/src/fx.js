@@ -22,8 +22,9 @@ export function punchAt(t, calm = false) {
   for (const [ht, s] of HITS) {
     const age = t - ht;
     if (age < -1e-6 || age > 0.3) continue;
-    zoom += 0.13 * s * Math.exp(-age / 0.055);
-    amp += 34 * s * s * Math.exp(-age / 0.07);
+    // steady camera: a small, clean zoom on the beat; only the biggest hits get a short jolt
+    zoom += (s >= 1 ? 0.07 : 0.025 * s) * Math.exp(-age / 0.05);
+    if (s >= 1) amp += 12 * Math.exp(-age / 0.05);
   }
   if (globalThis.CALM) { zoom *= 0.45; amp *= 0.2; }
   if (calm) { zoom *= 0.3; amp = 0; }                       // a calm stretch (the engine tour): a breath of zoom on the beat, no shake        // the calmer cut: a little zoom, almost no shake
@@ -94,12 +95,5 @@ export function compose(ctx, low, t, st, drawHud) {
       ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(tmp, off, 0);
     }
     ctx.globalCompositeOperation = 'source-over';
-    // strips of the picture knocked sideways
-    const f = Math.round(t * FPS);
-    for (let i = 0; i < 5; i++) {
-      const y = Math.floor(hash(f, i) * (H - 200) / 8) * 8, h = 24 + Math.floor(hash(i, f) * 10) * 8;
-      const dx = (Math.floor(hash(f * 3 + i, 9) * 14) - 7) * 12 * g;
-      ctx.drawImage(ctx.canvas, 0, y, W, h, Math.round(dx / 4) * 4, y, W, h);
-    }
   } else ctx.drawImage(stage, 0, 0);
 }

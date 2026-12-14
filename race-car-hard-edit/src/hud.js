@@ -77,7 +77,7 @@ function line(ctx, pts, width, color) {
 function streaks(ctx, t) {
   for (const [t0, t1, k] of STREAKS) {
     if (t < t0 || t >= t1) continue;
-    const f = Math.floor(t * 30), cx = 540, cy = 960, n = 22;
+    const f = Math.floor(t * 10), cx = 540, cy = 960, n = 22;          // the lines change 10 times a second, not every frame
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + hash(f, i) * 0.28;
       const r1 = 1250, len = (140 + 420 * hash(i, f)) * k;

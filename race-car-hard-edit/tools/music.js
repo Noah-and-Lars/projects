@@ -144,7 +144,7 @@ function engineAt(t) {
   if (id === 'pit-in') return { rpm: 5200, vol: 0.5, open: 0.8 };
   if (s.sec === 5 && id !== 'release') return { rpm: 3800, vol: 0.25, open: 0.6 };
   if (id === 'release') return { rpm: u < 0.3 ? 4000 : 6000 + 6000 * (u - 0.3), vol: 0.9, open: 1 };
-  if (id === 'flat-pass') { const rel = -34 + 50 * u, dop = rel < 0 ? 1.35 : 0.8; return { rpm: 12500 * (rel < -2 ? 1.35 : rel > 2 ? 0.8 : 1.35 - 0.55 * (rel + 2) / 4), vol: 0.35 + 0.65 * Math.exp(-((rel / 9) ** 2)), open: 1 }; }
+  if (id === 'flat-pass') { const rel = -22 + 34 * u, dop = rel < 0 ? 1.35 : 0.8; return { rpm: 12500 * (rel < -2 ? 1.35 : rel > 2 ? 0.8 : 1.35 - 0.55 * (rel + 2) / 4), vol: 0.35 + 0.65 * Math.exp(-((rel / 9) ** 2)), open: 1 }; }
   if (id === 'lights') { let r = 6500; for (const x of LIGHTS_ON) if (t >= x) r = Math.max(r, 6500 + 4500 * Math.exp(-(t - x) / 0.12)); return { rpm: r, vol: 0.6, open: 0.9 }; }
   return { rpm: 0, vol: 0, open: 1 };
 }
