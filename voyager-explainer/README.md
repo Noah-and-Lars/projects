@@ -3,7 +3,10 @@
 A ~45-second vertical pixel-art explainer (1080x1920, 30 fps, loops), made entirely by code,
 in the same style as the rest of the series. See `../EXPLAINER-VIDEOS.md` for the look and the workflow.
 
-**Status: checkpoint 2 (full draft with sound), waiting for feedback.** Model sheets approved.
+**Status: approved (December 2026).** Copied to `instagram-ready/` as `the-farthest-thing-weve-ever-sent-voyager-1.mp4`. Caption in `CAPTION.md`.
+
+> **On posting day, re-check the distance** (and the other facts below). The probe moves about 1.5 million km a day.
+> If it is posted months later, update `FACTS.startKm` in `src/timeline.js` and re-render (`npm run all`).
 
 ## Story (approved plan)
 

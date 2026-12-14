@@ -39,6 +39,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `chernobyl-today-explainer/` | What if Chernobyl happened today? (three parts) | Parts 1 and 2 done (45 s, 51 s); part 3 planned in its README but on hold. One folder, shared models, one timing file per part in `src/parts/`. Names real countries: facts must be re-checked on posting day. |
 | `f22-hard-edit/` | F-22 Raptor: jet + missile in 25 seconds | An experiment: a "hard edit" (a cut or punch-in on every beat, speed ramps, impact frames) with a phonk soundtrack. Approved and **posted on Instagram** (fastest start and best like rate of the series in its first half hour). Real names allowed for the jet and the missile only. |
 | `microwave-explainer/` | How does a microwave heat food? | 40 s, built on the robot vacuum's recipe (real speed, slow motion, four questions, recap, loop) with the title inside the first second. A detailed oven in a real-looking kitchen, a see-through case, two close-up worlds (door screen, water molecules). Approved. |
+| `voyager-explainer/` | The farthest thing we've ever sent (Voyager 1) | 45 s, approved. Deep space, a detailed probe, 1977 in old film, Jupiter and Saturn, music that fades to near silence. Real name "Voyager 1" on screen. Distance must be re-checked on posting day. |
 | `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
@@ -229,6 +230,33 @@ A 40-second final render takes about a minute and a half.
 - **Sound effects in key too**: label blips and chapter flourishes were moved onto notes of the song's key.
 - `tools/flicker.py` counts pixels that change and change straight back; `tools/frames.sh` lays frames of the
   finished video side by side at the size the 3D is drawn. Quiet numbers in a steady shot mean no flicker.
+
+## Learned on the Voyager video
+
+- **Check the plan's facts, not just the numbers**: the plan said "the giant planets", but Voyager 1 only
+  flew past Jupiter and Saturn (Voyager 2 did Uranus and Neptune). The distance also crossed a milestone
+  (one light-day, 18 Nov 2026) weeks before the build. A fact list with sources and a "re-check on posting
+  day" note lives in the README; the counter's start value is one constant (`FACTS.startKm`).
+- **Believable space**: stars are real points (`THREE.Points`, 1-3 low-res pixels, most of them dim, a few
+  pale blue or orange), not a shader pattern, so they do not shimmer when the camera turns. 12,000 were
+  needed; 4,000 looked empty. The Milky Way is a very faint dithered band. The person accepted "no neon" this way.
+- **Planets are shaders on spheres** (bands, the Red Spot, rings with gaps, ring and planet shadows). The person
+  spotted grey poles on Saturn straight away: keep a planet's palette all the way to the poles.
+- **"It looks wrong" can be the camera**: the boosters looked "shrugged forward" from a corner angle. Straight
+  front, side and top check views (`DEBUG=1 node tools/render.js sheets dbg`) proved the model right; the fix
+  was to shoot the rocket face-on, like the real photos.
+- **Never point the camera straight along the up axis** (+y): `lookAt` goes unstable and the subject leaves the
+  frame. Turn the model instead (the probe is rotated so "home" is +z in those shots).
+- **Close-ups of a painted picture** (the record) need a bigger canvas: 128 px looked blocky when it filled the
+  screen. 512 px with smooth (mipmapped) filtering looks clean and still reads as pixel art after the 270x480 render.
+- **Flying past a planet**: put the camera on the far side of the probe from the planet and aim beyond the probe,
+  so the probe sits in the foreground and the planet's curved edge shows. Too close and the planet is just stripes.
+- **A fading soundtrack**: section levels are set by hand (`MUSIC_LEVEL` in `tools/music.js`, roughly -9 dB at the
+  start down to -22 dB at the end) because quiet pads need lifting to stay audible on a phone.
+- **The sound encoder overshot by 4 dB on the very first sample** when everything starts at once on frame 0.
+  The first 40 ms are now held slightly lower; measure the finished mp4, not only the wav.
+- **Ending words over a push-in**: let the text fade before the camera glides back to the opening shot, or the
+  probe flies through the words.
 
 ## What the first Instagram numbers showed
 
