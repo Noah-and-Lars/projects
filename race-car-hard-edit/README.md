@@ -144,3 +144,7 @@ Easy things to change: words on screen are in `src/timeline.js` (`TITLE`, `STAMP
 - **Draft 3** (owner: "it needs more excitement"), still without shake: every cut lands with a quick smooth zoom-in,
   bigger clean zoom hits on the beat, speed lines through the fast parts, four more slam-in words (BOOST, FLAT OUT,
   BRAKE!, GO GO GO), slow-fast speed ramps on both fly-bys, and a rush of air on every cut in the sound.
+- **Draft 4** (owner: "when it exits the pit stop it goes through the people"): on the green light the front jack
+  man pulls his jack out to the left, everyone beside the car steps back and lets go, and the car drives straight
+  out before moving over to the fast lane. Checked in numbers (at least 0.75 m from the car's side to any crew
+  member's middle while it moves) and frame by frame.

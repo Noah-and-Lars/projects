@@ -226,10 +226,10 @@ const F = {
     };
   }])),
   release(u, tl, s, t) {
-    const ph = 0.86 + 0.14 * clamp01(u * 3);
-    const go = clamp01((u - 0.3) / 0.7), out = 18 * go * go;
-    const sc = [BOX.x + out, 0, BOX.z + 2.5 * smooth(go)];
-    return { car: carAt(t, { set: { spin: out / R } }), scroll: sc, crew: { ph, at: [BOX.x, 0, BOX.z] }, release: u > 0.3 ? 'green' : 'red', cam: cam(fixed([BOX.x + 9, 1.6, BOX.z + 3.5], sc), fixed([BOX.x + 1, 0.6, BOX.z], sc), 40) };
+    const ph = 0.86 + 0.14 * clamp01(u * 2.5);
+    const go = clamp01((u - 0.4) / 0.6), out = 18 * go * go;
+    const sc = [BOX.x + out, 0, BOX.z + 2.5 * smooth((out - 7) / 11)];        // straight out first, then over to the fast lane
+    return { car: carAt(t, { set: { spin: out / R } }), scroll: sc, crew: { ph, at: [BOX.x, 0, BOX.z] }, release: u > 0.36 ? 'green' : 'red', cam: cam(fixed([BOX.x + 9, 1.6, BOX.z + 3.5], sc), fixed([BOX.x + 1, 0.6, BOX.z], sc), 40) };
   },
   // ---------- flat out, then back to the grid ----------
   'flat-pass'(u, tl, s, t) {

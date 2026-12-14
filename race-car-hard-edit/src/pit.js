@@ -82,5 +82,15 @@ export function crewAt(ph) {
   // a fire extinguisher behind the car on the right
   const fp = [-3.6, 2.4], fry = face(0.7, -0.7);
   people.push({ kind: 'crew', x: fp[0], z: fp[1], ry: fry, handL: [-0.15, 0.9, 0.35], handR: [0.15, 0.75, 0.3], ext: true });
+  // the release: the front jack is pulled out to the left and everyone on the right steps back, so the car's path is clear
+  const clear = going ? ph01(P, 0.86, 0.93) : 0;
+  if (clear > 0) {
+    const fj = people.find((p) => p.kind === 'crewY' && p.x > 3);
+    if (fj) { fj.z -= 2.2 * clear; jacks[0].pos[2] -= 2.2 * clear; jacks[0].pos[0] += 0.8 * clear; fj.x += 0.8 * clear; }
+    for (const p of people) {
+      if (p.z > 0.5) p.z += 0.9 * clear; else if (p.z < -0.5 && p !== fj) p.z -= 0.6 * clear;
+      if (clear > 0.5 && p !== fj && !p.gun && p.kind !== 'chief' && !p.ext) { p.handL = null; p.handR = null; }       // hands off the car
+    }
+  }
   return { people, wheels, jacks, lift, wheelsOn };
 }
