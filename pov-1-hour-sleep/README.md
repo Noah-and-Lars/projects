@@ -41,6 +41,18 @@ and caption).
 Microsleeps (a few seconds of sleep you don't notice) are a well-known effect of sleep loss. Everything else
 in the video (times on the clock, the waving lamp) is made up for fun.
 
+## Sound (no voice)
+
+`tools/music.js` makes everything from maths (no samples): a bouncy marimba tune (C, G, Am, F) with bass, light
+drums and offbeat chords that starts when the alarm is stopped at 128 BPM and slows each day (112, 98, 86),
+wobbling more in pitch as you get tired; it fades out while the eyes close, comes back with the jolt, and
+melts like a stopping tape as you fall into the pillow. Then quiet, a heartbeat and two soft chimes on the
+end lines. Effects: phone alarm and buzz, tap, button clicks, the coffee machine pouring, slurps, clinks,
+the fridge seal and hum, the cereal box, toothbrushing, a "boing" on waking, the lamp blip and creaks, the
+pillow thump, small swishes on the cuts.
+`out/music.wav` is levelled to about -12 LUFS (peak under -1 dBFS, measured on the finished mp4);
+`out/sfx.wav` (effects only, for posting with a trending song) to about -20 LUFS.
+
 ## Code
 
 | File | Job |
@@ -53,7 +65,8 @@ in the video (times on the clock, the waving lamp) is made up for fun.
 | `src/stage.js` | Puts a shot state onto the 3D world; draws the phone screen. |
 | `src/frame.js` | One frame: 3D render, colour drift, wobble, soft glow, blurry edges, dark corners, eyelids, then the title, day counter, fact cards, subtitles, end card. |
 | `src/stills.js` | Checkpoint stills (`npm run stills`), including three "set" views from a corner of each room. |
-| `tools/render.js` | `stills`, `at <t...>`, `preview`, `final`. |
+| `tools/render.js` | `stills`, `at <t...>`, `preview`, `final` (muxes `out/music.wav` into `out/final.mp4` and `out/sfx.wav` into `out/final-no-music.mp4`). |
+| `tools/music.js` | The tune and all the effects; writes `out/music.wav` and `out/sfx.wav`. |
 | `tools/check.js`, `tools/flicker.py` | Format, loudness, flashes; flicker on layered flat things. |
 
 ## Set-up
@@ -63,6 +76,9 @@ On a Mac: Node 20+, `brew install ffmpeg`, `npm install --no-save three@0.170 pl
 
     node tools/render.js stills     # checkpoint stills in out/stills/
     node tools/render.js at 9 12.8  # any moments
+    node tools/music.js             # out/music.wav and out/sfx.wav
+    node tools/render.js final      # out/final.mp4 and out/final-no-music.mp4 (about 6 minutes)
+    node tools/check.js && python3 tools/flicker.py
 
 ## Licences
 
