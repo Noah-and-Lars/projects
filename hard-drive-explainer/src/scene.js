@@ -3,7 +3,7 @@
 // what is see-through. Model sheets (sheets.js) and the video's shots both hand it states.
 import * as THREE from 'three';
 import { LOW_W, LOW_H, W, H } from './timeline.js';
-import { G } from './materials.js';
+import { G, PAL } from './materials.js';
 import { buildDrive, HD } from './drive.js';
 import { buildDesk, DESK } from './desk.js';
 import { buildMicro, GAP_AT, BITS_AT } from './micro.js';
@@ -93,11 +93,11 @@ export function buildScene() {
       arm: L(HD.pivot.x - 10, HD.stack[2] + 3, HD.pivot.z + 24), pivot: L(HD.pivot.x, HD.Hh - 2, HD.pivot.z),
       head: project(head), coil: project(D.coilAt()), ramp: L(...(HD.rampAt ?? [0, 0, 0])),
       connector: L(HD.L / 2, 4, 0), pcb: L(20, -3, 0), filter: L(-HD.L / 2 + 11, 15, HD.Wd / 2 - 16),
-      gapHead: G3(-582, 12, 0), gapGap: G3(-575, 1.5, 0), belowHead: project([head[0], head[1] - 0.9, head[2]]), gapDisk: G3(-575, -8, 0), gapSmoke: G3(-2200, 300, -600), gapDust: G3(-6500, 1500, -2200),
-      gapHair: G3(-110000, 62000, -70000), gapHeadFar: G3(-600, 0, 0),
+      gapHead: G3(-582, 12, 0), gapGap: G3(-575, 1.5, 0), belowHead: project([head[0], head[1] - 0.9, head[2]]), gapDisk: G3(-575, -8, 0), gapSmoke: G3(-1200, 380, -300), gapDust: G3(-2500, 1700, -1300),
+      gapHair: G3(-70000, 62000, -35000), gapL: G3(-600, 1.5, 0.45), gapR: G3(60000, 1.5, 0.45), gapHeadFar: G3(-600, 0, 0),
       bitsTip: project([BITS_AT[0] + (st.bits?.tipX ?? 0), BITS_AT[1] + 60, BITS_AT[2]]), bitsDisk: project([BITS_AT[0] + 40, BITS_AT[1], BITS_AT[2] + 22]),
     };
-    return { t, xray, anchors, camDist: camera.position.distanceTo(v.set(...look)) * (close ? 1e-6 : 1) };
+    return { t, xray, anchors, gapOn: !!st.gap, bg: close ? 0xa9b2c0 : PAL.void, camDist: camera.position.distanceTo(v.set(...look)) * (close ? 1e-6 : 1) };
   }
   return { scene, camera, update, shell: D.shell };
 }

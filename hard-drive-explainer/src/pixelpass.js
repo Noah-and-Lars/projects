@@ -123,7 +123,8 @@ export function createPixelPass(renderer) {
     renderer.render(scene, camera);
   }
 
-  function render(scene, camera, shell, xray, nv = 0, time = 0) {
+  function render(scene, camera, shell, xray, nv = 0, time = 0, bgColor = PAL.void) {
+    bg.set(bgColor);
     mat.uniforms.uNV.value = nv; mat.uniforms.uTime.value = Math.floor(time * 15);
     camera.layers.set(0);
     shell.visible = true;

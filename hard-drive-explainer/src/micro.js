@@ -62,11 +62,13 @@ export function buildMicro() {
     const F = FACTS.flyNm;
     slab(k, PAL.slider, -600, 200000, F + 40, 300000, -40000, 0.4, null, 'slider');
     slab(k, PAL.slider, -600, 60000, F, F + 40, -30000, 0.4, null, 'rail');
+    // the gap itself, glowing, so it shows at every zoom (a thin bright sheet just in front of it)
+    slab(k, PAL.air, -600, 60000, 0.4, F - 0.4, -2, 0.45, { emissive: 0.9 }, 'gapGlow');
     // things that would never fit under it: a smoke particle, a dust speck, a hair (all real sizes)
-    k.add(PAL.smoke, rock(FACTS.smokeNm / 2, 3).translate(-2200, FACTS.smokeNm * 0.36, -600), null, 'smoke');
-    k.add(PAL.dust, rock(FACTS.dustNm / 2, 7).translate(-6500, FACTS.dustNm * 0.37, -2200), null, 'dust');
+    k.add(PAL.smoke, rock(FACTS.smokeNm / 2, 3).translate(-1200, FACTS.smokeNm * 0.36, -300), null, 'smoke');
+    k.add(PAL.dust, rock(FACTS.dustNm / 2, 7).translate(-2500, FACTS.dustNm * 0.37, -1300), null, 'dust');
     const hr = FACTS.hairNm / 2;
-    k.add(PAL.hair, cy(hr, hr, 260000, -210000, hr, -70000, 'x', 20), null, 'hair');
+    k.add(PAL.hair, cy(hr, hr, 260000, -145000, hr, -hr, 'x', 20), null, 'hair');      // lying on the disk; its end is off to the side of the dust shot
     A.M = k.build(gap);
   }
   // air streaming through the gap: short bright dashes that slide along

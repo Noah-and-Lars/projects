@@ -93,8 +93,6 @@ export const LABELS = [
   { t0: 6.1, t1: T.ch2, text: 'COIL + MAGNETS', anchor: 'coil', at: [60, 1120], tab: 'orange' },
   { t0: 6.4, t1: T.ch2, text: 'HEAD', anchor: 'head', at: [640, 700], tab: 'cyan', bracket: 40 },
 
-  { t0: 8.6, t1: T.gap, text: 'HEAD', anchor: 'head', at: [640, 700], tab: 'white' },
-  { t0: 8.8, t1: T.gap, text: 'DISK', anchor: 'belowHead', at: [600, 1120], tab: 'cyan' },
   { t0: T.gap + 0.1, t1: T.dust, text: 'HEAD', anchor: 'gapHead', at: [640, 700], tab: 'white' },
   { t0: T.gap + 0.1, t1: T.dust, text: 'DISK', anchor: 'gapDisk', at: [600, 1120], tab: 'cyan' },
   { t0: 10.4, t1: T.dust, text: 'GAP: 3 NM', anchor: 'gapGap', at: [60, 1000], tab: 'yellow' },
@@ -140,8 +138,8 @@ export const POPS = [
 // ---- Zoom boxes: a box closes round the spot we are about to zoom into, then grows to fill the
 // screen just before the cut, so you can see where the close-up is ----
 export const ZOOMS = [
-  { t0: 8.7, t1: T.gap, anchor: 'head', r: 70, text: 'ZOOM IN' },
-  { t0: T.ch3 + 0.15, t1: T.bits, anchor: 'head', r: 60, text: 'ZOOM IN' },
+  { t0: 8.6, t1: T.gap, anchor: 'head', r: 70, text: 'ZOOM INTO THE HEAD' },
+  { t0: T.ch3 + 0.15, t1: T.bits, anchor: 'head', r: 60, text: 'ZOOM INTO THE DISK' },
 ];
 // ---- "You are here": a small picture of the whole drive with a dot on the spot being shown ----
 export const MAPSPOTS = [

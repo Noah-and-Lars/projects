@@ -26,7 +26,7 @@ const pixel = createPixelPass(renderer);
 
 function drawState(st) {
   const state = stage.update(st);
-  pixel.render(stage.scene, stage.camera, stage.shell, state.xray);
+  pixel.render(stage.scene, stage.camera, stage.shell, state.xray, 0, 0, state.bg);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(low, 0, 0, W, H);
   return state;

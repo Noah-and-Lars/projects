@@ -223,7 +223,7 @@ function prompt(ctx, t) {
   if (t < PROMPT.t0 || t >= PROMPT.t1) return;
   const age = t - PROMPT.t0, s = 7, pop = outBack(age / 0.2);
   const tw = Math.max(...PROMPT.lines.map((l) => textW(l, s))), w = tw + 80, h = PROMPT.lines.length * 76 + 50;
-  const x = Math.round(CX - w / 2), y = Math.round(1180 + (1 - pop) * 120);
+  const x = Math.round(CX - w / 2), y = Math.round(1000 + (1 - pop) * 120);      // the arrow ends near 71% height, clear of the caption
   plate(ctx, x, y, w, h, age < 0.07 ? C.white : C.pink, { border: 6, shadow: 12, stroke: C.white });
   PROMPT.lines.forEach((l, i) => text(ctx, l, Math.round(CX - textW(l, s) / 2), y + 30 + i * 76, s, age < 0.07 ? C.dark : C.white, C.pinkDark));
   // the arrow bobs on the beat
@@ -233,6 +233,16 @@ function prompt(ctx, t) {
     ctx.fillRect(ax - 14 - g, ay - g, 28 + 2 * g, 70 + g);
     ctx.beginPath(); ctx.moveTo(ax - 50 - g * 1.6, ay + 60 - g * 0.6); ctx.lineTo(ax + 50 + g * 1.6, ay + 60 - g * 0.6); ctx.lineTo(ax, ay + 116 + g); ctx.closePath(); ctx.fill();
   }
+}
+
+// ---- the 3 nm gap drawn as a glowing line once it is too thin to see (the pull-back) ----
+function gapLine(ctx, t, state) {
+  if (!state.gapOn || t < T.dust - 0.2) return;
+  const a = state.anchors.gapL, b = state.anchors.gapR;
+  if (!a || !b) return;
+  const k = Math.min(1, (t - (T.dust - 0.2)) / 0.3);
+  const pts = [[a[0], a[1]], [a[0] + (b[0] - a[0]) * k * 4, a[1] + (b[1] - a[1]) * k * 4]];
+  line(ctx, pts, 14, C.dark); line(ctx, pts, 8, C.cyan); line(ctx, pts, 2, C.white);
 }
 
 // ---- zoom box: closes round the spot, then grows to fill the screen just before the cut ----
@@ -282,6 +292,7 @@ function youAreHere(ctx, t) {
 export function drawHud(ctx, t, state, opts = {}) {
   ctx.imageSmoothingEnabled = false;
   impact(ctx, t);
+  gapLine(ctx, t, state);
   labels(ctx, t, state);
   zoomBox(ctx, t, state);
   youAreHere(ctx, t);
