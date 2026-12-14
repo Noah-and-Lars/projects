@@ -47,9 +47,9 @@ if (mode === 'stills') {
     console.log('wrote', `out/stills/t_${t.toFixed(2)}.png`);
   }
 } else if (mode === 'sound') {
-  await mux(O('picture.mp4'), O('music.wav'), O('final.mp4'));
-  await mux(O('picture.mp4'), O('sfx.wav'), O('final-no-music.mp4'));
-  console.log('new sound on out/final.mp4 and out/final-no-music.mp4');
+  await mux(O('picture.mp4'), O('sound.wav'), O('final.mp4'));
+  await mux(O('picture.mp4'), O('sound-no-beeps.wav'), O('final-no-beeps.mp4'));
+  console.log('new sound on out/final.mp4 and out/final-no-beeps.mp4');
 } else if (mode === 'preview' || mode === 'final') {
   const preview = mode === 'preview';
   const outFile = preview ? O('preview.mp4') : O('picture.mp4');
@@ -68,8 +68,8 @@ if (mode === 'stills') {
   await new Promise((r) => ff.on('close', r));
   console.log(`\nwrote ${path.relative(root, outFile)}`);
   if (!preview) {
-    if (fs.existsSync(O('music.wav'))) { await mux(outFile, O('music.wav'), O('final.mp4')); console.log('wrote out/final.mp4'); }
-    if (fs.existsSync(O('sfx.wav'))) { await mux(outFile, O('sfx.wav'), O('final-no-music.mp4')); console.log('wrote out/final-no-music.mp4'); }
+    if (fs.existsSync(O('sound.wav'))) { await mux(outFile, O('sound.wav'), O('final.mp4')); console.log('wrote out/final.mp4'); }
+    if (fs.existsSync(O('sound-no-beeps.wav'))) { await mux(outFile, O('sound-no-beeps.wav'), O('final-no-beeps.mp4')); console.log('wrote out/final-no-beeps.mp4'); }
   }
 }
 await browser.close();

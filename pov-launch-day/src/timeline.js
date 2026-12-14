@@ -35,3 +35,13 @@ export const END = {
   line2: { text: 'They still climb in.', t: 26.0, fade: 1.3 },
   out: { t: 30.9, fade: 0.7 },
 };
+
+// Switch and button sounds, on the frames where the hands make contact (see hands3d.js and frame.js)
+export const CLICKS = [
+  { t: 1.3, kind: 'button' },                                            // EVENT TIMER start
+  { t: 5.78, kind: 'detent' }, { t: 5.95, kind: 'detent' }, { t: 6.12, kind: 'detent' },   // DISPLAY knob to ASC
+  { t: 9.46, kind: 'toggle' },                                           // O2 HTR on the side panel
+  { t: 10.7, kind: 'toggle' }, { t: 11.555, kind: 'toggle' },             // PUMP B, COOL 2
+  { t: 16.7, kind: 'button' },                                           // MASTER CAUTION
+  { t: 20.32, kind: 'guard' }, { t: 20.86, kind: 'guardOpen' },           // ABORT cover lifted, hits its stop
+];

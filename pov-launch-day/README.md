@@ -46,7 +46,10 @@ judged "2D, not like real life": the outside is now a real world the rocket flie
 | `src/hands3d.js` | Blocky arms and gloves: timed fingertip waypoints, a two-bone arm, finger curls per pose. |
 | `src/hands.js` | The old 2D hands (first test only). |
 | `src/frame.js` | State at time t (switch positions, lights, readouts, shake), subtitles, title, flash, end card. |
-| `tools/render.js` | `stills`, `at <t...>`, `preview`, `final`. |
+| `tools/render.js` | `stills`, `at <t...>`, `preview`, `final` (picture, then muxes `out/sound.wav` and `out/sound-no-beeps.wav`), `sound`. |
+| `tools/sound.js` | All the sound, synthesised: engine roar, cabin rattle, radio crackle, switch clicks (`CLICKS` in the timeline), caution chime, master alarm, hard cut to silence at the flash. Levels itself to about -12 LUFS. `sound-no-beeps.wav` leaves out the radio chirps and the wordless radio murmur. |
+| `tools/check.js` | Format, loudness and true peak, full-screen flash count per second, red share. |
+| `tools/flicker.py` | Pixels that change and change straight back (flicker of layered shapes). |
 
 ## Set-up
 
@@ -54,6 +57,9 @@ In a cloud session: `npm install --no-save three@0.170` (Chromium and Playwright
 On a Mac: Node 20+, `brew install ffmpeg`, `npm install --no-save three@0.170 playwright`, `npx playwright install chromium`.
 
     node tools/render.js stills     # checkpoint stills in out/stills/
+    node tools/sound.js             # out/sound.wav and out/sound-no-beeps.wav
+    node tools/render.js final      # out/final.mp4 and out/final-no-beeps.mp4 (about 16 minutes)
+    node tools/check.js && python3 tools/flicker.py
 
 ## Licences
 
