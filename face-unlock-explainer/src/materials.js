@@ -307,7 +307,7 @@ vec3 dotAt(vec3 w, vec3 n){
   on *= step(rr, uSpread);                                   // the burst grows outwards from the middle
   vec3 toP = normalize(-(transpose(mat3(uProjM)) * q.xyz));
   float facing = step(0.05, dot(n, toP));                   // only faces turned to the phone are hit
-  return vec3(on * facing, z, facing);
+  return vec3(on * facing, z, 1.0);                          // the depth map covers the whole head, so its sides fall away
 }`;
 const DOTS_APPLY = /* glsl */ `
   if (uDots > 0.0 || uDepth > 0.0) {
@@ -332,7 +332,7 @@ export const DOTU = {
   uDots: { value: 0 },
   uSpread: { value: 9 },
   uDepth: { value: 0 },
-  uDepthRange: { value: new THREE.Vector2(0.15, 0.3) },
+  uDepthRange: { value: new THREE.Vector2(0.0, 0.27) },
   uSpacing: { value: 0.042 },
 };
 const DOT_COL = (c) => { const k = new THREE.Color(c); return `vec3(${k.r.toFixed(3)}, ${k.g.toFixed(3)}, ${k.b.toFixed(3)})`; };
@@ -350,7 +350,7 @@ export function pictureMaterial(map, color, { glow = 0, dots = false, id } = {})
 // lips), so nothing flat sits on the face. It takes the dots and the depth map. ----
 const FACE_FRAG = /* glsl */ `
 uniform int uMode; uniform vec3 uLightDir; uniform float uId; uniform vec3 uEye, uBrow, uLips;
-varying vec3 vN; varying vec3 vWorld; varying vec3 vCol; varying vec3 vLocal;
+varying vec3 vN; varying vec3 vWorld; varying vec3 vCol; varying vec3 vLocal; varying vec3 vNL;
 ${COMMON}
 ${TONES}
 ${DOTS}
@@ -360,14 +360,14 @@ void main(){
   if (uMode == 1) { vec3 vn = normalize(mat3(viewMatrix) * n); gl_FragColor = vec4(vn * 0.5 + 0.5, uId / 255.0); return; }
   vec3 base = vCol, p = vLocal;
   float e = 0.0;
-  bool front = p.z > 0.17;
+  // plain blocky features on the front face only: block eyes with a glint, chunky brows, a mouth line
+  bool front = vNL.z > 0.9 && p.z > 0.2 && p.z < 0.215;
   float ax = abs(p.x);
   if (front) {
-    if (ax > 0.055 && ax < 0.125 && p.y > 0.012 && p.y < 0.058) base = uEye;                       // eyes
-    if (ax > 0.075 && ax < 0.092 && p.y > 0.036 && p.y < 0.05) base = vec3(0.95, 0.93, 0.88);       // a glint
-    if (ax > 0.045 && ax < 0.14 && p.y > 0.078 && p.y < 0.1) base = uBrow;                          // brows
-    if (ax < 0.07 && p.y > -0.125 && p.y < -0.095) base = uLips;                                    // lips
-    if (ax < 0.055 && p.y > -0.113 && p.y < -0.105) base = uLips * 0.55;                            // the line between them
+    if (ax > 0.06 && ax < 0.125 && p.y > 0.01 && p.y < 0.08) base = uEye;                          // eyes
+    if (ax > 0.07 && ax < 0.09 && p.y > 0.055 && p.y < 0.075) base = vec3(0.95, 0.93, 0.88);       // glint
+    if (ax > 0.05 && ax < 0.145 && p.y > 0.105 && p.y < 0.135) base = uBrow;                       // brows
+    if (ax < 0.06 && p.y > -0.13 && p.y < -0.11) base = uEye;                                       // mouth
   }
   vec3 c = nightLight(tones(base, n, px), vWorld, n, px);
   c = infra(c, vWorld);

@@ -82,7 +82,7 @@ function screenCanvas(kind) {
     else { g.beginPath(); g.moveTo(lx, ly - 6); g.lineTo(lx, ly + 2); g.stroke(); }
     g.fillStyle = fail ? '#ff8a8a' : '#ffffff'; g.beginPath(); g.roundRect(lx - 14, ly, 28, 22, 4); g.fill();
     g.fillStyle = '#ffffff'; g.textAlign = 'center';
-    g.font = font(500, 20); g.fillText(fail ? 'Not recognised' : open ? 'Unlocked' : 'Sunday 14 December', SW / 2, 136);
+    g.font = font(500, 20); g.fillText(fail ? 'Not recognised' : open ? 'Unlocked' : 'Monday 14 December', SW / 2, 136);
     g.font = font(300, 96); g.fillText('23:47', SW / 2, 214);
     g.font = font(500, 15); g.fillStyle = 'rgba(255,255,255,0.85)';
     g.fillText(fail ? 'Enter passcode' : 'Swipe up to open', SW / 2, SH - 64);

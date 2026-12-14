@@ -54,7 +54,7 @@ The video explains what it does and why. It gives no tips on fooling it.
 sh tools/sheetcheck.sh
 ```
 
-writes 15 model sheets to `out/sheets/` and joins them six to a page (`check-1.png` ...).
+writes 16 model sheets to `out/sheets/` and joins them six to a page (`check-1.png` ...).
 
 ## Set-up (Mac)
 
@@ -66,8 +66,8 @@ writes 15 model sheets to `out/sheets/` and joins them six to a page (`check-1.p
 
 - `src/room.js`: the bedroom at night (bed, bedside table and lamp, window with the night sky and
   rooftops, curtains, framed print, shelf, wardrobe, rug, plants), in metres.
-- `src/person.js`: the blocky person and the arm solver; the head is a box with a sculpted face
-  (nose, brow, eye sockets, cheeks, lips, chin), so the dots and the depth map have shape to show.
+- `src/person.js`: the blocky person and the arm solver; the head is a cube with slightly bevelled edges,
+  plain blocky features (block eyes, brows, a mouth line) and one small cube nose, so the dots still bend and the depth map has a nearest point.
 - `src/phone.js`: the made-up phone in millimetres: frame, frosted back with two cameras, the
   screen (lock screen, unlocked, home screen, "not recognised"), the pill-shaped cut-out with the
   infrared camera, flood light, proximity sensor, front camera and dot projector, and inside: battery,

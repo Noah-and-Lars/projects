@@ -2,6 +2,8 @@
 // with a sculpted head: still a box, but its front has a nose, brow, eye sockets, cheeks,
 // lips and chin, so the dots have something to bend over and the depth map shows a face.
 import * as THREE from 'three';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PAL, partMaterial, faceMaterial } from './materials.js';
 
 const box = (w, h, d, color, opts) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), partMaterial(color, opts));
@@ -31,44 +33,22 @@ export function reach(shoulder, target, sx) {
   return best;
 }
 
-// ---- the head: a subdivided box, its front pushed in and out by a face shape ----
-export const HEAD = { w: 0.44, h: 0.46, d: 0.42 };
-const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const bump = (x, y, cx, cy, rx, ry) => { const d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2; return d >= 1 ? 0 : (1 - d) ** 2; };
-/** How far the face stands out at (x, y) on the front of the head (metres). */
-export function faceRelief(x, y) {
-  const ax = Math.abs(x);
-  let d = 0;
-  // nose: a ridge from between the eyes down to a tip, wider at the bottom
-  const along = sm(0.075, -0.045, y) * (1 - sm(-0.045, -0.075, y));
-  const wid = 0.022 + 0.022 * sm(0.06, -0.05, y);
-  d += 0.075 * along * Math.max(0, 1 - (ax / wid) ** 2) ** 0.7;
-  d += 0.012 * bump(x, y, 0, -0.058, 0.05, 0.018);                       // nostrils' wings
-  d += 0.022 * (bump(ax, y, 0.09, 0.085, 0.08, 0.03));                   // brow ridge
-  d -= 0.028 * bump(ax, y, 0.09, 0.035, 0.055, 0.04);                    // eye sockets
-  d += 0.012 * bump(ax, y, 0.09, 0.032, 0.03, 0.022);                    // the eyeball in the socket
-  d += 0.03 * bump(ax, y, 0.12, -0.04, 0.07, 0.06);                      // cheeks
-  d += 0.014 * bump(x, y, 0, -0.11, 0.075, 0.025);                       // lips
-  d -= 0.008 * bump(x, y, 0, -0.142, 0.06, 0.012);                       // the dip under the lip
-  d += 0.02 * bump(x, y, 0, -0.178, 0.07, 0.04);                         // chin
-  d += 0.03 * Math.max(0, 1 - (x / 0.22) ** 2) * Math.max(0, 1 - (y / 0.24) ** 2);   // the whole face gently rounded
-  return d;
-}
+// ---- the head: a plain blocky cube with slightly bevelled edges (so the depth map falls away at
+// the edges), and one small cube nose. The eyes, brows and mouth are painted on by the shader. ----
+export const HEAD = { w: 0.44, h: 0.44, d: 0.42, bevel: 0.03 };
+export const NOSE = { w: 0.07, h: 0.08, d: 0.06, y: -0.035 };
 function headGeometry() {
-  const { w, h, d } = HEAD, seg = 30;
-  const g = new THREE.BoxGeometry(w, h, d, seg, seg, seg);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    // a jaw that narrows towards the chin, and softened corners at the back
-    const jaw = 1 - 0.16 * sm(-0.02, -h / 2, y) * sm(-0.05, d / 2, z);
-    x *= jaw;
-    if (z > d / 2 - 1e-6) z += faceRelief(x, y) * (1 - sm(w / 2 - 0.05, w / 2, Math.abs(x / jaw))) * (1 - sm(h / 2 - 0.05, h / 2, Math.abs(y)));
-    p.setXYZ(i, x, y, z);
+  const { w, h, d, bevel: c } = HEAD, pts = [];
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+    pts.push(new THREE.Vector3(sx * w / 2, sy * (h / 2 - c), sz * (d / 2 - c)));
+    pts.push(new THREE.Vector3(sx * (w / 2 - c), sy * h / 2, sz * (d / 2 - c)));
+    pts.push(new THREE.Vector3(sx * (w / 2 - c), sy * (h / 2 - c), sz * d / 2));
   }
-  const ng = g.toNonIndexed();
-  ng.computeVertexNormals();
-  return ng;
+  const g = new ConvexGeometry(pts);
+  const nose = new THREE.BoxGeometry(NOSE.w, NOSE.h, NOSE.d).translate(0, NOSE.y, d / 2 + NOSE.d / 2 - 0.005);
+  const m = mergeGeometries([g.toNonIndexed(), nose.toNonIndexed()].map((x) => { x.deleteAttribute('uv'); return x; }), false);
+  m.computeVertexNormals();
+  return m;
 }
 
 /**
@@ -108,13 +88,19 @@ export function buildPerson(L = {}) {
   // the head
   const head = new THREE.Group(); head.position.set(0, 1.76, 0); body.add(head);
   const face = new THREE.Mesh(headGeometry(), faceMaterial(skin, { brow: L.hair ?? PAL.hair }));
+  face.frustumCulled = false;
   head.add(face);
+  // blocky hair: a cap with some volume on top, a stepped fringe swept to one side, sides and back
   const hair = L.hair ?? PAL.hair, H = (w, h, d, x, y, z) => put(head, box(w, h, d, hair), x, y, z);
-  H(0.47, 0.12, 0.45, 0, 0.245, -0.005);                // top
-  H(0.47, 0.34, 0.1, 0, 0.1, -0.19);                    // back
-  for (const sx of [-1, 1]) H(0.05, 0.14, 0.3, sx * 0.225, 0.15, -0.05);   // sides
-  H(0.47, 0.06, 0.12, 0, 0.195, 0.17);                  // fringe
-  for (const sx of [-1, 1]) put(head, box(0.04, 0.1, 0.07, skin), sx * 0.235, 0.0, -0.02);   // ears
+  H(0.47, 0.1, 0.46, 0, 0.25, -0.01);                   // cap
+  H(0.3, 0.07, 0.3, -0.05, 0.325, -0.04);               // volume on top
+  H(0.16, 0.05, 0.2, 0.1, 0.31, 0.04);
+  H(0.47, 0.3, 0.1, 0, 0.12, -0.195);                   // back
+  for (const sx of [-1, 1]) H(0.06, 0.16, 0.34, sx * 0.235, 0.16, -0.04);   // sides
+  H(0.26, 0.07, 0.08, -0.1, 0.185, 0.2);                // fringe: long on one side...
+  H(0.14, 0.05, 0.08, 0.1, 0.195, 0.205);               // ...shorter on the other
+  H(0.08, 0.1, 0.07, -0.19, 0.165, 0.2);
+  for (const sx of [-1, 1]) put(head, box(0.04, 0.09, 0.07, skin), sx * 0.24, 0.0, -0.02);   // ears
   put(body, box(0.2, 0.08, 0.2, skin), 0, 1.53, 0);     // neck
 
   const p = { group: g, body, head, face, legL, legR, armL, armR, look: L };

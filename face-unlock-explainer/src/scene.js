@@ -19,13 +19,12 @@ function photoTexture() {
   g.fillStyle = '#5a6a8e'; g.fillRect(10, 10, 160, 210);                        // the wall behind
   g.fillStyle = '#d8743a'; g.fillRect(22, 176, 136, 44);                          // hoodie
   g.fillStyle = '#e9b08a'; g.fillRect(36, 40, 108, 128);                          // face
-  g.fillStyle = '#c99070'; g.fillRect(80, 92, 20, 34); g.fillRect(36, 120, 14, 30); g.fillRect(130, 120, 14, 30);   // printed shading
-  g.fillStyle = '#3a2a20'; g.fillRect(30, 26, 120, 26); g.fillRect(30, 26, 10, 60); g.fillRect(140, 26, 10, 60);  // hair
-  g.fillRect(50, 66, 24, 6); g.fillRect(106, 66, 24, 6);                         // brows
-  g.fillStyle = '#1a1418'; g.fillRect(54, 80, 18, 12); g.fillRect(108, 80, 18, 12);   // eyes
-  g.fillStyle = '#f4f1e6'; g.fillRect(58, 82, 6, 5); g.fillRect(112, 82, 6, 5);
-  g.fillStyle = '#c9786a'; g.fillRect(72, 138, 36, 10);                          // lips
-  g.fillStyle = '#8a4a40'; g.fillRect(76, 142, 28, 2);
+  g.fillStyle = '#d49a76'; g.fillRect(82, 98, 16, 20);                          // the nose, a small square
+  g.fillStyle = '#3a2a20'; g.fillRect(30, 24, 120, 26); g.fillRect(30, 24, 12, 56); g.fillRect(138, 24, 12, 56); g.fillRect(40, 48, 56, 10);  // hair and fringe
+  g.fillRect(48, 64, 26, 8); g.fillRect(106, 64, 26, 8);                         // brows
+  g.fillStyle = '#1a1418'; g.fillRect(52, 78, 18, 18); g.fillRect(110, 78, 18, 18);   // eyes
+  g.fillStyle = '#f4f1e6'; g.fillRect(55, 80, 6, 6); g.fillRect(113, 80, 6, 6);
+  g.fillStyle = '#1a1418'; g.fillRect(76, 138, 28, 5);                           // mouth
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.NoColorSpace;
   tex.magFilter = THREE.NearestFilter;
   return tex;
@@ -50,7 +49,7 @@ export function buildScene() {
   const P = (x, y, z) => phone.at(x, y, z);
   const spots = {
     face: () => me.head.localToWorld(a.set(0, 0, 0.24)).toArray(),
-    nose: () => me.head.localToWorld(a.set(0, -0.03, 0.29)).toArray(),
+    nose: () => me.head.localToWorld(a.set(0, -0.035, 0.265)).toArray(),
     cheek: () => me.head.localToWorld(a.set(0.12, -0.04, 0.24)).toArray(),
     eye: () => me.head.localToWorld(a.set(-0.09, 0.035, 0.2)).toArray(),
     twinFace: () => twin.head.localToWorld(a.set(0, 0, 0.24)).toArray(),
