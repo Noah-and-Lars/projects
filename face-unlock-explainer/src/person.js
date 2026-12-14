@@ -46,7 +46,15 @@ function headGeometry() {
   }
   const g = new ConvexGeometry(pts);
   const nose = new THREE.BoxGeometry(NOSE.w, NOSE.h, NOSE.d).translate(0, NOSE.y, d / 2 + NOSE.d / 2 - 0.005);
-  const m = mergeGeometries([g.toNonIndexed(), nose.toNonIndexed()].map((x) => { x.deleteAttribute('uv'); return x; }), false);
+  // the features are small raised blocks, so they show in the depth map too
+  const F = (x0, x1, y0, y1, z1) => new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - (d / 2 - 0.005)).translate((x0 + x1) / 2, (y0 + y1) / 2, (z1 + d / 2 - 0.005) / 2);
+  const feats = [];
+  for (const sx of [-1, 1]) {
+    feats.push(F(sx > 0 ? 0.06 : -0.125, sx > 0 ? 0.125 : -0.06, 0.01, 0.08, d / 2 + 0.012));     // eyes
+    feats.push(F(sx > 0 ? 0.05 : -0.145, sx > 0 ? 0.145 : -0.05, 0.105, 0.135, d / 2 + 0.025));   // brows
+  }
+  feats.push(F(-0.06, 0.06, -0.13, -0.11, d / 2 + 0.008));                                          // mouth
+  const m = mergeGeometries([g.toNonIndexed(), nose.toNonIndexed(), ...feats.map((f) => f.toNonIndexed())].map((x) => { x.deleteAttribute('uv'); return x; }), false);
   m.computeVertexNormals();
   return m;
 }

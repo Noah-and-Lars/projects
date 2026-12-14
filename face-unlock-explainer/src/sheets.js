@@ -24,6 +24,7 @@ export const SHEETS = [
   { name: '14-photo-flat', caption: 'ITS DEPTH MAP IS FLAT: LOCKED', cam: { pos: [0.3, 1.55, 1.95], look: [-0.36, 1.35, 0.6], fov: 38 }, me: { ...up, photo: 1 }, glow: 1, dots: { on: 1, depth: 1 }, screen: 'fail' },
   { name: '15-twin', caption: 'AN IDENTICAL TWIN', cam: { pos: [0.6, 1.6, 2.6], look: [0.05, 1.3, 0.3], fov: 42 }, me: up, twin: { x: 0.45, z: 0.3, sit: true, headTurn: -0.5 }, glow: 1, screen: 'open' },
   { name: '16-face-close', caption: 'THE FACE, CLOSE UP', cam: { frame: 'head', pos: [-0.35, 0.08, 0.75], look: [0.0, 0.0, 0.2], fov: 40 }, me: up, glow: 1, night: 0.6 },
+  { name: '17-dots-only', caption: 'THE DOTS ALONE: YOU CAN READ THE FACE', cam: { frame: 'head', pos: [0.3, 0.05, 1.45], look: [0.0, -0.01, 0.2], fov: 40 }, me: up, glow: 0, ir: 1, flood: 0, dots: { on: 1, dark: 1 } },
 ];
 
 export function drawSheetHud(ctx, sheet) {

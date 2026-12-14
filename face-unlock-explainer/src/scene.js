@@ -134,7 +134,7 @@ export function buildScene() {
     proj.updateMatrixWorld(true);
     DOTU.uProjM.value.copy(proj.matrixWorld).invert();
     const d = st.dots ?? {};
-    DOTU.uDots.value = d.on ?? 0; DOTU.uSpread.value = d.spread ?? 9; DOTU.uDepth.value = d.depth ?? 0;
+    DOTU.uDots.value = d.on ?? 0; DOTU.uDarkFace.value = d.dark ?? 0; DOTU.uSpread.value = d.spread ?? 9; DOTU.uDepth.value = d.depth ?? 0;
     (aim === 'twinFace' ? twin : me).head.updateMatrixWorld(true);
     DOTU.uDepthM.value.copy((aim === 'twinFace' ? twin : me).head.matrixWorld).invert();
     G.uIR.value = st.ir ?? 0; G.uFlood.value = st.flood ?? 0;

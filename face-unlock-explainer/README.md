@@ -22,7 +22,8 @@ video says "face unlock", never a product name.
 
 Not to scale or simplified on purpose: the people are blocky (big heads), so the phone is
 drawn about 2x real size to suit the hands; far fewer and bigger dots are drawn than the real
-pattern has (so they show at this pixel size); the dots are drawn red in the normal picture
+pattern has (so they show at this pixel size), and on the face they are arranged to trace the features
+(the real pattern is an even scatter; this is a picture of what the 3D map captures); the dots are drawn red in the normal picture
 although they are invisible infrared light; the depth map is drawn straight out from the face.
 
 ## Facts (typical, rounded; checked)
@@ -54,7 +55,7 @@ The video explains what it does and why. It gives no tips on fooling it.
 sh tools/sheetcheck.sh
 ```
 
-writes 16 model sheets to `out/sheets/` and joins them six to a page (`check-1.png` ...).
+writes 17 model sheets to `out/sheets/` and joins them six to a page (`check-1.png` ...).
 
 ## Set-up (Mac)
 
@@ -77,5 +78,8 @@ writes 16 model sheets to `out/sheets/` and joins them six to a page (`check-1.p
 - `src/materials.js`: the look. Night light (a cool room, a warm pool round the lamp, a cool pool
   round the phone screen, stepped and dithered), the infrared view, and the dots: a pattern fixed in
   the projector's angles, so the dots land where real rays would, bend over a nose and stay in neat
-  rows on a flat photo. The depth map colours bands by distance straight out from the face.
+  rows on a flat photo. On the face, extra rows of dots trace the features (round the eyes, brows and
+  mouth, over every side of the nose block, along the jaw) so the face can be read from the dots alone,
+  as the person asked; the regular pattern is thinned out there. The eyes, brows and mouth are small raised
+  blocks, so they show in the depth map, which colours bands by distance straight out from the face.
 - `src/scene.js`: poses everything from a plain description; `src/sheets.js`: the model sheets.
