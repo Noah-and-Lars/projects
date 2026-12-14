@@ -13,7 +13,7 @@ const file = (fam, w) => fam === 'Inter' ? `assets/inter-latin-${w}-normal.woff2
 await Promise.all(FONTS.map(async ([fam, w]) => { const f = new FontFace(fam, `url(${file(fam, w)})`, { weight: String(w) }); await f.load(); document.fonts.add(f); }));
 
 const gl = document.createElement('canvas'); gl.width = 1080; gl.height = 1920;
-const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, preserveDrawingBuffer: true, logarithmicDepthBuffer: true });
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.setPixelRatio(1); renderer.setSize(1080, 1920, false);
 const w = buildCockpit3D(renderer);

@@ -134,14 +134,15 @@ export function drawFrame(ctx, t, opts = {}, world) {
   const sh = opts.still ? { x: 0, y: 0, amp: 0, rot: 0 } : S.shake;
   if (opts.still) { S.rhcX = S.rhcY = 0; }
   const { renderer, w, hands } = world;
-  w.update(S);
-  hands(t, sh);
   const cam = w.camera;
   let hd = opts.look ?? headAt(t);
   if (opts.lookPx) { const p = w.frameAt(opts.lookPx[0], opts.lookPx[1]).pos; hd = { yaw: (Math.atan2(-p.x, -p.z) * 180) / Math.PI, pitch: (Math.atan2(p.y, Math.hypot(p.x, p.z)) * 180) / Math.PI }; }
   cam.fov = opts.fov ?? 80; cam.updateProjectionMatrix();
   cam.position.set(sh.x * 0.0008, sh.y * -0.0008, 0);
   cam.rotation.set((hd.pitch * Math.PI) / 180 + sh.y * 0.0009, (hd.yaw * Math.PI) / 180 + sh.x * 0.0009, sh.rot * 2, 'YXZ');
+  cam.updateMatrixWorld();
+  w.update(S);
+  hands(t, sh);
   if (opts.cam) { cam.position.set(opts.cam[0], opts.cam[1], opts.cam[2]); cam.lookAt(opts.cam[3], opts.cam[4], opts.cam[5]); }
   renderer.render(w.scene, cam);
   ctx.drawImage(renderer.domElement, 0, 0, 1080, 1920);
@@ -157,7 +158,11 @@ export const STILLS = {
   '2-first-frame-0.3s': [0.3, {}],
   '3-closeup-flick-pump-b': [10.74, { still: true, noText: true, lookPx: [430, 1150], fov: 34 }],
   '4-window-at-0.3s': [0.3, { still: true, noText: true, lookPx: [540, 330], fov: 42 }],
-  '5-window-at-6.6s': [6.6, { still: true, noText: true, lookPx: [540, 330], fov: 42 }],
+  '5a-window-at-2.2s': [2.2, { still: true, noText: true, lookPx: [540, 330], fov: 42 }],
+  '5b-window-at-5.5s': [5.5, { still: true, noText: true, lookPx: [540, 330], fov: 42 }],
+  '5c-window-at-9s': [9.0, { still: true, noText: true, lookPx: [540, 330], fov: 42 }],
+  '5d-window-at-13s': [13.0, { still: true, noText: true, lookPx: [540, 330], fov: 42 }],
+  '5e-window-at-17s': [17.0, { still: true, noText: true, lookPx: [540, 330], fov: 42 }],
   '6-window-at-20s': [20.0, { still: true, noText: true, lookPx: [540, 330], fov: 42 }],
   '7-warning-16.3s': [16.3, {}],
   '8-master-alarm-19.3s': [19.3, {}],

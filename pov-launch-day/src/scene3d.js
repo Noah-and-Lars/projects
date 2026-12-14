@@ -6,6 +6,7 @@ import { C, clamp, lerp, seg, easeIO, hash, vnoise, mixHex, plate, breaker, text
 import { drawCockpitFlat, checklist, L } from './cockpit.js';
 import { WIN, skyAt } from './window.js';
 import { ALT } from './timeline.js';
+import { buildOutside } from './outside.js';
 
 export const PX = 0.0007;                 // metres per layout pixel
 const TEX = 2;                            // texture pixels per layout pixel
@@ -191,91 +192,6 @@ function windowFrame() {
 }
 
 // ---------- outside: sky, ground, the Earth, tower, clouds, stars ----------
-const OM = new Map();
-function O(hex) { if (!OM.has(hex)) { const c = new THREE.Color(hex); OM.set(hex, new THREE.MeshLambertMaterial({ color: c, emissive: c.clone().multiplyScalar(0.55), flatShading: true })); } return OM.get(hex); }
-function obox(w, h, d, hex, x, y, z, parent) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), O(hex)); m.position.set(x, y, z); parent.add(m); return m; }
-function buildOutside(scene) {
-  const root = new THREE.Group(); scene.add(root);
-  const wc = frameAt(WIN.cx, WIN.cy);
-  const dir = wc.pos.clone().normalize();
-  root.lookAt(dir.clone().negate());           // root's -z looks out of the window
-  const roll = new THREE.Group(); root.add(roll);
-  const skyU = { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() } };
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.ShaderMaterial({
-    depthWrite: false, uniforms: skyU,
-    vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: 'uniform vec3 top; uniform vec3 bot; varying vec3 vP; void main(){ float h = clamp(vP.y / 900.0 + 0.45, 0.0, 1.0); gl_FragColor = vec4(mix(bot, top, h), 1.0); }',
-  }));
-  sky.position.z = -1000; sky.renderOrder = -10; roll.add(sky);
-  // stars
-  const sp = []; for (let i = 0; i < 500; i++) { sp.push((hash(i * 1.3) - 0.5) * 900, (hash(i * 7.9) - 0.5) * 900, -950); }
-  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
-  const starM = new THREE.PointsMaterial({ color: 0xffffff, size: 2.5, sizeAttenuation: false, transparent: true, opacity: 0 });
-  roll.add(new THREE.Points(sg, starM));
-  // flat ground near the pad (a huge, very low sphere) and the far Earth later
-  const ground = new THREE.Group(); roll.add(ground);
-  const gm = new THREE.Mesh(new THREE.BoxGeometry(3000, 2, 3000), O('#5e7d45')); gm.position.set(0, 3999, -1400); ground.add(gm);
-  for (let i = 0; i < 40; i++) { const f = obox(20 + hash(i) * 60, 0.6, 8 + hash(i * 3) * 30, i % 3 ? '#557341' : '#6d8d50', (hash(i * 5) - 0.5) * 400, 4000.2, -60 - hash(i * 7) * 400, ground); }
-  obox(600, 0.8, 3, '#9a9a92', 0, 4000.3, -40, ground);
-  const earth = new THREE.Group(); roll.add(earth);
-  const em = new THREE.Mesh(new THREE.SphereGeometry(300, 64, 32), O('#2d5e9c')); earth.add(em);
-  const atm = new THREE.Mesh(new THREE.SphereGeometry(304, 64, 32), new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.55, side: THREE.BackSide })); earth.add(atm);
-  for (let i = 0; i < 60; i++) { const u = hash(i * 2.1) * 0.6 + 0.4, v = (hash(i * 4.7) - 0.5) * 1.2; const c = obox(10 + hash(i) * 26, 1, 4 + hash(i * 9) * 8, '#e8f1fb', 0, 0, 0, earth); c.position.set(Math.sin(v) * Math.cos(u) * 300.5, Math.sin(u) * 300.5, -Math.cos(v) * Math.cos(u) * 300.5); c.lookAt(0, 0, 0); c.rotateX(Math.PI / 2); }
-  // the launch tower: a lattice of beams with a swing arm
-  const tower = new THREE.Group(); roll.add(tower);
-  const tw = 4, th = 60, red = '#8a3a27', redLo = '#6a2a1c';
-  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) obox(0.5, th, 0.5, red, x * tw / 2, th / 2, z * tw / 2, tower);
-  for (let y = 0; y < th; y += 5) {
-    obox(tw, 0.35, 0.35, red, 0, y, tw / 2, tower); obox(tw, 0.35, 0.35, red, 0, y, -tw / 2, tower);
-    obox(0.35, 0.35, tw, red, -tw / 2, y, 0, tower); obox(0.35, 0.35, tw, red, tw / 2, y, 0, tower);
-    const d = obox(Math.hypot(tw, 5), 0.25, 0.25, redLo, 0, y + 2.5, tw / 2, tower); d.rotation.z = Math.atan2(5, tw) * (y % 10 ? 1 : -1);
-  }
-  obox(9, 1.2, 1.6, '#76767a', -tw / 2 - 4.5, 44, 0, tower);
-  obox(9, 0.3, 1.6, '#94949a', -tw / 2 - 4.5, 44.75, 0, tower);
-  obox(0.6, 3, 0.6, '#4b4b4c', 0, th + 1.5, 0, tower);
-  obox(0.9, 0.9, 0.9, '#ff5a3c', 0, th + 3.4, 0, tower);
-  // blocky clouds
-  const clouds = [];
-  for (let i = 0; i < 16; i++) {
-    const cg = new THREE.Group(); roll.add(cg);
-    // a flat-bottomed heap of blocks: wide at the base, a few towers on top, shaded underside
-    const n = 14 + Math.floor(hash(i * 3.3) * 6);
-    for (let k = 0; k < n; k++) {
-      const u = hash(i * 13 + k * 1.7) - 0.5, hgt = Math.cos(u * Math.PI) * (8 + hash(i + k * 2.9) * 8);
-      const s0 = 5 + hash(i * 7 + k) * 7;
-      obox(s0 * 1.3, hgt, s0, k % 3 ? '#f7f9fb' : '#e9eff5', u * 48, hgt / 2, (hash(k * 5 + i) - 0.5) * 12, cg);
-    }
-    obox(52, 3, 14, '#c9d6e2', 0, 0.5, 0, cg);
-    clouds.push({ g: cg, tc: 2.6 + i * 0.62 + hash(i * 3.3) * 0.5, x: (hash(i * 5.5) - 0.5) * 120, z: -150 - hash(i * 2.2) * 80 });
-  }
-  const smoke = new THREE.Group(); roll.add(smoke);
-  for (let i = 0; i < 14; i++) { const s = 4 + hash(i) * 5; obox(s * 1.5, s, s, i % 2 ? '#e8e8e4' : '#cfcec8', (i - 7) * 9, hash(i * 5) * 6, -70 - hash(i * 3) * 40, smoke); }
-
-  return (t) => {
-    const alt = ALT(t), [top, bot] = skyAt(alt);
-    skyU.top.value.set(top); skyU.bot.value.set(bot);
-    roll.rotation.z = -0.32 * easeIO(seg(t, 4.9, 8.2)) + 0.012 * vnoise(t * 3);
-    starM.opacity = seg(t, 15, 21) * 0.9;
-    // ground falls away below the window
-    const drop = lerp(30, 160, Math.pow(easeIO(seg(t, 0, 7)), 1.2));
-    ground.position.set(0, -4000 - drop, 0); ground.visible = t < 8.5;
-    // the far Earth rises into the bottom of the window, more and more curved
-    earth.visible = t >= 8.5;
-    const e = easeIO(seg(t, 8.5, 18));
-    earth.position.set(0, lerp(-520, -318, e), lerp(-520, -420, e));
-    // tower and smoke slide down and away
-    const fall = 14 * t * t + 8 * t;
-    tower.position.set(6, -54 - fall, -34); tower.visible = t < 4.5;
-    smoke.position.set(0, -18 - fall * 0.8, 0); smoke.visible = t < 4.5;
-    for (const c of clouds) {
-      const dur = lerp(1.0, 0.45, clamp((c.tc - 3) / 8)), p = (t - c.tc) / dur;
-      c.g.visible = Math.abs(p) < 1.4;
-      c.g.position.set(c.x, -p * 110, c.z);
-      const sc = c.tc > 11 ? 0.55 : 0.85; c.g.scale.set(sc, sc * (1 + 0.4 * clamp((c.tc - 4) / 6)), sc);
-    }
-  };
-}
-
 // ---------- the astronaut's own body: thighs, checklist on the left knee, straps ----------
 function buildBody(scene) {
   const body = new THREE.Group(); scene.add(body);
@@ -321,7 +237,7 @@ function buildRHC() {
 export function buildCockpit3D(renderer) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#14171c');
-  const camera = new THREE.PerspectiveCamera(80, 1080 / 1920, 0.01, 3000);
+  const camera = new THREE.PerspectiveCamera(80, 1080 / 1920, 0.01, 400000);
   // texture painted by the 2D painter each frame
   const cv = document.createElement('canvas'); cv.width = 1080 * TEX; cv.height = 1920 * TEX;
   const ctx = cv.getContext('2d');
@@ -342,7 +258,7 @@ export function buildCockpit3D(renderer) {
     }
   }
   scene.add(windowFrame());
-  const updOutside = buildOutside(scene);
+  const updOutside = buildOutside(scene, frameAt, WIN);
   const bodyParts = buildBody(scene);
   const rhc = buildRHC(); scene.add(rhc.g);
   // roof over everything (the ceiling section ends at the top of the panel)
@@ -373,7 +289,7 @@ export function buildCockpit3D(renderer) {
     scene, camera, frameAt, PX, rhcGrip: rhc.gripTop,
     update(S) {
       paint(S);
-      updOutside(S.t);
+      updOutside(S.t, camera);
       bodyParts.setChecklist(S);
       rhc.stick.rotation.set(S.rhcY * 0.01, S.rhcX * 0.01, 0);
       const [, skyBot] = skyAt(ALT(S.t));
