@@ -282,6 +282,8 @@ A 40-second final render takes about a minute and a half.
 - **A long thin car in a tall frame**: head-on, top-down (camera rolled 90 degrees) or a fly-by; side views crop it.
 - **Flat painted things live in one shader** (track lines, kerbs, grid, pit box): no flat-on-flat, no flicker. A low
   camera right by a red and white kerb at 350 km/h made it strobe; keep fast cameras off the kerbs.
+- **Effects under an Instagram song must be quiet**: at -13 LUFS the effects drowned the song; about -21 LUFS
+  (8 dB lower) was right. Make the effects-only copy quieter than a finished soundtrack would be.
 - **ffmpeg seeking**: `-ss` before `-i` jumped to the wrong time on these files; pick frames with
   `select='between(n,A,B)'` instead when checking consecutive frames.
 - **Don't commit `node_modules`**: copy the project's `.gitignore` when starting from another folder (`cp -r dir/*` skips it).

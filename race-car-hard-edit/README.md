@@ -131,7 +131,7 @@ Easy things to change: words on screen are in `src/timeline.js` (`TITLE`, `STAMP
 - `npm run check` on the posted file: at most 1 full-screen flash in any one second (limit 3), no strong red.
 - `python3 tools/flicker.py out/final-no-music.mp4` counts pixels that change and change straight back; the
   highest counts are in the launch and the roll-over, where the whole picture is moving fast (looked at frame by frame).
-- Loudness of the effects-only copy about -13 LUFS, true peak under -2 dBFS.
+- Loudness of the effects-only copy about -21 LUFS (kept low so the song added in Instagram sits on top), true peak about -10 dBFS.
 
 ## Draft history
 
@@ -148,3 +148,5 @@ Easy things to change: words on screen are in `src/timeline.js` (`TITLE`, `STAMP
   man pulls his jack out to the left, everyone beside the car steps back and lets go, and the car drives straight
   out before moving over to the fast lane. Checked in numbers (at least 0.75 m from the car's side to any crew
   member's middle while it moves) and frame by frame.
+- **Sound level** (owner: the effects were drowning out the song in Instagram): the effects-only copy is now about
+  8 dB quieter (about -21 LUFS, peak -10 dBFS), so the song sits on top. Change it with `SFX_PEAK` in `tools/music.js`.

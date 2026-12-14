@@ -249,5 +249,6 @@ function write(file, [L, R], gain, peakOut) {
   console.log('wrote out/' + file, `(${DURATION} s)`);
 }
 write(`music${TAG}.wav`, mixTo('music'), Number(process.env.GAIN ?? 1.6), 0.76);
-write(`sfx${TAG}.wav`, mixTo('sfx'), Number(process.env.SFX_GAIN ?? 1.8), 0.74);
+// the effects-only copy sits under the song in Instagram: about 8 dB quieter than before (the owner found it covered the music)
+write(`sfx${TAG}.wav`, mixTo('sfx'), Number(process.env.SFX_GAIN ?? 1.8), Number(process.env.SFX_PEAK ?? 0.3));
 write(`click${TAG}.wav`, mixTo('click'), 1.5, 0.74);
