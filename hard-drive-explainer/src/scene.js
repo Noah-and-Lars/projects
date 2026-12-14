@@ -61,8 +61,24 @@ export function buildScene() {
     camera.fov = c.fov ?? 40; camera.near = c.near ?? 2; camera.far = c.far ?? 8000;
     D.root.updateMatrixWorld(true);
     const special = { head: () => D.headAt(5), ramp: () => a.set(...HD.rampAt).applyMatrix4(D.root.matrixWorld).toArray(), coil: () => a.set(HD.pivot.x, HD.stack[1] + 2, HD.pivot.z).applyMatrix4(D.root.matrixWorld).toArray() };
-    const look = typeof c.look === 'string' ? special[c.look]() : c.look;
-    const pos = c.rel ? [look[0] + c.rel[0], look[1] + c.rel[1], look[2] + c.rel[2]] : c.pos;
+    let look = typeof c.look === 'string' ? special[c.look]() : c.look;
+    let pos = c.rel ? [look[0] + c.rel[0], look[1] + c.rel[1], look[2] + c.rel[2]] : c.pos;
+    if (c.to) {
+      // fly from (pos, look) to a spot beside the head, level with it, looking along the disk's surface
+      const h = D.headAt(5), pv = a.set(HD.pivot.x, 0, HD.pivot.z).applyMatrix4(D.root.matrixWorld).toArray();
+      let dx = h[0] - pv[0], dz = h[2] - pv[2]; const dl = Math.hypot(dx, dz); dx /= dl; dz /= dl;
+      let sx = -dz, sz = dx; if (sz < 0) { sx = -sx; sz = -sz; }
+      const [side, up, back] = c.to.orbit;
+      const tLook = [h[0], h[1] - 0.2, h[2]], tPos = [h[0] + sx * side - dx * back, h[1] + up, h[2] + sz * side - dz * back];
+      // the distance shrinks on a log scale, so the flight feels even all the way in
+      const u = c.to.u, la = Math.hypot(...pos.map((x, i) => x - look[i])), lb = Math.hypot(...tPos.map((x, i) => x - tLook[i]));
+      const len = Math.exp(Math.log(la) + (Math.log(lb) - Math.log(la)) * u), w = Math.abs(lb - la) < 1e-6 ? u : (len - la) / (lb - la);
+      look = look.map((x, i) => x + (tLook[i] - x) * w);
+      const da = pos.map((x, i) => (x - (look[i])) ), db = tPos.map((x, i) => x - tLook[i]);
+      const dir = pos.map((x, i) => da[i] / la + (db[i] / lb - da[i] / la) * w), dn = Math.hypot(...dir);
+      pos = look.map((x, i) => x + (dir[i] / dn) * len);
+      camera.near = Math.max(0.05, len * 0.05);
+    }
     camera.position.set(...pos);
     camera.up.set(Math.sin(c.roll ?? 0), Math.cos(c.roll ?? 0), 0);
     camera.lookAt(...look);
@@ -77,9 +93,9 @@ export function buildScene() {
       arm: L(HD.pivot.x - 10, HD.stack[2] + 3, HD.pivot.z + 24), pivot: L(HD.pivot.x, HD.Hh - 2, HD.pivot.z),
       head: project(head), coil: project(D.coilAt()), ramp: L(...(HD.rampAt ?? [0, 0, 0])),
       connector: L(HD.L / 2, 4, 0), pcb: L(20, -3, 0), filter: L(-HD.L / 2 + 11, 15, HD.Wd / 2 - 16),
-      gapHead: G3(-582, 12, 0), gapGap: G3(-575, 1.5, 0), gapDisk: G3(-575, -8, 0), gapSmoke: G3(-2200, 300, -600), gapDust: G3(-6500, 1500, -2200),
+      gapHead: G3(-582, 12, 0), gapGap: G3(-575, 1.5, 0), belowHead: project([head[0], head[1] - 0.9, head[2]]), gapDisk: G3(-575, -8, 0), gapSmoke: G3(-2200, 300, -600), gapDust: G3(-6500, 1500, -2200),
       gapHair: G3(-110000, 62000, -70000), gapHeadFar: G3(-600, 0, 0),
-      bitsTip: project([BITS_AT[0] + (st.bits?.tipX ?? 0), BITS_AT[1] + 80, BITS_AT[2]]),
+      bitsTip: project([BITS_AT[0] + (st.bits?.tipX ?? 0), BITS_AT[1] + 60, BITS_AT[2]]), bitsDisk: project([BITS_AT[0] + 40, BITS_AT[1], BITS_AT[2] + 22]),
     };
     return { t, xray, anchors, camDist: camera.position.distanceTo(v.set(...look)) * (close ? 1e-6 : 1) };
   }

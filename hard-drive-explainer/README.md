@@ -16,11 +16,13 @@ with few words on screen.
 | --- | --- |
 | 0-2 s | Real speed: the opened drive on the desk, disk spinning, arm flicking between tracks with little clicks. Title and "ITS HEAD FLIES 3 NANOMETRES UP" inside the first second. |
 | 2-2.5 s | "SLOW DOWN": time slows while the camera moves in. |
-| 2.5-8 s | 1 SPIN + READ: the three platters edge-on ("120 TURNS A SECOND"), then the arm from above jumping across twice ("A HUNDREDTH OF A SECOND"). |
-| 8-16 s | 2 HOW CLOSE? Dive to the head, cut to the 3 nm gap drawn to scale, then the camera pulls back: smoke and dust ("BOULDER!"), then a hair ("A GIANT LOG", over 20,000 times thicker than the gap). A zoom counter in the top bar runs from x1 to over x2,000,000 and back down. |
-| 16-21 s | 3 WHERE'S THE DATA? Tracks of tiny magnets (up = 1, down = 0) slide under the head, which flips every bit it passes. |
+| 2.5-8 s | 1 SPIN + READ, with no cuts: the camera flies down beside the disks (the wall fades see-through to show the stack of three, "120 TURNS A SECOND"), then up over the arm, which jumps across twice ("A HUNDREDTH OF A SECOND"). |
+| 8-16 s | 2 HOW CLOSE? The camera flies in beside the head until it and the disk fill the screen; a yellow zoom box closes round it and grows to fill the screen; then the 3 nm gap drawn to scale (the same dark head over the same silver disk), then the camera pulls back: smoke and dust ("BOULDER!"), then a hair ("A GIANT LOG", over 20,000 times thicker than the gap). A zoom counter in the top bar runs from x1 to over x2,000,000 and back down. |
+| 16-21 s | 3 WHERE'S THE DATA? Back to the whole drive from above, a zoom box on the disk under the head, then tracks of tiny magnets (up = 1, down = 0) slide under the head, which flips every bit it passes. |
 | 21-22.5 s | The parts named in quick succession and the comment prompt "OLD DRIVE OR SSD?" with a bobbing arrow. |
 | 22.5-24 s | Speeding back up into the opening shot; the last frame joins the first. |
+
+**Feedback after the first draft**: the close-ups were confusing ("I don't know what I'm looking at"). Fix: every close-up now starts from something recognisable with no jump cuts, a zoom box shows the spot before each jump in scale, a small "YOU ARE HERE" picture of the whole drive (top left) marks the spot during close-ups, the close-up worlds use the same colours as the drive (dark head, silver disk) and the disk's inner layers were dropped.
 
 Not to scale or simplified on purpose: "real speed" spins the disk about 3 turns a second as
 drawn (the true 120 would look still at 30 frames a second); the bits close-up is drawn bigger

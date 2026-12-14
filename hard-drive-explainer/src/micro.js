@@ -55,28 +55,13 @@ export function buildMicro() {
   const A = {};
   {
     const k = new Kit();
-    // the disk's layers, cut open at the front edge (z = 0): substrate, magnetic layer, carbon, lubricant
+    // the disk: one solid block in the platter's own colour, so it reads as the same disk as in the room
     const X0 = -120000, X1 = 60000, Z0 = -60000;
-    // the layers are only a slice deep; behind them one solid block carries the top surface back.
-    // (long thin stacked layers blinked through each other at a distance: the depth buffer is coarse)
-    const ZL = -40;
-    slab(k, PAL.substrate, X0, X1, -400, -22, ZL, 0);
-    slab(k, PAL.magLayer, X0, X1, -22, -6, ZL, 0);
-    slab(k, PAL.carbon, X0, X1, -6, -1.5, ZL, 0);
-    slab(k, PAL.lube, X0, X1, -1.5, 0, ZL, 0);
-    slab(k, PAL.lube, X0, X1, -400, 0, Z0, ZL, null, 'back');
-    // the magnetic layer is made of grains: show their boundaries on the cut face (slightly in front, with a gap)
-    for (let x = -1200; x < 1200; x += 9 + ((x * 7) % 5 + 5) % 5) k.add(0x4a3e66, blk(x, x + 1.2, -21, -7, 0.3, 0.6), null, 'grain');
-    // the head (its slider): a huge block. Its underside flies FLY nm above the disk. Steps on its
-    // underside are the shaped "air bearing" that makes it fly.
+    slab(k, PAL.platter, X0, X1, -400, 0, Z0, 0, null, 'disk');
+    // the head: a huge dark block (the same colour as in the room). Its underside flies FLY nm above the disk.
     const F = FACTS.flyNm;
     slab(k, PAL.slider, -600, 200000, F + 40, 300000, -40000, 0.4, null, 'slider');
     slab(k, PAL.slider, -600, 60000, F, F + 40, -30000, 0.4, null, 'rail');
-    // the trailing edge (left, the disk moves from right to left under it): the write pole and the
-    // read sensor are layers in its tip, drawn as coloured stripes on the end face
-    k.add(0xd9b24a, blk(-640, -600, F, 2000, -400, 0.4), null, 'tip');
-    k.add(PAL.north, blk(-646, -640, F + 2, 700, -60, 0.8), { emissive: 0.6 }, 'writer');
-    k.add(PAL.wave, blk(-646, -640, 900, 1400, -60, 0.8), { emissive: 0.6 }, 'reader');
     // things that would never fit under it: a smoke particle, a dust speck, a hair (all real sizes)
     k.add(PAL.smoke, rock(FACTS.smokeNm / 2, 3).translate(-2200, FACTS.smokeNm * 0.36, -600), null, 'smoke');
     k.add(PAL.dust, rock(FACTS.dustNm / 2, 7).translate(-6500, FACTS.dustNm * 0.37, -2200), null, 'dust');
@@ -102,10 +87,10 @@ export function buildMicro() {
     const k = new Kit();
     const span = B.n * B.len, depth = B.tracks * (B.wid + B.guard);
     // (layers kept a few units thick: the depth buffer is coarse, and thin stacked layers blinked through each other)
-    k.add(PAL.substrate, blk(-span, span, -40, -B.hgt / 2 - 4, -depth, depth));
-    k.add(PAL.carbon, blk(-span, span, -B.hgt / 2 - 4, -B.hgt / 2, -depth, depth));
+    k.add(PAL.platterDark, blk(-span, span, -40, -B.hgt / 2 - 4, -depth, depth));
+    k.add(PAL.platter, blk(-span, span, -B.hgt / 2 - 4, -B.hgt / 2, -depth, depth));
     // guard bands between the tracks
-    for (let i = 0; i <= B.tracks; i++) { const z = (i - B.tracks / 2) * (B.wid + B.guard); k.add(PAL.magLayer, blk(-span, span, -B.hgt / 2, B.hgt / 2 - 1, z - B.guard / 2, z + B.guard / 2)); }
+    for (let i = 0; i <= B.tracks; i++) { const z = (i - B.tracks / 2) * (B.wid + B.guard); k.add(PAL.platter, blk(-span, span, -B.hgt / 2, B.hgt / 2 - 1, z - B.guard / 2, z + B.guard / 2)); }
     k.build(bits);
   }
   // the head's tip over the middle track: a block with the write pole (red) and read sensor (cyan) at its tip
@@ -113,7 +98,7 @@ export function buildMicro() {
   {
     const k = new Kit();
     k.add(PAL.slider, blk(-14, 14, 30, 60, -40, 40));
-    k.add(0xd9b24a, blk(-14, 14, 22, 30, -22, 22));
+    k.add(PAL.slider, blk(-14, 14, 22, 30, -22, 22));
     k.add(PAL.north, blk(-10, -4, 19, 22, -16, 16), { emissive: 0.7 }, 'writer');
     k.add(PAL.wave, blk(4, 10, 19, 22, -16, 16), { emissive: 0.7 }, 'reader');
     k.build(tip);

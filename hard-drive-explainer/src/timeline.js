@@ -30,8 +30,9 @@ export const T = {
   gap: 9.5,       //   the 3 nm gap
   dust: 11.5,     //   pull back: smoke and dust
   hair: 13.5,     //   pull back: a hair
-  ch3: 16,        // 3 WHERE'S THE DATA? the magnetic bits
-  write: 17.5,    //   the head rewrites the track
+  ch3: 16,        // 3 WHERE'S THE DATA? back to the whole drive, a zoom box on the disk under the head
+  bits: 16.9,     //   the magnetic bits
+  write: 18,      //   the head rewrites the track
   recap: 21,      // the parts, quickly, and the comment prompt
   outro: 22.5,    // speeding back up
   again: 23,      // real speed again: the end joins the start
@@ -83,23 +84,27 @@ export const CHAIN = [
 ];
 export const CHAIN_OUT = T.recap;
 
-// ---- Part labels. anchor = a named point (see scene.js); at = where the plate sits (keep x + width under 950) ----
+// ---- Part labels. anchor = a named point (see scene.js); at = where the plate sits.
+// Keep x + width under 950, and clear of the "you are here" map (top left, y 290 - 620). ----
 export const LABELS = [
-  { t0: 3.0, t1: T.arm, text: 'PLATTERS', anchor: 'platter', at: [60, 1120], tab: 'cyan' },
-  { t0: 3.5, t1: T.arm, text: 'MOTOR', anchor: 'hub', at: [560, 520], tab: 'yellow' },
-  { t0: 5.4, t1: T.ch2, text: 'ARM', anchor: 'arm', at: [70, 520], tab: 'white' },
-  { t0: 5.9, t1: T.ch2, text: 'COIL + MAGNETS', anchor: 'coil', at: [70, 1120], tab: 'orange' },
-  { t0: 6.4, t1: T.ch2, text: 'HEAD', anchor: 'head', at: [640, 600], tab: 'cyan', bracket: 40 },
+  { t0: 3.3, t1: T.arm, text: 'PLATTERS', anchor: 'platter', at: [60, 1120], tab: 'cyan' },
+  { t0: 3.7, t1: T.arm, text: 'MOTOR', anchor: 'hub', at: [600, 680], tab: 'yellow' },
+  { t0: 5.8, t1: T.ch2, text: 'ARM', anchor: 'arm', at: [60, 700], tab: 'white' },
+  { t0: 6.1, t1: T.ch2, text: 'COIL + MAGNETS', anchor: 'coil', at: [60, 1120], tab: 'orange' },
+  { t0: 6.4, t1: T.ch2, text: 'HEAD', anchor: 'head', at: [640, 700], tab: 'cyan', bracket: 40 },
 
-  { t0: 9.9, t1: T.dust, text: 'HEAD', anchor: 'gapHead', at: [80, 520], tab: 'white' },
-  { t0: 10.3, t1: T.dust, text: 'DISK', anchor: 'gapDisk', at: [560, 1120], tab: 'cyan' },
-  { t0: 10.7, t1: T.dust, text: '3 NM GAP', anchor: 'gapGap', at: [560, 700], tab: 'cyan' },
-  { t0: 12.4, t1: T.hair, text: 'DUST', anchor: 'gapDust', at: [80, 520], tab: 'yellow' },
-  { t0: 12.8, t1: T.hair, text: 'SMOKE', anchor: 'gapSmoke', at: [560, 560], tab: 'white' },
-  { t0: 14.7, t1: T.ch3, text: 'A HAIR', anchor: 'gapHair', at: [80, 520], tab: 'orange' },
+  { t0: 8.6, t1: T.gap, text: 'HEAD', anchor: 'head', at: [640, 700], tab: 'white' },
+  { t0: 8.8, t1: T.gap, text: 'DISK', anchor: 'belowHead', at: [600, 1120], tab: 'cyan' },
+  { t0: T.gap + 0.1, t1: T.dust, text: 'HEAD', anchor: 'gapHead', at: [640, 700], tab: 'white' },
+  { t0: T.gap + 0.1, t1: T.dust, text: 'DISK', anchor: 'gapDisk', at: [600, 1120], tab: 'cyan' },
+  { t0: 10.4, t1: T.dust, text: 'GAP: 3 NM', anchor: 'gapGap', at: [60, 1000], tab: 'yellow' },
+  { t0: 12.4, t1: T.hair, text: 'DUST', anchor: 'gapDust', at: [60, 700], tab: 'yellow' },
+  { t0: 12.8, t1: T.hair, text: 'SMOKE', anchor: 'gapSmoke', at: [600, 700], tab: 'white' },
+  { t0: 14.7, t1: T.ch3, text: 'A HAIR', anchor: 'gapHair', at: [60, 700], tab: 'orange' },
   { t0: 15.1, t1: T.ch3, text: 'THE HEAD', anchor: 'gapHeadFar', at: [600, 1060], tab: 'white', bracket: 30 },
 
-  { t0: 16.4, t1: T.recap, text: 'WRITE HEAD', anchor: 'bitsTip', at: [70, 520], tab: 'orange' },
+  { t0: T.bits + 0.2, t1: T.recap, text: 'HEAD', anchor: 'bitsTip', at: [60, 700], tab: 'white' },
+  { t0: T.bits + 0.5, t1: T.recap, text: 'DISK SURFACE', anchor: 'bitsDisk', at: [520, 1120], tab: 'cyan' },
 
   { t0: 21.05, t1: T.outro, text: 'PLATTERS', anchor: 'platter', at: [60, 1020], tab: 'cyan' },
   { t0: 21.2, t1: T.outro, text: 'MOTOR', anchor: 'hub', at: [620, 1000], tab: 'yellow' },
@@ -111,26 +116,39 @@ export const LABELS = [
 
 // ---- Fact boxes ------------------------------------------------------------------
 export const FACTS = [
-  { t0: 3.4, t1: T.arm, lines: ['120 TURNS A SECOND'] },
+  { t0: 3.6, t1: T.arm, lines: ['120 TURNS A SECOND'] },
   { t0: 6.0, t1: T.ch2, lines: ['ONE JUMP ACROSS:', 'A HUNDREDTH OF A SECOND'] },
   { t0: 10.0, t1: T.dust, lines: ['IT FLOATS ON AIR,', '3 MILLIONTHS OF A MM UP'] },
   { t0: 12.2, t1: T.hair, lines: ['ONE SPECK OF DUST', 'WOULD WRECK IT'] },
   { t0: 14.2, t1: T.ch3, lines: ['A HAIR IS OVER 20,000', 'TIMES THICKER THAN THE GAP'] },
-  { t0: 16.6, t1: T.write + 1.3, lines: ['TINY MAGNETS:', 'UP = 1, DOWN = 0'] },
+  { t0: T.bits + 0.3, t1: T.write + 1.3, lines: ['TINY MAGNETS IN THE DISK:', 'UP = 1, DOWN = 0'] },
   { t0: T.write + 1.5, t1: T.recap, lines: ['THE HEAD FLIPS THEM TO WRITE', 'AND FEELS THEM TO READ'] },
 ];
 
 // ---- Pop words. big: a huge stamp; mid: smaller ---------------
 export const POPS = [
-  { t: T.slowing, dur: 0.9, text: 'SLOW DOWN', at: [90, 1000], style: 'cyan', big: true },
-  { t: T.arm + 0.7, dur: 0.5, text: 'ZIP!', at: [560, 1000], style: 'yellow', big: true },
-  { t: T.arm + 1.7, dur: 0.5, text: 'ZIP!', at: [140, 1000], style: 'yellow', big: true },
-  { t: T.ch2 + 0.4, dur: 1.0, text: 'ZOOM IN', at: [130, 1000], style: 'white', big: true },
-  { t: T.gap + 0.1, dur: 1.0, text: '3 NM!', at: [300, 330], style: 'cyan', big: true },
-  { t: T.dust + 0.6, dur: 1.0, text: 'BOULDER!', at: [130, 330], style: 'yellow', big: true },
-  { t: T.hair + 1.0, dur: 1.2, text: 'A GIANT LOG', at: [90, 330], style: 'orange', mid: true },
-  { t: T.write, dur: 0.9, text: 'WRITE!', at: [200, 330], style: 'orange', big: true },
-  { t: T.write + 1.5, dur: 0.9, text: 'FLIP!', at: [500, 1000], style: 'yellow', big: true },
+  { t: T.slowing, dur: 0.9, text: 'SLOW DOWN', at: [90, 960], style: 'cyan', big: true },
+  { t: T.arm + 0.7, dur: 0.5, text: 'ZIP!', at: [560, 960], style: 'yellow', big: true },
+  { t: T.arm + 1.7, dur: 0.5, text: 'ZIP!', at: [140, 960], style: 'yellow', big: true },
+  { t: T.gap + 0.1, dur: 1.0, text: '3 NM!', at: [300, 820], style: 'cyan', big: true },
+  { t: T.dust + 0.6, dur: 1.0, text: 'BOULDER!', at: [130, 960], style: 'yellow', big: true },
+  { t: T.hair + 1.0, dur: 1.2, text: 'A GIANT LOG', at: [90, 960], style: 'orange', mid: true },
+  { t: T.write, dur: 0.9, text: 'WRITE!', at: [200, 960], style: 'orange', big: true },
+  { t: T.write + 1.5, dur: 0.9, text: 'FLIP!', at: [500, 960], style: 'yellow', big: true },
+];
+
+// ---- Zoom boxes: a box closes round the spot we are about to zoom into, then grows to fill the
+// screen just before the cut, so you can see where the close-up is ----
+export const ZOOMS = [
+  { t0: 8.7, t1: T.gap, anchor: 'head', r: 70, text: 'ZOOM IN' },
+  { t0: T.ch3 + 0.15, t1: T.bits, anchor: 'head', r: 60, text: 'ZOOM IN' },
+];
+// ---- "You are here": a small picture of the whole drive with a dot on the spot being shown ----
+export const MAPSPOTS = [
+  { t0: 3.2, t1: T.arm, anchor: 'platter' },
+  { t0: 5.6, t1: T.ch2, anchor: 'arm' },
+  { t0: 8.6, t1: T.ch3, anchor: 'head' },
+  { t0: T.bits, t1: T.recap, anchor: 'head' },
 ];
 
 // ---- The comment prompt, with a drawn arrow pointing down at the comments ----
@@ -141,7 +159,7 @@ export const HITS = [
   [0.07, 0.4], [0.3, 0.7], [0.55, 0.4],
   [T.slowing, 0.6], [T.ch1, 0.8], [T.arm, 0.6], [T.arm + 0.7, 0.4], [T.arm + 1.7, 0.4],
   [T.ch2, 0.8], [T.gap, 0.9], [T.dust + 0.6, 0.6], [T.hair + 1.0, 0.6],
-  [T.ch3, 0.8], [T.write, 0.6], [T.recap, 0.7], [T.again, 0.6],
+  [T.ch3, 0.8], [T.bits, 0.6], [T.write, 0.6], [T.recap, 0.7], [T.again, 0.6],
 ];
 
 // ---- Cues shared with the soundtrack ----------------------------------------------------

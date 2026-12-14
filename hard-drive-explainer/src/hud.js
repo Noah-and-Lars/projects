@@ -2,7 +2,7 @@
 // top bar (speed, speed meter, zoom counter), title, chapter banners, labels, fact boxes,
 // stamped words, the tracker along the bottom and the comment prompt.
 // Words stay out of the right ~12% (Instagram's buttons) and the bottom ~18% (the caption).
-import { W, H, T, TITLE, BANNERS, LABELS, FACTS, POPS, CHAIN, CHAIN_OUT, HITS, PROMPT, speedTag, speedAt } from './timeline.js';
+import { W, H, T, TITLE, BANNERS, LABELS, FACTS, POPS, CHAIN, CHAIN_OUT, HITS, PROMPT, ZOOMS, MAPSPOTS, speedTag, speedAt } from './timeline.js';
 const CX = 495;              // the middle of the safe area (0 .. 950)
 import { C, clamp01, outBack, hash, text, textW, loud, plate, line } from './pixfont.js';
 
@@ -235,10 +235,56 @@ function prompt(ctx, t) {
   }
 }
 
+// ---- zoom box: closes round the spot, then grows to fill the screen just before the cut ----
+function zoomBox(ctx, t, state) {
+  for (const z of ZOOMS) {
+    if (t < z.t0 || t >= z.t1) continue;
+    const a = state.anchors[z.anchor];
+    if (!a || !a[2]) continue;
+    const age = t - z.t0, grow = clamp01((t - (z.t1 - 0.28)) / 0.28);
+    const r0 = z.r * (1 + 1.5 * clamp01(1 - age / 0.2));
+    const g = grow * grow;
+    let x0 = a[0] - r0, y0 = a[1] - r0, x1 = a[0] + r0, y1 = a[1] + r0;
+    x0 += (-20 - x0) * g; y0 += (-20 - y0) * g; x1 += (W + 20 - x1) * g; y1 += (H + 20 - y1) * g;
+    x0 = Math.round(x0 / 4) * 4; y0 = Math.round(y0 / 4) * 4; x1 = Math.round(x1 / 4) * 4; y1 = Math.round(y1 / 4) * 4;
+    for (const [col, th] of [[C.dark, 16], [C.yellow, 8]]) { ctx.strokeStyle = col; ctx.lineWidth = th; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0); }
+    if (grow <= 0) {
+      const tw = textW(z.text, 3) + 32, ty = y0 - 64 < 290 ? y1 + 16 : y0 - 64;
+      plate(ctx, Math.min(930 - tw, Math.max(20, (x0 + x1) / 2 - tw / 2)), ty, tw, 48, C.yellow, { shadow: 5 });
+      text(ctx, z.text, Math.min(930 - tw, Math.max(20, (x0 + x1) / 2 - tw / 2)) + 16, ty + 12, 3, C.dark);
+    }
+  }
+}
+
+// ---- "you are here": a small picture of the whole drive with a blinking dot ----
+let MAP = null;
+/** Set once at start-up by main.js: the picture of the whole drive, and where each anchor sits on it. */
+export function setMap(canvas, spots) { MAP = { canvas, spots }; }
+function youAreHere(ctx, t) {
+  if (!MAP) return;
+  const m = MAPSPOTS.find((s) => t >= s.t0 && t < s.t1);
+  if (!m) return;
+  const age = t - m.t0, x = 30, y = 290, w = 220, h = 340;
+  const slide = Math.round((1 - outBack(age / 0.2)) * -280);
+  plate(ctx, x + slide, y, w, h, C.ink, { border: 4, shadow: 6, stroke: C.white });
+  ctx.drawImage(MAP.canvas, x + slide + 10, y + 44, w - 20, h - 54);
+  text(ctx, 'YOU ARE', x + slide + 16, y + 10, 2, C.yellow);
+  text(ctx, 'HERE', x + slide + 136, y + 10, 2, C.yellow);
+  const p = MAP.spots[m.anchor];
+  if (!p) return;
+  const px = Math.round(x + slide + 10 + p[0] * (w - 20)), py = Math.round(y + 44 + p[1] * (h - 54));
+  const r = 10 + (Math.floor(t * 4) % 2) * 6;
+  ctx.fillStyle = C.dark; ctx.fillRect(px - r - 4, py - r - 4, 2 * r + 8, 2 * r + 8);
+  ctx.fillStyle = C.pink; ctx.fillRect(px - r, py - r, 2 * r, 2 * r);
+  ctx.fillStyle = C.white; ctx.fillRect(px - 4, py - 4, 8, 8);
+}
+
 export function drawHud(ctx, t, state, opts = {}) {
   ctx.imageSmoothingEnabled = false;
   impact(ctx, t);
   labels(ctx, t, state);
+  zoomBox(ctx, t, state);
+  youAreHere(ctx, t);
   chain(ctx, t);
   facts(ctx, t);
   pops(ctx, t);
