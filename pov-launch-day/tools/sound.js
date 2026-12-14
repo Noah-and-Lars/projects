@@ -17,30 +17,48 @@ const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const seg = (t, a, b) => clamp((t - a) / (b - a));
 const bus = () => [new Float32Array(N), new Float32Array(N)];
-const BASE = bus(), CHIRP = bus();          // CHIRP holds what the no-beeps version leaves out
+const BASE = bus(), CHIRP = bus(), ENG = bus();          // CHIRP holds what the no-beeps version leaves out
 const add = (B, i, v, pan = 0) => { if (i < 0 || i >= END) return; B[0][i] += v * (1 - Math.max(0, pan)); B[1][i] += v * (1 + Math.min(0, pan)); };
 
 // one-pole filters
 const lp = (k) => { let z = 0; return (x) => (z += k * (x - z)); };
 const hp = (k) => { let z = 0; return (x) => { z += k * (x - z); return x - z; }; };
 
-// ---- engine roar: brown-ish noise and a low throb, growing; harsher in the hardest shaking; ragged in the failure ----
+// ---- engine roar, heard through the capsule walls: everything above a few hundred hertz is muffled away ----
+// sub-bass throb, a deep noisy roar with slow surges, low "pops" from the exhaust, and a boom of a resonance in
+// the cabin structure. Loudest right at liftoff, settling a little, building again into the hardest shaking.
 {
-  const l1 = [lp(0.004), lp(0.004)], l2 = [lp(0.02), lp(0.02)], l3 = [lp(0.12), lp(0.12)], h3 = [hp(0.01), hp(0.01)];
-  let ph = 0;
+  const lpk = (fc) => 1 - Math.exp(-2 * Math.PI * fc / SR);
+  const mk = () => ({ a: lp(lpk(60)), b: lp(lpk(180)), c: lp(lpk(420)), c2: lp(lpk(420)), m1: lp(lpk(520)), m2: lp(lpk(520)), pop: lp(lpk(260)), res: [0, 0] });
+  const ch = [mk(), mk()];
+  let ph = 0, ph2 = 0, surge = 0, popEnv = [0, 0];
   for (let i = 0; i < END; i++) {
     const t = i / SR;
-    const grow = 0.55 + 0.45 * seg(t, 0, 13) + 0.2 * seg(t, 11.5, 13.5) * (1 - seg(t, 15.5, 17.5));
-    const rag = t > CAUTION_AT ? 1 - 0.35 * Math.max(0, Math.sin(t * 23 + Math.sin(t * 7) * 3)) * seg(t, CAUTION_AT, BOOM) : 1;
-    ph += (32 + 6 * Math.sin(t * 1.3)) / SR;
-    const throb = Math.sin(2 * Math.PI * ph) * 0.35 + Math.sin(4 * Math.PI * ph + 1) * 0.12;
+    const liftoff = 1 + 0.35 * Math.exp(-t / 2.2);                       // the first seconds off the pad hit hardest
+    const grow = (0.62 + 0.38 * seg(t, 0, 12) + 0.22 * seg(t, 11.5, 13.5) * (1 - seg(t, 15.5, 17.5))) * liftoff;
+    const rag = t > CAUTION_AT ? 1 - 0.4 * Math.max(0, Math.sin(t * 23 + Math.sin(t * 7) * 3)) * seg(t, CAUTION_AT, BOOM) : 1;
+    if (i % 480 === 0) surge = 0.8 * surge + 0.2 * rnd();                // slow random surges, ~100 updates a second
+    ph += (31 + 4 * Math.sin(t * 1.1)) / SR; ph2 += 58 / SR;
+    const sub = Math.sin(2 * Math.PI * ph) * 0.55 + Math.sin(2 * Math.PI * ph2 + 0.7) * 0.18;
     for (let c = 0; c < 2; c++) {
-      const n = rnd();
-      const deep = l1[c](n) * 9, mid = l2[c](n) * 2.2, crack = h3[c](l3[c](n)) * (0.25 + 0.5 * Math.max(0, rnd()) ** 6);
-      const v = (deep + mid * 0.8 + crack * 0.6 + throb * 0.5) * grow * rag;
-      (c ? BASE[1] : BASE[0])[i] += v * 0.5;
+      const f = ch[c], n = rnd();
+      const roar = f.a(n) * 7 + f.b(n) * 2.6 + f.c2(f.c(n)) * 1.1;
+      // low pops: random kicks through a low filter
+      if (Math.abs(rnd()) > 0.9993) popEnv[c] = 0.6 + 0.6 * Math.abs(rnd());
+      popEnv[c] *= 0.9985;
+      const pop = f.pop(rnd()) * popEnv[c] * 3.2;
+      // the cabin structure ringing at about 85 Hz (a simple resonator)
+      const w = 2 * Math.PI * 85 / SR, r = 0.995, x = roar * 0.05;
+      const y = x * (1 - r) * 2 + 2 * r * Math.cos(w) * f.res[0] - r * r * f.res[1]; f.res[1] = f.res[0]; f.res[0] = y;
+      let v = (roar * (1 + 0.45 * surge) + pop + sub * 0.9 + y * 0.6) * grow * rag;
+      v = f.m2(f.m1(v));                                                 // the walls: a steep low-pass
+      ENG[c][i] = v;
     }
   }
+  // set the roar to a fixed loudness under everything else
+  let ss = 0; for (let c = 0; c < 2; c++) for (let i = 0; i < END; i++) ss += ENG[c][i] ** 2;
+  const k = 0.16 / Math.sqrt(ss / (2 * END));
+  for (let c = 0; c < 2; c++) for (let i = 0; i < END; i++) BASE[c][i] += ENG[c][i] * k;
 }
 // ---- cabin rattle: little metal ticks, more of them as it shakes harder ----
 for (let i = 0; i < END; i += Math.round(SR / 60)) {
@@ -112,15 +130,11 @@ function measure(file) {
 }
 for (const [name, withChirp] of [['sound.wav', true], ['sound-no-beeps.wav', false]]) {
   const file = path.join(root, 'out', name);
-  let drive = 1.2, best = null;
-  for (let it = 0; it < 6; it++) {
-    const ch = render(withChirp, drive);
-    let pk = 0; for (const c of ch) for (let i = 0; i < N; i++) pk = Math.max(pk, Math.abs(c[i]));
-    const gain = Math.pow(10, -1.8 / 20) / pk;               // sample peak at -1.8 dBFS
-    writeWav(file, ch, gain);
-    const m = measure(file); best = m;
-    console.log(`${name}: drive ${drive.toFixed(2)} -> ${m.I} LUFS, true peak ${m.peak} dBFS`);
-    if (Math.abs(m.I + 12) < 0.6) break;
-    drive *= Math.pow(10, (-12 - m.I) / 20 * 0.9);            // more drive = denser, louder after peak-normalising
-  }
+  const ch = render(withChirp, Number(process.env.DRIVE ?? 3.2));
+  let pk = 0; for (const c of ch) for (let i = 0; i < N; i++) pk = Math.max(pk, Math.abs(c[i]));
+  let gain = Math.pow(10, -2.5 / 20) / pk;                     // sample peak at -2.5 dBFS
+  writeWav(file, ch, gain);
+  let m = measure(file);
+  if (m.I > -12) { gain *= Math.pow(10, (-12 - m.I) / 20); writeWav(file, ch, gain); m = measure(file); }
+  console.log(`${name}: ${m.I} LUFS, true peak ${m.peak} dBFS`);
 }
