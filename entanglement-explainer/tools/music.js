@@ -1,6 +1,9 @@
-// Makes the soundtrack from nothing but maths (no samples, no existing song): a tense space track in
-// D minor at 115.2 BPM (12 bars = exactly 25 s, so it loops with the picture). Wide pads, a pulsing bass,
-// a glassy arpeggio, drums only where the story pushes. Sound effects sit on notes of the same key.
+// Makes the soundtrack from nothing but maths (no samples, no existing song): an EERIE deep-space piece
+// for "spooky action at a distance". D minor with unresolved, rubbing harmony, at 115.2 BPM (12 bars =
+// exactly 25 s, so it loops with the picture). A low dark drone, a soft heartbeat instead of a drum kit,
+// a cold high shimmer, sparse glassy plucks echoing far away, and two wavering theremin-like voices (one
+// per photon: the cool one on the left, the warm one on the right) that answer each other.
+// Sound effects sit on notes of the same key.
 // It reads the same timeline as the picture, so every hit lines up.
 //   node tools/music.js   ->   out/music.wav (music + effects) and out/fx.wav (effects only, quieter)
 import fs from 'node:fs';
@@ -76,69 +79,104 @@ function impact(t, vol = 1) {
 }
 const zip = (t, dur, f0, f1, vol = 0.1, pan = 0) => tone(t, dur, (x) => f0 * Math.pow(f1 / f0, x / dur), { duty: 0.25, vol, pan, release: 0.02 });
 
-// ---- the tune ---------------------------------------------------------------------
-// One chord per bar, D minor: Dm, Bb, F, C (the last bar is C, which leads back to Dm at the loop).
-const CHORDS = [[38, [62, 65, 69]], [34, [62, 65, 70]], [41, [60, 65, 69]], [36, [60, 64, 67]]];
+// ---- the music ---------------------------------------------------------------------
 const STEP = BEAT / 4;
 const bars = Math.round(DURATION / BAR);
+// harmony, one chord per bar, never quite resolving: Dm(add9), Bbmaj7(#11), Gm6, A7(b9)
+const CHORDS = [[38, [62, 65, 69, 76]], [34, [62, 65, 69, 76]], [31, [58, 62, 64, 70]], [33, [61, 64, 67, 70]]];
 
-function bassNote(t, m, len, vol) {
-  tone(t, len, midi(m), { wave: 'tri', vol: vol * 0.45, release: 0.02 });
-  tone(t, len, midi(m + 12), { wave: 'saw', vol: vol * 0.1, release: 0.02, drive: 1.4 });
+/** a theremin-like voice: one sine that slides between notes, with a slow vibrato that deepens on long notes.
+ * notes: [[startBeat, midi, beats], ...] in beats from t0. Silent between phrases. */
+function theremin(t0, notes, { pan = 0, vol = 0.1, glide = 0.14 } = {}) {
+  const start = t0 + notes[0][0] * BEAT, end = t0 + (notes.at(-1)[0] + notes.at(-1)[2]) * BEAT;
+  const i0 = Math.round(start * SR), n = Math.round((end - start + 0.35) * SR);
+  let ph = 0, f = midi(notes[0][1]);
+  for (let i = 0; i < n; i++) {
+    const t = start + i / SR;
+    let k = 0; while (k < notes.length - 1 && t >= t0 + notes[k + 1][0] * BEAT) k++;
+    const [sb, m, len] = notes[k], ns = t0 + sb * BEAT, ne = ns + len * BEAT;
+    const target = midi(m), age = t - ns;
+    f += (target - f) * Math.min(1, (1 / SR) / glide * 3);                              // the slide
+    const vib = 1 + (0.006 + 0.012 * Math.min(1, age / 0.8)) * Math.sin(2 * Math.PI * 5.3 * t);
+    ph += (f * vib) / SR; if (ph >= 1) ph -= 1;
+    const on = t < ne ? Math.min(1, age / 0.09) : Math.max(0, 1 - (t - ne) / 0.3);
+    const gapNext = k < notes.length - 1 && t0 + notes[k + 1][0] * BEAT > ne + 0.05;         // a rest before the next note: fade, then swell back
+    const env = gapNext || t >= ne ? on : Math.max(on, 0.6);
+    const sgl = Math.sin(2 * Math.PI * ph) + 0.12 * Math.sin(4 * Math.PI * ph);
+    add(i0 + i, sgl * env * vol, pan);
+    add(i0 + i + Math.round(0.31 * SR), sgl * env * vol * 0.22, -pan);                          // a far-off echo on the other side
+  }
 }
-/** a slow, wide pad: three detuned voices per note, soft attack */
+/** the low drone: root and fifth, slightly detuned, breathing slowly; plus an optional dark rub a semitone up */
+function drone(t0, len, root, { vol = 0.2, rub = 0 } = {}) {
+  tone(t0, len, (x) => midi(root) * (1 + 0.002 * Math.sin(x * 1.3)), { wave: 'sine', vol, attack: 0.6, release: 0.6, drive: 1.3 });
+  tone(t0, len, midi(root + 7) * 1.003, { wave: 'tri', vol: vol * 0.28, attack: 0.8, release: 0.6, pan: -0.3 });
+  tone(t0, len, midi(root + 12) * 0.998, { wave: 'tri', vol: vol * 0.22, attack: 0.8, release: 0.6, pan: 0.3 });
+  if (rub) tone(t0, len, midi(root + 13), { wave: 'sine', vol: vol * 0.35 * rub, attack: 1.0, release: 0.6, vib: 0.003 });
+}
+/** a soft pad of the chord, cold and thin */
 function pad(t0, chord, len, vol) {
   chord.forEach((m, k) => {
-    for (const [d, p] of [[1, -0.6], [1.004, 0.6], [0.997, 0]]) tone(t0, len, midi(m - 12) * d, { wave: 'saw', vol: vol * 0.33, attack: 0.35, release: 0.4, pan: p * (k - 1 || 0.5) });
-    tone(t0, len, midi(m), { wave: 'tri', vol: vol * 0.4, attack: 0.5, release: 0.4, vib: 0.004, pan: (k - 1) * 0.5 });
+    tone(t0, len, midi(m) * (k % 2 ? 1.003 : 0.997), { wave: 'tri', vol: vol * 0.3, attack: 0.7, release: 0.6, vib: 0.003, pan: (k - 1.5) * 0.5 });
   });
 }
-const arp = (t, chord, s, vol = 0.05) => { const m = chord[[0, 1, 2, 1, 2, 0, 1, 2][s % 8]] + (s % 16 >= 8 ? 12 : 0);
-  tone(t, STEP * 0.6, midi(m), { wave: 'sine', vol, pan: s % 2 ? 0.5 : -0.5, decay: 0.12, release: 0.05 });
-  tone(t + 0.19, STEP * 0.5, midi(m), { wave: 'sine', vol: vol * 0.35, pan: s % 2 ? -0.5 : 0.5, decay: 0.1, release: 0.05 }); };
-
-/** one bar. drums: 'full' | 'half' | 'tick' | null; bass: 'pulse' | 'held' | null */
-function bar(b, { drums = null, bass = 'pulse', arpVol = 0.05, padVol = 0.11, lead = false, rise = false } = {}) {
-  const t0 = b * BAR, [root, chord] = CHORDS[b % 4];
-  if (padVol) pad(t0, chord, BAR, padVol);
-  for (let s = 0; s < 16; s++) {
-    const t = t0 + s * STEP;
-    if (arpVol) arp(t, chord, s, arpVol);
-    if (bass === 'pulse' && s % 2 === 0) bassNote(t, root, STEP * 1.6, s % 8 === 0 ? 0.95 : 0.7);
-    if (drums === 'full') { if (s % 4 === 0) kick(t, 0.7); if (s % 8 === 4) { snare(t, 0.32); clap(t, 0.16); } hat(t, s % 2 ? 0.035 : 0.07, s % 2 ? 0.35 : -0.3, s % 4 === 2); }
-    if (drums === 'half') { if (s === 0 || s === 10) kick(t, 0.65); if (s === 8) snare(t, 0.34); if (s % 2 === 0) hat(t, 0.05, 0.3); }
-    if (drums === 'tick') { hat(t, s % 4 === 0 ? 0.07 : 0.03, s % 2 ? 0.4 : -0.4); if (s === 0) kick(t, 0.5); }
-  }
-  if (bass === 'held') { tone(t0, BAR * 0.98, midi(root), { wave: 'sine', vol: 0.32, attack: 0.05, release: 0.1, drive: 1.5 }); }
-  if (lead) {
-    // a slow, sad four-note line on top, high and glassy
-    const notes = [[0, chord[2] + 12, 6], [6, chord[1] + 12, 2], [8, chord[0] + 12, 4], [12, chord[1] + 12, 4]];
-    for (const [s, m, len] of notes) { tone(t0 + s * STEP, len * STEP * 0.9, midi(m), { wave: 'tri', vol: 0.07, attack: 0.02, release: 0.15, vib: 0.006, pan: 0.2 }); tone(t0 + s * STEP + 0.26, len * STEP * 0.7, midi(m), { wave: 'tri', vol: 0.025, release: 0.15, pan: -0.4 }); }
-  }
-  if (rise) { noise(t0, BAR, { vol: 0.18, hp: 0.4, swell: true }); tone(t0, BAR, (x) => 110 * Math.pow(4, x / BAR), { wave: 'saw', vol: 0.035, attack: 0.8, release: 0.02 }); for (let s = 8; s < 16; s++) snare(t0 + s * STEP, 0.04 + (s - 8) * 0.02); }
+/** the cold high shimmer: three very high sines that drift in and out */
+function shimmer(t0, len, vol = 0.03) {
+  [86, 93, 100].forEach((m, k) => tone(t0, len, (x) => midi(m) * (1 + 0.003 * Math.sin(x * (2.1 + k))), { wave: 'sine', vol: vol * (k === 2 ? 0.5 : 1), attack: 0.5, release: 0.5, pan: [-0.7, 0.7, 0][k] }));
 }
-const PLAN = [
-  { drums: 'full', arpVol: 0.06, padVol: 0.12 },               // 0 hook: the burst, the title
-  { drums: 'half', arpVol: 0.05, padVol: 0.12 },               // 1 a linked pair
-  { drums: 'half', arpVol: 0.05, padVol: 0.12, lead: true },   // 2   no set direction
-  { drums: 'tick', arpVol: 0.05, padVol: 0.12, rise: true },   // 3   (lead into chapter 2)
-  { drums: 'full', arpVol: 0.06, padVol: 0.12 },               // 4 measure one: the Earth photon reaches its filter
-  { drums: 'full', arpVol: 0.06, padVol: 0.12, lead: true },   // 5   the far one: blocked. opposite
-  { drums: 'half', arpVol: 0.05, padVol: 0.12, rise: true },   // 6   always opposite, however far apart
-  { drums: 'tick', bass: 'held', arpVol: 0.045, padVol: 0.12 },// 7 faster than light? NO.
-  { drums: 'tick', bass: 'held', arpVol: 0.045, padVol: 0.12 },// 8   two lists that look random
-  { drums: 'half', arpVol: 0.05, padVol: 0.12, rise: true },   // 9   compared: always opposite
-  { drums: 'full', arpVol: 0.06, padVol: 0.13, lead: true },   // 10 proven. nobel prize. still no one knows why
-  { drums: 'half', arpVol: 0.05, padVol: 0.12 },               // 11 the question, then back to the start
-];
+/** a glassy pluck with three echoes that move away from it */
+function pluck(t, m, pan, vol = 0.07) {
+  for (let e = 0; e < 4; e++) {
+    const g = vol * Math.pow(0.42, e);
+    tone(t + e * BEAT * 0.75, 0.02, midi(m), { wave: 'sine', vol: g, decay: 0.35, release: 0.4, pan: e % 2 ? -pan : pan });
+    tone(t + e * BEAT * 0.75, 0.02, midi(m + 19), { wave: 'sine', vol: g * 0.25, decay: 0.12, release: 0.2, pan: e % 2 ? -pan : pan });
+  }
+}
+/** the heartbeat: a soft low "lub-dub" */
+const heart = (t, vol = 0.55) => { tone(t, 0.16, (x) => 48 + 40 * Math.exp(-x / 0.03), { wave: 'sine', vol, decay: 0.09, release: 0.03, drive: 1.4 }); tone(t + 0.19, 0.14, (x) => 44 + 30 * Math.exp(-x / 0.03), { wave: 'sine', vol: vol * 0.7, decay: 0.08, release: 0.03, drive: 1.4 }); };
+
 to('mus');
-PLAN.forEach((o, b) => bar(b, o));
+// what each bar plays. heart: beats with a heartbeat (per bar); voices: theremin phrases; plucks: how many
+const PLAN = [
+  { heart: [0, 2], shimmer: 1, voiceA: [[0.5, 69, 1.5], [2, 70, 1], [3, 69, 1]], pad: 0.1 },               // 0 hook
+  { heart: [0], plucks: 3, voiceB: [[0, 74, 1.5], [1.5, 73, 0.5], [2, 74, 2]], pad: 0.1 },                   // 1 a linked pair
+  { heart: [0], plucks: 3, shimmer: 1, voiceA: [[0, 67, 1.5], [1.5, 69, 2.5]], pad: 0.1 },                   // 2   no set direction
+  { heart: [0, 2], plucks: 2, voiceB: [[0, 70, 2], [2, 69, 1], [3, 68, 1]], rub: 0.8, pad: 0.1 },            // 3   (into chapter 2)
+  { heart: [0, 1, 2, 3], shimmer: 1, voiceA: [[0, 74, 2.5], [2.5, 76, 1.5]], rub: 0.6, pad: 0.09 },          // 4 measure one: tense, faster pulse
+  { heart: [0, 2], shimmer: 1, voiceA: [[0, 77, 1.5], [1.5, 76, 0.5], [2, 74, 2]], voiceB: [[0, 62, 1.5], [1.5, 61, 0.5], [2, 62, 2]], pad: 0.1 },   // 5   both at once: high and low, opposite
+  { heart: [0], plucks: 3, voiceB: [[0, 69, 2], [2, 70, 2]], pad: 0.1 },                                     // 6   always opposite
+  { heart: [0], plucks: 2, shimmer: 1, rub: 1, pad: 0.08 },                                                  // 7 faster than light? no
+  { heart: [0, 2], plucks: 4, voiceA: [[1, 74, 1], [2, 73, 2]], pad: 0.09 },                                 // 8   the two lists
+  { heart: [0, 2], plucks: 2, shimmer: 1, voiceB: [[0, 76, 2], [2, 74, 2]], pad: 0.1 },                      // 9   compared
+  { heart: [0, 2], shimmer: 1, voiceA: [[0, 81, 2], [2, 82, 2]], voiceB: [[0.5, 69, 1.5], [2, 70, 2]], pad: 0.11 },   // 10 proven. still no one knows why
+  { heart: [0], plucks: 2, voiceA: [[0, 74, 2.5], [2.5, 73, 1.5]], rub: 0.5, pad: 0.1 },                    // 11 the question, back to the start
+];
+let pseed = 7; const prnd = () => { pseed = (pseed * 16807) % 2147483647; return pseed / 2147483647; };
+PLAN.forEach((o, b) => {
+  const t0 = b * BAR, [root, chord] = CHORDS[b % 4];
+  drone(t0, BAR, root, { vol: 0.2, rub: o.rub ?? 0 });
+  if (o.pad) pad(t0, chord, BAR, o.pad);
+  if (o.shimmer) shimmer(t0, BAR);
+  for (const beat of o.heart ?? []) heart(t0 + beat * BEAT, b === 4 ? 0.5 : 0.55);
+  for (let k = 0; k < (o.plucks ?? 0); k++) { const s = Math.floor(prnd() * 14) + 1; pluck(t0 + s * STEP, chord[Math.floor(prnd() * chord.length)] + 12, prnd() < 0.5 ? -0.6 : 0.6); }
+  if (o.voiceA) theremin(t0, o.voiceA, { pan: -0.45, vol: 0.1 });
+  if (o.voiceB) theremin(t0, o.voiceB, { pan: 0.45, vol: 0.1 });
+});
+
+// balance: lift quiet bars so nothing gets lost on a phone (as in the Voyager notes)
+{ const barN = Math.round(BAR * SR), lv = [];
+  const rms = (a, b2) => { let s = 0; for (let i = a; i < b2; i++) s += L[i] * L[i] + R[i] * R[i]; return Math.sqrt(s / (2 * (b2 - a))); };
+  for (let b = 0; b < bars; b++) lv.push(rms(b * barN, Math.min(N, (b + 1) * barN)));
+  const top = Math.max(...lv), gain = lv.map((x) => Math.min(2.5, (top * 0.9) / x)), rampN = Math.round(0.25 * SR);
+  for (let i = 0; i < N; i++) { const b = Math.min(bars - 1, Math.floor(i / barN)), into = i - b * barN, prev = gain[(b + bars - 1) % bars];
+    const g = into < rampN ? prev + (gain[b] - prev) * (into / rampN) : gain[b]; L[i] *= g; R[i] *= g; } }
+
 
 // ---- sound effects (their own bus, so an effects-only copy can be made) ------------------------------
 to('fx');
 const D5 = 74, A5 = 81, F5 = 77;
 // the birth flash at the very start (and, run backwards, the rush back together at the loop)
-impact(0, 0.8);
+impact(0, 0.55);
 noise(T.rejoin, DURATION - T.rejoin, { vol: 0.2, hp: 0.45, swell: true });
 tone(T.rejoin, DURATION - T.rejoin, (x) => 200 * Math.pow(6, x / (DURATION - T.rejoin)), { wave: 'saw', vol: 0.05, attack: 0.2, release: 0.01 });
 // the two photons streaking apart: a falling and a rising whoosh, left and right
@@ -147,7 +185,7 @@ noise(0.02, 1.2, { vol: 0.14, hp: 0.55, decay: 0.45, attack: 0.03 });
 // title words
 CUES.titleWords.forEach((t, i) => { tone(t, 0.1, (x) => 90 + 200 * Math.exp(-x / 0.03), { wave: 'tri', vol: 0.24, decay: 0.05 }); if (i === 1) clap(t, 0.2); });
 // chapters: a big hit and a little rising flourish in key
-CUES.chapters.forEach((t) => { impact(t, 0.65); [0, 3, 7, 12].forEach((d, j) => tone(t + j * 0.05, 0.06, midi(D5 + d), { duty: 0.25, vol: 0.08, pan: -0.3 })); });
+CUES.chapters.forEach((t) => { impact(t, 0.35); [0, 3, 7, 12].forEach((d, j) => tone(t + j * 0.05, 0.06, midi(D5 + d), { duty: 0.25, vol: 0.08, pan: -0.3 })); });
 // labels, tags, fact boxes, tracker ticks
 CUES.labels.forEach((t, i) => blip(t, [D5, F5, A5, 86][i % 4], 0.07, i % 2 ? 0.45 : -0.45));
 CUES.facts.forEach((t) => { tone(t, 0.3, midi(A5), { wave: 'tri', vol: 0.12, decay: 0.18 }); tone(t + 0.08, 0.4, midi(86), { wave: 'tri', vol: 0.12, decay: 0.22 }); });
@@ -199,6 +237,6 @@ const MUS = Number(process.env.MUS ?? 1.0), FX = Number(process.env.FX ?? 0.9);
 const mix = [0, 1].map((c) => { const x = new Float32Array(N); for (let i = 0; i < N; i++) x[i] = BUS.mus[c][i] * MUS + BUS.fx[c][i] * FX; return x; });
 const fxOnly = [0, 1].map((c) => Float32Array.from(BUS.fx[c]));
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../out');
-write(path.join(dir, 'music.wav'), finish(mix, Number(process.env.GAIN ?? 1.6), Number(process.env.PEAK ?? 0.7)));
+write(path.join(dir, 'music.wav'), finish(mix, Number(process.env.GAIN ?? 1.6), Number(process.env.PEAK ?? 0.85)));
 write(path.join(dir, 'fx.wav'), finish(fxOnly, 1.2, Number(process.env.FXPEAK ?? 0.5)));
 console.log('wrote out/music.wav and out/fx.wav', `(${DURATION} s)`);

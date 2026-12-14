@@ -73,7 +73,7 @@ counter), `sh tools/frames.sh name start step count` (frames side by side).
 | `src/materials.js`, `src/pixelpass.js` | The pixel-art look (four tones, dithering, outlines, glow). |
 | `src/hud.js`, `src/pixfont.js` | Everything drawn on top: titles, banners, labels, fact boxes, lists, tracker, prompt. |
 | `src/sheets.js` | Model sheets (fixed states) used for the style stills. |
-| `tools/music.js` | The soundtrack: D minor, 115.2 BPM, 12 bars = 25 s so it loops. |
+| `tools/music.js` | The soundtrack, eerie on purpose ("spooky action at a distance"): a low drone, a soft heartbeat, a cold shimmer, echoing glassy plucks and two theremin-like voices answering left and right. D minor, 115.2 BPM, 12 bars = 25 s so it loops. Also an effects-only copy. |
 | `tools/render.js`, `tools/check.js` | Rendering and the checks before sending. |
 
 Font: Press Start 2P (SIL Open Font License, see `assets/`).
