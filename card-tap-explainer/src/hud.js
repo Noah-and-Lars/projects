@@ -2,7 +2,8 @@
 // top bar (speed, speed meter, zoom counter), title, chapter banners, labels, fact boxes,
 // stamped words, the tracker along the bottom and the comment prompt.
 // Words stay out of the right ~12% (Instagram's buttons) and the bottom ~18% (the caption).
-import { W, H, T, TITLE, BANNERS, LABELS, FACTS, POPS, CHAIN, CHAIN_OUT, HITS, PROMPT, ZOOMS, MAPSPOTS, speedTag, speedAt } from './timeline.js';
+import { W, H, T, TITLE, BANNERS, LABELS, FACTS, POPS, CHAIN, CHAIN_OUT, HITS, PROMPT, ZOOMS, CODE, GAUGE, WATCH, speedTag } from './timeline.js';
+import { heightAt, powerAt } from './shots.js';
 const CX = 495;              // the middle of the safe area (0 .. 950)
 import { C, clamp01, outBack, hash, text, textW, loud, plate, line } from './pixfont.js';
 
@@ -43,8 +44,8 @@ function title(ctx, t) {
   const lift = t > TITLE.out ? -1100 * (((t - TITLE.out) / 0.25) ** 2) : 0;
   let y = 200 + lift;
   for (const ln of TITLE.lines) {
-    const base = Math.min(ln.kind === 'plate' ? 10 : ln.kind === 'sub' ? 4 : 9, Math.floor(860 / (ln.text.length * 8)));
-    const hgt = ln.kind === 'plate' ? 150 : ln.kind === 'sub' ? 70 : base * 8 + 26;
+    const base = Math.min(ln.kind === 'plate' ? 10 : ln.kind === 'sub' || ln.kind === 'hook' ? 6 : 9, Math.floor(860 / (ln.text.length * 8)));
+    const hgt = ln.kind === 'plate' ? 150 : ln.kind === 'sub' ? 70 : ln.kind === 'hook' ? 110 : base * 8 + 26;
     const age = t - ln.t;
     if (age >= 0) {
       const s = base + (ln.kind === 'sub' ? 0 : age < 0.034 ? 3 : age < 0.067 ? 1 : 0);      // slams in big, then settles
@@ -54,6 +55,14 @@ function title(ctx, t) {
         ctx.save(); ctx.translate(CX, y + 60); ctx.rotate(-0.03); ctx.translate(-CX, -(y + 60));
         plate(ctx, x - 30, y + dy + 6, w + 60, 8 * s + 44, first ? C.white : C.pink, { border: 6, shadow: 12, shadowColor: C.dark });
         text(ctx, ln.text, x, y + dy + 28, s, first ? C.dark : C.white, first ? null : C.pinkDark);
+        ctx.restore();
+      } else if (ln.kind === 'hook') {
+        // the hook line: big, yellow, dropping in with a bounce
+        const drop = (1 - outBack(age / 0.18)) * -120, hs = Math.min(6, Math.floor(820 / (ln.text.length * 8)));
+        const hw = textW(ln.text, hs), hx = Math.round(CX - hw / 2), hy = Math.round(y + 8 + drop);
+        ctx.save(); ctx.translate(CX, hy + 40); ctx.rotate(0.025); ctx.translate(-CX, -(hy + 40));
+        plate(ctx, hx - 28, hy, hw + 56, 8 * hs + 40, age < 0.05 ? C.white : C.yellow, { border: 6, shadow: 10, stroke: C.dark });
+        text(ctx, ln.text, hx, hy + 20, hs, C.dark);
         ctx.restore();
       } else if (ln.kind === 'sub') {
         const drop = (1 - outBack(age / 0.16)) * 50;
@@ -163,33 +172,52 @@ function pops(ctx, t) {
   }
 }
 
-// ---- top bar: speed tag, speed meter, zoom counter ----
-const fmtZoom = (z) => { z = Math.max(1, z); const d = Math.pow(10, Math.max(0, Math.floor(Math.log10(z)) - 1)); return 'X' + (Math.round(z / d) * d).toLocaleString('en-US'); };
-function topBar(ctx, t, state) {
-  const y = 100, h = 48;
-  const tag = speedTag(t), speed = speedAt(t);
-  plate(ctx, 20, y, 48, h, C.pink, { shadow: 4 });
-  ctx.fillStyle = C.white;
-  for (const dx of [0, 14]) { ctx.beginPath(); ctx.moveTo(32 + dx, y + 12); ctx.lineTo(44 + dx, y + 24); ctx.lineTo(32 + dx, y + 36); ctx.fill(); }
-  const fill = tag.mode === 'real' ? C.panel : tag.mode === 'slowing' ? C.cyan : C.yellow;
-  plate(ctx, 64, y, 300, h, fill, { shadow: 4 });
-  text(ctx, tag.text, 78, y + 12, 3, tag.mode === 'real' ? C.white : C.dark);
-  // meter: 1 bar = slow motion, 4 = real speed
-  plate(ctx, 372, y, 176, h, C.ink, { shadow: 4 });
-  const full = Math.round(1 + 3 * speed);
-  for (let i = 0; i < 4; i++) {
-    ctx.fillStyle = C.panel; ctx.fillRect(382 + i * 40, y + 12, 32, h - 24);
-    if (i >= full) continue;
-    ctx.fillStyle = i < 2 ? C.cyan : C.yellow;
-    ctx.fillRect(382 + i * 40, y + 12, 32, h - 24);
+// ---- top corner: is this real speed or slowed down? ----
+function speedBadge(ctx, t) {
+  const tag = speedTag(t);
+  if (!tag) return;
+  const y = 100, h = 48, w = textW(tag.text, 3) + 92;
+  plate(ctx, 20, y, 48, h, tag.mode === 'real' ? C.green : C.cyan, { shadow: 4 });
+  ctx.fillStyle = C.dark;
+  if (tag.mode === 'real') { ctx.beginPath(); ctx.moveTo(36, y + 12); ctx.lineTo(54, y + 24); ctx.lineTo(36, y + 36); ctx.fill(); }
+  else { ctx.fillRect(34, y + 13, 7, 22); ctx.fillRect(47, y + 13, 7, 22); }
+  plate(ctx, 64, y, w - 44, h, C.ink, { shadow: 4 });
+  text(ctx, tag.text, 80, y + 12, 3, tag.mode === 'real' ? C.white : C.cyan);
+}
+
+// ---- chapter 2 gauges: how far the card is from the reader, how much power its chip gets ----
+function gauges(ctx, t) {
+  if (t < GAUGE.t0 || t >= GAUGE.t1) return;
+  const age = t - GAUGE.t0, slide = Math.round((1 - outBack(age / 0.2)) * -500);
+  const h = heightAt(t), p = powerAt(h), x = 30 + slide, y = 300, w = 400;
+  plate(ctx, x, y, w, 176, C.ink, { border: 4, shadow: 6, stroke: C.white });
+  text(ctx, 'GAP', x + 20, y + 22, 3, C.grey);
+  const cm = (h / 10).toFixed(h < 100 ? 1 : 0) + ' CM';
+  text(ctx, cm, x + w - 20 - textW(cm, 4), y + 16, 4, h < 50 ? C.green : C.orange);
+  text(ctx, 'CHIP POWER', x + 20, y + 84, 2, C.grey);
+  for (let i = 0; i < 10; i++) {
+    const on = p * 10 > i + 0.5;
+    ctx.fillStyle = C.panel; ctx.fillRect(x + 20 + i * 36, y + 112, 30, 40);
+    if (on) { ctx.fillStyle = i < 3 ? C.orange : i < 7 ? C.yellow : C.green; ctx.fillRect(x + 20 + i * 36, y + 112, 30, 40); }
   }
-  // how far we have zoomed in, compared with the opening shot
-  const zoom = 300 / Math.max(1e-9, state.camDist ?? 300);
-  plate(ctx, 556, y, 96, h, C.panel, { shadow: 4 });
-  text(ctx, 'ZOOM', 568, y + 17, 2, C.white);
-  plate(ctx, 648, y, 292, h, C.lcd, { shadow: 4 });
-  const z = fmtZoom(zoom), col = zoom > 1000 ? C.pink : zoom > 3 ? C.cyan : C.yellow;
-  text(ctx, z, 928 - textW(z, 3), y + 12, 3, col);
+}
+
+// ---- chapter 4 stopwatch: the real time the trip takes ----
+function watch(ctx, t) {
+  if (t < WATCH.t0 || t >= WATCH.t1) return;
+  const age = t - WATCH.t0, slide = Math.round((1 - outBack(age / 0.2)) * -500);
+  const s = WATCH.reads * clamp01((t - WATCH.go) / (WATCH.stop - WATCH.go));
+  const x = 30 + slide, y = 300;
+  plate(ctx, x, y, 330, 120, C.ink, { border: 4, shadow: 6, stroke: C.white });
+  text(ctx, 'REAL TIME', x + 20, y + 18, 2, C.grey);
+  const str = s.toFixed(2) + ' S';
+  text(ctx, str, x + 20, y + 52, 6, t >= WATCH.stop ? C.green : C.white);
+}
+
+// ---- the one-time code panel ----
+function codes(ctx, t) {
+  if (t < CODE.t0 || t >= CODE.t1) return;
+  codePanel(ctx, t - CODE.t0);
 }
 
 // ---- the tracker along the bottom: SPIN > READ > FLY > BITS ----
@@ -295,11 +323,15 @@ export function drawHud(ctx, t, state, opts = {}) {
   labels(ctx, t, state);
   zoomBox(ctx, t, state);
   chain(ctx, t);
+  gauges(ctx, t);
+  watch(ctx, t);
+  codes(ctx, t);
   facts(ctx, t);
   pops(ctx, t);
   prompt(ctx, t);
   title(ctx, t);
   banner(ctx, t);
+  speedBadge(ctx, t);
   if (opts.watermark) text(ctx, opts.watermark, W - 30 - textW(opts.watermark, 2), 60, 2, '#6a7080');
 }
 

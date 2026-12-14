@@ -16,7 +16,7 @@ function target(withDepthTexture) {
 
 const FRAG = /* glsl */ `
 uniform sampler2D tCF, tNF, tDF, tCI, tNI, tDI, tNS, tDS;
-uniform vec2 uPx; uniform float uXray, uNear, uFar, uNV, uTime; uniform vec3 uOutline, uTint;
+uniform vec2 uPx; uniform float uXray, uNear, uFar, uNV, uTime, uBehind; uniform vec3 uOutline, uTint, uBack;
 float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 varying vec2 vUv;
 float bayer2(vec2 a){ a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
@@ -57,6 +57,7 @@ void main(){
   float b = bayer4(px);
   float check = mod(px.x + px.y, 2.0);
   vec3 col; float emis; vec3 g;
+  float emisOff = 0.0;
   if (uXray > 0.0 && b < uXray) {
     // cover off: insides in full colour, cover as a pale tint with a bright outline
     vec4 ci = texture2D(tCI, vUv);
@@ -66,9 +67,11 @@ void main(){
     vec4 ns = texture2D(tNS, vUv);
     float inShell = step(0.002, ns.a);
     vec2 es = edge(tNS, tDS, vUv);
+    // looking INTO the card, not through it: whatever is behind the card is hidden by pale plastic
+    if (inShell > 0.5 && uBehind > 0.0 && lin(texture2D(tDI, vUv).x) > lin(texture2D(tDS, vUv).x) + uBehind) { col = uBack * (0.97 + 0.05 * check); emisOff = 1.0; }
     if (inShell > 0.5) col = mix(col, uTint, 0.07 + 0.06 * check);
     if (es.x > 0.5 || (es.y > 0.5 && inShell > 0.5)) col = uTint;
-    emis = ci.a;
+    emis = emisOff > 0.5 ? 0.0 : ci.a;
     g = glow(tCI, vUv);
   } else {
     vec4 cf = texture2D(tCF, vUv);
@@ -106,7 +109,7 @@ export function createPixelPass(renderer) {
       tNS: { value: rt.NS.texture }, tDS: { value: rt.NS.depthTexture },
       uPx: { value: new THREE.Vector2(1 / LOW_W, 1 / LOW_H) },
       uXray: { value: 0 }, uNear: { value: 1 }, uFar: { value: 1000 }, uNV: { value: 0 }, uTime: { value: 0 },
-      uOutline: { value: new THREE.Color(PAL.outline) }, uTint: { value: new THREE.Color(0xbdf4ff) },
+      uOutline: { value: new THREE.Color(PAL.outline) }, uTint: { value: new THREE.Color(0xbdf4ff) }, uBehind: { value: 0.8 }, uBack: { value: new THREE.Color(0xd6e4f2) },
     },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: FRAG,

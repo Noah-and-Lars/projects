@@ -7,7 +7,7 @@ import { PAL, partMaterial, surfaceMaterial } from './materials.js';
 import { TAU, Kit, rng, bx, blk, cy, pipeGeo } from './geo.js';
 
 export const ROUTE_AT = [40000, 0, 0];
-export const SPOTS = { shop: [300, 0, 2300], net: [-700, 0, -100], bank: [500, 0, -2700] };
+export const SPOTS = { shop: [300, 0, 1900], net: [-700, 0, -100], bank: [500, 0, -2200] };
 
 export function buildRoute() {
   const group = new THREE.Group(); group.position.set(...ROUTE_AT);
@@ -18,7 +18,7 @@ export function buildRoute() {
   const road = (a, b) => { const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz);
     k.add(PAL.road, bx(len + 300, 12, 300, (a[0] + b[0]) / 2, 6, (a[2] + b[2]) / 2, [0, -Math.atan2(dz, dx), 0]));
     for (let i = -len / 2 + 200; i < len / 2 - 200; i += 300) k.add(PAL.white, bx(140, 4, 18, (a[0] + b[0]) / 2 + Math.cos(Math.atan2(dz, dx)) * i, 13, (a[2] + b[2]) / 2 + Math.sin(Math.atan2(dz, dx)) * i, [0, -Math.atan2(dz, dx), 0])); };
-  road([-5500, 0, 1300], [5500, 0, 1300]);
+  road([-5500, 0, 1000], [5500, 0, 1000]);
   road([1500, 0, 5500], [1500, 0, -5500]);
   road([-5500, 0, -1500], [1500, 0, -1500]);
 
@@ -51,9 +51,9 @@ export function buildRoute() {
   // trees round the edge
   { const r = rng(21);
     for (let i = 0; i < 40; i++) { const a = r() * TAU, d = 3000 + r() * 2500, x = Math.cos(a) * d, z = Math.sin(a) * d;
-      if (Math.abs(z - 1300) < 400 || Math.abs(z + 1500) < 400 || Math.abs(x - 1500) < 400) continue;
+      if (Math.abs(z - 1000) < 400 || Math.abs(z + 1500) < 400 || Math.abs(x - 1500) < 400) continue;
       k.add(PAL.woodDark, cy(30, 30, 200, x, 100, z, 'y', 6)); k.add(i % 3 ? PAL.plant : PAL.plantDark, new THREE.ConeGeometry(200 + r() * 80, 500 + r() * 200, 7).translate(x, 450, z)); }
-    for (const [x, z] of [[-1700, 2200], [800, 700], [-1900, -500], [-600, -2600], [2600, -400], [2500, 2800], [-1300, 700]]) {
+    for (const [x, z] of [[-1700, 2200], [900, 400], [-1900, -500], [-700, -2300], [2600, -400], [2500, 2800], [-1300, 600]]) {
       k.add(PAL.woodDark, cy(30, 30, 200, x, 100, z, 'y', 6)); k.add(PAL.plantDark, new THREE.ConeGeometry(220, 560, 7).translate(x, 460, z)); } }
 
   // ---- the line the payment travels along: shop -> network -> bank, in arcs over the roofs ----

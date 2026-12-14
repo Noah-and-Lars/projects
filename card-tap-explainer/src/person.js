@@ -41,6 +41,18 @@ export function buildPerson(kind, opts = {}) {
   put(body, box(0.44, 0.44, 0.42, L.skin), 0, 1.76, 0);
   if (L.collar) { put(body, box(0.3, 0.12, 0.04, L.collar), 0, 1.46, 0.18); put(body, box(0.05, 0.62, 0.04, PAL.coatDark), 0, 1.15, 0.185); }
   if (L.apron) { put(body, box(0.5, 0.86, 0.04, L.apron), 0, 1.02, 0.2); put(body, box(0.06, 0.3, 0.03, L.apron), -0.18, 1.4, 0.2); put(body, box(0.06, 0.3, 0.03, L.apron), 0.18, 1.4, 0.2); }
+  // a plain blocky face: block eyes with a small glint, chunky brows, a mouth line (raised a little off the head)
+  const eyeC = 0x1a1418;
+  for (const sx of [-1, 1]) {
+    put(body, box(0.07, 0.075, 0.02, eyeC), sx * 0.1, 1.79, 0.22);
+    put(body, box(0.024, 0.024, 0.01, PAL.white), sx * 0.1 + 0.017, 1.808, 0.235);
+    put(body, box(0.115, 0.032, 0.026, L.hair), sx * 0.1, 1.865, 0.223);
+  }
+  const mouth = put(body, box(0.1, 0.022, 0.016, eyeC), 0, 1.68, 0.218);
+  const smile = new THREE.Group(); body.add(smile);
+  put(smile, box(0.09, 0.024, 0.016, eyeC), 0, 1.668, 0.218);
+  for (const sx of [-1, 1]) put(smile, box(0.026, 0.024, 0.016, eyeC), sx * 0.056, 1.688, 0.218);
+  smile.visible = false;
   if (L.top === 'cap') {
     put(body, box(0.48, 0.14, 0.46, PAL.apron), 0, 2.02, 0);
     put(body, box(0.44, 0.05, 0.2, PAL.apron), 0, 1.97, 0.3);
@@ -62,6 +74,7 @@ export function buildPerson(kind, opts = {}) {
     arms[side] = { upper, fore, hand, handHold, shoulder: new THREE.Vector3(side * 0.42 * S, 1.5 * S, 0) };
   }
   const p = { group: g, body, legL, legR, arms };
+  p.setSmile = (on) => { smile.visible = !!on; mouth.visible = !on; };
   const v = new THREE.Vector3(), w = new THREE.Vector3(), e = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), q = new THREE.Quaternion(), m4 = new THREE.Matrix4();
   const aim = (obj, a, b) => { obj.position.copy(a); q.setFromUnitVectors(DOWN, v.copy(b).sub(a).normalize()); obj.quaternion.copy(q); };
 

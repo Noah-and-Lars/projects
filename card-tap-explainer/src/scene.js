@@ -66,7 +66,8 @@ export function buildScene() {
       if (c.wob) q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(c.wob[0], c.wob[1], c.wob[2])));
       card.group.position.copy(p); card.group.quaternion.copy(q);
     } else if (c.pos) {
-      card.group.position.set(...c.pos); card.group.rotation.set(...(c.rot ?? [0, 0, 0]));
+      card.group.position.set(...c.pos);
+      if (c.quat) card.group.quaternion.set(...c.quat); else card.group.rotation.set(...(c.rot ?? [0, 0, 0]));
     }
     card.group.updateMatrixWorld(true);
     const see = c.see ?? 0;
@@ -74,14 +75,15 @@ export function buildScene() {
 
     // ---- people ----
     const cu = st.customer ?? {};
-    customer.pose({ x: cu.x ?? CAFE.customer[0], z: cu.z ?? CAFE.customer[2], ry: cu.ry ?? Math.PI, walk: cu.walk ?? null, visible: (cu.visible ?? true) && !town, lean: cu.lean ?? 0.08 });
+    customer.pose({ x: cu.x ?? CAFE.customer[0], z: cu.z ?? CAFE.customer[2], ry: cu.ry ?? Math.PI, walk: cu.walk ?? null, visible: (cu.visible ?? true) && !town, lean: cu.lean ?? 0.03 });
     if (st.hold && card.group.visible) {
       const wrist = customer.toLocal(card.group.localToWorld(new THREE.Vector3(GRIP, 0, 0)));
       const hq = customer.qToLocal(card.group.getWorldQuaternion(new THREE.Quaternion()));
-      customer.pose({ x: cu.x ?? CAFE.customer[0], z: cu.z ?? CAFE.customer[2], ry: cu.ry ?? Math.PI, visible: (cu.visible ?? true) && !town, lean: cu.lean ?? 0.08, right: { wrist, handQ: hq, hold: true, pole: [-0.35, -1, -0.1] } });
+      customer.pose({ x: cu.x ?? CAFE.customer[0], z: cu.z ?? CAFE.customer[2], ry: cu.ry ?? Math.PI, visible: (cu.visible ?? true) && !town, lean: cu.lean ?? 0.03, right: { wrist, handQ: hq, hold: true, pole: [-0.35, -1, -0.1] } });
     }
     const ba = st.barista ?? {};
     barista.pose({ x: ba.x ?? CAFE.barista[0], z: ba.z ?? CAFE.barista[2], ry: ba.ry ?? 0, visible: (ba.visible ?? true) && !town });
+    barista.setSmile(ba.smile); customer.setSmile(cu.smile);
 
     // ---- the code leaving the chip ----
     const chipW = card.group.localToWorld(card.chipAt.clone());
@@ -96,14 +98,14 @@ export function buildScene() {
     const cm = st.cam;
     camera.fov = cm.fov ?? 40; camera.near = cm.near ?? 20; camera.far = cm.far ?? 20000;
     camera.position.set(...cm.pos);
-    camera.up.set(Math.sin(cm.roll ?? 0), Math.cos(cm.roll ?? 0), 0);
+    if (cm.up) camera.up.set(...cm.up); else camera.up.set(Math.sin(cm.roll ?? 0), Math.cos(cm.roll ?? 0), 0);
     camera.lookAt(...cm.look);
     camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 
     const CL = (x, y, z) => P(card.group.localToWorld(v.set(x, y, z)));
     const RL = (x, y, z) => P(reader.toWorld(x, y, z));
     const anchors = {
-      card: CL(0, 0, 0), chip: CL(CHIP.x, 0.4, CHIP.z), coil: CL(CARD.W / 2 - 3.6, 0, 6), coilCorner: CL(CARD.W / 2 - 3.6, 0, CARD.H / 2 - 3.6),
+      card: CL(0, 0, 0), chip: CL(CHIP.x, 0.4, CHIP.z), coil: CL(CARD.W / 2 - 3.6, 0, 6), coilCorner: CL(CARD.W / 2 - 3.6, 0, CARD.H / 2 - 3.6), coilEnd: CL(-CARD.W / 2 + 3.2, 0, -CARD.H / 2 + 15.2),
       screen: RL(0, RD.face + 2, (RD.screen.z0 + RD.screen.z1) / 2), lights: RL(0, RD.face + 2, RD.screen.z0 - 7), keys: RL(0, RD.face + 3, 40),
       reader: RL(0, 0, 0), fieldTop: RL(FIELD_AT[0], FIELD_AT[1] + 40, FIELD_AT[2]),
       shop: P(route.group.localToWorld(v.set(...route.top.shop))), net: P(route.group.localToWorld(v.set(...route.top.net))), bank: P(route.group.localToWorld(v.set(...route.top.bank))),
