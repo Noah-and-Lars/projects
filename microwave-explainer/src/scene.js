@@ -73,6 +73,7 @@ export function buildScene() {
    *   meal: { on: 'plate' | 'free', pos, ry, frost, heat, steam } or null
    *   arm: { pos, ry } or null
    *   wave: { from, to, phase, amp }   centimetres along WAVE_PATH
+   *   guideSee: 0..1 how see-through the tunnel's walls are
    *   magnetron: 0/1 glowing,   power: phase of the sparks on the wires (leave out for none),   shake: camera shake
    *   spots: 0..1 hot and cold spots in the box
    *   micro: { phase, heat, on },   mesh: { phase }
@@ -87,6 +88,7 @@ export function buildScene() {
     O.glass.position.y = st.plateLift ?? 0;
     O.fanBlades.rotation.z = st.fan ?? 0;
     O.setLamp(st.lamp ?? 0);
+    O.setGuideSee(st.guideSee ?? 0);
     O.setDisplay(st.display ?? '12:00');
     const ghost = st.ghost ?? [];
     for (const name of Object.keys(O.parts)) O.setGhost(name, ghost.includes(name));

@@ -93,7 +93,9 @@ export function stateAt(t) {
   // ---- what is see-through ----
   if (t >= T.slowing + 0.3 && t < T.outro + 1.2) {
     st.ghost = [...INSIDE];
-    if (t < T.ch1 || (t >= T.waves && t < T.ch2) || (t >= T.ch2 + 1 && t < T.screen) || t >= T.ch3) st.ghost.push('guide');
+    // the tunnel's walls fade to see-through (its frame stays) whenever the waves inside it need to be seen
+    st.guideSee = t < T.ch1 ? smooth(ramp(t, T.slowing + 0.5, T.inside + 0.3)) : t < T.waves ? 0 : t < T.ch2 ? smooth(ramp(t, T.waves, T.waves + 0.4))
+      : t < T.screen ? smooth(ramp(t, T.ch2 + 1, T.ch2 + 1.5)) : t < T.outro ? 1 : 1 - smooth(ramp(t, T.outro + 0.2, T.outro + 1));
     if (t < T.ch1 || t >= T.bounce) st.ghost.push('door');
     st.xray = t < T.ch1 ? smooth(ramp(t, T.slowing + 0.3, T.inside + 0.1)) : t >= T.outro ? 1 - smooth(ramp(t, T.outro + 0.2, T.outro + 1.2)) : 1;
   }

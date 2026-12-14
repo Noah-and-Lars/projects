@@ -6,7 +6,7 @@
 //   case   the steel wrap, the back and the frame round the door opening
 //   panel  the control panel with the display and buttons
 //   cavOut the roof and right-hand wall of the cooking box
-//   guide  the metal tunnel (waveguide) on top
+//   guide  the metal tunnel (waveguide) on top (normally faded with setGuideSee instead)
 //   door   the door
 //   board  the circuit board behind the panel
 //   cavFloor the floor of the cooking box
@@ -249,7 +249,12 @@ export function buildMicrowave() {
     k.add(PAL.steelMid, blk(x0, x0 + 0.3, y0, y1, z0, z1));
     k.add(PAL.steelMid, blk(x1 - 0.3, x1, y0, y1, z0, z1));
     for (const x of [1, 10]) k.add(PAL.steelDark, blk(x, x + 0.7, y0 - 0.1, y1 + 0.1, z0 - 0.2, z1 + 0.2));
-    k.build(g);
+    M.guide = Object.values(k.build(g));
+    // a frame along its edges that stays solid, so the tunnel is still plainly there when its walls turn see-through
+    const e = new Kit(), w = 0.45;
+    for (const y of [y0, y1 - w]) for (const z of [z0, z1 - w]) e.add(PAL.steelDark, blk(x0, x1, y, y + w, z, z + w));
+    for (const x of [x0, x1 - w]) { for (const z of [z0, z1 - w]) e.add(PAL.steelDark, blk(x, x + w, y0, y1, z, z + w)); for (const y of [y0, y1 - w]) e.add(PAL.steelDark, blk(x, x + w, y, y + w, z0, z1)); }
+    e.build(g);
   }
 
   /** Make a part see-through (it moves into the `shell` group, which pixelpass.js draws as an outline). */
@@ -265,5 +270,7 @@ export function buildMicrowave() {
     M.lampWin.uniforms.uEmissive.value = on > 0.5 ? 0.9 : 0; M.lampWin.uniforms.uColor.value.set(on > 0.5 ? PAL.lamp : PAL.cavityDim);
   }
   setLamp(0);
-  return { root, shell, parts, door, turntable, glass, fanBlades, M, setDisplay, setGhost, setLamp };
+  /** How see-through the tunnel's walls are: 0 = solid metal, 1 = mostly open (its edge frame stays). */
+  const setGuideSee = (see) => { for (const m of M.guide) m.uniforms.uAlpha.value = 1 - 0.68 * see; };
+  return { root, shell, parts, door, turntable, glass, fanBlades, M, setDisplay, setGhost, setLamp, setGuideSee };
 }

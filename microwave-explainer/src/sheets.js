@@ -8,7 +8,7 @@ import { WAVE_LEN } from './scene.js';
 const M = (x, y, z) => [MICRO_AT[0] + x, MICRO_AT[1] + y, MICRO_AT[2] + z];
 const S = (x, y, z) => [MESH_AT[0] + x, MESH_AT[1] + y, MESH_AT[2] + z];
 const frozen = { on: 'plate', frost: 1 };
-const INSIDE = ['case', 'panel', 'board', 'cavOut', 'guide'];
+const INSIDE = ['case', 'panel', 'board', 'cavOut'];
 
 export const SHEETS = [
   { name: '01-kitchen', caption: 'THE KITCHEN (OPENING SHOT)', cam: { pos: [36, 44, 190], look: [0, 17, 0], fov: 40 }, display: '12:00' },
@@ -22,7 +22,7 @@ export const SHEETS = [
   { name: '08-transformer', caption: 'TRANSFORMER, CAPACITOR, FAN', cam: { pos: [78, 34, 30], look: [18, 9, -2], fov: 34 }, lamp: 1, ghost: INSIDE, meal: frozen },
   { name: '09-tunnel', caption: 'THE METAL TUNNEL INTO THE BOX', cam: { pos: [44, 70, 62], look: [3, 22, -2], fov: 36 }, lamp: 1, ghost: ['case', 'panel', 'board'], meal: frozen, spin: 1 },
   { name: '10-waves-bounce', caption: 'WAVES BOUNCE OFF THE METAL WALLS', cam: { pos: [14, 34, 112], look: [-1, 15, 0], fov: 36 }, lamp: 1, ghost: [...INSIDE, 'door'], meal: frozen, spin: 1,
-    wave: { from: 0, to: WAVE_LEN, phase: 0.1 } },
+    guideSee: 1, wave: { from: 0, to: WAVE_LEN, phase: 0.1 } },
   { name: '11-door-screen', caption: 'THE DOOR: A METAL SCREEN FULL OF HOLES', cam: { pos: [-44, 24, 84], look: [-6, 14, 20], fov: 34 }, lamp: 1, display: ' 1:12', spin: 3.3, meal: { on: 'plate', frost: 0.4 } },
   { name: '12-screen-close-up', caption: 'CLOSE-UP: WAVE TOO BIG, LIGHT FITS', cam: { pos: S(44, 128, 112), look: S(0, 2, -26), fov: 40 }, mesh: { time: 0.62 } },
   { name: '13-turntable', caption: 'TURNTABLE: PLATE, ROLLER RING, MOTOR', cam: { pos: [22, 40, 70], look: [-7, 7, 2], fov: 34 }, door: 1, lamp: 1, plateLift: 9, ghost: [...INSIDE, 'cavFloor'] },

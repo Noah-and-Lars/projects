@@ -202,7 +202,7 @@ export const POPS = [
   { t: T.slowing, dur: 1.0, text: 'SLOW DOWN', at: [90, 330], style: 'cyan', big: true },
   { t: T.power, dur: 1.0, text: 'POWER UP', at: [100, 330], style: 'yellow', big: true },
   { t: T.waves, dur: 1.2, text: 'WAVES!', at: [110, 760], style: 'cyan', big: true },
-  { t: T.ch2 + 1, dur: 0.9, text: 'X-RAY', at: [130, 330], style: 'cyan', big: true },
+  { t: T.ch2 + 1, dur: 0.9, text: 'SEE INSIDE', at: [100, 330], style: 'cyan', big: true },
   { t: T.bounce, dur: 1.0, text: 'BOUNCE!', at: [110, 1010], style: 'cyan', big: true },
   { t: T.screen + 1, dur: 1.0, text: 'BOUNCED BACK', at: [80, 330], style: 'yellow', mid: true },
   { t: T.micro, dur: 1.0, text: 'ZOOM IN', at: [130, 330], style: 'white', big: true },
