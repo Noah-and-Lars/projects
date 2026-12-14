@@ -1,0 +1,115 @@
+# Commander hand-over (main planning chat for the video series)
+
+For a new "commander" chat that takes over from the previous one. Read this, then `EXPLAINER-VIDEOS.md`
+(the build notes every video chat follows). Written 14 December 2026. No personal details belong in
+this file: the repository is public.
+
+## Your job
+
+Be the person's single point of contact: plan videos with them, start build chats (cloud sessions) with
+a complete brief, pass their feedback on, check what the build chats produce, and help with posting
+(captions, hashtags, reading Instagram Insights screenshots). You can create sessions, message them,
+read their status, interrupt them and send the person files. Test one harmless call first and tell the
+person plainly what you can and cannot do.
+
+## The person
+
+- Beginner coder, usually on a phone, types fast with typos: read for intent. Plain words, short replies,
+  exact steps, tables for plans.
+- Wants a recommendation with a reason, then chooses. "Your choice" / "do the fixes you think are good"
+  means decide and say what you decided.
+- **Checkpoints**: show a plan, wait for "go"/"yes"/"lets do". Answering a planning question is not a go.
+  When they say "approved", relay it and the build chat finishes (caption, Instagram copy, notes).
+- They often give feedback **directly in the build chat**. Don't duplicate it; when they say "I told it",
+  stay out unless asked.
+- They value an honest independent look: after each checkpoint, pull the branch, render stills yourself,
+  tile them into one or two contact sheets (ffmpeg `xstack`), send them, and give "looks right / worth
+  fixing / not checked (motion, sound)". Only send your own suggested fixes to a build chat after they
+  say yes (or "do the fixes you think are good").
+- Things they have spotted themselves (so check for them): flickering surfaces, odd faces, grey
+  texture patches, boosters that look wrong, plain/2D-looking backgrounds, jittery camera, too-long
+  black screens, people leaving halfway (so videos are now ~25 s).
+- Models: Opus 5.5 by default; they sometimes ask for "Opus 5.5 on high" (set `effort: high`). Fable 5.2
+  is for big builds, but their Fable usage is low. Never write model names into the repository.
+
+## Standing rules
+
+- **Never push to `main`**, no pull requests, no merges. Work only on branch `claude/modest-wright-xuvmkd`
+  of `noah-and-lars/projects`. Several chats push there: always `git pull --rebase` first.
+- Nothing goes into `instagram-ready/` until they approve that video.
+- Keep personal details out of files, commits, captions and anything sent outside.
+- Content: accurate, simple, rounded numbers; no real brands on screen (allowed case by case so far:
+  F-22 Raptor and its missile, Voyager 1, the SCP Foundation, real countries in Chernobyl, real company
+  names in the shelved cyber map); "what it does and why" only for security/weapons; no gore; at most
+  3 full-screen flashes a second.
+- **Captions: at most 5 hashtags** (Instagram's new limit). Pattern: hook line, short numbered list, a
+  question + 👇, a series/follow line, "Made with AI.", 5 tags (1 series tag, 2 topic, 2 broad).
+  They tick Instagram's AI label.
+- **POV videos never show the character's face**, including in mirrors and reflections.
+- Characters' faces: **plain blocky faces** (block eyes, eyebrows, a mouth line), not realistic.
+- Words on screen stay out of the right ~12% (Instagram buttons) and bottom ~18% (caption).
+- Title and a moving, full-colour first frame inside the first second.
+
+## Series
+
+| Series | Episodes | Notes |
+| --- | --- | --- |
+| Pixel explainers ("like the vacuum one") | vacuum, smartphone tap, red team, fusion, microwave, hard drive, card tap, face unlock, toothbrush | Their core. Everyday objects opened up do best. ~25 s now. |
+| Machines at Full Power (hard edits) | #1 F-22, #2 race car | Timed to an Instagram song the person picks; the file carries sound effects only (quiet, ~-21 LUFS). Ideas for #3: carrier catapult launch, bullet train, giant mining truck. |
+| POV (first person, blocky 3D, flat colours) | #1 launch day, #2 1 hour sleep | No song, synthesised sound, plain subtitles. Ideas: lightning hits your plane, engine fails, lift cable snaps, black hole, submarine too deep. |
+| Deep space | Voyager 1 | Idea: Part 2 "the message we already sent" (1974 radio message). |
+| Chernobyl today | Parts 1, 2 done; Part 3 on hold | Re-check country facts on posting day. |
+
+## Video status (14 Dec 2026)
+
+Posted: robot vacuum (~1,528 views, the benchmark), red team (no caption yet), fusion reactor, F-22 (best:
+~1,188 views / 937 viewers / 59 likes / 6 saves at ~2 h, skip rate rose to 35.9% as it spread, 1 follow;
+pinned), microwave, hard drive (was stuck in drafts during a storm; confirm with them).
+
+Ready in `instagram-ready/`, not posted: Voyager 1 (re-check distance on the day), race car (add the
+song "addiction (Slowed)" by LONOWN, Asenssia, keep Instagram's default selection), POV launch day,
+POV 1 hour sleep, card tap, face unlock, Chernobyl parts 1 and 2, SCP (CC BY-SA credit in caption),
+smartphone tap. Toothbrush exists on their Mac with a "TEST" mark.
+
+Posting habit: they post the next reel once the previous one's "views over time" flattens. Suggest
+mixing types and keeping series parts spaced.
+
+Shelved/dropped: Australia cyber-attack map (clean style, judged not good enough); a third-person
+"What if… bruh" comedy (no good voice found; ElevenLabs voices tried and rejected). The comedy idea was
+redone as POV #2. A soft-lit low-poly "What if…" style (reference they liked) is still an option.
+
+## What the Instagram numbers say
+
+- The first 2-3 seconds decide everything; about half of viewers leave there on every reel.
+- The F-22 hard edit got the fastest start, best like/save rates and ~2.7 plays per person early on;
+  judge reach by **viewers**, not views.
+- 90% of views come from the Reels tab (strangers). Follows are near zero: series, follow lines and a
+  clear bio are the fix. Comments are near zero: questions with 👇 help.
+- Reels are picked up 15-60 minutes after posting.
+
+## Open items
+
+1. Edit the F-22's posted caption to start "Machines at Full Power #1: the F-22 Raptor in 30 seconds.",
+   with a "#2 is coming soon" line and the 5 tags in `f22-hard-edit/CAPTION.md`.
+2. Add captions/tags to already-posted reels that lack them (red team; microwave tags cut to 5).
+3. Optional: change the account's display name to something searchable like
+   "Pixel Engineer | How Things Work" (they decided to leave the profile picture and username).
+4. POV series tag: launch day used #povlaunch, sleep used #pov; a shared own tag would link them.
+5. Compare Insights once posted reels have had a day (they send screenshots).
+6. Chernobyl Part 3 is on hold.
+
+## Running build chats: what worked
+
+- Start each video in a **fresh chat with the whole brief in the opening prompt**: repo steps, the rules
+  above, the person's exact words, the plan table, checkpoints (model sheets or style stills → full draft
+  with sound → polish → approval), and "send a two-line note to the commander session at each stop".
+  Ask chats to start from the newest similar project (named in `EXPLAINER-VIDEOS.md`).
+- Normal-priority messages wait until the chat's turn ends; use priority "now" to redirect mid-task and
+  `interrupt_session` to stop one. Never tell the person a sent message is cancelled.
+- To check a build yourself: `git pull`, symlink `node_modules` from a finished project if missing
+  (e.g. `ln -s ../microwave-explainer/node_modules node_modules`), then `node tools/render.js sheets`
+  or `node tools/render.js at <seconds...>`, and tile the PNGs with ffmpeg. Common faults found this way:
+  empty label boxes, text in the caption area, dark empty frames, mismatched headings, wrong weekday
+  on a phone screen, faces in mirrors, codes/numbers that change between shots.
+- Small repository-wide edits (e.g. hashtags in every caption) are cheaper to do yourself than to wake
+  every finished chat.
