@@ -30,7 +30,7 @@ export const FACTS = { zeroTo100: 2.6, hp: '1,000', gears: 8, brakeFrom: 300, br
 // speed: 1 = real speed, lower = slow motion, 0 = frozen. sec: which section (index into SECTIONS).
 export const SHOTS = [
   // launch: the lights go out and it is gone
-  { id: 'launch-rear', b0: 0, b1: 2, sec: 0 },
+  { id: 'launch-head', b0: 0, b1: 2, sec: 0 },
   { id: 'launch-front', b0: 2, b1: 4, sec: 0 },
   { id: 'launch-side', b0: 4, b1: 6, sec: 0 },
   { id: 'launch-top', b0: 6, b1: 8, sec: 0 },
@@ -96,7 +96,7 @@ export function speedTag(t) {
 }
 
 // ---- Title: on screen inside the first second, readable with the sound off ----
-export const TITLE = { t0: 0, out: B(7), y: 600, lines: [{ text: 'MACHINES AT FULL POWER #2', kind: 'tag', t: 0 }, { text: '0-100 KM/H', kind: 'huge', t: 0 }, { text: 'IN 2.6 SECONDS', kind: 'plate', t: B(1) }] };
+export const TITLE = { t0: 0, out: B(7), y: 250, lines: [{ text: 'MACHINES AT FULL POWER #2', kind: 'tag', t: 0 }, { text: '0-100 KM/H', kind: 'huge', t: 0 }, { text: 'IN 2.6 SECONDS', kind: 'plate', t: B(1) }] };
 
 // ---- Sections (one box in the top bar names the current one) ----
 export const SECTIONS = ['LAUNCH', 'ENGINE', 'GEARS', 'DOWNFORCE', 'BRAKES', 'PIT STOP', 'FLAT OUT'].map((name, i) => ({ name, t: SHOTS.find((s) => s.sec === i).t0 }));
@@ -126,6 +126,7 @@ export const BANNERS = [
 
 // ---- Labels with a leader line to a thing in the picture. anchor names come from shots.js ----
 export const LABELS = [
+  { b0: 8.6, b1: 10, text: 'ENGINE', anchor: 'engine', at: [600, 560], tab: 'white' },
   { b0: 10.3, b1: 12, text: 'PISTONS', anchor: 'pistons', at: [90, 560], tab: 'white' },
   { b0: 12.3, b1: 14, text: 'TURBO', anchor: 'turbo', at: [600, 560], tab: 'orange' },
   { b0: 14.3, b1: 16, text: 'BATTERY BOOST', anchor: 'battery', at: [110, 560], tab: 'green' },

@@ -243,16 +243,17 @@ function buildPowerUnit(heatTurbo) {
   // the battery under the fuel tank, in green cells
   k.add(PAL.ink, blk(-0.36, 0.02, 0.06, 0.1, -0.2, 0.2));
   for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) k.add(PAL.battery, blk(-0.35 + i * 0.062, -0.35 + i * 0.062 + 0.054, 0.1, 0.18, -0.19 + j * 0.13, -0.19 + j * 0.13 + 0.115), { emissive: 0 }, 'cells');
-  // the fuel tank (a dark bag) above the battery, behind the driver's seat
-  k.add(PAL.carbon, blk(-0.34, 0.02, 0.19, 0.55, -0.22, 0.22));
-  // radiators in the sidepods: slanted cores of thin fins
+  k.build(g);
+  // the fuel tank (a dark bag) above the battery, and the radiators in the sidepods: these come away with the skin
+  const covered = new THREE.Group(), kc = new Kit();
+  kc.add(PAL.carbon, blk(-0.34, 0.02, 0.19, 0.55, -0.22, 0.22));
   for (const s of [-1, 1]) {
     const core = [];
     for (let i = 0; i < 9; i++) core.push(bx(0.012, 0.34, 0.24, 0.3 - i * 0.05, 0.32, s * 0.53, [0.0, 0, 0.35]));
-    k.add(PAL.copper, merge(core));
-    k.add(PAL.steelDark, bx(0.48, 0.04, 0.26, 0.1, 0.13, s * 0.53));
+    kc.add(PAL.copper, merge(core));
+    kc.add(PAL.steelDark, bx(0.48, 0.04, 0.26, 0.1, 0.13, s * 0.53));
   }
-  k.build(g);
+  kc.build(covered);
   // the turbo: turbine (hot side) and compressor (cold side) on one shaft
   const turbo = new THREE.Group(); turbo.position.set(tx, ty, 0); g.add(turbo);
   const kt = new Kit();
@@ -296,7 +297,7 @@ function buildPowerUnit(heatTurbo) {
   }
   const hot = [ktMats.tHot, tail.material, k.mats.pipes];
   return {
-    group: g,
+    group: g, covered,
     set({ angle = 0, heat = 0.35 }) {
       crank.rotation.x = angle;
       for (const p of pistons) { const c = Math.cos(angle + p.phase); p.g.position.y = 0.12 + c * 0.035; p.fire.visible = c > 0.75 && Math.sin(angle + p.phase) < 0; }
@@ -422,7 +423,7 @@ export function buildCar() {
   }
   k.build(group);
   // ---- the power unit inside, then the skin over it ----
-  const pu = buildPowerUnit(); group.add(pu.group);
+  const pu = buildPowerUnit(); group.add(pu.group); skin.add(pu.covered);
   group.add(skin);
   // ---- wheels ----
   const heatMats = WHEELS.map(() => partMaterial(PAL.disc, { heat: 0 }));

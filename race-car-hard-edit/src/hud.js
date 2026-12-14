@@ -104,7 +104,7 @@ function title(ctx, t) {
       if (age >= 0) { plate(ctx, x - 22, y, w + 44, 8 * s + 28, C.violet, { shadow: 6, stroke: C.yellow }); text(ctx, ln.text, x, y + 14, s, C.yellow); }
       y += 90;
     } else if (ln.kind === 'huge') {
-      const base = 12, s = base + (age < 0.034 ? 2 : 0), w = textW(ln.text, s), x = Math.round((W - w) / 2);
+      const base = 12, s = base + (age < 0.034 ? 1 : 0), w = textW(ln.text, s), x = Math.round((W - w) / 2);
       if (age >= 0) loud(ctx, ln.text, x, y + (base - s) * 4, s, C.white, C.orange);
       y += 136;
     } else {

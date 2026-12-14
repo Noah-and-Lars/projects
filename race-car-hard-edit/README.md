@@ -124,3 +124,11 @@ Easy things to change: words on screen are in `src/timeline.js` (`TITLE`, `STAMP
 
 - Font: "Press Start 2P" by CodeMan38, SIL Open Font License (see `assets/`).
 - 3D library: three.js (MIT licence).
+
+## Flashing-light safety and checks (draft)
+
+- Only two impact frames (one dark black-and-white frame each), at 13.7 s and 24.7 s; never red, never on the first frame.
+- `npm run check` on the posted file: at most 1 full-screen flash in any one second (limit 3), no strong red.
+- `python3 tools/flicker.py out/final-no-music.mp4` counts pixels that change and change straight back; the
+  highest counts are in the launch and the roll-over, where the whole picture is moving fast (looked at frame by frame).
+- Loudness of the effects-only copy about -13 LUFS, true peak under -2 dBFS.
