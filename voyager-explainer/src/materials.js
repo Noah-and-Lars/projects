@@ -155,7 +155,8 @@ void main(){
 }`;
 export function texMaterial(canvas, opts = {}) {
   const tex = new THREE.CanvasTexture(canvas);
-  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+  if (opts.smooth) { tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; }
+  else { tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; }
   return new THREE.ShaderMaterial({
     uniforms: { ...G, uColor: { value: new THREE.Color(opts.tint ?? 0xffffff) }, uMap: { value: tex }, uId: { value: opts.id ?? newId() } },
     vertexShader: VERT, fragmentShader: TEX_FRAG, side: opts.side ?? THREE.FrontSide,

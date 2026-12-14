@@ -10,7 +10,10 @@ import { Kit, cy, bx, blk, TAU } from './geo.js';
 export const REC_SCALE = 10;
 const S = 128;
 
-function canvas() { const c = document.createElement('canvas'); c.width = S; c.height = S; return c; }
+// drawn at 4x detail (512 px) so the circles stay smooth when the record fills the screen;
+// the pixel look then comes from the 270x480 render like everything else
+const K = 4;
+function canvas() { const c = document.createElement('canvas'); c.width = S * K; c.height = S * K; c.getContext('2d').scale(K, K); return c; }
 
 /** the cover's engravings, dark lines cut into gold */
 function coverArt() {
@@ -47,25 +50,25 @@ function coverArt() {
 /** the record itself: grooves round a centre label */
 function discArt() {
   const c = canvas(), g = c.getContext('2d');
-  for (let r = 64; r > 0; r -= 1) {
-    let col = (Math.floor(r) % 2) ? '#d9b04c' : '#c39a3c';
-    if (r < 64 && r > 61) col = '#e8c260';
-    if (r < 25) col = '#b58c34';
-    if (r < 23) col = (r % 4 < 1) ? '#9e7a2c' : '#e2bd5a';
-    if (r < 6) col = '#2a1e08';
-    g.fillStyle = col; g.beginPath(); g.arc(64, 64, r, 0, TAU); g.fill();
-  }
-  // gaps between the tracks: greetings, sounds, music...
-  for (const r of [54, 47, 40, 33]) { g.strokeStyle = '#a98230'; g.lineWidth = 1; g.beginPath(); g.arc(64, 64, r, 0, TAU); g.stroke(); }
-  // the label: a few lines of tiny lettering
-  g.fillStyle = '#7a5a1c';
-  for (let i = 0; i < 4; i++) g.fillRect(52 + (i % 2) * 2, 50 + i * 4 + (i > 1 ? 14 : 0), 24 - (i % 2) * 4, 2);
-  // a bright streak of reflected light
-  g.fillStyle = 'rgba(255, 244, 200, 0.85)';
-  for (let r = 28; r < 63; r++) g.fillRect(64 + r * 0.55, 64 - r * 0.84, 2, 1);
+  g.fillStyle = '#d4aa48'; g.beginPath(); g.arc(64, 64, 64, 0, TAU); g.fill();
+  // fine grooves: thin rings, a little darker and lighter in turn
+  g.lineWidth = 0.18;
+  for (let r = 63.4; r > 25; r -= 0.45) { g.strokeStyle = (Math.round(r / 0.45) % 2) ? '#c39a3c' : '#e3bb58'; g.beginPath(); g.arc(64, 64, r, 0, TAU); g.stroke(); }
+  g.lineWidth = 0.5; g.strokeStyle = '#f0cc6a'; g.beginPath(); g.arc(64, 64, 63.6, 0, TAU); g.stroke();
+  // the gaps between the tracks: greetings, sounds, music...
+  g.lineWidth = 0.9; g.strokeStyle = '#a98230';
+  for (const r of [54, 47, 40, 33]) { g.beginPath(); g.arc(64, 64, r, 0, TAU); g.stroke(); }
+  // the centre label: a plain darker disc with a ring and two short lines of lettering
+  g.fillStyle = '#b8902f'; g.beginPath(); g.arc(64, 64, 24, 0, TAU); g.fill();
+  g.lineWidth = 0.8; g.strokeStyle = '#8a6a22'; g.beginPath(); g.arc(64, 64, 22, 0, TAU); g.stroke();
+  g.fillStyle = '#7a5a1c'; g.fillRect(52, 50, 24, 2); g.fillRect(55, 54, 18, 1.5); g.fillRect(53, 74, 22, 1.5); g.fillRect(56, 77.5, 16, 1.5);
+  g.fillStyle = '#2a1e08'; g.beginPath(); g.arc(64, 64, 3.2, 0, TAU); g.fill();
+  // a soft streak of reflected light
+  const gr = g.createLinearGradient(64, 64, 100, 10);
+  gr.addColorStop(0, 'rgba(255,244,200,0)'); gr.addColorStop(0.5, 'rgba(255,244,200,0.75)'); gr.addColorStop(1, 'rgba(255,244,200,0)');
+  g.strokeStyle = gr; g.lineWidth = 2.2; g.beginPath(); g.moveTo(80, 39); g.lineTo(98, 11); g.stroke();
   return c;
 }
-
 export function buildRecord() {
   const s = REC_SCALE, group = new THREE.Group();
   const k = new Kit();
@@ -78,13 +81,13 @@ export function buildRecord() {
   k.add(PAL.boom, blk(0.13 * s, 0.2 * s, 0.07 * s, 0.08 * s, -0.008 * s, 0.008 * s));
   k.build(group);
   // the record itself, its top painted with grooves
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.152 * s, 48).rotateX(-Math.PI / 2), texMaterial(discArt()));
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.152 * s, 48).rotateX(-Math.PI / 2), texMaterial(discArt(), { smooth: true }));
   disc.position.y = 0.043 * s; group.add(disc);
   // the cover on a hinge at its back edge (z = -0.16 * s)
   const hinge = new THREE.Group(); hinge.position.set(0, 0.05 * s, -0.162 * s); group.add(hinge);
   const coverBody = new THREE.Mesh(new THREE.CylinderGeometry(0.162 * s, 0.162 * s, 0.012 * s, 48), partMaterial(PAL.recordDark));
   coverBody.position.set(0, 0.006 * s, 0.162 * s); hinge.add(coverBody);
-  const coverTop = new THREE.Mesh(new THREE.CircleGeometry(0.16 * s, 48).rotateX(-Math.PI / 2), texMaterial(coverArt()));
+  const coverTop = new THREE.Mesh(new THREE.CircleGeometry(0.16 * s, 48).rotateX(-Math.PI / 2), texMaterial(coverArt(), { smooth: true }));
   coverTop.position.set(0, 0.0125 * s, 0.162 * s); hinge.add(coverTop);
   return {
     group,
