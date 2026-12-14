@@ -1,6 +1,8 @@
-// Makes the soundtrack from nothing but maths: a steady chiptune with drums and sound
-// effects, calmer under the slow-motion close-ups (card tap video). Patterns are kept regular and in key. It reads the same timeline as the picture, so every hit lines up.
-//   node tools/music.js   ->   out/music.wav
+// Makes the soundtrack from nothing but maths (no samples, no existing song): a tense space track in
+// D minor at 115.2 BPM (12 bars = exactly 25 s, so it loops with the picture). Wide pads, a pulsing bass,
+// a glassy arpeggio, drums only where the story pushes. Sound effects sit on notes of the same key.
+// It reads the same timeline as the picture, so every hit lines up.
+//   node tools/music.js   ->   out/music.wav (music + effects) and out/fx.wav (effects only, quieter)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,12 +10,14 @@ import { DURATION, BEAT, BAR, T, CUES } from '../src/timeline.js';
 
 const SR = 44100;
 const N = Math.round(DURATION * SR);
-const L = new Float32Array(N), R = new Float32Array(N);
+const BUS = { mus: [new Float32Array(N), new Float32Array(N)], fx: [new Float32Array(N), new Float32Array(N)] };
+let L = BUS.mus[0], R = BUS.mus[1];
+const to = (name) => { [L, R] = BUS[name]; };
 const midi = (m) => 440 * Math.pow(2, (m - 69) / 12);
 let seed = 24680;
 const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return ((seed >>> 0) / 4294967296) * 2 - 1; };
 
-function add(i, v, pan) { if (i >= 0 && i < N) { L[i] += v * (1 - Math.max(0, pan)); R[i] += v * (1 + Math.min(0, pan)); } }
+function add(i, v, pan) { i = ((i % N) + N) % N; { L[i] += v * (1 - Math.max(0, pan)); R[i] += v * (1 + Math.min(0, pan)); } }
 
 // band-limited step, so square waves do not sound harsh
 function blep(ph, dt) {
@@ -73,175 +77,128 @@ function impact(t, vol = 1) {
 const zip = (t, dur, f0, f1, vol = 0.1, pan = 0) => tone(t, dur, (x) => f0 * Math.pow(f1 / f0, x / dur), { duty: 0.25, vol, pan, release: 0.02 });
 
 // ---- the tune ---------------------------------------------------------------------
-// One chord per bar: E minor, C, G, D. 16 steps to the bar, 120 beats a minute.
-const CHORDS = [[40, [64, 67, 71]], [36, [64, 67, 72]], [43, [62, 67, 71]], [38, [62, 66, 69]]];
-const MELODY = [
-  [[0, 76, 2], [2, 76, 1], [3, 79, 2], [6, 76, 2], [8, 83, 2], [10, 81, 2], [12, 79, 2], [14, 76, 2]],
-  [[0, 76, 2], [2, 76, 1], [3, 79, 2], [6, 76, 2], [8, 84, 3], [11, 83, 1], [12, 79, 4]],
-  [[0, 74, 2], [2, 74, 1], [3, 79, 2], [6, 74, 2], [8, 83, 2], [10, 79, 2], [12, 86, 4]],
-  [[0, 74, 2], [2, 78, 2], [4, 81, 2], [6, 78, 2], [8, 86, 2], [10, 85, 1], [11, 86, 1], [12, 81, 2], [14, 78, 2]],
-];
+// One chord per bar, D minor: Dm, Bb, F, C (the last bar is C, which leads back to Dm at the loop).
+const CHORDS = [[38, [62, 65, 69]], [34, [62, 65, 70]], [41, [60, 65, 69]], [36, [60, 64, 67]]];
 const STEP = BEAT / 4;
 const bars = Math.round(DURATION / BAR);
 
-function lead(t0, ci, voice, up = 0) {
-  for (const [s, m, len] of MELODY[ci]) {
-    tone(t0 + s * STEP, len * STEP * 0.86, midi(m + up), { ...voice, vib: 0.004, release: 0.04, pan: 0.15 });
-    tone(t0 + s * STEP, len * STEP * 0.86, midi(m + up) * 1.006, { ...voice, vol: voice.vol * 0.5, release: 0.04, pan: -0.25 });   // a second, slightly detuned voice makes it fatter
-    tone(t0 + s * STEP + 0.15, len * STEP * 0.6, midi(m + up), { ...voice, vol: voice.vol * 0.22, pan: -0.55, release: 0.04 });      // echo
-  }
-}
 function bassNote(t, m, len, vol) {
-  tone(t, len, midi(m), { wave: 'tri', vol: vol * 0.42, release: 0.015 });
-  tone(t, len, midi(m + 12), { wave: 'saw', vol: vol * 0.13, release: 0.015, drive: 1.5 });
-  tone(t, len * 0.8, midi(m + 12) * 1.008, { duty: 0.25, vol: vol * 0.07, release: 0.015 });
+  tone(t, len, midi(m), { wave: 'tri', vol: vol * 0.45, release: 0.02 });
+  tone(t, len, midi(m + 12), { wave: 'saw', vol: vol * 0.1, release: 0.02, drive: 1.4 });
 }
-const arp = (t, chord, s, up, vol = 0.05) => tone(t, STEP * 0.7, midi(chord[[0, 1, 2, 1][s % 4]] + up), { duty: 0.125, vol, pan: s % 2 ? 0.55 : -0.55, release: 0.03 });
+/** a slow, wide pad: three detuned voices per note, soft attack */
+function pad(t0, chord, len, vol) {
+  chord.forEach((m, k) => {
+    for (const [d, p] of [[1, -0.6], [1.004, 0.6], [0.997, 0]]) tone(t0, len, midi(m - 12) * d, { wave: 'saw', vol: vol * 0.33, attack: 0.35, release: 0.4, pan: p * (k - 1 || 0.5) });
+    tone(t0, len, midi(m), { wave: 'tri', vol: vol * 0.4, attack: 0.5, release: 0.4, vib: 0.004, pan: (k - 1) * 0.5 });
+  });
+}
+const arp = (t, chord, s, vol = 0.05) => { const m = chord[[0, 1, 2, 1, 2, 0, 1, 2][s % 8]] + (s % 16 >= 8 ? 12 : 0);
+  tone(t, STEP * 0.6, midi(m), { wave: 'sine', vol, pan: s % 2 ? 0.5 : -0.5, decay: 0.12, release: 0.05 });
+  tone(t + 0.19, STEP * 0.5, midi(m), { wave: 'sine', vol: vol * 0.35, pan: s % 2 ? -0.5 : 0.5, decay: 0.1, release: 0.05 }); };
 
-/** Full power: kick on every beat, bass bouncing between them. */
-function full(t0, ci, { tune = true, big = false } = {}) {
-  const [root, chord] = CHORDS[ci];
+/** one bar. drums: 'full' | 'half' | 'tick' | null; bass: 'pulse' | 'held' | null */
+function bar(b, { drums = null, bass = 'pulse', arpVol = 0.05, padVol = 0.11, lead = false, rise = false } = {}) {
+  const t0 = b * BAR, [root, chord] = CHORDS[b % 4];
+  if (padVol) pad(t0, chord, BAR, padVol);
   for (let s = 0; s < 16; s++) {
     const t = t0 + s * STEP;
-    if (s % 4 === 0) kick(t, 0.7);
-    if (s % 8 === 4) { snare(t, 0.3); clap(t, 0.2); }
-    if (s % 4 === 2) { hat(t, 0.13, 0.3, true); bassNote(t, root + 12, STEP * 1.6, 0.9); }
-    else if (s % 2 === 1) { hat(t, 0.05, -0.3); if (s % 4 === 3) bassNote(t, root, STEP * 0.8, 0.7); }
-    arp(t, chord, s, s % 8 >= 4 ? 12 : 0);
-    if (big && s % 2 === 0) arp(t + STEP / 2, chord, s + 1, 12, 0.035);
+    if (arpVol) arp(t, chord, s, arpVol);
+    if (bass === 'pulse' && s % 2 === 0) bassNote(t, root, STEP * 1.6, s % 8 === 0 ? 0.95 : 0.7);
+    if (drums === 'full') { if (s % 4 === 0) kick(t, 0.7); if (s % 8 === 4) { snare(t, 0.32); clap(t, 0.16); } hat(t, s % 2 ? 0.035 : 0.07, s % 2 ? 0.35 : -0.3, s % 4 === 2); }
+    if (drums === 'half') { if (s === 0 || s === 10) kick(t, 0.65); if (s === 8) snare(t, 0.34); if (s % 2 === 0) hat(t, 0.05, 0.3); }
+    if (drums === 'tick') { hat(t, s % 4 === 0 ? 0.07 : 0.03, s % 2 ? 0.4 : -0.4); if (s === 0) kick(t, 0.5); }
   }
-  if (tune) lead(t0, ci, { duty: 0.5, vol: big ? 0.14 : 0.12 }, 0);
-}
-/** Half-time: big slow drums, busy hi-hats, steady bass. Under the explanations. */
-function half(t0, ci, { tune = false, heavy = false, thin = false, fill = false, voice = 0.25 } = {}) {
-  const [root, chord] = CHORDS[ci];
-  for (let s = 0; s < 16; s++) {
-    const t = t0 + s * STEP;
-    if (!thin && (s === 0 || s === 10 || (heavy && s === 7))) kick(t, 0.68);
-    if (thin && s === 0) kick(t, 0.6);
-    if (s === 8) { snare(t, thin ? 0.26 : 0.4); if (!thin) clap(t, 0.22); }
-    hat(t, s % 4 === 2 ? 0.1 : s % 2 ? 0.035 : 0.06, s % 2 ? 0.4 : -0.3, s % 8 === 6);
-    if (fill && s >= 12) snare(t, 0.14 + (s - 12) * 0.05);
-    if (fill && s === 15) snare(t + STEP / 2, 0.3);
-    if (s % 2 === 0) bassNote(t, root + (s === 6 || s === 14 ? 12 : 0), STEP * 1.7, thin ? 0.65 : 0.8);
-    if (!thin || s % 2 === 0) arp(t, chord, s, heavy && s % 8 >= 4 ? 12 : 0, 0.045);
+  if (bass === 'held') { tone(t0, BAR * 0.98, midi(root), { wave: 'sine', vol: 0.32, attack: 0.05, release: 0.1, drive: 1.5 }); }
+  if (lead) {
+    // a slow, sad four-note line on top, high and glassy
+    const notes = [[0, chord[2] + 12, 6], [6, chord[1] + 12, 2], [8, chord[0] + 12, 4], [12, chord[1] + 12, 4]];
+    for (const [s, m, len] of notes) { tone(t0 + s * STEP, len * STEP * 0.9, midi(m), { wave: 'tri', vol: 0.07, attack: 0.02, release: 0.15, vib: 0.006, pan: 0.2 }); tone(t0 + s * STEP + 0.26, len * STEP * 0.7, midi(m), { wave: 'tri', vol: 0.025, release: 0.15, pan: -0.4 }); }
   }
-  if (tune) lead(t0, ci, { duty: voice, vol: 0.09 });
+  if (rise) { noise(t0, BAR, { vol: 0.18, hp: 0.4, swell: true }); tone(t0, BAR, (x) => 110 * Math.pow(4, x / BAR), { wave: 'saw', vol: 0.035, attack: 0.8, release: 0.02 }); for (let s = 8; s < 16; s++) snare(t0 + s * STEP, 0.04 + (s - 8) * 0.02); }
 }
-/** Slow motion: a deep drone, a slow heartbeat, soft pads and far-off pings. */
-function slow(t0, ci, { rise = false } = {}) {
-  const [root, chord] = CHORDS[ci];
-  tone(t0, BAR, midi(root), { wave: 'sine', vol: 0.3, attack: 0.05, release: 0.1, drive: 1.6 });
-  tone(t0, BAR, midi(root + 12) * 1.004, { wave: 'tri', vol: 0.07, attack: 0.2, release: 0.1 });
-  chord.forEach((m, k) => tone(t0, BAR, midi(m), { wave: 'tri', vol: 0.06, attack: 0.25, release: 0.15, vib: 0.006, pan: k - 1 }));
-  for (const s of [0, 8]) { kick(t0 + s * STEP, 0.5); kick(t0 + s * STEP + 0.17, 0.3); }
-  for (const s of [4, 12]) hat(t0 + s * STEP, 0.07, 0.4);
-  for (const [s, m] of [[2, 12], [6, 19], [10, 24], [14, 19]]) { tone(t0 + s * STEP, 0.5, midi(chord[0] + m), { wave: 'sine', vol: 0.07, decay: 0.2, pan: s % 4 ? 0.6 : -0.6 }); tone(t0 + s * STEP + 0.2, 0.4, midi(chord[0] + m), { wave: 'sine', vol: 0.025, decay: 0.2, pan: s % 4 ? -0.6 : 0.6 }); }
-  if (rise) { for (let s = 0; s < 16; s++) snare(t0 + s * STEP, 0.05 + s * 0.016); noise(t0, BAR, { vol: 0.22, hp: 0.4, swell: true }); tone(t0, BAR, (x) => 110 * Math.pow(6, x / BAR), { wave: 'saw', vol: 0.05, attack: 0.8, release: 0.02 }); }
-}
-/** A one-bar build: drum roll, rising noise and a climbing tone. */
-function build(t0, ci) {
-  const [root] = CHORDS[ci];
-  for (let s = 0; s < 16; s++) { const t = t0 + s * STEP; if (s % 4 === 0) kick(t, 0.6); snare(t, 0.07 + s * 0.02); if (s >= 8) snare(t + STEP / 2, 0.05 + s * 0.015); if (s % 2 === 0) bassNote(t, root, STEP * 1.5, 0.8); }
-  noise(t0, BAR, { vol: 0.26, hp: 0.4, swell: true });
-  tone(t0, BAR, (x) => 110 * Math.pow(8, x / BAR), { wave: 'saw', vol: 0.05, attack: 0.8, release: 0.02 });
-}
+const PLAN = [
+  { drums: 'full', arpVol: 0.06, padVol: 0.12 },               // 0 hook: the burst, the title
+  { drums: 'half', arpVol: 0.05, padVol: 0.12 },               // 1 a linked pair
+  { drums: 'half', arpVol: 0.05, padVol: 0.12, lead: true },   // 2   no set direction
+  { drums: 'tick', arpVol: 0.05, padVol: 0.12, rise: true },   // 3   (lead into chapter 2)
+  { drums: 'full', arpVol: 0.06, padVol: 0.12 },               // 4 measure one: the Earth photon reaches its filter
+  { drums: 'full', arpVol: 0.06, padVol: 0.12, lead: true },   // 5   the far one: blocked. opposite
+  { drums: 'half', arpVol: 0.05, padVol: 0.12, rise: true },   // 6   always opposite, however far apart
+  { drums: 'tick', bass: 'held', arpVol: 0.045, padVol: 0.12 },// 7 faster than light? NO.
+  { drums: 'tick', bass: 'held', arpVol: 0.045, padVol: 0.12 },// 8   two lists that look random
+  { drums: 'half', arpVol: 0.05, padVol: 0.12, rise: true },   // 9   compared: always opposite
+  { drums: 'full', arpVol: 0.06, padVol: 0.13, lead: true },   // 10 proven. nobel prize. still no one knows why
+  { drums: 'half', arpVol: 0.05, padVol: 0.12 },               // 11 the question, then back to the start
+];
+to('mus');
+PLAN.forEach((o, b) => bar(b, o));
 
-// what each of the 12 bars plays
-const PLAN = [];
-const set = (b, style, opts = {}) => { PLAN[b] = [style, opts]; };
-set(0, 'full');                                                             // hook: tap, beep, approved
-set(1, 'half', { thin: true });                                             // 1 the hidden antenna
-set(2, 'half', { tune: true }); set(3, 'half', { tune: true, heavy: true, fill: true });   // the coil, the chip
-set(4, 'slow', { rise: true });                                             // 2 the field; too far; coming down
-set(5, 'full', { big: true }); set(6, 'full');                              //   POWER!
-set(7, 'half', { tune: true }); set(8, 'half', { tune: true, heavy: true, fill: true });  // 3 the one-time code
-set(9, 'full'); set(10, 'full', { big: true });                             // 4 there and back, APPROVED
-set(11, 'half', { heavy: true });                                           // the comment prompt, round again
+// ---- sound effects (their own bus, so an effects-only copy can be made) ------------------------------
+to('fx');
+const D5 = 74, A5 = 81, F5 = 77;
+// the birth flash at the very start (and, run backwards, the rush back together at the loop)
+impact(0, 0.8);
+noise(T.rejoin, DURATION - T.rejoin, { vol: 0.2, hp: 0.45, swell: true });
+tone(T.rejoin, DURATION - T.rejoin, (x) => 200 * Math.pow(6, x / (DURATION - T.rejoin)), { wave: 'saw', vol: 0.05, attack: 0.2, release: 0.01 });
+// the two photons streaking apart: a falling and a rising whoosh, left and right
+zip(0, 1.3, 900, 220, 0.06, -0.6); zip(0, 1.3, 900, 1800, 0.04, 0.6);
+noise(0.02, 1.2, { vol: 0.14, hp: 0.55, decay: 0.45, attack: 0.03 });
+// title words
+CUES.titleWords.forEach((t, i) => { tone(t, 0.1, (x) => 90 + 200 * Math.exp(-x / 0.03), { wave: 'tri', vol: 0.24, decay: 0.05 }); if (i === 1) clap(t, 0.2); });
+// chapters: a big hit and a little rising flourish in key
+CUES.chapters.forEach((t) => { impact(t, 0.65); [0, 3, 7, 12].forEach((d, j) => tone(t + j * 0.05, 0.06, midi(D5 + d), { duty: 0.25, vol: 0.08, pan: -0.3 })); });
+// labels, tags, fact boxes, tracker ticks
+CUES.labels.forEach((t, i) => blip(t, [D5, F5, A5, 86][i % 4], 0.07, i % 2 ? 0.45 : -0.45));
+CUES.facts.forEach((t) => { tone(t, 0.3, midi(A5), { wave: 'tri', vol: 0.12, decay: 0.18 }); tone(t + 0.08, 0.4, midi(86), { wave: 'tri', vol: 0.12, decay: 0.22 }); });
+CUES.ticks.forEach((t) => blip(t, 86, 0.1, 0.3));
+// the "?" on both photons: two soft questioning notes
+tone(T.unset, 0.18, midi(A5), { wave: 'tri', vol: 0.1, decay: 0.15 }); tone(T.unset + 0.14, 0.3, midi(82), { wave: 'tri', vol: 0.1, decay: 0.2 });
+// chapter 2: both photons fly in (a soft rising hum), then the measurement: a bright click and a chime on
+// both sides at once (left ear Earth, right ear far away), and the far one's thud when it is blocked
+tone(T.ch2 + 0.2, T.measure - T.ch2 - 0.2, (x) => midi(50) * (1 + x * 0.12), { wave: 'tri', vol: 0.06, attack: 0.3, release: 0.03 });
+noise(T.measure, 0.03, { vol: 0.3, decay: 0.01, hp: 0.6, pan: -0.5 }); noise(T.measure, 0.03, { vol: 0.3, decay: 0.01, hp: 0.6, pan: 0.5 });
+tone(T.measure, 0.6, midi(86), { wave: 'sine', vol: 0.16, decay: 0.35, pan: -0.6 }); tone(T.measure, 0.6, midi(81), { wave: 'sine', vol: 0.16, decay: 0.35, pan: 0.6 });
+tone(T.measure + 0.02, 0.5, midi(D5), { wave: 'tri', vol: 0.12, decay: 0.3 });
+tone(T.check, 0.2, (x) => 120 * Math.exp(-x / 0.08) + 50, { wave: 'sine', vol: 0.35, decay: 0.12, pan: 0.5, drive: 1.6 }); noise(T.check, 0.08, { vol: 0.15, decay: 0.03, lp: 0.4, pan: 0.5 });
+tone(T.check + 0.1, 0.12, midi(62), { duty: 0.25, vol: 0.08, pan: 0.5 }); tone(T.check + 0.25, 0.2, midi(57), { duty: 0.25, vol: 0.08, pan: 0.5 });
+// chapter 3: the question (a held note), NO. (a low double stamp), the results ticking in, the comparison
+tone(CUES.question, 1.2, midi(69), { wave: 'tri', vol: 0.06, attack: 0.2, release: 0.3 });
+tone(CUES.no, 0.25, (x) => 70 + 120 * Math.exp(-x / 0.04), { wave: 'sine', vol: 0.5, decay: 0.16, drive: 2 }); noise(CUES.no, 0.1, { vol: 0.2, decay: 0.03 });
+CUES.results.forEach((t, i) => tone(t, 0.035, midi([D5, F5, A5, 86][i % 4] + (i >= 8 ? -12 : 0)), { duty: 0.125, vol: 0.06, pan: i >= 8 ? 0.4 : -0.4 }));
+[0, 4, 7, 12, 16].forEach((d, j) => tone(CUES.compare + j * 0.06, 0.2, midi(D5 + d), { wave: 'tri', vol: 0.08, decay: 0.15, pan: j % 2 ? 0.4 : -0.4 }));
+// the ending words and the question
+CUES.endWords.forEach((t, i) => { tone(t, 0.12, (x) => 80 + 220 * Math.exp(-x / 0.03), { wave: 'tri', vol: 0.24, decay: 0.06 }); if (i === 2) crash(t, 0.18); });
+blip(CUES.prompt, 86, 0.1, 0);
 
-for (let b = 0; b < bars; b++) {
-  const t0 = b * BAR, ci = b % 4, [style, o] = PLAN[b];       // the last bar is D, which leads back to E minor at the loop
-  if (style === 'full') full(t0, ci, o);
-  else if (style === 'half') half(t0, ci, o);
-  else if (style === 'slow') slow(t0, ci, o);
-  else if (style === 'build') build(t0, ci);
+// ---- mix and finish ------------------------------------------------------------------
+// The music bus is lifted so the quiet bars are not lost; the effects sit on top. The finished mix is
+// soft-limited, gently low-passed at about 15 kHz (stops the sound encoder overshooting), then set to a
+// fixed peak. tools/check.js measures the finished video: aim about -12 LUFS, peak under -1 dBFS.
+function lowpass(x, a) { let y = 0; for (let i = 0; i < x.length; i++) { y += a * (x[i] - y); x[i] = y; } }
+function finish(chs, drive, peakOut) {
+  for (const x of chs) { for (let i = 0; i < N; i++) x[i] = Math.tanh(x[i] * drive); lowpass(x, 0.88); }
+  let peak = 0; for (const x of chs) for (let i = 0; i < N; i++) peak = Math.max(peak, Math.abs(x[i]));
+  const g = peakOut / peak; for (const x of chs) for (let i = 0; i < N; i++) x[i] *= g;
+  return chs;
 }
-
-// ---- sound effects -------------------------------------------------------------------
-crash(0, 0.2);
-CUES.titleWords.forEach((t, i) => { tone(t, 0.1, (x) => 90 + 200 * Math.exp(-x / 0.03), { wave: 'tri', vol: 0.26, decay: 0.05 }); if (i === 1) clap(t, 0.22); });
-CUES.chapters.forEach((t) => {
-  impact(t, 0.7);
-  [0, 3, 7, 12].forEach((d, j) => tone(t + j * 0.05, 0.06, midi(76 + d), { duty: 0.25, vol: 0.09, pan: -0.3 }));
-});
-// the reader's beep (a clean high E) and the "approved" chime
-const beep = (t) => { tone(t, 0.16, midi(88), { duty: 0.5, vol: 0.16, release: 0.01 }); tone(t, 0.16, midi(88) * 2, { wave: 'sine', vol: 0.05, release: 0.01 }); };
-const chime = (t) => { tone(t, 0.09, midi(83), { duty: 0.25, vol: 0.12 }); tone(t + 0.1, 0.22, midi(88), { duty: 0.25, vol: 0.12, decay: 0.2 }); tone(t + 0.1, 0.22, midi(95), { wave: 'tri', vol: 0.08, decay: 0.2 }); };
-CUES.beeps.forEach(beep);
-chime(T.beep + 0.12); chime(T.home);
-// the card coming down at the start (and at the loop): a soft whoosh
-noise(0, 0.45, { vol: 0.12, hp: 0.5, decay: 0.25, attack: 0.02 });
-noise(T.again + 0.4, DURATION - T.again - 0.4, { vol: 0.12, hp: 0.5, swell: true });
-// the lift and the x-ray: a whoosh, then a shimmer as the plastic turns see-through
-noise(T.ch1 + 0.1, 0.8, { vol: 0.14, hp: 0.5, decay: 0.3, attack: 0.1 });
-[0, 4, 7, 11, 16].forEach((d, j) => tone(T.see + j * 0.07, 0.2, midi(76 + d), { wave: 'tri', vol: 0.07, decay: 0.15, pan: j % 2 ? 0.4 : -0.4 }));
-// zooming into the chip
-noise(T.chip - 0.1, 0.7, { vol: 0.16, hp: 0.5, swell: true }); zip(T.chip, 0.6, 300, 1600, 0.05);
-// the field: a low electric hum with a slow wobble while it is on
-tone(T.field, T.ch4 - T.field, (x) => midi(40) * (1 + 0.004 * Math.sin(x * 25)), { wave: 'tri', vol: 0.06, attack: 0.3, release: 0.3 });
-tone(T.field, T.ch4 - T.field, midi(52), { wave: 'sine', vol: 0.04, attack: 0.3, release: 0.3, vib: 0.01 });
-// too far: two low "nope" notes
-tone(9, 0.12, midi(52), { duty: 0.25, vol: 0.1 }); tone(9.15, 0.2, midi(47), { duty: 0.25, vol: 0.1 });
-// coming down into the field, then POWER: a rising zip into a big hit and a sparkle
-zip(T.lower, T.powered - T.lower, 200, 1500, 0.07);
-impact(T.powered, 0.9);
-[0, 3, 7, 12, 15, 19].forEach((d, j) => tone(T.powered + 0.05 + j * 0.05, 0.12, midi(76 + d), { duty: 0.25, vol: 0.08, pan: j % 2 ? 0.5 : -0.5 }));
-// the one-time code: quick data chirps in key while it is sent
-{ const notes = [76, 79, 81, 83, 86, 88]; let k = 3;
-  for (let t = 14.5; t < T.read - 0.1; t += BEAT / 4) { k = (k * 7 + 3) % notes.length; tone(t, 0.04, midi(notes[k]), { duty: 0.125, vol: 0.045, pan: k % 2 ? 0.4 : -0.4 }); } }
-// where does it go? out of the café, into the town
-noise(17.35, T.ch4 - 17.35, { vol: 0.2, hp: 0.5, swell: true });
-// the trip: whoosh out to the bank, a ping at the bank, whoosh home
-noise(18.3, T.bank - 18.3, { vol: 0.16, hp: 0.45, swell: true }); zip(18.3, T.bank - 18.3, 400, 1400, 0.05, 0.3);
-blip(T.bank, 83, 0.12, 0);
-noise(T.bank + 0.2, 20.85 - T.bank - 0.2, { vol: 0.14, hp: 0.45, decay: 0.8, attack: 0.05 }); zip(T.bank + 0.2, 20.85 - T.bank - 0.2, 1400, 400, 0.05, -0.3);
-// the tracker's ticks, labels and fact boxes
-CUES.ticks.forEach((t) => blip(t, 84, 0.12, 0.3));
-CUES.labels.forEach((t, i) => blip(t, [79, 81, 83, 86][i % 4], 0.07, i % 2 ? 0.45 : -0.45));
-CUES.facts.forEach((t) => { tone(t, 0.3, midi(83), { wave: 'tri', vol: 0.13, decay: 0.18 }); tone(t + 0.08, 0.4, midi(88), { wave: 'tri', vol: 0.13, decay: 0.22 }); });
-blip(T.prompt, 88, 0.1, 0);
-
-// ---- balance: the slow-motion and quiet bars are lifted so they are not lost next to the loud ones ----
-const rms = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += L[i] * L[i] + R[i] * R[i]; return Math.sqrt(s / (2 * (b - a))); };
-const barN = Math.round(BAR * SR), level = [];
-for (let b = 0; b < bars; b++) level.push(rms(b * barN, Math.min(N, (b + 1) * barN)));
-const loud = level.filter((_, b) => PLAN[b][0] === 'full').reduce((a, x) => a + x, 0) / PLAN.filter((p) => p[0] === 'full').length;
-const WANT = { full: 1, half: 0.86, build: 0.9, slow: 0.7 };
-const gain = level.map((x, b) => Math.min(3.2, Math.max(0.7, (loud * WANT[PLAN[b][0]]) / x)));
-const rampN = Math.round(0.06 * SR);
-for (let i = 0; i < N; i++) {
-  const b = Math.min(bars - 1, Math.floor(i / barN)), into = i - b * barN;
-  const prev = gain[(b + bars - 1) % bars];
-  const g = into < rampN ? prev + (gain[b] - prev) * (into / rampN) : gain[b];
-  L[i] *= g; R[i] *= g;
+function write(file, [l, r]) {
+  const buf = Buffer.alloc(44 + N * 4);
+  buf.write('RIFF', 0); buf.writeUInt32LE(36 + N * 4, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(2, 22);
+  buf.writeUInt32LE(SR, 24); buf.writeUInt32LE(SR * 4, 28); buf.writeUInt16LE(4, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(N * 4, 40);
+  const head = Math.round(0.04 * SR);
+  for (let i = 0; i < N; i++) {
+    const k = i < head ? 0.8 + 0.2 * (i / head) : 1;      // the very start is held a touch lower: the encoder overshoots when everything starts at once
+    buf.writeInt16LE(Math.round(Math.max(-1, Math.min(1, l[i] * k)) * 32767), 44 + i * 4);
+    buf.writeInt16LE(Math.round(Math.max(-1, Math.min(1, r[i] * k)) * 32767), 46 + i * 4);
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, buf);
 }
-if (process.env.LEVELS) console.log(gain.map((g, b) => `${b}:${PLAN[b][0]}:${g.toFixed(2)}`).join(' '));
-
-// ---- finish: limiter (which also adds a little crunch), then write a 16-bit WAV ------------
-const GAIN = Number(process.env.GAIN ?? 1.3);
-let peak = 0;
-for (let i = 0; i < N; i++) { L[i] = Math.tanh(L[i] * GAIN); R[i] = Math.tanh(R[i] * GAIN); peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i])); }
-const norm = Number(process.env.PEAK ?? 0.72) / peak;
-const fade = Math.round(0.004 * SR);
-const buf = Buffer.alloc(44 + N * 4);
-buf.write('RIFF', 0); buf.writeUInt32LE(36 + N * 4, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(2, 22);
-buf.writeUInt32LE(SR, 24); buf.writeUInt32LE(SR * 4, 28); buf.writeUInt16LE(4, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(N * 4, 40);
-for (let i = 0; i < N; i++) {
-  const edge = Math.min(1, i / fade, (N - 1 - i) / fade);       // no click where the loop joins
-  buf.writeInt16LE(Math.round(L[i] * norm * edge * 32767), 44 + i * 4);
-  buf.writeInt16LE(Math.round(R[i] * norm * edge * 32767), 46 + i * 4);
-}
-const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../out/music.wav');
-fs.mkdirSync(path.dirname(out), { recursive: true });
-fs.writeFileSync(out, buf);
-console.log('wrote out/music.wav', `(${DURATION} s)`);
+const MUS = Number(process.env.MUS ?? 1.0), FX = Number(process.env.FX ?? 0.9);
+const mix = [0, 1].map((c) => { const x = new Float32Array(N); for (let i = 0; i < N; i++) x[i] = BUS.mus[c][i] * MUS + BUS.fx[c][i] * FX; return x; });
+const fxOnly = [0, 1].map((c) => Float32Array.from(BUS.fx[c]));
+const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../out');
+write(path.join(dir, 'music.wav'), finish(mix, Number(process.env.GAIN ?? 1.6), Number(process.env.PEAK ?? 0.7)));
+write(path.join(dir, 'fx.wav'), finish(fxOnly, 1.2, Number(process.env.FXPEAK ?? 0.5)));
+console.log('wrote out/music.wav and out/fx.wav', `(${DURATION} s)`);

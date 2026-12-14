@@ -82,6 +82,13 @@ if (mode === 'sheets') {
   ff.stdin.end();
   await new Promise((r) => ff.on('close', r));
   console.log(`\nwrote ${path.relative(root, outFile)}`);
+  const fx = path.join(root, 'out/fx.wav');
+  if (!preview && fs.existsSync(fx)) {
+    // the effects-only copy, for posting with a trending sound added in the app
+    const nm = path.join(root, 'out/final-no-music.mp4');
+    await new Promise((r) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', outFile, '-i', fx, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-af', 'volume=0.93', '-c:a', 'aac', '-b:a', '256k', '-shortest', nm], { stdio: 'inherit' }).on('close', r));
+    console.log(`wrote ${path.relative(root, nm)}`);
+  }
 }
 await browser.close();
 server.close();

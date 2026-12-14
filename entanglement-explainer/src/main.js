@@ -34,8 +34,21 @@ function drawState(st) {
   ctx.drawImage(low, 0, 0, W, H);
   return r;
 }
+function renderLow(st) {
+  const r = stage.apply(st);
+  pixel.render(stage.scene, stage.camera, noShell, 0, r.tol, 0, st.clock ?? 0);
+  return r;
+}
 function draw(t, opts = {}) {
-  const r = drawState(stateAt(t));
+  const st = stateAt(t);
+  let r;
+  if (st.split) {
+    // two worlds side by side: each half is its own render, and only the middle of each is kept
+    ctx.imageSmoothingEnabled = false;
+    renderLow(st.split[0]); ctx.drawImage(low, LOW_W / 4, 0, LOW_W / 2, LOW_H, 0, 0, W / 2, H);
+    renderLow(st.split[1]); ctx.drawImage(low, LOW_W / 4, 0, LOW_W / 2, LOW_H, W / 2, 0, W / 2, H);
+    r = { anchors: {}, split: true };
+  } else r = drawState(st);
   if (!opts.noHud) drawHud(ctx, t, r, opts);
   return r;
 }

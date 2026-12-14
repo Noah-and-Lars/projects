@@ -94,8 +94,8 @@ export function buildBurst() {
       const u = Math.max(0, age);
       core.scale.setScalar(Math.max(0.001, 3.2 * Math.exp(-u / 0.22)));
       core.visible = u < 0.9;
-      h1.scale.setScalar(2.5 + 7 * (1 - Math.exp(-u / 0.2))); g1.uniforms.uFade.value = Math.exp(-u / 0.28);
-      h2.scale.setScalar(4 + 12 * (1 - Math.exp(-u / 0.3))); g2.uniforms.uFade.value = 0.8 * Math.exp(-u / 0.45);
+      h1.scale.setScalar(2.5 + 5 * (1 - Math.exp(-u / 0.2))); g1.uniforms.uFade.value = Math.exp(-u / 0.22);
+      h2.scale.setScalar(3.5 + 6 * (1 - Math.exp(-u / 0.3))); g2.uniforms.uFade.value = 0.5 * Math.exp(-u / 0.3);
       h1.visible = g1.uniforms.uFade.value > 0.08; h2.visible = g2.uniforms.uFade.value > 0.08;
     },
   };
