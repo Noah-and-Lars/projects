@@ -249,6 +249,16 @@ team videos are posted. Early figures, from small samples (under 100 views each)
   shows, a question to invite comments, "Made with AI.", then about ten hashtags. The person
   ticks Instagram's AI label when posting.
 
+### F-22 hard edit numbers (first hours)
+
+- About 500 views but 183 viewers (people), 31 likes, 4 saves, 1 repost, skip rate 19.9%: the best
+  engagement and skip rate so far, and the first saves. Judge Instagram's push by **viewers**, not views
+  (views count every loop; here about 2.7 plays a person).
+- Retention looks like the vacuum's: about half gone in 2 to 3 seconds, then those who stay rewatch.
+- Next hard edit: open on the most violent moment with hard motion in the first third of a second,
+  assume sound off, and keep the rest the same so the graphs can be compared. One reel is not proof;
+  a second hard edit on another subject would show whether it is the format or the jet.
+
 ## Checks before sending a video
 
 1. Stills of every chapter looked at, at full size, for overlaps and cropped subjects.
