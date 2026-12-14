@@ -1,0 +1,14 @@
+{
+  "name": "pov-1-hour-sleep",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "stills": "node tools/render.js stills",
+    "preview": "node tools/render.js preview",
+    "music": "node tools/music.js",
+    "final": "node tools/music.js && node tools/render.js final",
+    "check": "node tools/check.js",
+    "instagram": "node tools/instagram.js"
+  }
+}

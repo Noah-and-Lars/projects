@@ -1,0 +1,35 @@
+// Small shared helpers: maths, easing, noise, colour mixing and text drawing.
+export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+export const lerp = (a, b, x) => a + (b - a) * x;
+export const seg = (t, a, b) => clamp((t - a) / (b - a));
+export const ease = (x) => x * x * (3 - 2 * x);
+export const easeIO = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+export const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+export const easeIn = (x) => x * x * x;
+export const bump = (t, a, b, c, d) => seg(t, a, b) * (1 - seg(t, c, d));
+export const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+export const vnoise = (x) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return lerp(hash(i), hash(i + 1), u) * 2 - 1; };
+export const mixHex = (a, b, x) => {
+  const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const A = p(a), B = p(b);
+  return '#' + A.map((v, i) => Math.round(lerp(v, B[i], clamp(x))).toString(16).padStart(2, '0')).join('');
+};
+
+export const SANS = 'Inter';
+export function text(ctx, s, x, y, { size = 18, weight = 600, color = '#fff', align = 'center', base = 'middle', spacing = 0, a = 1 } = {}) {
+  if (a <= 0) return 0;
+  ctx.save(); ctx.globalAlpha *= a; ctx.font = `${weight} ${size}px ${SANS}`; ctx.letterSpacing = `${spacing}px`;
+  ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = base; ctx.fillText(s, x, y);
+  const w = ctx.measureText(s).width; ctx.restore(); return w;
+}
+export const textW = (ctx, s, size, weight = 600, spacing = 0) => { ctx.save(); ctx.font = `${weight} ${size}px ${SANS}`; ctx.letterSpacing = `${spacing}px`; const w = ctx.measureText(s).width; ctx.restore(); return w; };
+export function rr(ctx, x, y, w, h, r, fill, stroke = null, lw = 2) {
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+}
+export function wrap(ctx, s, size, weight, maxW) {
+  const words = s.split(' '), lines = []; let cur = '';
+  for (const w of words) { const n = cur ? cur + ' ' + w : w; if (textW(ctx, n, size, weight) > maxW && cur) { lines.push(cur); cur = w; } else cur = n; }
+  if (cur) lines.push(cur); return lines;
+}
