@@ -5,9 +5,9 @@ code. An everyday object opened up, like the robot vacuum one: a contactless ban
 a shop's card reader, seen through (x-ray) to show the hidden antenna and chip.
 (Not the same as `smartphone-explainer/`, which is about tapping a phone screen.)
 
-**Status: checkpoint 2 (full draft with sound). Model sheets approved, with two fixes: a much bigger
-"IT HAS NO BATTERY" on the title frame, and plain blocky faces (block eyes with a glint, chunky brows,
-a mouth; the barista smiles at APPROVED).**
+**Status: approved (draft 1).** The finished video and its cover are copied to `instagram-ready/`
+with `node tools/instagram.js`. (Model sheets were approved with two fixes: a much bigger "IT HAS NO
+BATTERY" on the title frame, and plain blocky faces; the barista smiles at APPROVED.)
 
 ## Story (24 s, 12 bars at 120 beats a minute)
 
@@ -52,6 +52,21 @@ The card is made up: a plain blue card with a little white emblem, "DEBIT", an o
 number (1234 5678 9012 3456) and "A CUSTOMER". No bank, no card network logo. The "tap here" sign is
 three plain arcs, not any official symbol. The reader, café, menu (plain words and prices) and the
 little town have no names.
+
+## Caption
+
+> Your bank card has no battery. So how does tapping it pay for your coffee?
+>
+> 1. A coil of wire is hidden round the edge of the card, joined to a tiny chip
+> 2. The reader makes an invisible magnetic field, and that field powers the chip. It only works within a few centimetres
+> 3. The chip makes a one-time code that only works for this payment, so a copy of it is useless
+> 4. The request goes from the shop to your bank and back, usually in under 2 seconds
+>
+> Card, phone or cash? 👇
+>
+> Made with AI.
+>
+> #contactless #tapandpay #howitworks #nfc #payments #tech #engineering #explained #pixelart #didyouknow
 
 ## Where things live
 

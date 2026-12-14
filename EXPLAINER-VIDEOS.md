@@ -45,6 +45,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `race-car-hard-edit/` | Machines at Full Power #2: the race car | 26 s hard edit timed to an Instagram song ("addiction (Slowed)", 174.8 BPM) that is added in the app; the file itself has sound effects only. A made-up open-wheel car (number 62), detailed engine cutaway, 20-person pit crew, a real-looking circuit. Approved after four drafts. |
 | `pov-launch-day/` | POV: launch day (POV series #1) | 32 s, approved. First-person from a made-up crewed capsule: 3D cockpit, gloved hands flicking switches, a real 3D world outside, a pressure failure, one flash, then black and the two lines. No music: synthesised roar, radio, clicks, alarms. |
 | `pov-1-hour-sleep/` | POV: you only slept 1 hour a night (POV series #2) | 26 s, approved first draft. Soft, warm blocky low-poly 3D, first person through your own eyes in a cosy flat (bedroom, kitchen, bathroom); hoodie sleeves and bare hands, tiredness shown on screen, regular subtitles, two checked fact cards, a bouncy synthesised tune that slows and wobbles. |
+| `card-tap-explainer/` | What happens when you tap your card? | 24 s, approved first draft. A made-up contactless card tapped on a made-up reader in a café; the card turns see-through (coil and chip), the reader's field powers it (too far vs close enough, with gauges), a one-time code panel, a model town for the trip to the bank with a real-time stopwatch. Plain blocky faces. |
 | `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
@@ -382,6 +383,36 @@ A 40-second final render takes about a minute and a half.
   follows a pitch curve (growing wobble, then a tape-stop droop into the pillow). Levelled with a fixed drive and gain
   to -12 LUFS; the effects-only copy to -20 LUFS.
 - Renders fast (about 6 minutes for 26 s at full size): three small rooms, one shadow light at a time.
+
+## Learned on the card tap video
+
+- **An everyday object, opened up, again** (the person asked for more "like the vacuum one"): one striking
+  real-speed tap in the first two seconds (beep, four green lights, green tick), then the same tap re-told
+  slowly in four numbered chapters. A corner tag says REAL SPEED / SLOWED DOWN so the slow parts stay honest.
+- **The hook line is the hook**: the person asked for "IT HAS NO BATTERY" to be much bigger than a subtitle.
+  It is now its own big yellow plate under the title (`kind: 'hook'` in `hud.js`), on screen at 0.8 s.
+- **Faces**: blank skin blocks were rejected for this and the face unlock video. Plain blocky faces: two
+  dark block eyes with a small white glint, chunky brows in the hair colour, a mouth line, all raised a
+  little off the head (`person.js`). `setSmile()` swaps the mouth for a three-block smile (the barista at APPROVED).
+- **See INTO a thing, not through it**: the first x-ray showed the fingers and coat behind the card and
+  looked messy. The see-through pass now paints anything more than 0.8 mm behind the card as pale plastic
+  (`uBehind`, `uBack` in `pixelpass.js`), so only the coil and chip show inside the outline.
+- **Printed faces in the shader**: the card's front and back, the menu board and every key label are canvas
+  pictures painted onto one box by `printMaterial` (picks the picture by the face's own normal), so there
+  are no stickers on top of anything to flicker. The flicker check found only the things meant to move.
+- **A real-looking terminal**: status bar (time, signal, wifi, battery), amount, a pulsing "tap" sign,
+  CARD READ / PLEASE WAIT with a spinner, APPROVED with a tick drawn in, and the four green contactless
+  lights every reader has, filling as the card is read. Keys are raised blocks with printed labels.
+- **An invisible field**: a fountain of lines from one point read as a splash. Half-ovals round the
+  reader's coil (up through the middle, down outside), in two planes, with dashes flowing along them,
+  read as "magnetic field". Gauges (gap in cm, chip power bars) make "too far vs close enough" obvious.
+- **Hands on things**: a two-bone arm reaches for the card's wrist point; the hand is built in the card's
+  frame (thumb on top, fingers under), so it never floats off. A person standing between the camera and the
+  subject spoils most angles: check where the customer and their arm are before picking a camera. In a
+  tall frame the sideways view is narrow (about 22 degrees at fov 40), so people come out bigger than expected.
+- **Facts**: "about 2 seconds" in the plan became "under 2 seconds" (sources range from under a second to a
+  few seconds); the stopwatch shows a typical 1.4 s. Payment security is "what it does and why" only.
+- Renders in under a minute for 24 s.
 
 ## What the first Instagram numbers showed
 
