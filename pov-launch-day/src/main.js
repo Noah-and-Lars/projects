@@ -15,10 +15,11 @@ await Promise.all(FONTS.map(async ([fam, w]) => { const f = new FontFace(fam, `u
 const gl = document.createElement('canvas'); gl.width = 1080; gl.height = 1920;
 const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, preserveDrawingBuffer: true, logarithmicDepthBuffer: true });
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.setPixelRatio(1); renderer.setSize(1080, 1920, false);
 const w = buildCockpit3D(renderer);
 w.update(stateAt(0));
-const hands = buildHands(w.scene, w.frameAt, w.rhcGrip);
+const hands = buildHands(w.scene, w.frameAt, w.rhcGrip, w.side.target);
 const world = { renderer, w, hands };
 const shot = () => canvas.toDataURL('image/png');
 window.renderTime = (t, o = {}) => { drawFrame(ctx, t, o, world); return shot(); };

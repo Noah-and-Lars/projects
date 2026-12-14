@@ -1,6 +1,7 @@
 // Draws one frame at time t. Every element is a function of t only, so any frame can be drawn alone.
 import { C, clamp, lerp, seg, ease, easeIO, easeOut, hash, vnoise, mixHex, text, textW, rr, SANS } from './draw.js';
 import { skyAt } from './window.js';
+import { pitchOver, rollAngle } from './world3d.js';
 import { FPS, DURATION, BOOM, FLASH_LEN, MET, ALT, VEL, RADIO, CAUTION_AT, CAUTION_RESET, ALARM_AT, END } from './timeline.js';
 
 const bump = (t, a, b, c, d) => seg(t, a, b) * (1 - seg(t, c, d));
@@ -26,7 +27,7 @@ export function stateAt(t) {
   const [, skyBot] = skyAt(alt);
   const sp = (a) => { const n = parseInt(skyBot.slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
   return {
-    t, met, alt, vel, g, roll: -0.32 * easeIO(seg(t, 4.9, 8.2)) + 0.25 * fail2 * Math.sin(t * 5.3) + 0.01 * vnoise(t * 5),
+    t, met, alt, vel, g, sideSw: easeIO(seg(t, 9.42, 9.5)), roll: rollAngle(t) + 0.25 * fail2 * Math.sin(t * 5.3) + 0.01 * vnoise(t * 5),
     pitch: lerp(90, 58, easeIO(seg(t, 6.5, 21))) + 0.4 * vnoise(t * 7) + 6 * fail2 * vnoise(t * 3.1),
     yaw: 0.3 * vnoise(t * 4) + 4 * fail2 * vnoise(t * 2.3 + 8),
     fuel: 0.98 - t * 0.017, ox: 0.97 - t * 0.0165,
@@ -107,19 +108,22 @@ function endCard(ctx, t) {
 }
 
 // where the astronaut is looking (degrees: yaw + = left, pitch + = up), eased between key moments
-const LOOKS = [[0, 0, 2], [1.0, -3, -2], [1.8, 0, 3], [3.6, 1, 5], [4.8, 0, 0], [5.4, 4, -4], [6.6, 0, 1], [9.0, 0, 3],
-  [10.3, 2, -5], [12.4, 0, 0], [15.3, 0, 0], [15.6, -3, -2], [16.5, -5, -2], [17.6, 0, 3], [19.2, -1, 0], [20.0, -3, -5], [BOOM, -3, -6]];
+const LOOKS = [[0, 0, 2], [1.0, -3, -2], [1.8, 0, 3], [3.6, 1, 5], [4.8, 0, 0], [5.4, 4, -4], [6.6, 0, 1], [8.5, 0, 2], [9.0, 30, -2], [9.75, 30, -2], [10.3, 2, -5],
+  [12.4, 0, 0], [15.3, 0, 0], [15.6, -3, -2], [16.5, -5, -2], [17.6, 0, 3], [19.2, -1, 0], [20.0, -3, -5], [BOOM, -3, -6]];
 export function headAt(t) {
   let i = 0; while (i < LOOKS.length - 2 && LOOKS[i + 1][0] <= t) i++;
   const [t0, y0, p0] = LOOKS[i], [t1, y1, p1] = LOOKS[i + 1], x = easeIO(seg(t, t0, t1));
   return { yaw: lerp(y0, y1, x), pitch: lerp(p0, p1, x) - 5 };
 }
 
-function vignette(ctx) {
-  // the edge of the helmet visor: a soft dark rim round the frame
-  const g = ctx.createRadialGradient(540, 900, 700, 540, 960, 1250);
-  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.55)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, 1080, 1920);
+function vignette(ctx, t) {
+  // the helmet visor: a soft dark rim round the view, a faint curved reflection across the glass
+  const g = ctx.createRadialGradient(540, 960, 760, 540, 960, 1180);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.75, 'rgba(4,6,9,0.55)'); g.addColorStop(1, 'rgba(4,6,9,0.92)');
+  ctx.save(); ctx.scale(1, 1.08); ctx.translate(0, -75); ctx.fillStyle = g; ctx.fillRect(0, 0, 1080, 1920 / 1.08 + 150); ctx.restore();
+  ctx.save(); ctx.globalAlpha = 0.07; ctx.strokeStyle = '#dfefff'; ctx.lineWidth = 26;
+  ctx.beginPath(); ctx.ellipse(540, 980, 620, 1050, 0, Math.PI * 1.12, Math.PI * 1.32); ctx.stroke();
+  ctx.lineWidth = 10; ctx.beginPath(); ctx.ellipse(540, 980, 580, 1010, 0, Math.PI * 1.15, Math.PI * 1.27); ctx.stroke(); ctx.restore();
 }
 
 // world = { renderer, w (buildCockpit3D result), hands (update fn) }
@@ -146,7 +150,7 @@ export function drawFrame(ctx, t, opts = {}, world) {
   if (opts.cam) { cam.position.set(opts.cam[0], opts.cam[1], opts.cam[2]); cam.lookAt(opts.cam[3], opts.cam[4], opts.cam[5]); }
   renderer.render(w.scene, cam);
   ctx.drawImage(renderer.domElement, 0, 0, 1080, 1920);
-  if (!opts.noText) vignette(ctx);
+  if (!opts.noText) vignette(ctx, t);
   const red = 0.08 * seg(t, ALARM_AT, ALARM_AT + 1.5);
   if (red > 0) { ctx.fillStyle = `rgba(255,40,30,${red})`; ctx.fillRect(0, 0, 1080, 1920); }
   if (!opts.noText) { title(ctx, t); subtitle(ctx, t); }
@@ -158,6 +162,10 @@ export const STILLS = {
   '2-first-frame-0.3s': [0.3, {}],
   '3-closeup-flick-pump-b': [10.74, { still: true, noText: true, lookPx: [430, 1150], fov: 34 }],
   '4-window-at-0.3s': [0.3, { still: true, noText: true, lookPx: [540, 330], fov: 42 }],
+  '5-side-glance-9.45s': [9.45, { still: true }],
+  '5z-in-cloud-5.9s': [5.9, { still: true }],
+  '5y-window-in-cloud-6.1s': [6.1, { still: true, noText: true, lookPx: [540, 330], fov: 42 }],
+  '5x-window-breaking-out-6.7s': [6.7, { still: true, noText: true, lookPx: [540, 330], fov: 42 }],
   '5a-window-at-2.2s': [2.2, { still: true, noText: true, lookPx: [540, 330], fov: 42 }],
   '5b-window-at-5.5s': [5.5, { still: true, noText: true, lookPx: [540, 330], fov: 42 }],
   '5c-window-at-9s': [9.0, { still: true, noText: true, lookPx: [540, 330], fov: 42 }],

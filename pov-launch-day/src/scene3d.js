@@ -6,7 +6,8 @@ import { C, clamp, lerp, seg, easeIO, hash, vnoise, mixHex, plate, breaker, text
 import { drawCockpitFlat, checklist, L } from './cockpit.js';
 import { WIN, skyAt } from './window.js';
 import { ALT } from './timeline.js';
-import { buildOutside } from './outside.js';
+import { buildWorld, inCloud } from './world3d.js';
+import { CAUTION_AT, ALARM_AT, BOOM } from './timeline.js';
 
 export const PX = 0.0007;                 // metres per layout pixel
 const TEX = 2;                            // texture pixels per layout pixel
@@ -72,7 +73,10 @@ function sectionMesh(s, tex) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P.flatMap((p) => [p.x, p.y, p.z]), 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1 - s.v0 / 1920, 1, 1 - s.v0 / 1920, 0, 1 - s.v1 / 1920, 1, 1 - s.v1 / 1920], 2));
   g.setIndex([0, 2, 1, 2, 3, 1]); g.computeVertexNormals();
-  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide }));
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide }));
+  // the window hole lets light through in the shadow map too
+  m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.5 });
+  return m;
 }
 
 // side wings: the cabin wall bends round towards the eye on both sides, covered in more breakers
@@ -155,8 +159,9 @@ function makePart(p) {
     box(w, 0.004, 0.03, '#262b31', 0, h / 2 - 2 * PX, 0.03, g);
     return mount(g, p.x + p.w / 2, p.y + p.h / 2);
   }
-  return mount(g, p.x, p.y);
+  return p.x === undefined ? g : mount(g, p.x, p.y);
 }
+const makePartLocal = (p) => makePart(p);
 
 // ---------- window frame, built from the same outline as the hole ----------
 function winShape(grow, n = 14) {
@@ -234,10 +239,29 @@ function buildRHC() {
   return { g: mount(g, L.rhc.x, L.rhc.y), stick, gripTop };
 }
 
+// three toggles on the left side panel (beside the main panel), with a little label plate
+function buildSideToggles(scene) {
+  const s = SECTIONS.find((q) => q.id === 'main');
+  const g = new THREE.Group(); g.position.copy(s.O.clone().addScaledVector(s.R, -540 * PX).addScaledVector(s.D, 0.2));
+  g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(s.R, s.U, s.N));
+  const piv = new THREE.Group(); piv.rotation.y = 0.95; g.add(piv); scene.add(g);
+  const cv = document.createElement('canvas'); cv.width = 400; cv.height = 200; const c = cv.getContext('2d');
+  c.setTransform(2, 0, 0, 2, 0, 0); plate(c, 4, 4, 192, 92, { title: 'CABIN' });
+  ['FAN 2', 'O2 HTR', 'H2O'].forEach((n, i) => text(c, n, 38 + i * 62, 42, { size: 13, weight: 700 }));
+  const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.1), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv) }));
+  pl.position.set(-0.2, 0, 0.002); piv.add(pl);
+  const levers = [];
+  for (let i = 0; i < 3; i++) {
+    const tg = makePartLocal({ type: 'toggle', k: 1 }); tg.position.set(-0.2 - 0.1 + 0.034 + i * 0.062 - 0.004, -0.012, 0.003); piv.add(tg); levers.push(tg);
+  }
+  const target = new THREE.Object3D(); target.position.set(-0.2 - 0.1 + 0.034 + 0.062 - 0.004, -0.04, 0.028); piv.add(target);
+  return { target, update: (S) => { levers.forEach((l, i) => l.userData.update({ s: i === 1 ? S.sideSw : 1 })); } };
+}
+
 export function buildCockpit3D(renderer) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#14171c');
-  const camera = new THREE.PerspectiveCamera(80, 1080 / 1920, 0.01, 400000);
+  const camera = new THREE.PerspectiveCamera(80, 1080 / 1920, 0.01, 1.2e8);
   // texture painted by the 2D painter each frame
   const cv = document.createElement('canvas'); cv.width = 1080 * TEX; cv.height = 1920 * TEX;
   const ctx = cv.getContext('2d');
@@ -258,7 +282,6 @@ export function buildCockpit3D(renderer) {
     }
   }
   scene.add(windowFrame());
-  const updOutside = buildOutside(scene, frameAt, WIN);
   const bodyParts = buildBody(scene);
   const rhc = buildRHC(); scene.add(rhc.g);
   // roof over everything (the ceiling section ends at the top of the panel)
@@ -269,32 +292,71 @@ export function buildCockpit3D(renderer) {
   const lw = SECTIONS.find((q) => q.id === 'lower'), lowEnd = lw.O.clone().addScaledVector(lw.D, (lw.v1 - lw.v0) * PX);
   box(1.6, 0.5, 0.02, '#1b1f25', 0, lowEnd.y - 0.25, lowEnd.z - 0.05, scene);
   for (const sx of [-1, 1]) box(0.02, 1.2, 1.6, '#181c21', sx * 0.62, -0.3, -0.3, scene);
-  // lights: soft fill, a key light from the window, a warm engine glow from below
-  const amb = new THREE.AmbientLight(0xffffff, 0.86 * Math.PI); scene.add(amb);
-  const key = new THREE.DirectionalLight(0xffffff, 0.35 * Math.PI);
-  const wdir = frameAt(WIN.cx, WIN.cy).pos.clone().normalize();
-  key.position.copy(wdir.clone().multiplyScalar(5).add(new THREE.Vector3(0.8, 0, 0))); scene.add(key);
-  const fill = new THREE.DirectionalLight(0xbcd0ff, 0.18 * Math.PI); fill.position.set(-1, -0.5, 1); scene.add(fill);
-  const alarm = new THREE.PointLight(0xff4030, 0, 1.2, 1.5); alarm.position.set(0.25, 0.05, -0.55); scene.add(alarm);
+  // the rest of the capsule wall round the seat (back, sides), so the cabin is closed
+  box(2.4, 2.4, 0.02, '#15181d', 0, 0, 0.9, scene);
+  for (const sx of [-1, 1]) box(0.02, 2.4, 2.4, '#171a20', sx * 0.95, 0, -0.2, scene);
+  // the seat: headrest and side bolsters just in view at the edges
+  for (const sx of [-1, 1]) { box(0.09, 0.5, 0.5, '#2a3038', sx * 0.36, -0.5, 0.05, scene); box(0.1, 0.06, 0.52, '#3a424c', sx * 0.36, -0.24, 0.05, scene); }
+  // a few toggles on the left side panel (the pilot glances over to flick one)
+  const side = buildSideToggles(scene);
 
+  // ---- light ----
+  const amb = new THREE.AmbientLight(0xffffff, 0.62 * Math.PI); scene.add(amb);
+  const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x2a2420, 0.2 * Math.PI); scene.add(hemi);
+  // the sun: the only hard light, coming in through the window and casting shadows
+  const sunL = new THREE.DirectionalLight(0xfff3df, 1.25 * Math.PI);
+  sunL.castShadow = true; sunL.shadow.mapSize.set(2048, 2048);
+  Object.assign(sunL.shadow.camera, { left: -1.3, right: 1.3, top: 1.3, bottom: -1.3, near: 0.1, far: 8 });
+  sunL.shadow.bias = -0.0006; sunL.shadow.normalBias = 0.004; sunL.shadow.radius = 4;
+  scene.add(sunL, sunL.target);
+  // glow from the three screens onto the gloves, and the red master alarm washing the cabin
+  for (const x of [198, 540, 882]) { const l = new THREE.PointLight(x === 882 ? 0x7dffb0 : 0x7fdcff, 0.012, 0.6, 2); const f = frameAt(x, 700); l.position.copy(f.pos).addScaledVector(f.N, 0.2); scene.add(l); }
+  const alarm = new THREE.PointLight(0xff3a2a, 0, 2.2, 1.2); { const f = frameAt(962, 930); alarm.position.copy(f.pos).addScaledVector(f.N, 0.25); } scene.add(alarm);
+  const alarm2 = new THREE.PointLight(0xff3a2a, 0, 2.5, 1.0); alarm2.position.set(0, 0.2, -0.1); scene.add(alarm2);
+
+  // ---- outside: the real world, plus the white-out inside cloud and the engine glow on the window lip ----
+  const world = buildWorld(scene, camera);
+  const wc = frameAt(WIN.cx, WIN.cy);
+  const fogM = new THREE.MeshBasicMaterial({ color: 0xf1f4f8, transparent: true, opacity: 0, depthWrite: false });
+  const fog = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.4), fogM);
+  fog.position.copy(wc.pos).addScaledVector(wc.N, -0.11); fog.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(wc.R, wc.U, wc.N)); scene.add(fog);
+  const gcv = document.createElement('canvas'); gcv.width = 4; gcv.height = 64; { const gc = gcv.getContext('2d'); const gg = gc.createLinearGradient(0, 0, 0, 64); gg.addColorStop(0, 'rgba(255,255,255,0)'); gg.addColorStop(1, 'rgba(255,255,255,1)'); gc.fillStyle = gg; gc.fillRect(0, 0, 4, 64); }
+  const glowM = new THREE.MeshBasicMaterial({ color: 0xff9a3c, map: new THREE.CanvasTexture(gcv), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.14), glowM);
+  { const wb = frameAt(WIN.cx, WIN.bot - 10); glow.position.copy(wb.pos).addScaledVector(wb.N, -0.06).addScaledVector(wb.U, 0.035); glow.quaternion.copy(fog.quaternion); } scene.add(glow);
+  const engine = new THREE.PointLight(0xff8a3a, 0, 1.6, 1.4); { const wb = frameAt(WIN.cx, WIN.bot); engine.position.copy(wb.pos).addScaledVector(wb.N, -0.05); } scene.add(engine);
+
+  scene.traverse((o) => { if (o.isMesh && !o.material.transparent && !(o.material instanceof THREE.ShaderMaterial)) { o.castShadow = true; o.receiveShadow = true; } });
   let parts = null;
   function paint(S) {
     ctx.setTransform(TEX, 0, 0, TEX, 0, 0); ctx.clearRect(0, 0, 1080, 1920);
     const list = drawCockpitFlat(ctx, S);
     tex.needsUpdate = true;
-    if (!parts) { parts = list.map((p) => { const o = makePart(p); scene.add(o); return o; }); }
+    if (!parts) { parts = list.map((p) => { const o = makePart(p); o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); scene.add(o); return o; }); }
     list.forEach((p, i) => parts[i].userData.update?.(p));
   }
   return {
     scene, camera, frameAt, PX, rhcGrip: rhc.gripTop,
+    side,
     update(S) {
+      const t = S.t;
       paint(S);
-      updOutside(S.t, camera);
+      const wd = world.update(t);
+      // the sun shines from its direction as seen from the cabin; only through the window, thanks to the shadows
+      sunL.position.copy(wd.sunC).multiplyScalar(4); sunL.target.position.set(0, -0.2, -0.4);
+      sunL.intensity = 1.25 * Math.PI * (1 - 0.85 * inCloud(t));
+      amb.intensity = Math.PI * lerp(0.62, 0.5, seg(t, 8, 20));
+      hemi.intensity = Math.PI * 0.2 * (1 - seg(t, 8, 20) * 0.7);
       bodyParts.setChecklist(S);
+      side.update(S);
       rhc.stick.rotation.set(S.rhcY * 0.01, S.rhcX * 0.01, 0);
-      const [, skyBot] = skyAt(ALT(S.t));
-      key.color.set(mixHex('#ffffff', skyBot, 0.35)); key.intensity = Math.PI * (lerp(0.36, 0.22, seg(S.t, 6, 20)) + 0.04 * vnoise(S.t * 20));
-      alarm.intensity = S.alarmLight ? 0.45 : 0;
+      fogM.opacity = inCloud(t);
+      const bad = seg(t, CAUTION_AT, ALARM_AT), worse = seg(t, ALARM_AT, BOOM);
+      const fl = 0.55 + 0.25 * vnoise(t * 23) + 0.2 * vnoise(t * 61 + 4) - bad * 0.35 * Math.max(0, vnoise(t * 9)) - worse * 0.5 * Math.max(0, vnoise(t * 14 + 3));
+      glowM.opacity = clamp(fl) * 0.5; glowM.color.set(mixHex('#ff9a3c', '#ff4a24', bad * 0.6 + worse * 0.4));
+      engine.intensity = clamp(fl) * 0.5 * (1 - seg(t, 10, 18) * 0.6);
+      alarm.intensity = S.alarmLight ? 0.9 : 0.1 * seg(t, ALARM_AT, ALARM_AT + 0.2);
+      alarm2.intensity = S.alarmLight ? 0.35 : 0;
     },
   };
 }

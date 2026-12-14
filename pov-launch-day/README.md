@@ -19,7 +19,8 @@ screens with live numbers, dial faces, caution lights), and every raised part is
 top at the same spot: toggle levers, hinged guard covers, knobs, breakers, dial rings and needles, screen
 bezels, the window frame, the hand controller, the checklist board. The painter records those parts in
 `REG.list` instead of drawing them, so 2D layout and 3D parts never drift apart.
-(A first, fully 2D flat test was rejected: the person wanted 3D.)
+(A first, fully 2D flat test was rejected: the person wanted 3D. A second 3D test with a staged outside was
+judged "2D, not like real life": the outside is now a real world the rocket flies through, with sunlight and shadows.)
 
 ## Story
 
@@ -41,7 +42,7 @@ bezels, the window frame, the hand controller, the checklist board. The painter 
 | `src/window.js` | Window outline and sky colour by altitude (also the old 2D outside view). |
 | `src/cockpit.js` | Layout and 2D paint of every panel (`L` holds the points the hands aim at). |
 | `src/scene3d.js` | The 3D cockpit: panel sections, raised parts, window frame, outside (tower, clouds, Earth, stars), lights. |
-| `src/outside.js` | The view out of the window: pad, tower with gantry arms, cables, beacons and steam; roads, buildings and the coast dropping away; clouds we fly through and a cloud deck below; our vapour trail and engine glow; the sun; stars; the Earth (blocky texture of sea, land, cloud) with a glowing edge. |
+| `src/world3d.js` | The real 3D world at true scale: the flight (height, downrange, pitch, roll from the timeline) moves the whole world by the inverse of the cabin's pose, so parallax is genuine. Pad, tower with gantry arms beside the cabin, roads, buildings, coast; a cloud layer at 1.8-2.7 km we fly into (white-out) and out of; the Earth as a sphere (a fifth of true radius so the curve shows) with sea, land and cloud systems and a glowing rim; sky dome by altitude; stars; the sun, which is also the shadow-casting light that comes in through the window. |
 | `src/hands3d.js` | Blocky arms and gloves: timed fingertip waypoints, a two-bone arm, finger curls per pose. |
 | `src/hands.js` | The old 2D hands (first test only). |
 | `src/frame.js` | State at time t (switch positions, lights, readouts, shake), subtitles, title, flash, end card. |

@@ -79,16 +79,20 @@ const Lw = [
   { t: 0, ...LREST }, { t: 4.9, ...LREST },
   { t: 5.5, px: [L.display.x + 4, L.display.y + 6], up: 0.03, pose: 'pinch' }, { t: 5.65, px: [L.display.x + 4, L.display.y + 6], up: 0.03, pose: 'pinch' },
   { t: 6.2, px: [L.display.x + 4, L.display.y + 6], up: 0.03, pose: 'pinch', twist: 0.6 }, { t: 6.35, px: [L.display.x + 4, L.display.y + 6], up: 0.03, pose: 'pinch', twist: 0.6 },
-  { t: 7.0, ...LREST }, { t: 13.0, ...LREST },
+  { t: 7.0, ...LREST }, { t: 8.75, ...LREST },
+  // a glance to the left side panel: flick O2 HTR up
+  { t: 9.3, obj: 'side', dy: -0.02, up: 0.012, pose: 'point', aim: 1 }, { t: 9.38, obj: 'side', dy: -0.018, up: 0.012, pose: 'point', aim: 1 }, { t: 9.55, obj: 'side', dy: 0.03, up: 0.014, pose: 'point', aim: 1 },
+  { t: 10.3, ...LREST }, { t: 13.0, ...LREST },
   { t: 13.5, ...LBRACE }, { t: 99, ...LBRACE },
 ];
 
-export function buildHands(scene, frameAt, rhcGrip) {
+export function buildHands(scene, frameAt, rhcGrip, sideTarget) {
   const hands = { R: buildHand('R'), L: buildHand('L') };
   scene.add(hands.R.root, hands.L.root);
   const SH = { R: V(0.27, -0.5, 0.1), L: V(-0.27, -0.5, 0.1) };
   const resolve = (w) => {
     if (w.rest === 'R') { const p = new THREE.Vector3(); rhcGrip.getWorldPosition(p); return { p, n: V(0, 0.3, 1).normalize(), u: V(0, 1, 0), surf: true }; }
+    if (w.obj === 'side') { const p = new THREE.Vector3(); sideTarget.getWorldPosition(p); const n = V(0, 0, 1).applyQuaternion(sideTarget.getWorldQuaternion(new THREE.Quaternion())); const u = V(0, 1, 0).applyQuaternion(sideTarget.getWorldQuaternion(new THREE.Quaternion())); return { p: p.addScaledVector(u, w.dy ?? 0).addScaledVector(n, w.up ?? 0), n, u, surf: true }; }
     if (w.p) return { p: w.p.clone(), n: V(0, 0.3, 1).normalize(), u: V(0, 1, 0), surf: false };
     const f = frameAt(w.px[0], w.px[1]);
     return { p: f.pos.clone().addScaledVector(f.N, w.up ?? 0.02), n: f.N.clone(), u: f.U.clone(), surf: true };
