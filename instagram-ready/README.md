@@ -17,6 +17,7 @@ working file: if a video is in this folder, it can be posted as it is.
 | `the-farthest-thing-weve-ever-sent-voyager-1.mp4` | 45 s | `the-farthest-thing-weve-ever-sent-voyager-1-cover.png` |
 | `machines-at-full-power-2-race-car.mp4` | 26 s | `machines-at-full-power-2-race-car-cover.png` |
 | `pov-launch-day.mp4` | 32 s | `pov-launch-day-cover.png` |
+| `how-a-hard-drive-works.mp4` | 24 s | `how-a-hard-drive-works-cover.png` |
 
 Every video here is 1080x1920 (9:16), 30 frames a second, MP4 with H.264
 picture and AAC stereo sound, which is what Instagram asks for. Each one loops
@@ -24,7 +25,7 @@ back into its own first shot. (The Chernobyl series is three parts posted on dif
 parts 1 and 2 end on a "coming soon" card and then cut back to the opening.)
 
 To add or refresh a video, run `npm run instagram` inside its project folder
-(`robot-vacuum-explainer/`, `smartphone-explainer/`, `red-team-explainer/`, `fusion-reactor-explainer/`, `chernobyl-today-explainer/`, `microwave-explainer/`, `voyager-explainer/`, `race-car-hard-edit/`, `pov-launch-day/`).
+(`robot-vacuum-explainer/`, `smartphone-explainer/`, `red-team-explainer/`, `fusion-reactor-explainer/`, `chernobyl-today-explainer/`, `microwave-explainer/`, `voyager-explainer/`, `race-car-hard-edit/`, `pov-launch-day/`, `hard-drive-explainer/`).
 The Voyager video's distance must be re-checked on posting day (see `voyager-explainer/README.md`).
 The toothbrush video was copied in by hand.
 The race car video (`race-car-hard-edit/`) has **sound effects only**: add the song "addiction (Slowed)" (LONOWN, Asenssia) in the app and keep Instagram's default selection (see `race-car-hard-edit/CAPTION.md`).

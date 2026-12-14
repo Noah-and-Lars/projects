@@ -5,7 +5,7 @@ by code. A shortened version of the microwave recipe: real speed, slow down whil
 three numbered steps, then back up to speed into the opening shot so it loops.
 The title is on screen inside the first second.
 
-**Status: checkpoint 2 (full draft with sound).** Waiting for the person's feedback.
+**Status: approved (draft 3).** The finished video is copied to `instagram-ready/` with `npm run instagram`.
 
 ## Story (24 s, 12 bars at 120 beats a minute)
 
@@ -50,6 +50,22 @@ Computer Mechanics Lab reports on head-disk spacing.
 
 The drive, the computer and the desk are generic; no real brand is shown. The label on the
 lid has only lines, a coloured stripe and a barcode.
+
+## Caption suggestion
+
+> Inside your hard drive, a head flies 3 nanometres above a disk spinning 120 times a second.
+>
+> 1. Mirror-smooth disks spin on a motor in the middle
+> 2. An arm, swung by a coil between strong magnets, jumps across in a hundredth of a second
+> 3. Its head floats on air 3 millionths of a millimetre up. A dust speck would be a boulder
+> 4. The data is tiny magnets in the disk's surface: up = 1, down = 0
+> 5. The head flips them to write and feels them to read
+>
+> Old drive or SSD? 👇
+>
+> Made with AI.
+>
+> #harddrive #hdd #howitworks #computer #tech #engineering #explained #pixelart #stem #didyouknow
 
 ## Set-up (Mac)
 

@@ -39,6 +39,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `chernobyl-today-explainer/` | What if Chernobyl happened today? (three parts) | Parts 1 and 2 done (45 s, 51 s); part 3 planned in its README but on hold. One folder, shared models, one timing file per part in `src/parts/`. Names real countries: facts must be re-checked on posting day. |
 | `f22-hard-edit/` | F-22 Raptor: jet + missile in 25 seconds | An experiment: a "hard edit" (a cut or punch-in on every beat, speed ramps, impact frames) with a phonk soundtrack. Approved and **posted on Instagram** (fastest start and best like rate of the series in its first half hour). Real names allowed for the jet and the missile only. |
 | `microwave-explainer/` | How does a microwave heat food? | 40 s, built on the robot vacuum's recipe (real speed, slow motion, four questions, recap, loop) with the title inside the first second. A detailed oven in a real-looking kitchen, a see-through case, two close-up worlds (door screen, water molecules). Approved. |
+| `hard-drive-explainer/` | How does a hard drive work? | 24 s (cut from a 40 s plan because viewers leave halfway). An opened drive on a work desk; the head's 3 nm gap drawn to scale with smoke, dust and a hair; magnetic bits flipping. Fly-ins, zoom boxes and a "you are here" map keep the close-ups readable. Approved after three drafts. |
 | `voyager-explainer/` | The farthest thing we've ever sent (Voyager 1) | 45 s, approved. Deep space, a detailed probe, 1977 in old film, Jupiter and Saturn, music that fades to near silence. Real name "Voyager 1" on screen. Distance must be re-checked on posting day. |
 | `australia-cyber-map/` | Australia's cyber attack wave (Dec 2026), on a map | **Shelved, not posted.** First test of a clean, non-pixel style (black outline map on off-white, one red accent, Inter font). The person judged it "not good enough": too still, map too small, opening counted up instead of slamming in. The style itself worked; reuse it with more motion and a bigger subject. |
 | `race-car-hard-edit/` | Machines at Full Power #2: the race car | 26 s hard edit timed to an Instagram song ("addiction (Slowed)", 174.8 BPM) that is added in the app; the file itself has sound effects only. A made-up open-wheel car (number 62), detailed engine cutaway, 20-person pit crew, a real-looking circuit. Approved after four drafts. |
@@ -327,6 +328,34 @@ A 40-second final render takes about a minute and a half.
 - **Tone**: no "signal lost" wording, original radio calls, one two-frame flash, then black and silence; the
   person kept "They still climb in." over "Yet they still climb in."
 - The flicker counter reads high on this one because of deliberate per-frame vibration; check consecutive frames by eye.
+
+## Learned on the hard drive video
+
+- **Shorter on request**: the person cut the plan from 40 s to about 25 s ("people leave like halfway through"). 24 s = 12 bars at 120 BPM:
+  a 2 s hook, three numbered steps, a 3 s ending with the parts and the comment prompt.
+- **"I don't know what I'm looking at"**: the first draft jumped by hard cuts into close-ups (disks edge-on, a slab of layers,
+  rows of magnets) and the person, who already knows how a drive works, got lost. What fixed it, and what to do from now on:
+  - **No cuts inside a chapter**: the camera flies from the whole object to the part (`cam.to` in `scene.js` flies in on a
+    log scale, so the speed feels even).
+  - **A zoom box** before every jump in scale: a yellow box closes round the spot ("ZOOM INTO THE HEAD"), then grows to
+    fill the screen just before the cut (`ZOOMS` in `timeline.js`).
+  - **"You are here"**: a small picture of the whole object, top left, with a blinking dot on the part being shown
+    (drawn once at start-up from a fixed camera in `main.js`, `MAPSPOTS` in `timeline.js`).
+  - **Close-ups in the object's own colours** (the same dark head, the same silver disk), and leave out detail you do not
+    explain (the disk's inner layers were dropped).
+- **No dark or empty frames**: the close-up worlds were drawn on the near-black background and one moment of the pull-back was
+  almost empty. Close-ups now get a light background (`bg` returned by `scene.js`, passed to `pixelpass.js`), the comparison
+  objects sit right next to the head, and the 3 nm gap is a glowing line that stays visible at every zoom (drawn in the HUD once
+  it is thinner than a pixel).
+- **Big flat faces shimmer up close**: a box 180,000 units long seen from 50 units away drew differently every frame (the layers
+  seemed to jump). Cut long things into pieces that grow with distance (`slab()` in `micro.js`). Also keep close-up worlds near the
+  origin (hide the room instead): coordinates in the hundreds of thousands lose precision on the graphics card. And thin stacked
+  layers need a few units between them; a thin layer blinked through the one on top.
+- **A zoom counter** ("ZOOM X2,100,000") in the top bar, worked out from the camera's distance, makes the scale jumps feel real.
+- **Words out of Instagram's way**: titles and banners centred on x = 495 (the middle of 0-950), the comment prompt and its arrow
+  end above about 71% of the height.
+- **Real speed that reads**: a disk turning 120 times a second looks still at 30 frames a second; it is drawn at about 3 turns a
+  second, with the arm flicking between tracks and little clicks in the sound. The README says so.
 
 ## What the first Instagram numbers showed
 
