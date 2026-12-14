@@ -13,10 +13,10 @@ export const PAL = {
   warmCore: 0xfff4e0, warm: 0xffc070, warmDeep: 0x8a4a1c,
   link: 0xb8b0ff,
   // the splitter cube in the measuring device
-  glass: 0xbfe8f0, coating: 0xb8b0ff,
+  slat: 0x8a93a3,
   // the measuring devices
   frame: 0x3a3f4a, frameDark: 0x262a32, frameLight: 0x6a7282, plateGrey: 0x9aa3b0,
-  screenOff: 0x0e1418, lamp: 0x52e07a,
+  screenOff: 0x0e1418, lamp: 0x52e07a, lampNo: 0xff8a6a,
   white: 0xf4f1e6, yellow: 0xffe23d, cyan: 0x3df2ff, green: 0x52e07a, red: 0xe8413c,
 };
 

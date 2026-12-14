@@ -23,7 +23,7 @@ export function buildParticle(kind) {
   const tail = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), partMaterial(c[2], { emissive: 0.6, id: 0 }), N);
   tail.frustumCulled = false;
   // the polarisation arrow: which way this photon's light wave vibrates, a double-headed arrow through it.
-  // Before it is measured it has no set direction: drawn as a fast-turning, see-through blur (ghosts).
+  // Before it is measured it has no set direction: drawn faint and slowly turning.
   const arrowGeo = (() => {
     const L = 3.5, head = new THREE.ConeGeometry(0.72, 1.0, 4).rotateY(Math.PI / 4);
     return merge([bx(0.46, 2 * L - 1.4, 0.46), head.clone().translate(0, L - 0.5, 0), head.clone().rotateZ(Math.PI).translate(0, -L + 0.5, 0)]);
@@ -32,16 +32,16 @@ export function buildParticle(kind) {
   const pol = new THREE.Group(); group.add(pol);
   const arrow = new THREE.Mesh(arrowGeo, partMaterial(arrowCol, { emissive: 0.35 }));
   pol.add(arrow);
-  const ghosts = [0.45, 0.3, 0.18].map((a) => { const m = new THREE.Mesh(arrowGeo, partMaterial(arrowCol, { emissive: 0.35, alpha: a })); pol.add(m); return m; });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3();
   return {
     group, trail, tail,
     /** angle in degrees (0 = vertical, 90 = horizontal), blur 0..1 (1 = not measured yet: a turning blur), show */
-    setPol({ show = true, angle = 0, blur = 0 } = {}) {
+    /** along: 'x' when the photon is flying along x (in the measuring device), so its arrow turns round that line */
+    setPol({ show = true, angle = 0, blur = 0, along = 'z' } = {}) {
       pol.visible = show;
+      pol.rotation.y = along === 'x' ? Math.PI / 2 : 0;
       arrow.rotation.z = angle * Math.PI / 180;
-      arrow.material.uniforms.uAlpha.value = blur > 0.5 ? 0.55 : 1;
-      ghosts.forEach((g, i) => { g.visible = blur > 0; g.rotation.z = (angle - (i + 1) * 26 * blur) * Math.PI / 180; });
+      arrow.material.uniforms.uAlpha.value = blur > 0.5 ? 0.4 : 1;      // not measured yet: faint (and, in the video, slowly turning)
     },
     /** pts: past positions, newest first (world). size: the core's radius */
     setTrail(pts, size = 1) {
@@ -57,7 +57,7 @@ export function buildParticle(kind) {
   };
 }
 
-/** The dotted line that says "these two are linked". Nothing travels along it: the dots just pulse together. */
+/** The dotted line that says "these two are linked". It stays still: nothing travels along it. */
 export function buildLink() {
   const N = 160;
   const mat = partMaterial(PAL.link, { emissive: 0.5, id: 0 });
@@ -102,69 +102,57 @@ export function buildBurst() {
 }
 
 // ---------------------------------------------------------------- the measuring device
-// A chunky square frame holding a polarising splitter: a glass cube with a slanted coating inside that
-// sends vertical light one way and horizontal light the other (real experiments use exactly this),
-// a detector for each way, a box on top with a little screen.
+// A polarising filter (the "picket fence" picture used in textbooks): a frame full of upright slats that
+// faces the camera (+z). The photon comes from behind it, flying towards us. Light vibrating up and down
+// (vertical) slips through the slots and comes out in front; light vibrating sideways (horizontal) is
+// stopped behind the slats. A box on top has a lamp and a little screen with the result.
 function screenCanvas() { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 48; return cv; }
 export function buildDetector() {
   const group = new THREE.Group();
   const add = (geos, color, opts) => { const mesh = new THREE.Mesh(merge(geos), partMaterial(color, opts)); group.add(mesh); return mesh; };
-  const W = 2.0, D = 0.5, T = 0.36;                  // half width of the opening, half depth, bar thickness
-  add([bx(2 * W + 2 * T, T, 2 * D, 0, W + T / 2, 0), bx(2 * W + 2 * T, T, 2 * D, 0, -W - T / 2, 0),
-    bx(T, 2 * W, 2 * D, -W - T / 2, 0, 0), bx(T, 2 * W, 2 * D, W + T / 2, 0, 0)], PAL.frame);
-  // corner blocks and bolts
+  const R = 2.0, T = 0.36, D = 0.4;                     // half size of the opening, frame bar thickness, half depth
+  add([bx(2 * R + 2 * T, T, 2 * D, 0, R + T / 2, 0), bx(2 * R + 2 * T, T, 2 * D, 0, -R - T / 2, 0),
+    bx(T, 2 * R, 2 * D, -R - T / 2, 0, 0), bx(T, 2 * R, 2 * D, R + T / 2, 0, 0)], PAL.frame);
   const corners = [];
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) corners.push(bx(T * 1.7, T * 1.7, 2 * D + 0.2, sx * (W + T / 2), sy * (W + T / 2), 0));
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) corners.push(bx(T * 1.6, T * 1.6, 2 * D + 0.16, sx * (R + T / 2), sy * (R + T / 2), 0));
   add(corners, PAL.frameLight);
-  const bolts = [];
-  for (const sx of [-1, 1]) for (const sy of [-0.45, 0.45]) bolts.push(bx(0.14, 0.14, 0.12, sx * (W + T / 2), sy * W, D + 0.06));
-  add(bolts, PAL.plateGrey);
-  // the splitter cube (see-through glass) with its slanted coating, on a small mount
-  const glass = new THREE.Mesh(bx(2.2, 2.2, 2.2), partMaterial(PAL.glass, { alpha: 0.28 }));
-  const coat = new THREE.Mesh(bx(3.0, 0.08, 2.1, 0, 0, 0, [0, 0, Math.PI / 4]), partMaterial(PAL.coating, { alpha: 0.55 }));
-  group.add(glass, coat);
-  add([bx(0.5, W - 1.1, 0.5, 0, -W + (W - 1.1) / 2, 0)], PAL.frameLight);
-  // two detectors, one for each way out: above (vertical) and to the side (horizontal)
-  add([bx(0.9, 0.5, 0.9, 0, W - 0.25, 0), bx(0.5, 0.9, 0.9, W - 0.25, 0, 0)], PAL.frameDark);
-  const eyeOn = partMaterial(PAL.white, { emissive: 1, id: 0 }), eyeOff = partMaterial(0x1a2026);
-  const eyeV = new THREE.Mesh(bx(0.5, 0.1, 0.5, 0, W - 0.55, 0), eyeOff), eyeH = new THREE.Mesh(bx(0.1, 0.5, 0.5, W - 0.55, 0, 0), eyeOff);
-  group.add(eyeV, eyeH);
-  // the box on top with its screen and lamp
-  add([bx(2.6, 1.0, 0.9, 0, W + T + 0.5, 0)], PAL.frameDark);
+  // the slats: upright bars with clear gaps between them
+  const slats = [];
+  for (let i = 0; i < 8; i++) slats.push(bx(0.24, 2 * R, 0.16, -R + 0.25 + i * ((2 * R - 0.5) / 7), 0, 0));
+  add(slats, PAL.slat);
+  // a stand
+  add([bx(0.6, 1.0, 0.6, 0, -R - T - 0.5, 0), bx(2.4, 0.24, 1.4, 0, -R - T - 1.1, 0)], PAL.frameDark);
+  // the box on top: screen facing us, lamp on top
+  add([bx(2.8, 1.0, 0.9, 0, R + T + 0.5, 0)], PAL.frameDark);
   const cv = screenCanvas(), g = cv.getContext('2d');
   const scr = texMaterial(cv, { emissive: 0.85, smooth: true });
-  const screen = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.72, 0.06).translate(0, W + T + 0.5, 0.47), scr);
-  group.add(screen);
-  const lampMat = partMaterial(PAL.lamp, { emissive: 1, id: 0 });
-  const lamp = new THREE.Mesh(bx(0.34, 0.24, 0.34, 0.9, W + T + 1.12, 0), lampMat);
-  const lampOff = new THREE.Mesh(bx(0.34, 0.24, 0.34, 0.9, W + T + 1.12, 0), partMaterial(0x2a3a30));
-  group.add(lamp, lampOff);
-  add([bx(0.5, 0.18, 0.5, -0.8, W + T + 1.09, 0)], PAL.frameLight);
-  // feet: a short stand so it reads as a machine, not a picture frame
-  add([bx(0.5, 0.9, 0.6, 0, -W - T - 0.45, 0), bx(2.6, 0.24, 1.2, 0, -W - T - 1.0, 0)], PAL.frameDark);
-  let last = null;
+  group.add(new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.74, 0.06).translate(0, R + T + 0.5, 0.47), scr));
+  const lampOn = partMaterial(PAL.lamp, { emissive: 1, id: 0 }), lampNo = partMaterial(PAL.lampNo, { emissive: 1, id: 0 }), lampOff = partMaterial(0x2a3a30);
+  const lamp = new THREE.Mesh(bx(0.5, 0.3, 0.5, 0.9, R + T + 1.15, 0), lampOff);
+  group.add(lamp);
+  let last;
   return {
     group,
-    /** text on the little screen ('?' while waiting), the lamp on/off, colour of the text */
-    /** result: null (waiting: '?'), 'V' (vertical) or 'H' (horizontal). The matching detector lights up. */
-    set({ result = null, lamp: on = false, color = '#52e07a', blink = false } = {}) {
-      lamp.visible = on; lampOff.visible = !on;
-      eyeV.material = result === 'V' ? eyeOn : eyeOff; eyeH.material = result === 'H' ? eyeOn : eyeOff;
-      const key = result + color + blink;
-      if (key === last) return;
-      last = key;
+    /** result: null (waiting), 'pass' (vertical: it got through) or 'block' (horizontal: stopped) */
+    set({ result = null } = {}) {
+      lamp.material = result === 'pass' ? lampOn : result === 'block' ? lampNo : lampOff;
+      if (result === last) return;
+      last = result;
       g.fillStyle = '#0c1418'; g.fillRect(0, 0, 128, 48);
       g.fillStyle = '#16242a'; for (let y = 0; y < 48; y += 4) g.fillRect(0, y, 128, 2);
-      if (blink) { scr.userData.tex.needsUpdate = true; return; }
-      g.fillStyle = color;
+      const col = result === 'pass' ? '#52e07a' : result === 'block' ? '#ff8a6a' : '#f4f1e6';
+      g.fillStyle = col;
       if (!result) { g.font = '16px PressStart2P'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 64, 26); }
       else {
-        // a big double-headed arrow, the way the screen shows the result
-        g.save(); g.translate(64, 24); if (result === 'H') g.rotate(Math.PI / 2);
+        // the photon's direction as a double arrow, then a tick (got through) or a cross (stopped)
+        g.save(); g.translate(40, 24); if (result === 'block') g.rotate(Math.PI / 2);
         g.fillRect(-3, -12, 6, 24);
         g.beginPath(); g.moveTo(-9, -11); g.lineTo(9, -11); g.lineTo(0, -21); g.fill();
         g.beginPath(); g.moveTo(-9, 11); g.lineTo(9, 11); g.lineTo(0, 21); g.fill();
         g.restore();
+        g.lineWidth = 7; g.strokeStyle = col; g.beginPath();
+        if (result === 'pass') { g.moveTo(72, 24); g.lineTo(82, 34); g.lineTo(102, 12); } else { g.moveTo(74, 12); g.lineTo(98, 36); g.moveTo(98, 12); g.lineTo(74, 36); }
+        g.stroke();
       }
       scr.userData.tex.needsUpdate = true;
     },

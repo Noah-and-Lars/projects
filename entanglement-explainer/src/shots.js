@@ -27,7 +27,7 @@ export function hookState(t) {
     burst: { pos: [0, 0, 0], age: t - BORN, scale: 1 },
     pA: { pos: at(t, 1), scale: 1.1, trail: trail(t, 1) },
     pB: { pos: at(t, -1), scale: 1.1, trail: trail(t, -1) },
-    link: { a: at(t, 1), b: at(t, -1), pulse: 0.5 + 0.5 * Math.cos(t * Math.PI * 2 * 1.92), gap: 2.4, size: 0.32, trim: 2.6 },
+    link: { a: at(t, 1), b: at(t, -1), pulse: 1, gap: 2.4, size: 0.32, trim: 2.6 },
     space: { band: 1 },
     anchors: { a: at(t, 1), b: at(t, -1), burst: [0, 0, 0] },
   };
