@@ -60,12 +60,18 @@ const hp = (k) => { let z = 0; return (x) => { z += k * (x - z); return x - z; }
   const k = 0.16 / Math.sqrt(ss / (2 * END));
   for (let c = 0; c < 2; c++) for (let i = 0; i < END; i++) BASE[c][i] += ENG[c][i] * k;
 }
-// ---- cabin rattle: little metal ticks, more of them as it shakes harder ----
-for (let i = 0; i < END; i += Math.round(SR / 60)) {
-  const t = i / SR, rate = 0.15 + 0.6 * seg(t, 2, 14) + 0.3 * seg(t, 18, 22);
-  if (Math.abs(rnd()) > rate) continue;
-  const at = i + Math.round(Math.abs(rnd()) * SR / 60), f = 1800 + Math.abs(rnd()) * 2600, pan = rnd() * 0.7, v = 0.03 + 0.05 * Math.abs(rnd());
-  for (let k = 0; k < SR * 0.025; k++) add(BASE, at + k, Math.sin(2 * Math.PI * f * k / SR) * Math.exp(-k / (SR * 0.004)) * v, pan);
+// ---- cabin rattle: dull knocks and thuds of panels, straps and the seat shaking, muffled like the roar ----
+{
+  const knock = (at, f, v, dec, pan) => {
+    const l = lp(1 - Math.exp(-2 * Math.PI * 500 / SR));
+    for (let k = 0; k < SR * 0.08; k++) { const e = Math.exp(-k / (SR * dec)); add(BASE, at + k, (Math.sin(2 * Math.PI * f * k / SR) * 0.7 + l(rnd()) * 1.6) * e * v, pan); }
+  };
+  for (let i = 0; i < END; i += Math.round(SR / 40)) {
+    const t = i / SR, rate = 0.12 + 0.5 * seg(t, 2, 14) + 0.3 * seg(t, 18, 22);
+    if (Math.abs(rnd()) > rate) continue;
+    const at = i + Math.round(Math.abs(rnd()) * SR / 40);
+    knock(at, 110 + Math.abs(rnd()) * 220, 0.05 + 0.07 * Math.abs(rnd()), 0.012 + 0.015 * Math.abs(rnd()), rnd() * 0.6);
+  }
 }
 // ---- radio: crackle in and out of every call; chirps and a wordless murmur on the CHIRP bus ----
 for (const r of RADIO) {
