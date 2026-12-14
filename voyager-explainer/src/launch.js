@@ -64,6 +64,9 @@ function buildTower() {
   return g;
 }
 
+/** how high the rocket has climbed (metres) t seconds after the boosters light: slow at first */
+export const liftAt = (t) => (t > 0.6 ? 0.5 * 2.2 * (t - 0.6) ** 2 : 0);
+
 export function buildLaunch() {
   const group = new THREE.Group();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 24, 16), daySkyMaterial()); sky.frustumCulled = false; sky.renderOrder = -10; group.add(sky);
@@ -84,7 +87,7 @@ export function buildLaunch() {
     group, rocket, sky,
     /** t = seconds after the boosters light */
     set({ t = 0 } = {}) {
-      const lift = t > 0 ? 0.5 * 2.2 * Math.max(0, t - 0.6) ** 2 : 0;        // about 2 m/s^2 at first: it climbs very slowly
+      const lift = liftAt(t);
       rocket.position.y = lift;
       fmat.uniforms.uPower.value = t > 0 ? Math.min(1, t * 3) : 0;
       for (const pl of plumes) { pl.visible = t > 0; const L = 24 + Math.min(lift, 40) * 0.9; pl.scale.set(2.3, L, 2.3); }

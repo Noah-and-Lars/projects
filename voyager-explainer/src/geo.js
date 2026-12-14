@@ -132,3 +132,7 @@ export function sweep(outer, p0, p1, { hole = null, segs = 4, caps = true } = {}
   return g;
 }
 
+
+export const clamp01 = (u) => Math.min(1, Math.max(0, u));
+export const smooth = (u) => { u = clamp01(u); return u * u * (3 - 2 * u); };
+export const lerp = (a, b, u) => a + (b - a) * u;

@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { LOW_W, LOW_H, W, H } from './timeline.js';
 import { G } from './materials.js';
-import { DEG } from './geo.js';
+import { DEG, rng } from './geo.js';
+import { partMaterial } from './materials.js';
 import { buildSpace, buildRedDwarf } from './space.js';
 import { buildProbe } from './probe.js';
 import { buildRecord, REC_SCALE } from './record.js';
@@ -24,6 +25,13 @@ export function buildScene() {
   const shell = new THREE.Group(); scene.add(shell);          // (unused here: the x-ray pass from earlier videos)
   const sets = { probe, record, jupiter, saturn, dwarf };
 
+  // dust: a few dim specks near the camera that drift past, so a moving shot reads as moving.
+  // (Real space dust is far too fine to see; these are a gentle hint, never bright.)
+  const ND = 140, DS = 40, dr = rng(5);
+  const dust = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), partMaterial(0x6a6e78, { emissive: 0.0001, id: 0 }), ND);
+  dust.frustumCulled = false; scene.add(dust);
+  const dustSeed = Array.from({ length: ND }, () => [dr() * DS, dr() * DS, dr() * DS]);
+  const dm = new THREE.Matrix4(), dq = new THREE.Quaternion(), dp = new THREE.Vector3(), dsc = new THREE.Vector3();
   const v = new THREE.Vector3(), look = new THREE.Vector3();
   const project = (p) => { v.set(p[0], p[1], p[2]).project(camera); return [(v.x * 0.5 + 0.5) * W, (-v.y * 0.5 + 0.5) * H, v.z < 1 && v.z > -1 ? 1 : 0]; };
   const place = (g, o = {}) => {
@@ -52,12 +60,22 @@ export function buildScene() {
     if (c.roll) camera.rotateZ(c.roll * DEG);
     camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     if (!s.launch) space.update(camera, s.space ?? {});
+    dust.visible = !!s.dust && !s.launch;
+    if (dust.visible) {
+      const d = s.dustDir ?? [0, 1, 0], k = (s.clock ?? 0) * 2.5 * s.dust;
+      const wrap = (x, c) => c + ((((x - c + DS / 2) % DS) + DS) % DS) - DS / 2;
+      dustSeed.forEach((q, i) => {
+        dp.set(wrap(q[0] + d[0] * k, camera.position.x), wrap(q[1] + d[1] * k, camera.position.y), wrap(q[2] + d[2] * k, camera.position.z));
+        dsc.setScalar(0.6 + (i % 3) * 0.4); dust.setMatrixAt(i, dm.compose(dp, dq, dsc));
+      });
+      dust.instanceMatrix.needsUpdate = true;
+    }
     else launch.sky.position.copy(camera.position);
     scene.updateMatrixWorld(true);
     const where = (a) => (typeof a[0] === 'string' ? anchorOf(sets[a[0]].group, a[1]) : project(a));
     const anchors = {};
     for (const k in s.anchors ?? {}) anchors[k] = where(s.anchors[k]);
-    return { xray: 0, tol: s.tol ?? 0.5, old: s.old ?? 0, anchors };
+    return { xray: 0, tol: s.tol ?? 0.5, old: s.old ?? 0, anchors, recordAt: s.record ? anchorOf(record.group, [0, 0.4, 0]) : null };
   }
   return { scene, camera, shell, apply, project, anchorOf, sets, points: probe.points, REC_SCALE };
 }

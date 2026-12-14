@@ -3,7 +3,7 @@
 A ~45-second vertical pixel-art explainer (1080x1920, 30 fps, loops), made entirely by code,
 in the same style as the rest of the series. See `../EXPLAINER-VIDEOS.md` for the look and the workflow.
 
-**Status: checkpoint 1 (model sheets).** Timing, words and music come at the draft stage.
+**Status: checkpoint 2 (full draft with sound), waiting for feedback.** Model sheets approved.
 
 ## Story (approved plan)
 
@@ -11,7 +11,7 @@ in the same style as the rest of the series. See `../EXPLAINER-VIDEOS.md` for th
 | --- | --- |
 | 0-3 s | A tiny probe drifts alone in black space, a distance counter ticking up. Title lands in the first second. |
 | 3-8 s | Flashback to 1977 in an old-film look: the launch. |
-| 8-14 s | Fast montage swinging past the giant planets it visited (Jupiter, then Saturn), faster each time. |
+| 8-14 s | Fast montage: Jupiter (2.5 s), Saturn (2 s), then out into the dark (1.5 s), faster each time. |
 | 14-20 s | 1 How far is it now? About 26 billion km; a message takes about a full day to reach us. |
 | 20-27 s | 2 What's it carrying? The Golden Record opens: greetings in 55 languages, music, sounds of Earth. |
 | 27-33 s | 3 What happens next? Its power fades; instruments switch off one by one; it falls silent. |
@@ -56,9 +56,26 @@ The rocket is a generic model of its type, unnamed.
 | `space.js` | Near-black sky with a faint Milky Way, 12,000 real star points, the far Sun, the red dwarf Gliese 445 |
 | `pixelpass.js` | Outlines and glow (as before) plus the 1977 old-film look: warm, faded, grain, vignette, scratches |
 
+## How it is built (same layout as the F-22 video)
+
+| File | Job |
+| --- | --- |
+| `src/timeline.js` | 120 BPM (one beat = 15 frames). Shot times, every word on screen, the facts used, sound cues |
+| `src/shots.js` | One small function per shot returning a plain state (models, poses, camera) |
+| `src/scene.js` | Poses whatever the state asks for; dim drifting specks for motion |
+| `src/hud.js` | Title, distance counter, chapter banners, captions, the signal-time bar, record icons, instrument lights, the typed ending |
+| `src/fx.js` | Zoom punches on the beat (first third only), launch shake, whip smears, film gate weave and the warm film burn |
+| `tools/music.js` | Synthesised score in D minor: big at the start, 1977 heard through an "old radio", biggest at the planets, then quieter section by section (`MUSIC_LEVEL`) down to near silence; effects on their own bus |
+| `tools/check.js` | Format, loudness, true peak, flash count, red share |
+
+Music balance (rough level per 2 s, dB): start -9, planets -9, chapter 1 -12, chapter 2 -15, chapter 3 -18, the slow drift -20, ending -22. Overall about -12.6 LUFS, true peak under -1 dBFS.
+The first 40 ms of sound are held a little lower: the video's sound encoder overshot by 4 dB on the opening hit.
+
 ## Set-up
 
 ```bash
 npm install --no-save three@0.170 @fontsource/press-start-2p   # cloud session; on a Mac follow the series notes
 node tools/render.js sheets                                      # -> out/sheets/*.png
+node tools/music.js && node tools/render.js final                # -> out/final.mp4 and out/final-no-music.mp4 (about 2 minutes)
+node tools/check.js                                              # checks before sending
 ```
