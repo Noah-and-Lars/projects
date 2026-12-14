@@ -1,7 +1,6 @@
 // The flat: bedroom, kitchen and bathroom. Each room is its own group far from the others; only the room
 // in use is shown (with its own lights). Soft bevelled blocks, flat colours, warm light, real shadows.
 import * as THREE from 'three';
-import { Reflector } from 'three/addons/objects/Reflector.js';
 import { M, GLOW, rb, bx, cy, ball, group, paintTex, panel, textured } from './geo.js';
 
 const PI = Math.PI;
@@ -327,9 +326,17 @@ function bathroom(root) {
   rb(0.07, 0.03, 0.05, '#f6d26b', 0.3, 0.87, 0.1, v, 0.012);
   // mirror on the back wall (a real reflection) with a frame and a light bar above
   const MW = 0.7, MH = 0.82, MY = 1.6;
-  const mirror = new Reflector(new THREE.PlaneGeometry(MW, MH), { textureWidth: 720, textureHeight: 844, color: '#cfd8dc', multisample: 4 });
+  // the mirror is steamed up (no reflection: we never see your face), with a doodle someone drew in the fog
+  const fogTex = paintTex(360, 422, (c, w, h) => {
+    const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#e9f1f3'); gr.addColorStop(1, '#cfdde2'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    c.fillStyle = 'rgba(255,255,255,0.55)'; for (let i = 0; i < 40; i++) { c.beginPath(); c.arc((i * 97) % w, (i * 61) % h, 18 + (i % 5) * 9, 0, 2 * Math.PI); c.fill(); }
+    c.strokeStyle = '#9fb7bf'; c.lineWidth = 10; c.lineCap = 'round';
+    c.font = '800 70px Inter'; c.fillStyle = '#a9c0c8'; c.textAlign = 'center'; c.fillText('z z z', w / 2, h * 0.42);
+    c.beginPath(); c.arc(w / 2, h * 0.6, 50, 0.2, Math.PI - 0.2); c.stroke();
+    c.fillStyle = 'rgba(160,185,192,0.7)'; for (let i = 0; i < 9; i++) c.fillRect(30 + i * 37, h * 0.3 + (i % 3) * 40, 5, 60 + (i % 4) * 30);
+  });
+  const mirror = new THREE.Mesh(new THREE.PlaneGeometry(MW, MH), new THREE.MeshLambertMaterial({ map: fogTex, color: new THREE.Color('#b9c6ca') }));
   mirror.position.set(0, MY, Z0 + 0.04); g.add(mirror);
-  mirror.camera.layers.enable(SELF_LAYER);
   const fr = group(g, 0, MY, Z0 + 0.01);
   const t = 0.05;
   rb(MW + 2 * t, t, 0.06, '#f4efe6', 0, MH / 2, 0, fr, 0.015); rb(MW + 2 * t, t, 0.06, '#f4efe6', 0, -MH / 2 - t, 0, fr, 0.015);

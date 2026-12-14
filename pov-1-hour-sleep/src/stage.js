@@ -75,7 +75,7 @@ export function buildStage(renderer) {
     hands.pose(S);
     // the reflection of you: head turns with the camera, body with the body
     const me = F.me;
-    me.g.visible = S.room === 'bath';
+    me.g.visible = false;                 // never shown: strictly first person, no face
     if (cam && S.room === 'bath') {
       me.head.position.copy(cam.pos); me.head.quaternion.copy(camQ(cam));
       me.body.position.copy(cam.pos); me.body.quaternion.copy(S.body.quat);

@@ -20,7 +20,7 @@ export const STILLS = {
   '06-coffee-day1-2.5s': [2.5, {}],
   '07-hands-holding-mug-2.75s': [2.75, {}],
   '08-cereal-in-fridge-day3-9.0s': [9.0, {}],
-  '09-mirror-day5-11.5s': [11.5, {}],
+  '09-steamed-mirror-day5-11.5s': [11.5, {}],
   '10-microsleep-eyelids-12.85s': [12.85, {}],
   '11-woke-up-sitting-14.5s': [14.5, {}],
   '12-lamp-waving-day7-17.75s': [17.75, {}],

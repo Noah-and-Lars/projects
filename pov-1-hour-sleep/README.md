@@ -11,8 +11,9 @@ Funny, not scary. Not medical advice: the facts on screen are general, commonly 
 
 Soft, warm, blocky low-poly 3D (three.js), first person. Flat-shaded bevelled blocks (`RoundedBoxGeometry`),
 friendly colours, warm lights with real shadows, a light soft glow over the picture. Your arms are hoodie
-sleeves with bare blocky hands; in the bathroom mirror (a real reflection) you see your own blocky face,
-which only the mirror can see (layer 2). Tiredness is shown on screen: colours drift, edges blur and the
+sleeves with bare blocky hands. Strictly first person: your face is never shown, so the bathroom mirror is
+steamed up (a "zzz" smiley drawn in the fog) instead of reflecting. (A first version had a real reflection
+with a blocky face; the person asked for no face.) Tiredness is shown on screen: colours drift, edges blur and the
 corners darken more each day, eyelids close from the top and bottom for microsleeps, and a day counter with
 a draining battery sits top left. Words stay out of the right ~12% and the bottom ~18% (Instagram's buttons
 and caption).
@@ -24,7 +25,7 @@ and caption).
 | 0-2 s | 3:00 AM, eyes snap open, alarm ringing on the phone in your hand. Title. | One hour is enough. I'll be fine. |
 | 2-6 s | Day 1: three coffees in four seconds (grab mug, press, pour, drink, put down). | Honestly? I feel amazing. |
 | 6-11 s | Day 3: open the fridge, put the cereal on the shelf, stare at it. Fact card. | …why is the cereal in here? |
-| 11-16 s | Day 5: brushing teeth at the mirror, eyelids slowly close, black, you wake up sitting on the edge of the bath holding the rubber duck (the clock has jumped 17 minutes). | Wait… when did I sit down? |
+| 11-16 s | Day 5: brushing teeth at the steamed-up mirror, eyelids slowly close, black, you wake up sitting on the edge of the bath holding the rubber duck (the clock has jumped 17 minutes). | Wait… when did I sit down? |
 | 16-20.7 s | Day 7: the desk lamp turns, looks at you and waves; walls wobble, colours go strange; you wave back. Fact card. | Did that lamp just… wave at me? |
 | 20.7-22.8 s | You turn and drop face-first into the pillow, eyelids close. | Just… five… more… minutes… |
 | 22.8-26 s | Black: "Adults need about 7-9 hours." then "How many do YOU get?" with an arrow. Loops to the eyes opening. | |
@@ -46,7 +47,7 @@ in the video (times on the clock, the waving lamp) is made up for fun.
 | --- | --- |
 | `src/timeline.js` | All timing: scenes, subtitles, fact cards, end lines, eyelid keys, coffee cycles, sound cues. |
 | `src/geo.js` | Building blocks: flat-shaded materials, bevelled blocks, cylinders, painted canvas textures, wall panels. |
-| `src/flat.js` | The three rooms (bedroom, kitchen, bathroom), each far apart with its own lights; the waving lamp, the fridge with its door, the coffee machine, the mirror (a real reflection) and your own head/body for the mirror. |
+| `src/flat.js` | The three rooms (bedroom, kitchen, bathroom), each far apart with its own lights; the waving lamp, the fridge with its door, the coffee machine, the steamed-up mirror. (`self()` is the unused face model from the first version; it is never shown.) |
 | `src/hands.js` | Hoodie arms and bare hands (two-bone arm, finger curls), and the things you hold: phone (live alarm screen), mug, cereal box, toothbrush, rubber duck; legs for sitting. |
 | `src/shots.js` | What happens at time t: camera (your head, with natural sway that grows with tiredness), each hand's target, where props are, lamp pose, fridge door, lights, and the tiredness effects. Hands follow props through "grips". |
 | `src/stage.js` | Puts a shot state onto the 3D world; draws the phone screen. |

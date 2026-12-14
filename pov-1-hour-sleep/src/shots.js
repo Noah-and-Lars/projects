@@ -180,13 +180,13 @@ function mirror(t, S) {
   let cam;
   if (!sat) {
     const nod = easeIn(seg(t, 12.0, 13.15));
-    cam = look(BA.clone().add(V(0.0, 1.6 - 0.05 * nod, -0.56)), BA.clone().add(V(0.0, 1.52 - 0.25 * nod, -1.46)), 0.06 * nod);
+    cam = look(BA.clone().add(V(0.0, 1.6 - 0.05 * nod, -0.56)), BA.clone().add(V(0.0, 1.42 - 0.3 * nod, -1.46)), 0.06 * nod);
     headMotion(cam, t, 0.55);
     // brushing: quick side to side, slowing down as the eyes close
     const slow = 1 - nod;
     const ph = (t - 11) * 26 * (1 - 0.5 * nod * nod);
     const wig = 0.014 * Math.sin(ph) * (0.3 + 0.7 * slow);
-    const brush = { pos: cs(cam, 0.06 + wig, -0.2 - 0.06 * nod, -0.16), quat: camQ(cam).multiply(Q(0, 0, 0)).multiply(new THREE.Quaternion().setFromUnitVectors(V(1, 0, 0), V(-0.42, 0.5, 0.76).normalize())) };
+    const brush = { pos: cs(cam, 0.07 + wig, -0.16 - 0.05 * nod, -0.27), quat: camQ(cam).multiply(new THREE.Quaternion().setFromUnitVectors(V(1, 0, 0), V(-0.25, 0.35, 0.9).normalize())) };
     S.props.brush = { ...brush, foam: true };
     S.R = hold(brush, GRIP.brush);
     S.L = { p: BA.clone().add(V(-0.2, 0.92, -1.0)), f: V(0.2, -0.15, -1).normalize(), b: V(0, 1, 0.1).normalize(), curl: CURL.relax };
@@ -212,7 +212,7 @@ function mirror(t, S) {
     S.selfFoam = false;
   }
   S.cam = cam; S.room = 'bath';
-  S.light = { bath: { hemi: 0.9, bar: 1.5, top: 0.7 } };
+  S.light = { bath: { hemi: 0.85, bar: 0.9, top: 0.7 } };
 }
 
 function lampScene(t, S) {
