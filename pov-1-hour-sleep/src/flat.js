@@ -181,7 +181,7 @@ function bedroom(root) {
   const L = {};
   L.hemi = new THREE.HemisphereLight('#c9d4ff', '#5a4a52', 0.0); g.add(L.hemi);
   L.moon = new THREE.DirectionalLight('#8aa2f0', 0.0); L.moon.position.set(X0 - 3, 3.6, -1.4); L.moon.target.position.set(0, 0, -0.2); g.add(L.moon, L.moon.target);
-  L.lamp = new THREE.PointLight('#ffcf8a', 0, 7, 1.3); L.lamp.position.set(0, -0.2, 0); lamp.head.add(L.lamp);
+  L.lamp = new THREE.PointLight('#ffcf8a', 0, 7, 1.6); L.lamp.position.set(0, -0.06, 0); lamp.head.add(L.lamp);
   L.fill = new THREE.PointLight('#ffd9a8', 0, 9, 1.2); L.fill.position.set(0.3, 2.3, 0.6); g.add(L.fill);
   return { g, lamp, pillows, night, L, X0, X1, Z0, Z1, H };
 }

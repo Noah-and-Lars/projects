@@ -162,7 +162,7 @@ function fridge(t, S) {
   S.L = track(t, [[6.0, () => ({ ...grab, p: grab.p.clone().add(V(-0.05, -0.08, 0.1)), curl: CURL.relax })], [6.12, () => grab], [6.62, () => grab], [6.95, () => restL(cam)], [11, () => restL(cam)]]);
   // the cereal box: in your hand, then onto the shelf
   const shelf = { pos: K.clone().add(V(1.44, 0.435, -1.47)), quat: Q(0, -0.08, 0) };
-  const inHand = { pos: cs(cam, 0.12, -0.36, -0.44), quat: camQ(cam).multiply(Q(0.1, -0.35, -0.05)) };
+  const inHand = { pos: cs(cam, 0.03, -0.3, -0.48), quat: camQ(cam).multiply(Q(0.15, -0.3, -0.05)) };
   const above = { pos: shelf.pos.clone().add(V(0, 0.05, 0.22)), quat: shelf.quat };
   let box;
   if (t < 7.1) box = inHand;
@@ -224,10 +224,10 @@ function lampScene(t, S) {
   const wave = seg(t, 17.15, 17.35) * (1 - seg(t, 19.2, 19.45));
   const w = Math.sin((t - 17.15) * 2 * Math.PI * 1.55) * wave;
   S.lampPose = {
-    j1y: lerp(0.5, -0.25, wake) + 0.06 * w, j1x: lerp(-0.35, -0.12, wake), j1z: 0.32 * w,
-    j2x: lerp(1.25, 0.55, wake), j2z: -0.25 * w,
+    j1y: lerp(0.5, -0.25, wake) + 0.1 * w, j1x: lerp(-0.35, -0.12, wake), j1z: 0.5 * w,
+    j2x: lerp(1.25, 0.55, wake), j2z: -0.15 * w,
     j3x: lerp(0.6, -0.55, wake) + 0.12 * Math.abs(w), j3z: 0.35 * w + 0.25 * ease(seg(t, 19.4, 19.9)) * (1 - seg(t, 20.3, 20.7)),
-    look: wake, lookAt: cam.pos.clone(), nod: 0.35 * w, tilt: 0.3 * ease(seg(t, 19.4, 19.9)),
+    look: wake, lookAt: cam.pos.clone(), nod: 0.6 * w, tilt: 0.3 * ease(seg(t, 19.4, 19.9)),
   };
   // you wave back, slowly and unsure
   const wv = seg(t, 18.95, 19.2) * (1 - seg(t, 20.25, 20.5));
@@ -238,7 +238,7 @@ function lampScene(t, S) {
   };
   S.R = track(t, [[16, () => restR(cam)], [18.5, () => restR(cam)], [18.95, waveT], [20.25, waveT], [20.7, () => restR(cam)]]);
   S.L = restL(cam); S.L.hide = true;
-  S.light = { bed: { hemi: 0.75, hemiSky: '#ffe0b8', hemiGround: '#5a4650', moon: 0.5, lamp: 0.55, fill: 0.45 }, phone: 0 };
+  S.light = { bed: { hemi: 0.75, hemiSky: '#ffe0b8', hemiGround: '#5a4650', moon: 0.5, lamp: 0.4, fill: 0.5 }, phone: 0 };
 }
 
 function pillow(t, S) {
@@ -259,7 +259,7 @@ function pillow(t, S) {
   S.R = track(t, [[20.7, () => restR(cam)], [21.3, () => restR(cam)], [21.62, () => flopR], [23, () => flopR]]);
   S.L = track(t, [[20.7, () => restL(cam)], [21.3, () => restL(cam)], [21.62, () => flopL], [23, () => flopL]]);
   S.lampPose = { j1y: -0.25, j1x: -0.12, j1z: 0, j2x: 0.55, j2z: 0, j3x: -0.55, j3z: 0, look: 1 - turn, lookAt: cam.pos.clone(), nod: 0, tilt: 0.3 };
-  S.light = { bed: { hemi: 0.75, hemiSky: '#ffe0b8', hemiGround: '#5a4650', moon: 0.5, lamp: 0.55, fill: 0.45 }, phone: 0 };
+  S.light = { bed: { hemi: 0.75, hemiSky: '#ffe0b8', hemiGround: '#5a4650', moon: 0.5, lamp: 0.4, fill: 0.5 }, phone: 0 };
 }
 
 // ---- how tired the picture looks ----
