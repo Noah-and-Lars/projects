@@ -223,3 +223,8 @@ Pending check-ins the person may expect: Insights for entanglement and race car.
   engineer as the new picture; display name/bio drafts were offered: "Pixel Engineer | Machines & Space").
 - Commercial use: account is not earning; prefer licences that allow commercial use anyway. Car edits may keep
   real badges while not earning.
+
+### Standing order (the person, 16 Dec 2026): High Command checks every picture
+High Command checks every preview/photo the build chats send or push. Anything low-detail or out of place:
+message that chat directly with the fix (an order, not a suggestion), then tell the person in one line what
+was sent. No need to ask the person first.
