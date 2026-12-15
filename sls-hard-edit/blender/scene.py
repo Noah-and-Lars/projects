@@ -27,6 +27,9 @@ import bpy, bmesh, math, os, sys, time, random
 import numpy as np
 from mathutils import Vector, Matrix
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rocket_detail
+
 SLS_FILE = os.path.join("nasa_sls_rocket_block_1", "scene.gltf")
 RS25_FILE = os.path.join("rs-25_engine", "scene.gltf")
 
@@ -339,6 +342,8 @@ def build_rocket(models):
         o.parent = rocket
         parts[key] = o
 
+    rocket_detail.apply(sys.modules[__name__], rocket, parts)
+
     # Four RS-25s where the model's cones were.
     eng = import_joined(os.path.join(models, RS25_FILE), "RS25")
     restyle_rs25(eng)
@@ -355,7 +360,8 @@ def build_rocket(models):
         engines.append(e)
     rocket.location = (0, 0, DECK_Z + LIFT)
     lo, hi = bounds(parts["br"])
-    info = {"engines": [(x, y) for x, y, _ in sorted(nozzles)], "booster_x": 7.2,
+    info = {"engines": [(x, y) for x, y, _ in sorted(nozzles)],
+            "booster_x": rocket_detail.BOOSTER_X, "booster_y": rocket_detail.BOOSTER_Y,
             "parts": parts, "engine_objs": engines}
     return rocket, info
 
@@ -804,7 +810,7 @@ def build_sim(cache, res, frames, info, colliders, upres=2):
     bx = info["booster_x"]
     # boosters: thick smoke and long fire, very fast
     for sx in (-1, 1):
-        emitter(f"FlowSRB{sx}", (1.9, 2.4), (sx * bx, 0, ez), "BOTH", 0.6, 1.0, 2.5, (0, 0, -85), start=SRB_START)
+        emitter(f"FlowSRB{sx}", (1.9, 2.4), (sx * bx, info["booster_y"], ez), "BOTH", 0.6, 1.0, 2.5, (0, 0, -85), start=SRB_START)
     # four hydrogen engines: mostly steam, less fire
     emitter("FlowCore", (3.6, 2.2), (0, 0, ez), "BOTH", 0.7, 0.8, 2.0, (0, 0, -65))
     # water flashing to steam at the far half of each trench exit (the near half is left to the fire)
@@ -927,7 +933,7 @@ def build_plumes(rocket, info):
     length = DECK_Z + LIFT - 0.5
     for sx in (-1, 1):
         bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=3.0, radius2=1.75, depth=length,
-                                        location=(sx * info["booster_x"], 0, -length / 2))
+                                        location=(sx * info["booster_x"], info["booster_y"], -length / 2))
         o = bpy.context.object; o.name = f"PlumeSRB{sx}"; o.data.materials.append(srb); o.parent = rocket
         o.visible_shadow = False
     for i, (x, y) in enumerate(info["engines"]):
