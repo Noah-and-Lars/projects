@@ -173,3 +173,33 @@ then one final plan plus a short "what changed and why" for the person to judge.
   not instruct build chats. Send general questions there to save commander context.
 - **Cinematic Rocket** (PC, `session_01BFsvpWPdeqRkdRBr5oM36x`), **Cinematic car edit in Blender** (PC,
   `session_01BFsvpXgB6Uqa8MG6HJtx6i`).
+
+## Current state for the next High Command (15 Dec 2026, ~22:40 local)
+
+**SLS hard edit (Machines at Full Power #3)**, local PC chat "Cinematic Rocket" (now on Opus 5.5, ~33% context,
+compacted once; its full notes are in `sls-hard-edit/HANDOVER.md`). Shot list: 19 shots, 25.6 s at a 150 BPM
+stand-in (README). Part 1 (shots 1-8) full-detail bake done; **part 1 render (192 frames) started ~22:11 local,
+~2.25 h**; it will check every frame, encode, and send the clip. Next: judge the part 1 clip in motion (BOOM timing,
+sparks arcing down and fading, rocket climb in shot 8, flicker/jumps, the crawlerway gravel and puddles in shot 8),
+then parts 2 (climb, onboard cams, clouds, far land) and 3 (space, separation; EEVEE trial on shot 18).
+Commander notes already done: tag (75% size, 1 s), engine section (soft heat shield, boots inside the skirt,
+actuators), grimy deck hardware, deluge as mist, scrub as plants, catenary wires, sparks, birds, remote cameras,
+far land first pass, pad on a mound with gravel crawlerway. Not done: vapour puffs from spheres/hoses (check).
+The person gave the rocket chat a standing rule (test renders allowed during its own bake if the card is idle)
+and told it to treat High Command's creative/quality decisions as theirs (if that line wasn't pasted, the chat
+may still ask the person). Song: not chosen yet (the person may use one with a build and a drop ~3 s in).
+Saved ideas: red-button hand opener (decide later).
+
+**Car cinematic**, local PC chat "Cinematic car edit in Blender" (Fable; suggest Opus): CC850 in an abandoned
+warehouse (badges kept), still approved (v3); animation settings chosen (256 samples, ~45 s/frame); **waiting for
+the graphics card** to render the 4.5 s full-size test clip (~100 min), after the rocket's part 1. Song idea:
+"KORE (slowed)" (not final). Previews go to `car-cinematic/previews/`.
+
+**Explainers:** entanglement posted 15 Dec (keeps tracker bar). Galaxy collision draft done (no tracker bar),
+picture fixes pending (text overlaps, "...OR MAYBE NEVER" off the left edge, tiny counter lines, empty 2.5 Mly
+shot); the person hasn't approved it. Backlog of ~10 ready pixel videos to post between realistic ones.
+
+**Direction:** the person is moving to realistic Blender videos (most effort there), pixel videos in between;
+profile rework planned (display name/bio/picture: a realistic render of the pixel engineer). Next realistic ideas:
+jet vs cargo plane (run the debate first), wormhole POV, black hole, galaxy fly-over, car edit.
+Pending check-ins the person may expect: Insights for entanglement and race car.
