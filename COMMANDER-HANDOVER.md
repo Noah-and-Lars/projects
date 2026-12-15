@@ -137,3 +137,12 @@ The person decided car cinematics may keep real badges and logos (common in car 
 earns nothing). Revisit if the account starts earning. The no-brands rule still applies to the explainers.
 Car cinematic: local chat "Cinematic Car" on the person's PC, folder `car-cinematic/`, CC850 model in an abandoned
 warehouse (see `MODEL-LIBRARY.md`). Both local chats share one GPU: never render at the same time.
+
+### Authority (the person's instruction, 15 Dec 2026)
+The commander chat is at the top of the hierarchy and makes the decisions for all build chats: fixes,
+priorities, who gets the graphics card, when a step is good enough. Tell the person what was decided, don't
+ask. Still the person's: anything public or costing money (posting, buying models, account settings), things
+only they can physically do (approvals on their devices, downloads, listening to music), the local chats'
+own safety permissions, and the final "approved" for posting.
+Local PC chats are reachable via send_message (Remote Control on, trust approved); they cannot message back,
+so read their transcripts (list_events) and the small preview JPGs they push to `<project>/previews/`.
