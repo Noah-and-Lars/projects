@@ -39,7 +39,7 @@ no random shake.
 Cuts follow **one BPM constant** (stand-in about 150 BPM; the person is choosing an Instagram song,
 which never goes in the repo). Sound effects only (rumble, ignition, whooshes), at about -21 LUFS.
 
-### Shot list for the full edit (proposed, waiting for the person's OK)
+### Shot list for the full edit (approved)
 64 beats at the stand-in 150 BPM: one beat is 0.4 s (12 frames), so 25.6 s and 768 frames. Every cut
 is on a beat, and all times come from the one beat constant, so they move together when the real
 song's tempo is known. Lenses are for this scene's camera (a 36 mm tall, 20 mm wide upright frame).
@@ -70,12 +70,10 @@ song's tempo is known. Lenses are for this scene's camera (a 36 mm tall, 20 mm w
 Engines: Cycles fast for shots 1-14 (smoke or fire close up). Shots 15-19 have almost no smoke and
 are the ones to try in EEVEE; shot 18 is planned as the side-by-side test of the two.
 
-What has to be built that does not exist yet:
-- **Opening**: staggered engine lighting on the beat with a light flash per engine and brighter plumes.
-- **Cold vapour** off the core and upper stage, **ice and frost** falling past the engines, the
-  **water deluge** on the deck.
-- **Much bigger smoke**: a larger simulation box and more smoke, rising past the platform and
-  engulfing the base; a second, coarser simulation of the whole cloud for the far and high views.
+Built for part 1 (shots 1-8, see "The full edit" below): the staggered engine lighting with a
+flash per engine, igniter sparks, cold vapour, vent puffs, ice and frost, the water deluge and its
+mist, the bigger smoke and the series tag. Still to build:
+- A second, coarser simulation of the whole cloud for the far and high views.
 - **The smoke trail** behind the climbing rocket (shots 11-15).
 - **Onboard camera mounts**, the **cloud layer** to fly through, and the **Earth from high up**:
   coastline, cloud cover, the curve and the glowing limb.
@@ -130,7 +128,8 @@ The optional launch-site model from the library is not used.
   smoke simulation, the engine jets, the fire lights, a lens glow, the cameras and the render settings.
 - `blender/rocket_detail.py`: the rocket's close-up detail (used by `scene.py`).
 - `blender/environment.py`: the land round the pad (used by `scene.py`).
-- `blender/edit.py`: the full edit: beat grid, shots and cameras, and what happens when.
+- `blender/edit.py`: the full edit: beat grid, shots and cameras, and what happens when, plus
+  the effects worked out without simulation (ice, deluge and mist, sparks, vapour, birds).
 - `tools/encode.py`: joins rendered frames into an MP4 with Blender's own encoder.
 - `tools/check_frames.py`: measures every frame of a clip, flags smoke-only frames and jumps.
 - `tools/preview.py`: makes one small preview picture (a JPG under 400 KB, at most 1600 px wide).
@@ -178,6 +177,18 @@ The optional launch-site model from the library is not used.
    The frame render skips frames that already exist, so an interrupted run can simply be started
    again. Add `--frame 60 --still OUT\check.png` in place of `--frames` to look at one frame of it.
 
+7. The full edit, part 1 (video frames 1-192): bake its simulation (about 1.5 to 2 hours on the
+   processor at full detail), render, check every frame, join them into a video:
+   ```
+   blender -b -P blender\scene.py -- --models MODELS --cache CACHE3 --bake --simres 250 --noise 2 --edit 1,192
+   blender -b -P blender\scene.py -- --models MODELS --cache CACHE3 --edit 1,192 --samples 32 --vbounces 3 --frames OUT\part1
+   blender -b -P tools\check_frames.py -- OUT\part1 OUT\part1-sheet.png 6
+   blender -b -P tools\encode.py -- OUT\part1 OUT\part1.mp4 30
+   ```
+   For a quick look at a few frames add `--pick 16,30,86,136 --res 0.6`; for one frame use
+   `--frame 136 --still OUT\f136.png`. `--simres 128` bakes a medium version in about 12 minutes,
+   good for timing and framing but with clouds about twice as wide as the full-detail ones.
+
 **The graphics card is shared with another project.** Before any render (`--still` or `--frames`)
 the script checks the card's load and whether another Blender is open, and refuses to start if
 so (it prints `RENDER not started: ...` and exits with code 3). It is the same check as in
@@ -213,6 +224,8 @@ Options (all optional except `--models`):
 | `--adaptive 0.02` | Cycles noise threshold for adaptive sampling. Higher is faster and grainier. |
 | `--set a:1,b:2` | Sets any other Cycles setting by name. |
 | `--only 22,40` | With `--frames`: renders just these frames of the animation, to redo a few. |
+| `--edit 1,192` | The full edit: these video frames (30 a second) on the beat grid. With `--bake` it simulates the story time they need; with `--frame N --still` it renders video frame N. |
+| `--pick 16,30,86` | With `--edit` and `--frames`: renders only these video frames, for quick checks. |
 | `--force` | Renders even if the graphics card is busy or another Blender is open. |
 | `--blend FILE` | Saves the built scene, to open and look around in Blender. |
 
@@ -288,12 +301,41 @@ The model is plain up close, so detail is added without changing its shape, most
   the trench fire came on within one frame, a visible jump in the scene's brightness. Frames 22 to
   40 were re-rendered with `--only 22,40` for the third version of the clip, where it grows in.
 
+## The full edit (`edit.py`)
+- **Two clocks.** Video frames run at 30 a second on the beat grid; the world runs in story time
+  (seconds from the first engine lighting), simulated at 60 frames a second. Each shot says which
+  story time each of its video frames shows (`t0`, `speed`), so slow motion and jumps in time are
+  free. Cameras are set afresh for every video frame.
+- **Events**: the four RS-25s light one per beat (0, 0.4, 0.8, 1.2 s), each with a flash and a
+  burst of brightness; the deluge comes on at 1.6 s; the boosters light at 3.2 s on the drop; the
+  rocket leaves 0.07 s later, climbing at 5.5 m/s2; the arms and their hoses swing clear.
+- **Worked out, not simulated** (nothing to bake, recomputed for any story time): about 2,700
+  pieces of ice and frost shed from the cold spots (large sheets tumble, some break up); the
+  deluge's water as faint streaks plus a fog volume of mist over the deck and down its sides;
+  the igniter sparks under the nozzles until the last engine lights; a small flock of birds that
+  scatters at booster ignition; a remote camera that is blown over. Fast-moving pieces are drawn as
+  streaks as long as their travel while the shutter is open, because real motion blur is not used.
+- **Fog volumes with noise**: cold vapour sliding down the core and upper stage, vapour puffs
+  from the propellant spheres and the umbilical hoses before ignition, the deluge mist.
+- **A view kept open**: within a second of booster ignition a camera near the pad would see only
+  fog, so per shot the smoke material clears a soft tunnel from the camera to the rocket's base,
+  a bubble round the camera, and a ceiling above it.
+- **The series tag** is a small text object in front of the camera for the first second, clear
+  of the bottom and right edges.
+
 ## The land (`environment.py`)
+- The pad stands on a raised mound 6 m above the land: a small concrete hardstand round the
+  launcher, aprons at both trench exits, two gravel crawlerway tracks leading up a ramp, a
+  perimeter road, a fence with a gate, a water tower, and the three lightning towers with wires
+  strung between their tops.
 - One map made with numpy says where there is water, sand and thick scrub. The ground material reads
-  it, and the same map places 30,000 low trees and bushes, so none stand in water.
+  it and adds dark thickets with paler grass between, tens of metres across, so the land has a
+  pattern from above. The same map places 46,000 plants, each a tuft of narrow fronds in greens,
+  olive and dry tan (palmetto, bush or grass; a few small trees), none in water.
 - The sea is about 950 m east of the pad behind a sandy shore; lagoons lie further out.
-- A few plain buildings with some lit windows, two propellant spheres and a water tower are placed
-  by direction and distance from the pad camera, so they sit where its wide shot sees them.
+- A few plain buildings with some lit windows, each in a paved yard, two propellant spheres and a
+  water tower are placed by direction and distance from the pad camera, so they sit where its wide
+  shot sees them.
 - **Haze**: every far material fades into a pink-brown haze with distance from the camera
   (`HAZE_DIST`, `HAZE_LEVEL`). It costs nothing to render, unlike real fog.
 - From the low pad camera the far ground is seen nearly edge-on: what shows is the buildings, tanks,
@@ -333,8 +375,7 @@ Render times depend on the PC and are not kept here; measure with `--repeat 2`.
 ## What still looks plain (after the launch test)
 1. The launcher and tower are still boxes and beams: the detail is repeated shapes, with no cables,
    hoses, signs or weathering, and the booster support posts are plain pillars.
-2. The land is simple: blob trees, box buildings, no roads beyond the crawlerway, and the concrete
-   apron is a hard-edged square.
+2. The far land is simple: box buildings, and plants that are flat fronds up close.
 3. The rocket's only marking is the flag: no black-and-white check marks on the boosters. Its
    painted detail is about 1.5 cm per pixel, fine from 40 m but soft in an extreme close-up.
 4. All smoke is one material. Real booster smoke is browner than the white steam, and the hydrogen
@@ -346,7 +387,7 @@ Render times depend on the PC and are not kept here; measure with `--repeat 2`.
 8. The simulation's sources stay on the pad as the rocket climbs, and smoke and fire are faded out
    above the deck, so the flames do not splash on the deck. Good for the first 25 m only.
 9. The RS-25 plumes are only seen in the 2.6 m gap above the deck; next to the lit boosters they vanish.
-10. Not made yet: the climb, the clouds, booster separation, the series tag and the sound.
+10. Not made yet: the climb, the clouds, booster separation and the sound.
 
 ## Notes from the first cloud build (Saturn V, Blender 4.2 on 4 CPU cores)
 - A long lens from far away looks like real launch footage; a wide lens close in made the rocket look
