@@ -25,10 +25,13 @@ car, a warm ceiling lamp and the headlights on. The interior lettering is rebuil
     shoot.quality(**shoot.STILL)
     shoot.still("<render folder>/stills/step1_warehouse.png")
 
-Animation speed: with `shoot.quality(**shoot.ANIMATION)` (96 samples, adaptive sampling, fast
-denoising, scene kept on the card) a full-size frame takes about 12 s, so 750 frames take about
-2.5 hours; the other timings are noted in `blender/shoot.py`. Not yet checked for flicker in a
-moving clip.
+Animation quality: the fast draft setting (`shoot.DRAFT`, 96 samples, about 12 s per full-size
+frame) turned out wavy in motion: beams, haze and shadows wobble from frame to frame. The
+animation setting (`shoot.ANIMATION`) therefore uses 256 samples, at least 128 for every pixel,
+a lower noise target and the accurate clean-up pass, aimed at about 30 s per frame (about
+6 hours for the whole video). It has not been timed or checked yet. If the beams still wobble,
+`HAZE_SHELLS = 4` in `blender/stage.py` builds the haze from evenly thick pieces, which is far
+easier for the renderer.
 
 Shot 1 is set up (camera move, headlights, drifting dust) and rendered as a half-size test clip
 (135 frames in 7 minutes, 3 s per frame). Measured against three clean reference frames, the

@@ -32,6 +32,8 @@ HAZE_ANISOTROPY = 0.75
 HAZE_NEAR_CAR = 0.15          # share of the haze left right around the car, so it stays crisp
 HAZE_CLEAR_ZONE = (2.7, 2.0, 1.5)   # half-sizes of that clearer bubble: along, across, up
 HAZE_CLEAR_AHEAD = 0.9        # the bubble sits this far in front of the car's middle, so the nose stays clear
+HAZE_SHELLS = 0               # 0 = the haze thins smoothly towards the car; 4 or so = in that many even steps,
+                              # which is much simpler for the renderer (steadier beams for the same render time)
 
 HEADLIGHT_POWER = 2200.0      # watts per lamp
 HEADLIGHT_COLOR = (0.82, 0.90, 1.0)
@@ -440,26 +442,43 @@ def headlights(car_parts):
     return lamps
 
 
-def haze():
-    """Thin mist that fills the hall, so light shows as beams."""
+def _haze_material(name, density):
+    """Evenly thick mist."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    vol = nt.nodes.new("ShaderNodeVolumeScatter")
+    vol.inputs["Density"].default_value = density
+    vol.inputs["Anisotropy"].default_value = HAZE_ANISOTROPY
+    vol.inputs["Color"].default_value = (0.92, 0.95, 1.0, 1.0)
+    nt.links.new(vol.outputs[0], out.inputs["Volume"])
+    return mat, vol
+
+
+def _hall_box():
     lo, hi = Vector((-12.1, 0.12, 0.0)), Vector((16.6, 11.8, 6.9))
-    corners = [(x, y, z) for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z)]
+    corners = [Vector((x, y, z)) for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z)]
     faces = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    return corners, faces
+
+
+def haze():
+    """Thin mist that fills the hall, so light shows as beams. It is thinner in a bubble around
+    the car. Returns the list of haze objects."""
+    if HAZE_SHELLS:
+        return _haze_in_steps()
+    corners, faces = _hall_box()
     me = bpy.data.meshes.new("Haze")
     me.from_pydata(corners, [], faces)
     box = bpy.data.objects.new("Haze", me)
     bpy.context.scene.collection.objects.link(box)
     box.display_type = "BOUNDS"
     box.hide_select = True
-    mat = bpy.data.materials.new("Haze")
-    mat.use_nodes = True
+    mat, vol = _haze_material("Haze", HAZE_DENSITY)
     nt = mat.node_tree
-    nt.nodes.clear()
     N, L = nt.nodes.new, nt.links.new
-    out = N("ShaderNodeOutputMaterial")
-    vol = N("ShaderNodeVolumeScatter")
-    vol.inputs["Anisotropy"].default_value = HAZE_ANISOTROPY
-    vol.inputs["Color"].default_value = (0.92, 0.95, 1.0, 1.0)
     # thinner in a soft bubble around the car, full strength everywhere else
     geo = N("ShaderNodeNewGeometry")
     sub = N("ShaderNodeVectorMath"); sub.operation = "SUBTRACT"
@@ -485,10 +504,66 @@ def haze():
     fade.inputs["To Max"].default_value = HAZE_DENSITY
     L(dist.outputs["Value"], fade.inputs["Value"])
     L(fade.outputs["Result"], vol.inputs["Density"])
-    L(vol.outputs[0], out.inputs["Volume"])
     me.materials.append(mat)
-    return box
+    return [box]
 
+
+def _haze_in_steps():
+    """The same haze built from evenly thick pieces only: one thin layer through the whole hall,
+    plus HAZE_SHELLS layers that each leave out a bigger egg-shaped hole around the car. Added
+    up they thin out towards the car in steps instead of smoothly. Evenly thick mist is far
+    easier for the renderer than mist that changes from place to place."""
+    made = []
+    corners, faces = _hall_box()
+    heading = math.radians(CAR_HEADING)
+    # middle of the bubble: in front of the car's middle by HAZE_CLEAR_AHEAD
+    centre = Vector((CAR_SPOT[0], CAR_SPOT[1], 0.6)) + Vector((math.sin(heading), -math.cos(heading), 0.0)) * HAZE_CLEAR_AHEAD
+    along = Vector((math.sin(heading), -math.cos(heading), 0.0))
+    across = Vector((math.cos(heading), math.sin(heading), 0.0))
+    up = Vector((0.0, 0.0, 1.0))
+    layers = [("Haze_base", HAZE_DENSITY * HAZE_NEAR_CAR, None)]
+    step = HAZE_DENSITY * (1.0 - HAZE_NEAR_CAR) / HAZE_SHELLS
+    for i in range(HAZE_SHELLS):
+        t = (i + 0.5) / HAZE_SHELLS
+        layers.append(("Haze_%d" % (i + 1), step, 0.8 + 0.9 * t))
+    for name, density, hole in layers:
+        verts, polys = list(corners), list(faces)
+        if hole:
+            rings, segs = 16, 32
+            start = len(verts)
+            for r in range(1, rings):
+                lat = math.pi * r / rings
+                for sgm in range(segs):
+                    lon = 2.0 * math.pi * sgm / segs
+                    d = Vector((math.sin(lat) * math.cos(lon), math.sin(lat) * math.sin(lon), math.cos(lat)))
+                    verts.append(centre + across * (d.x * HAZE_CLEAR_ZONE[1] * hole) + along * (d.y * HAZE_CLEAR_ZONE[0] * hole)
+                                 + up * (d.z * HAZE_CLEAR_ZONE[2] * hole))
+            top, bottom = len(verts), len(verts) + 1
+            verts.append(centre + up * (HAZE_CLEAR_ZONE[2] * hole))
+            verts.append(centre - up * (HAZE_CLEAR_ZONE[2] * hole))
+            for sgm in range(segs):
+                nxt = (sgm + 1) % segs
+                polys.append((top, start + nxt, start + sgm))
+                polys.append((bottom, start + (rings - 2) * segs + sgm, start + (rings - 2) * segs + nxt))
+                for r in range(rings - 2):
+                    a, b2 = start + r * segs + sgm, start + r * segs + nxt
+                    c, d2 = start + (r + 1) * segs + nxt, start + (r + 1) * segs + sgm
+                    polys.append((a, b2, c, d2))
+            # the hole's wall must face into the hole; turn the faces round if they do not
+            q = polys[-1]
+            normal = (verts[q[1]] - verts[q[0]]).cross(verts[q[2]] - verts[q[0]])
+            if normal.dot(centre - verts[q[0]]) < 0:
+                polys[len(faces):] = [tuple(reversed(f)) for f in polys[len(faces):]]
+        me = bpy.data.meshes.new(name)
+        me.from_pydata(verts, [], polys)
+        ob = bpy.data.objects.new(name, me)
+        bpy.context.scene.collection.objects.link(ob)
+        ob.display_type = "BOUNDS"
+        ob.hide_select = True
+        mat, _vol = _haze_material(name, density)
+        me.materials.append(mat)
+        made.append(ob)
+    return made
 
 
 def in_a_beam(points):

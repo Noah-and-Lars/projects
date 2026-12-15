@@ -51,19 +51,24 @@ def still(path, percent=100, samples=None, noise=None):
     print("RENDER started", path, flush=True)
 
 
-def quality(samples, noise, fast_denoise=False, keep_scene=False):
+def quality(samples, noise, fast_denoise=False, keep_scene=False, least=0):
     """Sets how much work goes into each picture.
     samples = most light samples per pixel; noise = how clean a pixel must be before the renderer
-    moves on (bigger = faster, grainier before denoising); fast_denoise = quicker clean-up pass;
+    moves on (bigger = faster, grainier before denoising); least = samples every pixel gets at
+    least, however clean it looks (stops dark areas from being left half-finished, which shows
+    as blotches that change from frame to frame); fast_denoise = quicker, rougher clean-up pass;
     keep_scene = keep the loaded scene in the graphics card between frames (for animations)."""
     sc = bpy.context.scene
     sc.cycles.samples = samples
     sc.cycles.use_adaptive_sampling = True
     sc.cycles.adaptive_threshold = noise
-    sc.cycles.adaptive_min_samples = 0 if not fast_denoise else 16
+    sc.cycles.adaptive_min_samples = least if least else (16 if fast_denoise else 0)
+    sc.cycles.use_animated_seed = False      # the same grain pattern on every frame: steadier after clean-up
     sc.cycles.use_denoising = True
     sc.cycles.denoising_input_passes = "RGB_ALBEDO_NORMAL"
     sc.cycles.denoising_prefilter = "FAST" if fast_denoise else "ACCURATE"
+    if hasattr(sc.cycles, "denoising_quality"):
+        sc.cycles.denoising_quality = "BALANCED" if fast_denoise else "HIGH"
     sc.render.use_persistent_data = keep_scene
 
 
@@ -71,9 +76,29 @@ STILL = {"samples": 600, "noise": 0.01}
 # Timed on the first still's view at 1080x1920 (RTX 3060 Ti, OptiX), scene kept on the card:
 #   48 samples, noise 0.10:  7 s     64 samples, noise 0.08:  8 s
 #   96 samples, noise 0.05: 12 s    160 samples, noise 0.03: 21 s    (still quality: 100 s)
-# Dark walls and dark paint come out slightly blotchy at all four and may flicker from frame to
-# frame; check with a short test clip before rendering the whole video.
-ANIMATION = {"samples": 96, "noise": 0.05, "fast_denoise": True, "keep_scene": True}
+# DRAFT is for quick looks only: at half size its light beams and haze wobble from frame to
+# frame (about 2.3 times the frame-to-frame change of clean frames).
+DRAFT = {"samples": 96, "noise": 0.05, "fast_denoise": True, "keep_scene": True}
+# The animation setting: aimed at about 30 s per full-size frame. Not timed yet.
+ANIMATION = {"samples": 256, "noise": 0.012, "least": 128, "keep_scene": True}
+
+
+def steadiness(folder, first, last):
+    """How much the pictures f_<first>..f_<last> in `folder` change from frame to frame in a way
+    that smooth motion cannot explain (average over 8x8 pixel blocks, 0 = perfectly steady).
+    Compare the number with the same frames rendered at still quality."""
+    import numpy as np
+    blocks = []
+    for f in range(first, last + 1):
+        img = bpy.data.images.load(os.path.join(folder, "f_%04d.png" % f))
+        w, h = img.size
+        px = np.empty(w * h * 4, dtype=np.float32)
+        img.pixels.foreach_get(px)
+        bpy.data.images.remove(img)
+        lum = px.reshape(h, w, 4)[:, :, :3].mean(axis=2)
+        blocks.append(lum[:h // 8 * 8, :w // 8 * 8].reshape(h // 8, 8, w // 8, 8).mean(axis=(1, 3)))
+    stack = np.stack(blocks)
+    return float(np.abs(stack[:-2] - 2.0 * stack[1:-1] + stack[2:]).mean())
 
 
 def clip(folder, first, last, percent=100):
@@ -131,7 +156,8 @@ def video(folder, out_path, fps=30):
         settings.file_format = "FFMPEG"
         sc.render.ffmpeg.format = "MPEG4"
         sc.render.ffmpeg.codec = "H264"
-        sc.render.ffmpeg.constant_rate_factor = "HIGH"
+        sc.render.ffmpeg.constant_rate_factor = "PERC_LOSSLESS"   # visually lossless
+        sc.render.ffmpeg.ffmpeg_preset = "GOOD"
         sc.render.ffmpeg.gopsize = 15
         sc.render.use_file_extension = False
         sc.render.filepath = out_path
