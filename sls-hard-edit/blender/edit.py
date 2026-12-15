@@ -1,0 +1,527 @@
+"""The full edit: the beat grid, the shots and their cameras, and what happens when.
+
+Used by scene.py with  --edit FIRST,LAST  (video frames, 30 a second).
+
+Two clocks:
+- VIDEO frames are what gets rendered: 30 a second, every cut on a beat of the song (BPM below is
+  the one constant all the times come from).
+- STORY time is what happens in the world, in seconds from the first engine lighting. The world
+  (rocket, arms, lights, simulated smoke) is animated at STORY_FPS = 60 frames a second, so that
+  half-speed slow motion still shows a new simulation frame on every video frame. Each video frame
+  simply looks at the world at one story time; a shot's "speed" says how fast story time runs.
+Because the camera is set afresh for every video frame, shots can overlap or jump in story time.
+"""
+import bpy, bmesh, math, os, time
+import numpy as np
+from mathutils import Vector, Matrix
+
+BPM = 150.0                    # stand-in until the real song's tempo is measured
+FPS_OUT = 30
+STORY_FPS = 60
+BEAT = 60.0 / BPM
+G = 9.81
+
+ENGINE_T = [0.0, BEAT, 2 * BEAT, 3 * BEAT]     # the four RS-25s light on four beats
+ENGINE_ORDER = (0, 2, 3, 1)                    # which engine lights on each beat: front left, front
+                                               # right, back right, back left (as the shots show them)
+DELUGE_T = 4 * BEAT                            # the water comes on in the pause
+SRB_T = 8 * BEAT                               # both boosters light on the drop
+LIFTOFF_T = SRB_T + 0.07
+LIFT_ACC = 5.5                                 # m/s2
+DOM_LO, DOM_HI = (-125.0, -85.0, 0.0), (125.0, 85.0, 96.0)   # the bigger box the smoke is simulated in
+TAG = "MACHINES AT FULL POWER #3"
+CTX = {}
+
+
+def engine_time(i):
+    return ENGINE_T[ENGINE_ORDER.index(i)]
+
+
+def rise(t):
+    tt = max(0.0, t - LIFTOFF_T)
+    return 0.5 * LIFT_ACC * tt * tt
+
+
+def story_frame(t):
+    return int(round(t * STORY_FPS)) + 1
+
+
+def beat_frame(b):
+    return int(round(b * BEAT * FPS_OUT)) + 1
+
+
+def ease(u):
+    u = min(1.0, max(0.0, u))
+    return u * u * (3 - 2 * u)
+
+
+# ---------------------------------------------------------------- the shots
+# Each camera function gets u (0 at the shot's first frame, towards 1 at its end) and the story
+# time t, and returns (where the camera is, what it looks at, lens in mm, exposure multiplier).
+def cam_boom1(S, u, t):
+    loc, aim = Vector((-34.0, -46.0, 16.4)), Vector((-2.3, -1.9, 17.9))
+    return loc + (aim - loc).normalized() * 6.0 * u, aim, 105.0, 0.5
+
+
+def cam_boom2(S, u, t):
+    loc, aim = Vector((-34.0, -46.0, 16.4)), Vector((2.3, -1.9, 17.9))
+    return loc + (Vector((-2.3, -1.9, 17.9)) - loc).normalized() * (6.0 + 4.0 * u), aim, 150.0, 0.5
+
+
+def cam_boom3(S, u, t):
+    return Vector((5.5, -12.5, 15.0 + 0.5 * u)), Vector((1.0, 0.6, 18.5)), 60.0, 0.45
+
+
+def cam_boom4(S, u, t):
+    return Vector((0.0, -36.0 - 3.0 * ease(u), 17.6)), Vector((0.0, 0.0, 17.9)), 85.0, 0.5
+
+
+def cam_vapour(S, u, t):
+    return Vector((-40.0, -45.0, 66.0 - 6.0 * u)), Vector((0.0, 0.0, 62.0 - 5.0 * u)), 85.0, 0.8
+
+
+def _wide(S, push, lift):
+    loc0 = Vector(S.CAM_LOC)
+    toward = Vector((-loc0.x, -loc0.y, 0.0)).normalized()
+    return loc0 + toward * push, Vector(S.CAM_AIM) + Vector((0, 0, lift)), S.CAM_LENS, 1.0
+
+
+def cam_deluge(S, u, t):
+    return _wide(S, 6.0 * u, 0.0)
+
+
+def cam_drop(S, u, t):
+    return _wide(S, 6.0 + 8.0 * u, 0.5 * rise(t))
+
+
+def cam_liftoff_low(S, u, t):
+    return Vector((-25.0, -128.0, 1.8)), Vector((0.0, 0.0, 44.0 + 1.1 * rise(t) + 6.0 * ease(u))), 30.0, 0.8
+
+
+SHOTS = [
+    # beats, speed (story seconds per video second), camera
+    {"name": "boom 1", "beats": 1, "speed": lambda u: 1.0, "cam": cam_boom1},
+    {"name": "boom 2", "beats": 1, "speed": lambda u: 1.0, "cam": cam_boom2},
+    {"name": "boom 3", "beats": 1, "speed": lambda u: 1.0, "cam": cam_boom3},
+    {"name": "boom 4", "beats": 1, "speed": lambda u: 1.0, "cam": cam_boom4},
+    {"name": "pause: vapour", "beats": 2, "speed": lambda u: 1.0, "cam": cam_vapour},
+    {"name": "pause: deluge", "beats": 2, "speed": lambda u: 1.0, "cam": cam_deluge},
+    {"name": "the drop", "beats": 4, "speed": lambda u: 0.5, "cam": cam_drop},
+    {"name": "liftoff from below", "beats": 4, "speed": lambda u: 0.5 + 0.5 * ease((u - 0.4) / 0.6), "cam": cam_liftoff_low},
+]
+
+
+def timeline():
+    """For every video frame: (shot number, u, story time)."""
+    out, t, b = {}, 0.0, 0
+    for k, sh in enumerate(SHOTS):
+        f0, f1 = beat_frame(b), beat_frame(b + sh["beats"])
+        if "t0" in sh:
+            t = sh["t0"]
+        for i in range(f1 - f0):
+            u = i / (f1 - f0)
+            out[f0 + i] = (k, u, t)
+            t += sh["speed"](u) / FPS_OUT
+        b += sh["beats"]
+    return out
+
+
+def story_frames():
+    return story_frame(max(t for _, _, t in timeline().values())) + 2
+
+
+# ---------------------------------------------------------------- simulation sources
+def sources(S, dom, info, ez):
+    """Much more smoke than the launch test. Before the boosters: each engine's exhaust as it
+    lights, and steam once the deluge water is on. From the drop: the two boosters, burning exhaust
+    out of the trench ends, and great volumes of steam pushed out all round the launcher's base,
+    hot enough to billow up past the platform. Start frames are story frames (60 a second)."""
+    d = dom.modifiers["Fluid"].domain_settings
+    d.vorticity = 0.55
+    f = story_frame
+    srb = f(SRB_T)
+    # Before the drop there is very little: hydrogen exhaust is thin, and the pad must stay in view.
+    for i, (x, y) in enumerate(info["engines"]):
+        S.emitter(f"FlowEngine{i}", (1.4, 2.2), (x, y, ez), "BOTH", 0.12, 0.3, 1.0, (0, 0, -65), start=f(engine_time(i)))
+    bx, by = info["booster_x"], info["booster_y"]
+    for sx in (-1, 1):
+        S.emitter(f"FlowSRB{sx}", (1.9, 2.4), (sx * bx, by, ez), "BOTH", 0.7, 1.0, 2.5, (0, 0, -85), start=srb)
+        # the deluge water flashing to steam: low, white, hugging the ground at the trench ends
+        S.emitter(f"FlowSteamB{sx}", (4, 8, 3.5), (sx * 24, 0.0, 2.4), "SMOKE", 0.5, 0.0, 0.35, (sx * 12, 0, 1),
+                  start=f(DELUGE_T + 0.5), box=True)
+        # from the drop: burning exhaust on the near half of each trench end...
+        S.emitter(f"FlowFire{sx}", (4, 9, 4.5), (sx * 19, -3.0, 2.6), "BOTH", 0.3, 1.0, 2.5, (sx * 50, -3, 5),
+                  start=srb + 6, box=True)
+        # ...and a wall of steam beyond it, fast, that billows out to the side
+        S.emitter(f"FlowSteamC{sx}", (8, 20, 7.0), (sx * 33, 0.0, 4.2), "SMOKE", 1.0, 0.0, 1.3, (sx * 34, 0, 7),
+                  start=srb + 4, box=True)
+    # from the drop, the steam at each side also rises: a hot source further out feeds a big puffy
+    # column there. Nothing is pushed toward the camera or behind the rocket, so it stays in view.
+    for sx in (-1, 1):
+        S.emitter(f"FlowColumn{sx}", (14, 18, 6.0), (sx * 58, 0.0, 6.0), "SMOKE", 1.0, 0.0, 1.8, (sx * 8, 0, 15),
+                  start=srb + 22, box=True)
+
+
+# ---------------------------------------------------------------- cold vapour
+def mat_vapour(S, name, r_skin, r_out, z_top, z_len, amount, z_centre):
+    """White cold vapour clinging to the rocket and sliding down it: wisps of noise that scroll
+    downward, thickest at the skin and just under where it vents, gone a few metres out."""
+    m, nt, out = S.node_mat(name)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(tc.outputs["Object"], sep.inputs[0])
+    x, y = sep.outputs["X"], sep.outputs["Y"]
+    z = S.mth(nt, "ADD", sep.outputs["Z"], z_centre)          # height on the rocket, not on this cylinder
+    r = S.mth(nt, "SQRT", S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", x, x), S.mth(nt, "MULTIPLY", y, y)))
+    flow = nt.nodes.new("ShaderNodeValue"); flow.name = "Flow"
+    level = nt.nodes.new("ShaderNodeValue"); level.name = "Vent"; level.outputs[0].default_value = 1.0
+    vec = nt.nodes.new("ShaderNodeCombineXYZ")
+    nt.links.new(S.mth(nt, "MULTIPLY", S.mth(nt, "DIVIDE", x, r), 2.4), vec.inputs[0])
+    nt.links.new(S.mth(nt, "MULTIPLY", S.mth(nt, "DIVIDE", y, r), 2.4), vec.inputs[1])
+    nt.links.new(S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", z, 0.11), flow.outputs[0]), vec.inputs[2])
+    n = S.noise(nt, vec.outputs[0], 1.0, 5, 0.6, "4D")
+    nt.links.new(S.mth(nt, "MULTIPLY", flow.outputs[0], 0.35), n.inputs["W"])
+    wisp = S.map_range(nt, n.outputs[0], 0.50, 0.80)
+    near = S.mth(nt, "POWER", S.map_range(nt, r, r_skin, r_out, 1.0, 0.0), 1.6)
+    below = S.mth(nt, "MULTIPLY", S.map_range(nt, z, z_top - z_len, z_top, 0.0, 1.0), S.map_range(nt, z, z_top + 1.5, z_top, 0.0, 1.0))
+    dens = S.mth(nt, "MULTIPLY", S.mth(nt, "MULTIPLY", wisp, near), S.mth(nt, "MULTIPLY", below, level.outputs[0]))
+    vol = nt.nodes.new("ShaderNodeVolumePrincipled")
+    for nm in ("Density Attribute", "Temperature Attribute"):
+        if nm in vol.inputs:
+            vol.inputs[nm].default_value = ""
+    nt.links.new(S.mth(nt, "MULTIPLY", dens, amount), vol.inputs["Density"])
+    vol.inputs["Color"].default_value = (0.95, 0.96, 0.98, 1)
+    vol.inputs["Anisotropy"].default_value = 0.3
+    nt.links.new(vol.outputs[0], out.inputs["Volume"])
+    return m
+
+
+def build_vapour(S, rocket):
+    mats = []
+    for name, r_skin, r_out, z_top, z_len, amount in (("VapourCore", 4.2, 7.0, 62.0, 46.0, 0.16),
+                                                       ("VapourUpper", 2.8, 5.0, 82.0, 17.0, 0.18)):
+        centre = z_top - z_len / 2 + 1.0
+        m = mat_vapour(S, name, r_skin, r_out, z_top, z_len, amount, centre)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=r_out, depth=z_len + 2.0, location=(0, 0, centre))
+        o = bpy.context.object; o.name = name; o.data.materials.append(m)
+        o.parent = rocket; o.visible_shadow = False
+        mats.append(m)
+    return mats
+
+
+# ---------------------------------------------------------------- ice and water (worked out, not simulated)
+def blob_base():
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=1, radius=1.0)
+    bm.verts.ensure_lookup_table()
+    v = np.array([p.co[:] for p in bm.verts]); f = np.array([[q.index for q in face.verts] for face in bm.faces])
+    bm.free()
+    return v, f
+
+
+def blob_mesh(name, n, base, tri, mat):
+    me = bpy.data.meshes.new(name)
+    me.vertices.add(n * len(base))
+    f = (tri[None] + (np.arange(n) * len(base))[:, None, None]).reshape(-1, 3)
+    me.loops.add(len(f) * 3); me.loops.foreach_set("vertex_index", f.reshape(-1))
+    me.polygons.add(len(f))
+    me.polygons.foreach_set("loop_start", np.arange(len(f)) * 3)
+    me.polygons.foreach_set("loop_total", np.full(len(f), 3))
+    me.update(calc_edges=True)
+    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
+    me.materials.append(mat)
+    return o
+
+
+def fall(tau, vt):
+    """Distance fallen after tau seconds with air drag (vt = the speed it settles at)."""
+    return vt * (tau - (vt / G) * (1 - np.exp(-G * tau / vt)))
+
+
+class Ice:
+    """Frost and ice shaken off the tanks, as in real launch footage: a few big flat sheets and
+    chunks that tumble and catch the light, more medium pieces, and a lot of fine frost powder.
+    It comes off the cold spots (the two LOX feedlines and their brackets, the intertank, the
+    joints between stages), in a burst each time an engine lights and a great shower when the
+    boosters light. Some sheets break into smaller pieces on the way down.
+    Every piece has a time it comes loose, a place and a push; after that its path is plain
+    falling with air drag, so any story time can be worked out directly, with nothing to bake."""
+    BRACKETS = np.arange(11.0, 50.0, 4.4)                     # heights of the feedline brackets
+    JOINTS = ((8.9, 4.3), (43.9, 4.35), (48.7, 4.35), (60.6, 4.3), (63.2, 4.3), (70.4, 2.85), (73.9, 2.95), (81.2, 2.95))
+
+    def __init__(self, S, rocket_z0, count=7000):
+        rng = np.random.default_rng(17)
+        groups = [(ENGINE_T[i], 0.25, 0.08) for i in range(4)] + [(SRB_T, 0.5, 0.42), (LIFTOFF_T + 0.4, 1.8, 0.26)]
+        born = np.concatenate([t0 + span * rng.uniform(0, 1, int(count * share)) ** 1.6 for t0, span, share in groups])
+        n = born.size
+        # where on the rocket: feedlines and brackets, intertank, stage joints, a little elsewhere
+        where = rng.choice(4, n, p=(0.38, 0.24, 0.28, 0.10))
+        ang = rng.uniform(0, math.tau, n); zl = rng.uniform(6.0, 62.0, n); rad = np.full(n, 4.25)
+        feed = where == 0
+        side = np.where(rng.uniform(0, 1, n) < 0.7, -1.0, 1.0)            # mostly the feedline the camera sees
+        ang[feed] = (side * math.pi / 2 + rng.normal(0, 0.09, n))[feed]
+        at_bracket = rng.uniform(0, 1, n) < 0.6
+        zl[feed] = np.where(at_bracket, rng.choice(self.BRACKETS, n) + rng.normal(0, 0.25, n), rng.uniform(10.0, 50.0, n))[feed]
+        rad[feed] = 5.0
+        tank = where == 1
+        zl[tank] = rng.uniform(44.0, 48.6, n)[tank]; rad[tank] = 4.4
+        joint = where == 2
+        j = rng.integers(0, len(self.JOINTS), n)
+        zl[joint] = (np.array(self.JOINTS)[j, 0] + rng.normal(0, 0.12, n))[joint]
+        rad[joint] = np.array(self.JOINTS)[j, 1][joint]
+        # what kind of piece: 0 = sheet, 1 = chunk, 2 = frost powder
+        kind = rng.choice(3, n, p=(0.07, 0.30, 0.63))
+        size = np.select([kind == 0, kind == 1], [rng.uniform(0.22, 0.75, n), rng.uniform(0.06, 0.22, n)], rng.uniform(0.012, 0.045, n))
+        thin = np.select([kind == 0, kind == 1], [rng.uniform(0.04, 0.10, n), rng.uniform(0.2, 0.6, n)], rng.uniform(0.3, 1.0, n))
+        vt = np.select([kind == 0, kind == 1], [rng.uniform(14.0, 26.0, n), rng.uniform(20.0, 38.0, n)], rng.uniform(2.5, 7.0, n))
+        up = LIFT_ACC * np.maximum(0, born - LIFTOFF_T)                   # the rocket's own speed when it lets go
+        p0 = np.stack([rad * np.cos(ang), rad * np.sin(ang), rocket_z0 + zl + 0.5 * LIFT_ACC * np.maximum(0, born - LIFTOFF_T) ** 2], axis=1)
+        out = rng.uniform(0.4, 2.6, n); slip = rng.uniform(-1.0, 1.0, n)
+        vh = np.stack([out * np.cos(ang) - slip * np.sin(ang), out * np.sin(ang) + slip * np.cos(ang)], axis=1)
+        w0 = rng.uniform(-0.6, 1.2, n) - up                               # downward speed at the start
+        # some sheets break up on the way down: each becomes four chunks at the place and speed it had
+        breaks = np.where((kind == 0) & (rng.uniform(0, 1, n) < 0.45))[0]
+        self.die = np.full(n, 1e9)
+        kids = {k: [] for k in ("born", "p0", "vh", "w0", "vt", "size", "thin")}
+        for i in breaks:
+            tb = rng.uniform(0.35, 1.6)
+            self.die[i] = born[i] + tb
+            pos, hv, w = self._state(np.array([tb]), p0[i:i + 1], vh[i:i + 1], w0[i:i + 1], vt[i:i + 1])
+            for _ in range(4):
+                kids["born"].append(born[i] + tb); kids["p0"].append(pos[0])
+                kids["vh"].append(hv[0] + rng.normal(0, 0.9, 2)); kids["w0"].append(w[0] + rng.normal(0, 0.8))
+                kids["vt"].append(rng.uniform(20.0, 36.0)); kids["size"].append(size[i] * rng.uniform(0.25, 0.5))
+                kids["thin"].append(rng.uniform(0.12, 0.4))
+        if breaks.size:
+            born = np.concatenate([born, kids["born"]]); p0 = np.vstack([p0, kids["p0"]]); vh = np.vstack([vh, kids["vh"]])
+            w0 = np.concatenate([w0, kids["w0"]]); vt = np.concatenate([vt, kids["vt"]])
+            size = np.concatenate([size, kids["size"]]); thin = np.concatenate([thin, kids["thin"]])
+            self.die = np.concatenate([self.die, np.full(len(kids["born"]), 1e9)])
+        n = self.n = born.size
+        self.born, self.p0, self.vh, self.w0, self.vt = born, p0, vh, w0, vt
+        axis = rng.standard_normal((n, 3)); self.axis = axis / np.linalg.norm(axis, axis=1, keepdims=True)
+        self.spin = rng.uniform(1.5, 8.0, n) * np.where(size > 0.2, 0.6, 1.0)
+        base, tri = blob_base()
+        # every piece its own jagged outline, squashed flat by its thinness
+        jag = rng.uniform(0.55, 1.45, (n, len(base), 1))
+        self.shape = base[None] * jag * np.stack([size, size * rng.uniform(0.5, 1.0, n), size * thin], axis=1)[:, None, :]
+        m, nt, o = S.node_mat("Ice")
+        b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+        b.inputs["Base Color"].default_value = (0.86, 0.93, 1.0, 1)       # icy, a little blue, not paper white
+        b.inputs["Roughness"].default_value = 0.16                        # flat faces glint as they tumble
+        b.inputs["IOR"].default_value = 1.31
+        b.inputs["Transmission Weight"].default_value = 0.5               # light passes through
+        nt.links.new(b.outputs[0], o.inputs[0])
+        self.obj = blob_mesh("Ice", n, base, tri, m)
+        self.obj.visible_shadow = False
+        print(f"ICE {n} pieces: {int((kind == 0).sum())} sheets ({breaks.size} of them break up), "
+              f"{int((kind == 1).sum()) + 4 * breaks.size} chunks, {int((kind == 2).sum())} frost")
+
+    @staticmethod
+    def _state(tau, p0, vh, w0, vt):
+        """Place, sideways speed and downward speed after tau seconds of falling with drag."""
+        tau = np.asarray(tau, float)
+        slow = 0.8                                                     # seconds for the sideways push to die away
+        e = np.exp(-G * tau / vt)
+        pos = p0.copy()
+        pos[:, :2] += vh * (slow * (1 - np.exp(-tau / slow)))[:, None]
+        pos[:, 2] -= vt * tau - (vt - w0) * (vt / G) * (1 - e)
+        return pos, vh * np.exp(-tau / slow)[:, None], vt - (vt - w0) * e
+
+    def update(self, t):
+        tau = t - self.born
+        live = (tau > 0) & (t < self.die)
+        tau = np.maximum(tau, 0)
+        pos, _, _ = self._state(tau, self.p0, self.vh, self.w0, self.vt)
+        live &= pos[:, 2] > -3.0
+        a = (self.spin * tau)[:, None, None]
+        k = self.axis[:, None, :]
+        v = self.shape
+        v = v * np.cos(a) + np.cross(k, v) * np.sin(a) + k * (k * v).sum(axis=2, keepdims=True) * (1 - np.cos(a))
+        v = v + pos[:, None, :]
+        v[~live] = (0.0, 0.0, -400.0)
+        self.obj.data.vertices.foreach_set("co", v.reshape(-1))
+        self.obj.data.update()
+
+
+class Deluge:
+    """The water deluge: arcs of spray from the nozzles on the deck toward the exhaust hole. Each
+    drop flies a plain arc and starts again, so it loops for as long as the water is on."""
+    def __init__(self, S, per_nozzle=2200):
+        rng = np.random.default_rng(23)
+        noz = np.array(S.RAINBIRDS)
+        n = self.n = len(noz) * per_nozzle
+        src = np.repeat(noz, per_nozzle, axis=0)
+        self.p0 = np.stack([src[:, 0], src[:, 1], np.full(n, S.DECK_Z + 3.9)], axis=1)
+        aim = np.arctan2(-src[:, 1], -src[:, 0]) + rng.normal(0, 0.22, n)
+        elev = rng.uniform(0.45, 0.95, n); speed = rng.uniform(12.0, 17.0, n) + rng.normal(0, 0.6, n)
+        self.v0 = np.stack([speed * np.cos(elev) * np.cos(aim), speed * np.cos(elev) * np.sin(aim), speed * np.sin(elev)], axis=1)
+        self.life = (self.v0[:, 2] + np.sqrt(self.v0[:, 2] ** 2 + 2 * G * 4.4)) / G    # until it is back on the deck
+        self.phase = rng.uniform(0, 1, n) * self.life
+        self.size = rng.uniform(0.04, 0.11, n)
+        self.base, tri = blob_base()
+        m, nt, o = S.node_mat("Spray")
+        b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+        b.inputs["Base Color"].default_value = (0.85, 0.9, 0.95, 1); b.inputs["Roughness"].default_value = 0.25
+        tr = nt.nodes.new("ShaderNodeBsdfTransparent"); mix = nt.nodes.new("ShaderNodeMixShader")
+        mix.inputs[0].default_value = 0.55                      # half see-through, so the arcs read as spray
+        nt.links.new(tr.outputs[0], mix.inputs[1]); nt.links.new(b.outputs[0], mix.inputs[2])
+        nt.links.new(mix.outputs[0], o.inputs[0])
+        self.obj = blob_mesh("Spray", n, self.base, tri, m)
+        self.obj.visible_shadow = False
+
+    def update(self, t):
+        on = t - DELUGE_T - self.phase * 0.6
+        tau = np.mod(np.maximum(on, 0), self.life)
+        pos = self.p0 + self.v0 * tau[:, None]
+        pos[:, 2] -= 0.5 * G * tau ** 2
+        stretch = 1.0 + 0.05 * np.linalg.norm(self.v0 - np.array([0, 0, G]) * tau[:, None], axis=1)
+        v = self.base[None] * (self.size * stretch)[:, None, None] + pos[:, None, :]
+        v[on <= 0] = (0.0, 0.0, -400.0)
+        self.obj.data.vertices.foreach_set("co", v.reshape(-1))
+        self.obj.data.update()
+
+
+# ---------------------------------------------------------------- series tag
+def build_tag(S):
+    cu = bpy.data.curves.new("Tag", "FONT"); cu.body = TAG; cu.align_x = "LEFT"; cu.size = 1.0
+    o = bpy.data.objects.new("Tag", cu); bpy.context.scene.collection.objects.link(o)
+    m, nt, out = S.node_mat("Tag")
+    em = nt.nodes.new("ShaderNodeEmission"); em.name = "Glow"
+    em.inputs["Color"].default_value = (1, 1, 1, 1)
+    nt.links.new(em.outputs[0], out.inputs[0])
+    cu.materials.append(m)
+    for k in ("visible_diffuse", "visible_glossy", "visible_shadow", "visible_transmission", "visible_volume_scatter"):
+        setattr(o, k, False)
+    return o
+
+
+def place_tag(o, cam, lens, exposure, frame):
+    """Top left, clear of the right 12% and bottom 18% of the frame, for the first second only."""
+    last = FPS_OUT
+    o.hide_render = frame > last
+    if o.hide_render:
+        return
+    d = 1.5
+    h = d * 36.0 / lens; w = h * 0.5625
+    size = 0.0165 * h
+    o.matrix_world = cam.matrix_world @ Matrix.Translation((-w / 2 + 0.075 * w, h / 2 - 0.085 * h, -d)) @ Matrix.Scale(size, 4)
+    fade = min(1.0, (last - frame + 1) / 5.0)
+    o.data.materials[0].node_tree.nodes["Glow"].inputs["Strength"].default_value = 1.3 * fade / exposure
+
+
+# ---------------------------------------------------------------- story animation
+def key(sock, pairs):
+    for t, v in pairs:
+        sock.default_value = v
+        sock.keyframe_insert("default_value", frame=story_frame(t))
+
+
+def animate(S, c, frames):
+    """Everything that happens in the world, keyed in story frames."""
+    sc = bpy.context.scene
+    sc.frame_start, sc.frame_end = 1, frames
+    rocket = c["rocket"]
+    z0 = rocket.location.z
+    for f in range(1, frames + 1):
+        rocket.location.z = z0 + rise((f - 1) / STORY_FPS)
+        rocket.keyframe_insert("location", index=2, frame=f)
+    for a in c["arms"]:
+        for t, ang in ((SRB_T - 0.05, 0.0), (SRB_T + 0.5, 36.0), (SRB_T + 1.2, 72.0)):
+            a.rotation_euler.z = math.radians(ang)
+            a.keyframe_insert("rotation_euler", index=2, frame=story_frame(t))
+    fire = c["fire"]
+    if fire:
+        # each engine bursts on brighter than it settles: the BOOM
+        for i, m in enumerate(fire["cores"]):
+            t0 = engine_time(i)
+            key(m.node_tree.nodes["Ignite"].outputs[0], ((t0 - 0.02, 0.0), (t0 + 0.03, 3.2), (t0 + 0.3, 1.7)))
+        key(fire["srb"].node_tree.nodes["Ignite"].outputs[0], ((SRB_T - 0.02, 0.0), (SRB_T + 0.2, 1.0)))
+        for m in fire["cores"] + [fire["srb"]]:
+            w = m.node_tree.nodes["Flicker"].inputs["W"]
+            for f in range(1, frames + 12, 10):
+                w.default_value = f * 0.1; w.keyframe_insert("default_value", frame=f)
+        for L, _ in fire["lights"]:
+            full = L.energy
+            if L.name == "FireCore":
+                L.energy = 0.0                       # replaced by one flash light per engine
+                continue
+            t0 = SRB_T + (0.12 if "Exit" in L.name else 0.0)
+            for t, v in ((t0 - 0.02, 0.0), (t0 + 0.4, full)):
+                L.energy = v; L.keyframe_insert("energy", frame=story_frame(t))
+        for i, (x, y) in enumerate(c["info"]["engines"]):
+            L = bpy.data.lights.new(f"EngineFlash{i}", "POINT"); L.color = (0.6, 0.78, 1.0); L.shadow_soft_size = 1.2
+            lo = bpy.data.objects.new(L.name, L); lo.location = (x * 1.25, y * 1.25 - 0.4, -1.2); lo.parent = rocket
+            sc.collection.objects.link(lo)
+            t0 = engine_time(i)
+            for t, v in ((t0 - 0.02, 0.0), (t0 + 0.03, 3.0e4), (t0 + 0.12, 9.0e3), (t0 + 0.35, 1.6e3)):
+                L.energy = v; L.keyframe_insert("energy", frame=story_frame(t))
+    smoke = bpy.data.materials.get("SmokeAndFire")
+    if smoke:
+        nodes = smoke.node_tree.nodes
+        key(nodes["FireLevel"].outputs[0], ((0.0, 0.06), (SRB_T + 0.12, 0.06), (SRB_T + 0.75, 1.0)))
+        # the cleared box over the deck stays almost fully cleared, so the rocket is never hidden
+        key(nodes["DeckClear"].outputs[0], ((0.0, 1.0), (SRB_T + 0.8, 1.0), (SRB_T + 2.0, 0.8)))
+    for m in c.get("vapour", []):
+        nodes = m.node_tree.nodes
+        flow = nodes["Flow"].outputs[0]
+        for f in range(1, frames + 12, 10):
+            flow.default_value = f / STORY_FPS * 0.55; flow.keyframe_insert("default_value", frame=f)
+        key(nodes["Vent"].outputs[0], ((0.0, 1.0), (LIFTOFF_T + 0.3, 1.0), (LIFTOFF_T + 2.2, 0.3)))
+
+
+# ---------------------------------------------------------------- set-up and rendering
+def configure(S):
+    """Called before the scene is built: the edit's bigger smoke box and its 60-a-second world."""
+    S.DOM_LO, S.DOM_HI = DOM_LO, DOM_HI
+
+
+def setup(S, c):
+    sc = bpy.context.scene
+    sc.render.fps = STORY_FPS
+    c["vapour"] = build_vapour(S, c["rocket"])
+    c["ice"] = Ice(S, c["rocket"].location.z)
+    c["deluge"] = Deluge(S)
+    c["tag"] = build_tag(S)
+    c["line"] = timeline()
+    animate(S, c, story_frames())
+    CTX.update(c); CTX["S"] = S
+    return c
+
+
+def goto(frame):
+    """Puts the world and the camera where video frame `frame` needs them."""
+    c, S = CTX, CTX["S"]
+    sc = bpy.context.scene
+    k, u, t = c["line"][frame]
+    sc.frame_set(story_frame(t))
+    loc, aim, lens, exposure = SHOTS[k]["cam"](S, u, t)
+    cam = c["cam"]
+    cam.location = loc
+    cam.rotation_euler = (aim - loc).to_track_quat("-Z", "Y").to_euler()
+    cam.data.lens = lens
+    sc.cycles.film_exposure = exposure
+    c["ice"].update(t); c["deluge"].update(t)
+    bpy.context.view_layer.update()
+    place_tag(c["tag"], cam, lens, exposure, frame)
+    return k, t
+
+
+def render(first, last, outdir, pick=None):
+    sc = bpy.context.scene
+    os.makedirs(outdir, exist_ok=True)
+    t0 = time.time(); done = 0; per_shot = {}
+    for frame in (pick or range(first, last + 1)):
+        path = os.path.join(outdir, f"f_{frame:04d}.png")
+        if os.path.isfile(path):
+            continue                                  # an interrupted render carries on where it stopped
+        k, t = goto(frame)
+        sc.render.filepath = path
+        t1 = time.time()
+        bpy.ops.render.render(write_still=True)
+        per_shot.setdefault(k, []).append(time.time() - t1)
+        done += 1
+    dt = time.time() - t0
+    for k in sorted(per_shot):
+        v = per_shot[k]
+        print(f"SHOT {k + 1} ({SHOTS[k]['name']}): {len(v)} frames, {sum(v) / len(v):.1f} s per frame", flush=True)
+    print(f"EDIT_SECONDS {dt:.0f} for {done} frames, {dt / max(done, 1):.1f} per frame", flush=True)

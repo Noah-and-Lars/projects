@@ -16,6 +16,9 @@
         --device GPU     OptiX, else CUDA; CPU to force the processor
         --nosim          no simulated smoke (quick look at rocket, pad and light)
         --nofire         no engine jets or fire light either (to check models and paint)
+        --edit 1,192     the full edit (see edit.py): these video frames, with --frames DIR, or one of them
+                         with --frame N --still FILE. --bake then bakes the edit's own, bigger simulation
+        --pick 6,30,90   with --edit and --frames: render just these video frames (quick look at each shot)
         --anim 1,110     animate the launch test over these frames (ignition, liftoff, arms, camera)
         --frames DIR     with --anim: render every frame into DIR as f_0001.png ... (skips frames already there)
         --only 22,40     with --frames: render just these frames of the animation (to redo a few)
@@ -36,6 +39,7 @@ from mathutils import Vector, Matrix
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rocket_detail
 import environment
+import edit
 
 SLS_FILE = os.path.join("nasa_sls_rocket_block_1", "scene.gltf")
 RS25_FILE = os.path.join("rs-25_engine", "scene.gltf")
@@ -52,11 +56,14 @@ TOWER_H = 106.0
 SUN_ROT = 250.0           # degrees; sky convention: direction to sun = (sin r, cos r)
 SUN_ELEV = 1.5
 FPS = 30
+STEAM_GLOW = 0.11         # the steam's own soft white light (per unit of thickness)
 HORIZON_GLOW = 1.5        # strength of the orange-red band along the horizon
 FIRE_GLOW = 8.0           # brightness of the simulated fire (per metre of flame looked through)
 SRB_START = 18            # frame at which the boosters light (core engines light at 1)
 LIFTOFF = 20              # frame at which the rocket starts to rise
 LIFT_ACC = 5.5            # m/s2, about what the real rocket manages off the pad
+RAINBIRDS = ((-15.0, -9.0), (15.0, -9.0), (-15.0, 9.0), (15.0, 9.0), (-9.5, -11.5), (9.5, -11.5),
+             (-18.0, 0.0), (18.0, 0.0))        # water nozzles on the deck (none straight in front of the engines)
 CAM_LOC, CAM_AIM, CAM_LENS = (-128.0, -222.0, 4.2), (3.0, 2.0, 56.0), 56.0   # the wide pad shot
 CUT = SRB_START           # launch test: frames before this are the engine close-up, the rest the wide shot
 CLOSE_EXPOSURE = 0.5      # the close-up is exposed this much darker (as a multiplier), so the lit
@@ -72,7 +79,7 @@ def args():
            "frame": 66, "simframes": 70, "simres": 256, "bake": False, "nosim": False, "nofire": False, "force": False, "exposure": 0.0,
            "camloc": None, "camaim": None, "lens": None, "vbounces": 6,
            "engine": "CYCLES", "repeat": 1, "noise": 2,
-           "anim": None, "frames": None, "only": None, "adaptive": 0.02, "set": None}
+           "anim": None, "frames": None, "only": None, "adaptive": 0.02, "set": None, "edit": None, "pick": None}
     i = 0
     while i < len(a):
         k = a[i].lstrip("-")
@@ -566,6 +573,8 @@ def build_pad():
         x = rng.uniform(-ML_X + 1.5, ML_X - 1.5); y = rng.uniform(ML_Y0 + 1.2, ML_Y1 - 1.2)
         if abs(x) < HOLE_X + 2 and abs(y) < HOLE_Y + 5 or (abs(x) < 7.5 and 14 < y < 28):
             continue
+        if y < -4.0:               # the south strip stays clear: the engine close-ups look across it
+            continue
         w, d, h = rng.uniform(0.8, 3.0), rng.uniform(0.8, 2.4), rng.uniform(0.7, 2.6)
         K[rng.choice(("steel", "light", "dark"))].box((x - w / 2, y - d / 2, z1), (x + w / 2, y + d / 2, z1 + h))
     for y in (ML_Y0 + 2.0, ML_Y0 + 2.6, -HOLE_Y - 2.5):
@@ -691,7 +700,7 @@ def build_pad():
     K["steel"].beam((w, ty0, top + 0.6), (4.5, TOWER_Y - 4.5, top + 4.2), 0.3)
 
     # ---- more launcher detail
-    for (x, y) in ((-15.0, -9.0), (15.0, -9.0), (-15.0, 9.0), (15.0, 9.0), (0.0, -10.0), (-18.0, 0.0), (18.0, 0.0)):
+    for (x, y) in RAINBIRDS:
         K["light"].beam((x, y, z1), (x, y, z1 + 3.4), 0.8)                                  # water nozzles
         K["light"].box((x - 1.2, y - 1.2, z1 + 3.4), (x + 1.2, y + 1.2, z1 + 3.9))
     for (x, y) in ((-ML_X + 1, 4.0), (ML_X - 1, ML_Y0 + 1), (-ML_X + 1, ML_Y1 - 1), (ML_X - 1, ML_Y1 - 1)):
@@ -783,7 +792,7 @@ def emitter(name, size, loc, kind, density, fuel, temp, vel, start=1, box=False)
     return o
 
 
-def build_sim(cache, res, frames, info, colliders, upres=2):
+def build_sim(cache, res, frames, info, colliders, upres=2, sources=None):
     """Mantaflow gas simulation round the pad. Exhaust from the four core engines and the two
     boosters goes down through the deck hole, hits the deflector and rolls out along the ground."""
     sc = bpy.context.scene
@@ -823,6 +832,9 @@ def build_sim(cache, res, frames, info, colliders, upres=2):
         e.effector_type = "COLLISION"; e.surface_distance = 0.3
     ez = DECK_Z + LIFT - 1.6
     bx = info["booster_x"]
+    if sources:                                  # the full edit brings its own sources (edit.sources)
+        sources(sys.modules[__name__], dom, info, ez)
+        return dom
     # boosters: thick smoke and long fire, very fast
     for sx in (-1, 1):
         emitter(f"FlowSRB{sx}", (1.9, 2.4), (sx * bx, info["booster_y"], ez), "BOTH", 0.6, 1.0, 2.5, (0, 0, -85), start=SRB_START)
@@ -889,9 +901,9 @@ def mat_smoke(dens_name="density", flame_name="flame"):
     # (kept small: this noise stands still while the smoke moves through it, and more of it shimmers)
     d = mth(nt, "ADD", dn, mth(nt, "MULTIPLY", mth(nt, "SUBTRACT", n, 0.5), 0.03))
     solid = nt.nodes.new("ShaderNodeMapRange"); solid.interpolation_type = "SMOOTHSTEP"
-    solid.inputs["From Min"].default_value = 0.03; solid.inputs["From Max"].default_value = 0.13
+    solid.inputs["From Min"].default_value = 0.06; solid.inputs["From Max"].default_value = 0.22   # thin haze stays clear
     nt.links.new(d, solid.inputs["Value"])
-    total = mth(nt, "ADD", mth(nt, "MULTIPLY", solid.outputs[0], 1.4), mth(nt, "MULTIPLY", dn, 1.6))
+    total = mth(nt, "ADD", mth(nt, "MULTIPLY", solid.outputs[0], 1.6), mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", dn, solid.outputs[0]), 1.6))
     thin = map_range(nt, fl, 0.03, 0.4, 1.0, 0.05)          # burning gas is thin, so the fire shows
     # The real jets drag air down through the deck hole. The coarse simulation lets smoke well up
     # there instead and hide the engines, so smoke is faded out in a box above the deck.
@@ -901,11 +913,15 @@ def mat_smoke(dens_name="density", flame_name="flame"):
     keep = mth(nt, "MAXIMUM", keep, map_range(nt, y, ML_Y0 + 2, ML_Y0 - 3))
     keep = mth(nt, "MAXIMUM", keep, map_range(nt, z, DECK_Z + 7, DECK_Z + 13))
     keep = mth(nt, "MAXIMUM", keep, map_range(nt, z, DECK_Z + 0.5, DECK_Z - 0.5))
+    # "DeckClear" (1 = box cleared, 0 = no clearing) is animated in the full edit: after the
+    # boosters light the box closes, so the cloud can swallow the base
+    clear = nt.nodes.new("ShaderNodeValue"); clear.name = "DeckClear"; clear.outputs[0].default_value = 1.0
+    keep = mth(nt, "SUBTRACT", 1.0, mth(nt, "MULTIPLY", mth(nt, "SUBTRACT", 1.0, keep), clear.outputs[0]))
     nt.links.new(mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", total, thin), keep), vol.inputs["Density"])
     thick = nt.nodes.new("ShaderNodeMapRange"); thick.interpolation_type = "SMOOTHSTEP"
     thick.inputs["From Min"].default_value = 0.12; thick.inputs["From Max"].default_value = 0.65
     nt.links.new(dn, thick.inputs["Value"])
-    nt.links.new(ramp(nt, thick.outputs[0], [(0.0, (0.90, 0.87, 0.82)), (1.0, (0.68, 0.60, 0.52))]), vol.inputs["Color"])
+    nt.links.new(ramp(nt, thick.outputs[0], [(0.0, (0.97, 0.97, 0.97)), (1.0, (0.91, 0.91, 0.92))]), vol.inputs["Color"])
     vol.inputs["Anisotropy"].default_value = 0.2
     # above the deck the fire is the glowing jet cones, so the simulated fire is faded there too
     # "FireLevel" is animated in the launch test: hydrogen burns almost clear, so until the
@@ -917,7 +933,15 @@ def mat_smoke(dens_name="density", flame_name="flame"):
     bb = nt.nodes.new("ShaderNodeBlackbody")
     nt.links.new(map_range(nt, fl, 0.0, 1.0, 1250, 3300), bb.inputs[0])
     nt.links.new(bb.outputs[0], vol.inputs["Emission Color"])
-    nt.links.new(vol.outputs[0], out.inputs["Volume"])
+    # Steam is bright because light bounces round inside it many times. A few bounces cannot show
+    # that, so the steam also gives off a little cool white light of its own: shadows stay light
+    # grey instead of going brown-black, and the low orange sun does not stain it.
+    own = nt.nodes.new("ShaderNodeEmission")
+    own.inputs["Color"].default_value = (0.82, 0.89, 1.0, 1)
+    nt.links.new(mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", total, thin), keep), STEAM_GLOW), own.inputs["Strength"])
+    add = nt.nodes.new("ShaderNodeAddShader")
+    nt.links.new(vol.outputs[0], add.inputs[0]); nt.links.new(own.outputs[0], add.inputs[1])
+    nt.links.new(add.outputs[0], out.inputs["Volume"])
     return m
 
 
@@ -1108,6 +1132,10 @@ def build_world():
     for name, loc, power in (("FloodLeft", (-74, -82, 30), 7.0e5), ("FloodRight", (-18.5, -73, 30), 4.5e5)):
         L = bpy.data.lights.new(name, "SPOT"); L.energy = power; L.color = (1.0, 0.9, 0.76)
         L.spot_size = math.radians(62); L.spot_blend = 0.5; L.shadow_soft_size = 1.0
+        try:
+            L.volume_factor = 0.0          # floodlights do not light the smoke (they made white blobs in it)
+        except Exception:
+            pass
         lo = bpy.data.objects.new(name, L); lo.location = loc; sc.collection.objects.link(lo)
         lo.rotation_euler = (Vector((0, 0, 62)) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
     cloud_layer("HighCloud", 8500, 0.00005, 2.0, 0.5, 0.74, [(0.45, (1.0, 0.25, 0.12)), (0.75, (1.0, 0.55, 0.30))], 1.5, 28)
@@ -1250,7 +1278,8 @@ def setup_render(res, samples, device, exposure, vbounces=6, engine="CYCLES", ad
     sc.cycles.max_bounces = 10; sc.cycles.volume_bounces = vbounces; sc.cycles.transparent_max_bounces = 8
     sc.render.resolution_x = int(1080 * res); sc.render.resolution_y = int(1920 * res)
     sc.render.resolution_percentage = 100
-    sc.render.fps = FPS
+    if sc.render.fps != edit.STORY_FPS:
+        sc.render.fps = FPS
     sc.view_settings.view_transform = "AgX"
     try:
         sc.view_settings.look = "AgX - Medium High Contrast"
@@ -1324,6 +1353,10 @@ def card_in_use():
 
 def build(o):
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    if o["edit"]:
+        edit.configure(sys.modules[__name__])
+        bpy.context.scene.render.fps = edit.STORY_FPS
+        o["simframes"] = edit.story_frames()
     if not o["models"]:
         sys.exit("Give the folder with the two downloaded models: --models DIR")
     rocket, info = build_rocket(os.path.abspath(o["models"]))
@@ -1342,19 +1375,26 @@ def build(o):
         cache = os.path.abspath(o["cache"])
         os.makedirs(cache, exist_ok=True)
         if o["bake"]:
-            dom = build_sim(cache, o["simres"], o["simframes"], info, colliders, o["noise"])
+            if o["edit"]:
+                bpy.context.scene.render.fps = edit.STORY_FPS      # the simulation steps at the world's 60 a second
+            dom = build_sim(cache, o["simres"], o["simframes"], info, colliders, o["noise"],
+                            edit.sources if o["edit"] else None)
             bake(dom, o["simframes"], cache)
             dom.hide_render = True
-        load_smoke(cache, o["frame"], o["simframes"] if span else 0)
+        load_smoke(cache, o["frame"], o["simframes"] if (span or o["edit"]) else 0)
     if span:
         animate_launch(rocket, arms, fire, cam, target, span[0], span[1])
-    bpy.context.scene.frame_set(o["frame"])
+    if o["edit"]:
+        edit.setup(sys.modules[__name__], {"rocket": rocket, "info": info, "arms": arms, "fire": fire, "cam": cam})
+        edit.goto(max(1, min(o["frame"], max(edit.CTX["line"]))))
+    else:
+        bpy.context.scene.frame_set(o["frame"])
     return rocket, dom
 
 
 if __name__ == "__main__":
     o = args()
-    if (o["still"] or (o["anim"] and o["frames"])) and not o["force"]:
+    if (o["still"] or ((o["anim"] or o["edit"]) and o["frames"])) and not o["force"]:
         busy = card_in_use()                   # checked first, before anything is built or loaded
         if busy:
             print("RENDER not started:", busy, flush=True)
@@ -1368,6 +1408,10 @@ if __name__ == "__main__":
             t0 = time.time()
             bpy.ops.render.render(write_still=True)
             print(f"RENDER_SECONDS pass {i + 1}: {time.time() - t0:.1f}")
+    elif o["edit"] and o["frames"]:
+        a, b = [int(v) for v in o["edit"].split(",")]
+        pick = [int(v) for v in o["pick"].split(",")] if o["pick"] else None
+        edit.render(a, b, os.path.abspath(o["frames"]), pick)
     elif o["anim"] and o["frames"]:
         sc = bpy.context.scene
         os.makedirs(os.path.abspath(o["frames"]), exist_ok=True)
