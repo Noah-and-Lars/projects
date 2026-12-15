@@ -1,7 +1,9 @@
-"""Renders a still with Blender's render window open, so the picture can be watched while it builds.
+"""Renders stills and clips with Blender's render window open, so the picture can be watched
+while it builds.
 
 Never started by the build itself: the graphics card is shared, so a render is only ever
-started on purpose (from the control folder, see live.py).
+started on purpose (from the control folder, see live.py), and it refuses to start while the
+card is busy or another Blender is open (force=True overrides that).
 """
 import os
 import time
@@ -27,7 +29,42 @@ def _finish(tag):
 _DONE, _STOPPED = _finish("done"), _finish("stopped")
 
 
-def still(path, percent=100, samples=None, noise=None):
+def card_in_use():
+    """The graphics card is shared with another project. Returns a short reason if something else
+    is working it right now, else None. (Looks at the card's load and at other Blender windows.)"""
+    import subprocess
+    quiet = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        loads = []
+        for _ in range(3):
+            out = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
+                                 capture_output=True, text=True, timeout=10, creationflags=quiet).stdout
+            loads.append(int(out.strip().splitlines()[0]))
+            time.sleep(0.4)
+        if min(loads) > 25:
+            return "the graphics card is already %d %% busy" % min(loads)
+    except Exception:
+        pass
+    try:
+        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq blender.exe", "/NH"],
+                             capture_output=True, text=True, timeout=10, creationflags=quiet).stdout
+        if sum(1 for line in out.splitlines() if line.lower().startswith("blender.exe")) > 1:
+            return "another Blender is open"
+    except Exception:
+        pass
+    return None
+
+
+def _refuse(note):
+    reason = card_in_use()
+    if reason:
+        with open(note, "w", encoding="utf-8") as f:
+            f.write("not started: %s\n" % reason)
+        print("RENDER not started:", reason, flush=True)
+    return reason
+
+
+def still(path, percent=100, samples=None, noise=None, force=False):
     """Starts the render and returns at once. When it ends, <path>.txt says how long it took.
     percent = size of the picture, samples = most light samples per pixel, noise = how clean a
     pixel must be before the renderer stops working on it (smaller = cleaner and slower)."""
@@ -36,6 +73,8 @@ def still(path, percent=100, samples=None, noise=None):
     note = os.path.splitext(path)[0] + ".txt"
     if os.path.exists(note):
         os.remove(note)
+    if not force and _refuse(note):
+        return
     sc.render.filepath = path
     sc.render.resolution_percentage = percent
     if samples:
@@ -79,8 +118,13 @@ STILL = {"samples": 600, "noise": 0.01}
 # DRAFT is for quick looks only: at half size its light beams and haze wobble from frame to
 # frame (about 2.3 times the frame-to-frame change of clean frames).
 DRAFT = {"samples": 96, "noise": 0.05, "fast_denoise": True, "keep_scene": True}
-# The animation setting: aimed at about 30 s per full-size frame. Not timed yet.
-ANIMATION = {"samples": 256, "noise": 0.012, "least": 128, "keep_scene": True}
+# Animation settings, measured on frames 73-75 of shot 1 at 1080x1920. "Jumps" is
+# steadiness(): the change from frame to frame, as a multiple of the same frames at still quality.
+#   256 samples, at least 128, noise 0.012: 45 s per frame, jumps 1.2x
+#   176 samples, at least  96, noise 0.015: jumps 1.3-1.4x; its time (aim: about 30 s) is not
+#       known yet, because another render was using the card while it was measured
+ANIMATION = {"samples": 176, "noise": 0.015, "least": 96, "keep_scene": True}
+ANIMATION_STEADIER = {"samples": 256, "noise": 0.012, "least": 128, "keep_scene": True}
 
 
 def steadiness(folder, first, last):
@@ -101,7 +145,7 @@ def steadiness(folder, first, last):
     return float(np.abs(stack[:-2] - 2.0 * stack[1:-1] + stack[2:]).mean())
 
 
-def clip(folder, first, last, percent=100):
+def clip(folder, first, last, percent=100, force=False):
     """Renders frames `first`..`last` as numbered pictures into `folder`, with the render window
     open. Returns at once; when the last frame is done, <folder>/done.txt says how long it took."""
     sc = bpy.context.scene
@@ -109,6 +153,8 @@ def clip(folder, first, last, percent=100):
     note = os.path.join(folder, "done.txt")
     if os.path.exists(note):
         os.remove(note)
+    if not force and _refuse(note):
+        return
     old = (sc.frame_start, sc.frame_end)
 
     def restore(*_args):

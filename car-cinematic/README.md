@@ -26,12 +26,20 @@ car, a warm ceiling lamp and the headlights on. The interior lettering is rebuil
     shoot.still("<render folder>/stills/step1_warehouse.png")
 
 Animation quality: the fast draft setting (`shoot.DRAFT`, 96 samples, about 12 s per full-size
-frame) turned out wavy in motion: beams, haze and shadows wobble from frame to frame. The
-animation setting (`shoot.ANIMATION`) therefore uses 256 samples, at least 128 for every pixel,
-a lower noise target and the accurate clean-up pass, aimed at about 30 s per frame (about
-6 hours for the whole video). It has not been timed or checked yet. If the beams still wobble,
-`HAZE_SHELLS = 4` in `blender/stage.py` builds the haze from evenly thick pieces, which is far
-easier for the renderer.
+frame) turned out wavy in motion: beams, haze and shadows wobble from frame to frame. Measured
+on three consecutive full-size frames against the same frames at still quality:
+
+| Setting | Time per frame | Frame-to-frame jumps (still quality = 1) |
+| --- | --- | --- |
+| `shoot.DRAFT` (96 samples), half size | 3 s | about 2.3 |
+| `shoot.ANIMATION` (176 samples, at least 96 per pixel) | aim 30 s, not timed yet | 1.3-1.4 |
+| `shoot.ANIMATION_STEADIER` (256 samples, at least 128) | 45 s | 1.2 |
+| `shoot.STILL` (600 samples) | 100 s | 1 |
+
+Building the haze from evenly thick nested pieces was tried and dropped: several times slower
+and the pieces' edges showed in the beams. The full-size clip of shot 1 has not been rendered.
+
+The render helpers refuse to start while the graphics card is busy or another Blender is open.
 
 Shot 1 is set up (camera move, headlights, drifting dust) and rendered as a half-size test clip
 (135 frames in 7 minutes, 3 s per frame). Measured against three clean reference frames, the
