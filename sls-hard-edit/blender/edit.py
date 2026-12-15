@@ -91,11 +91,14 @@ def cam_deluge(S, u, t):
 
 
 def cam_drop(S, u, t):
-    return _wide(S, 6.0 + 8.0 * u, 0.5 * rise(t))
+    loc, aim, lens, _ = _wide(S, 6.0 + 8.0 * u, 0.5 * rise(t))
+    return loc, aim, lens, 1.0 - 0.3 * ease((t - SRB_T) / 0.5)        # stop down a little as the fire comes up
 
 
 def cam_liftoff_low(S, u, t):
-    return Vector((-25.0, -128.0, 1.8)), Vector((0.0, 0.0, 44.0 + 1.1 * rise(t) + 6.0 * ease(u))), 30.0, 0.8
+    # 72 m south of the pad, almost on the ground, looking steeply up. The camera tilts up more
+    # slowly than the rocket climbs, so the rocket rises through the frame on its flames.
+    return Vector((-10.0, -72.0, 1.8)), Vector((0.0, 0.0, 30.0 + 0.55 * rise(t) + 8.0 * ease(u))), 24.0, 0.42
 
 
 SHOTS = [
@@ -106,8 +109,14 @@ SHOTS = [
     {"name": "boom 4", "beats": 1, "speed": lambda u: 1.0, "cam": cam_boom4},
     {"name": "pause: vapour", "beats": 2, "speed": lambda u: 1.0, "cam": cam_vapour},
     {"name": "pause: deluge", "beats": 2, "speed": lambda u: 1.0, "cam": cam_deluge},
-    {"name": "the drop", "beats": 4, "speed": lambda u: 0.5, "cam": cam_drop},
-    {"name": "liftoff from below", "beats": 4, "speed": lambda u: 0.5 + 0.5 * ease((u - 0.4) / 0.6), "cam": cam_liftoff_low},
+    # "view": the smoke is kept out of a tunnel from the camera to a point ("to", radius "r", soft
+    # edge "soft") and out of a bubble round the camera ("bubble": gone nearer than the first
+    # distance, full from the second), see mat_smoke in scene.py
+    {"name": "the drop", "beats": 4, "speed": lambda u: 0.5, "cam": cam_drop,
+     "view": lambda S, t: {"to": (0.0, -6.0, S.DECK_Z + 3.0), "r": 10.0, "soft": 30.0}},
+    # the cut skips half a second of story, and the speed ramps up to real time, so the climb shows
+    {"name": "liftoff from below", "beats": 4, "t0": SRB_T + 1.3, "speed": lambda u: 0.6 + 0.4 * ease(u / 0.6), "cam": cam_liftoff_low,
+     "view": lambda S, t: {"to": (0.0, 0.0, 24.0 + rise(t)), "r": 26.0, "soft": 24.0, "bubble": (55.0, 100.0)}},
 ]
 
 
@@ -137,7 +146,7 @@ def sources(S, dom, info, ez):
     out of the trench ends, and great volumes of steam pushed out all round the launcher's base,
     hot enough to billow up past the platform. Start frames are story frames (60 a second)."""
     d = dom.modifiers["Fluid"].domain_settings
-    d.vorticity = 0.55
+    d.vorticity = 0.75           # more curl, for puffier clouds
     f = story_frame
     srb = f(SRB_T)
     # Before the drop there is very little: hydrogen exhaust is thin, and the pad must stay in view.
@@ -147,19 +156,23 @@ def sources(S, dom, info, ez):
     for sx in (-1, 1):
         S.emitter(f"FlowSRB{sx}", (1.9, 2.4), (sx * bx, by, ez), "BOTH", 0.7, 1.0, 2.5, (0, 0, -85), start=srb)
         # the deluge water flashing to steam: low, white, hugging the ground at the trench ends
-        S.emitter(f"FlowSteamB{sx}", (4, 8, 3.5), (sx * 24, 0.0, 2.4), "SMOKE", 0.5, 0.0, 0.35, (sx * 12, 0, 1),
+        S.emitter(f"FlowSteamB{sx}", (4, 8, 3.5), (sx * 24, 1.0, 2.4), "SMOKE", 0.5, 0.0, 0.35, (sx * 12, 4, 1),
                   start=f(DELUGE_T + 0.5), box=True)
         # from the drop: burning exhaust on the near half of each trench end...
         S.emitter(f"FlowFire{sx}", (4, 9, 4.5), (sx * 19, -3.0, 2.6), "BOTH", 0.3, 1.0, 2.5, (sx * 50, -3, 5),
                   start=srb + 6, box=True)
-        # ...and a wall of steam beyond it, fast, that billows out to the side
-        S.emitter(f"FlowSteamC{sx}", (8, 20, 7.0), (sx * 33, 0.0, 4.2), "SMOKE", 1.0, 0.0, 1.3, (sx * 34, 0, 7),
-                  start=srb + 4, box=True)
-    # from the drop, the steam at each side also rises: a hot source further out feeds a big puffy
-    # column there. Nothing is pushed toward the camera or behind the rocket, so it stays in view.
-    for sx in (-1, 1):
-        S.emitter(f"FlowColumn{sx}", (14, 18, 6.0), (sx * 58, 0.0, 6.0), "SMOKE", 1.0, 0.0, 1.8, (sx * 8, 0, 15),
-                  start=srb + 22, box=True)
+        # ...and steam beyond it in three bursts of different size, speed and moment, so the cloud
+        # comes out in puffs and not as one flat sheet. They all lean away from the camera (+y),
+        # as if a light wind blew from behind it, which keeps the air between camera and rocket clear.
+        for j, (y, size, vel, temp, delay) in enumerate(((-5.0, (7, 7, 6.0), (36, 6, 7), 1.3, 4),
+                                                           (4.0, (8, 8, 7.0), (30, 12, 9), 1.5, 9),
+                                                           (11.0, (7, 8, 6.0), (24, 16, 6), 1.2, 15))):
+            S.emitter(f"FlowSteamC{sx}{j}", size, (sx * 33, y, 4.2), "SMOKE", 1.0, 0.0, temp,
+                      (sx * vel[0], vel[1], vel[2]), start=srb + delay, box=True)
+        # further out, two hot sources feed a rising puffy column at each side
+        for j, (x, y, up, delay) in enumerate(((54, 6, 15, 22), (66, 20, 12, 34))):
+            S.emitter(f"FlowColumn{sx}{j}", (11, 11, 6.0), (sx * x, y, 6.0), "SMOKE", 1.0, 0.0, 1.8,
+                      (sx * 6, 5, up), start=srb + delay, box=True)
 
 
 # ---------------------------------------------------------------- cold vapour
@@ -458,7 +471,7 @@ def animate(S, c, frames):
     smoke = bpy.data.materials.get("SmokeAndFire")
     if smoke:
         nodes = smoke.node_tree.nodes
-        key(nodes["FireLevel"].outputs[0], ((0.0, 0.06), (SRB_T + 0.12, 0.06), (SRB_T + 0.75, 1.0)))
+        key(nodes["FireLevel"].outputs[0], ((0.0, 0.06), (SRB_T + 0.12, 0.06), (SRB_T + 0.75, 0.4)))
         # the cleared box over the deck stays almost fully cleared, so the rocket is never hidden
         key(nodes["DeckClear"].outputs[0], ((0.0, 1.0), (SRB_T + 0.8, 1.0), (SRB_T + 2.0, 0.8)))
     for m in c.get("vapour", []):
@@ -501,6 +514,17 @@ def goto(frame):
     cam.data.lens = lens
     sc.cycles.film_exposure = exposure
     c["ice"].update(t); c["deluge"].update(t)
+    smoke = bpy.data.materials.get("SmokeAndFire")
+    if smoke:
+        v = SHOTS[k]["view"](S, t) if "view" in SHOTS[k] else {}
+        nodes = smoke.node_tree.nodes
+        for i in range(3):
+            nodes["CamPos"].inputs[i].default_value = loc[i]
+            nodes["ClearTo"].inputs[i].default_value = v.get("to", (loc[0], loc[1], loc[2] - 1.0))[i]
+        nodes["ClearR"].outputs[0].default_value = v.get("r", 0.0)
+        nodes["ClearSoft"].outputs[0].default_value = v.get("soft", 0.001)
+        nodes["Bubble0"].outputs[0].default_value = v.get("bubble", (0.0, 0.001))[0]
+        nodes["Bubble1"].outputs[0].default_value = v.get("bubble", (0.0, 0.001))[1]
     bpy.context.view_layer.update()
     place_tag(c["tag"], cam, lens, exposure, frame)
     return k, t

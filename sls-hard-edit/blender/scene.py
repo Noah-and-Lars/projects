@@ -917,7 +917,41 @@ def mat_smoke(dens_name="density", flame_name="flame"):
     # boosters light the box closes, so the cloud can swallow the base
     clear = nt.nodes.new("ShaderNodeValue"); clear.name = "DeckClear"; clear.outputs[0].default_value = 1.0
     keep = mth(nt, "SUBTRACT", 1.0, mth(nt, "MULTIPLY", mth(nt, "SUBTRACT", 1.0, keep), clear.outputs[0]))
-    nt.links.new(mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", total, thin), keep), vol.inputs["Density"])
+    # A view kept open for the camera, set per shot by the full edit (off by default):
+    # - a clear bubble round the camera (smoke nearer than Bubble0 is gone, full from Bubble1 on),
+    #   so a camera standing where the cloud has rolled over it still sees out;
+    # - a clear tunnel from the camera to a point (radius ClearR, soft edge ClearSoft), so the
+    #   rocket's base and its flames are never walled off by the cloud in front of them.
+    # Only the smoke is cleared; the fire still shows.
+    cam_pos = nt.nodes.new("ShaderNodeCombineXYZ"); cam_pos.name = "CamPos"
+    clear_to = nt.nodes.new("ShaderNodeCombineXYZ"); clear_to.name = "ClearTo"
+    vals = {}
+    for nm, v in (("ClearR", 0.0), ("ClearSoft", 0.001), ("Bubble0", 0.0), ("Bubble1", 0.001)):
+        vn = nt.nodes.new("ShaderNodeValue"); vn.name = nm; vn.outputs[0].default_value = v; vals[nm] = vn.outputs[0]
+
+    def vec(op, a, b=None):
+        n = nt.nodes.new("ShaderNodeVectorMath"); n.operation = op
+        nt.links.new(a, n.inputs[0])
+        if b is not None:
+            nt.links.new(b, n.inputs[1])
+        return n
+
+    pos = geo.outputs["Position"]
+    ab = vec("SUBTRACT", clear_to.outputs[0], cam_pos.outputs[0]).outputs[0]
+    ap = vec("SUBTRACT", pos, cam_pos.outputs[0]).outputs[0]
+    along = mth(nt, "DIVIDE", vec("DOT_PRODUCT", ap, ab).outputs["Value"],
+                mth(nt, "MAXIMUM", vec("DOT_PRODUCT", ab, ab).outputs["Value"], 1e-6), clamp=True)
+    sc_n = nt.nodes.new("ShaderNodeVectorMath"); sc_n.operation = "SCALE"
+    nt.links.new(ab, sc_n.inputs[0]); nt.links.new(along, sc_n.inputs["Scale"])
+    off_axis = vec("LENGTH", vec("SUBTRACT", ap, sc_n.outputs[0]).outputs[0]).outputs["Value"]
+    tunnel = nt.nodes.new("ShaderNodeMapRange"); tunnel.interpolation_type = "SMOOTHSTEP"
+    nt.links.new(off_axis, tunnel.inputs["Value"]); nt.links.new(vals["ClearR"], tunnel.inputs["From Min"])
+    nt.links.new(mth(nt, "ADD", vals["ClearR"], vals["ClearSoft"]), tunnel.inputs["From Max"])
+    bubble = nt.nodes.new("ShaderNodeMapRange"); bubble.interpolation_type = "SMOOTHSTEP"
+    nt.links.new(vec("LENGTH", ap).outputs["Value"], bubble.inputs["Value"])
+    nt.links.new(vals["Bubble0"], bubble.inputs["From Min"]); nt.links.new(vals["Bubble1"], bubble.inputs["From Max"])
+    view = mth(nt, "MULTIPLY", tunnel.outputs[0], bubble.outputs[0])
+    nt.links.new(mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", total, thin), keep), view), vol.inputs["Density"])
     thick = nt.nodes.new("ShaderNodeMapRange"); thick.interpolation_type = "SMOOTHSTEP"
     thick.inputs["From Min"].default_value = 0.12; thick.inputs["From Max"].default_value = 0.65
     nt.links.new(dn, thick.inputs["Value"])
@@ -938,7 +972,7 @@ def mat_smoke(dens_name="density", flame_name="flame"):
     # grey instead of going brown-black, and the low orange sun does not stain it.
     own = nt.nodes.new("ShaderNodeEmission")
     own.inputs["Color"].default_value = (0.82, 0.89, 1.0, 1)
-    nt.links.new(mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", total, thin), keep), STEAM_GLOW), own.inputs["Strength"])
+    nt.links.new(mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", total, thin), keep), view), STEAM_GLOW), own.inputs["Strength"])
     add = nt.nodes.new("ShaderNodeAddShader")
     nt.links.new(vol.outputs[0], add.inputs[0]); nt.links.new(own.outputs[0], add.inputs[1])
     nt.links.new(add.outputs[0], out.inputs["Volume"])
