@@ -89,7 +89,7 @@ def mat_ground(S, img):
     fine = S.noise(nt, pos, 0.08, 6, 0.7).outputs[0]
     fac = S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", veg, 0.55), S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", big, 0.25),
                                                                    S.mth(nt, "MULTIPLY", fine, 0.2)))
-    land_col = S.ramp(nt, fac, [(0.18, (0.24, 0.20, 0.12)), (0.42, (0.13, 0.12, 0.06)), (0.75, (0.04, 0.065, 0.028))])
+    land_col = S.ramp(nt, fac, [(0.18, (0.17, 0.15, 0.09)), (0.42, (0.08, 0.085, 0.04)), (0.75, (0.022, 0.036, 0.016))])
     mixc = nt.nodes.new("ShaderNodeMix"); mixc.data_type = "RGBA"
     nt.links.new(sand, mixc.inputs["Factor"]); nt.links.new(land_col, mixc.inputs["A"])
     mixc.inputs["B"].default_value = (0.36, 0.31, 0.22, 1)
@@ -109,7 +109,11 @@ def mat_ground(S, img):
 def trees(S, count=30000, reach=3000.0):
     """Low trees and bushes as one mesh of squashed blobs, thickest where the map says scrub."""
     rng = np.random.default_rng(5)
-    x = rng.uniform(-reach, reach, count * 14); y = rng.uniform(-reach, reach, count * 14)
+    # in clumps: thickets with bare ground between them, not an even scatter
+    cx = rng.uniform(-reach, reach, count); cy = rng.uniform(-reach, reach, count)
+    spread = rng.uniform(5.0, 22.0, count)
+    x = (cx[:, None] + rng.normal(0, 1, (count, 14)) * spread[:, None]).ravel()
+    y = (cy[:, None] + rng.normal(0, 1, (count, 14)) * spread[:, None]).ravel()
     keep = (sample("water", x, y) < 0.2) & (sample("sand", x, y) < 0.3)
     keep &= ~((np.abs(x) < 320) & (y > -350) & (y < 320))                 # not on the pad apron
     keep &= ~((np.abs(x) < 30) & (y < 0))                                 # not on the crawlerway
@@ -122,9 +126,9 @@ def trees(S, count=30000, reach=3000.0):
     base = np.array([v.co[:] for v in bm.verts])
     tri = np.array([[v.index for v in f.verts] for f in bm.faces])
     bm.free()
-    h = rng.uniform(2.0, 7.5, n) * (0.6 + 0.6 * sample("veg", x, y))
-    w = h * rng.uniform(0.7, 1.5, n)
-    lump = 1.0 + 0.25 * rng.standard_normal((n, len(base), 1)).clip(-1, 1)     # each blob a little different
+    h = rng.uniform(0.8, 3.2, n) ** 2 * (0.5 + 0.7 * sample("veg", x, y))       # many low bushes, a few trees
+    w = h * rng.uniform(0.9, 2.2, n)
+    lump = 1.0 + 0.42 * rng.standard_normal((n, len(base), 1)).clip(-1, 1)     # ragged, not round
     v = base[None] * lump * np.stack([w, w, h * 0.6], axis=1)[:, None, :] / 1.0
     v[..., 0] += x[:, None]; v[..., 1] += y[:, None]; v[..., 2] += (h * 0.45 - 0.6)[:, None]
     f = (tri[None] + (np.arange(n) * len(base))[:, None, None]).reshape(-1, 3)
@@ -141,7 +145,7 @@ def trees(S, count=30000, reach=3000.0):
     b = nt.nodes.new("ShaderNodeBsdfPrincipled")
     geo = nt.nodes.new("ShaderNodeNewGeometry")
     nt.links.new(S.ramp(nt, geo.outputs["Random Per Island"],
-                        [(0.0, (0.010, 0.020, 0.008)), (0.6, (0.022, 0.034, 0.012)), (1.0, (0.045, 0.045, 0.02))]),
+                        [(0.0, (0.006, 0.014, 0.006)), (0.6, (0.013, 0.022, 0.009)), (1.0, (0.026, 0.028, 0.012))]),
                  b.inputs["Base Color"])
     b.inputs["Roughness"].default_value = 0.9
     nt.links.new(hazed(S, nt, b.outputs[0]), out.inputs[0])

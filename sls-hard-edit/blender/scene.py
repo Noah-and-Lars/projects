@@ -462,11 +462,23 @@ def mat_concrete(name, tint=(0.42, 0.41, 0.39), scale=0.3, slabs=0.0):
     height = fine
     if slabs:
         sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(obj, sep.inputs[0])
+        # Slabs laid like bricks (every other row shifted half a slab), with joints that wander a
+        # little and are not all equally dark, so the floor is not a ruled grid.
+        wander = noise(nt, obj, 0.05, 3, 0.5).outputs[0]
+        row = mth(nt, "FLOOR", mth(nt, "DIVIDE", sep.outputs["Y"], slabs))
+        shift = mth(nt, "MULTIPLY", mth(nt, "MODULO", row, 2.0), slabs / 2)
+        xs = mth(nt, "ADD", mth(nt, "ADD", sep.outputs["X"], shift), mth(nt, "MULTIPLY", mth(nt, "SUBTRACT", wander, 0.5), 1.6))
+        ys = mth(nt, "ADD", sep.outputs["Y"], mth(nt, "MULTIPLY", mth(nt, "SUBTRACT", wander, 0.5), 0.9))
+        faint = map_range(nt, noise(nt, obj, 0.02, 4, 0.6).outputs[0], 0.3, 0.7, 0.25, 1.0)
         joint = None
-        for ax in ("X", "Y"):
-            f = mth(nt, "ABSOLUTE", mth(nt, "SUBTRACT", mth(nt, "FRACT", mth(nt, "DIVIDE", sep.outputs[ax], slabs)), 0.5))
-            j = mth(nt, "GREATER_THAN", f, 0.5 - 0.11 / slabs)
+        for coord in (xs, ys):
+            f = mth(nt, "ABSOLUTE", mth(nt, "SUBTRACT", mth(nt, "FRACT", mth(nt, "DIVIDE", coord, slabs)), 0.5))
+            j = mth(nt, "GREATER_THAN", f, 0.5 - 0.09 / slabs)
             joint = j if joint is None else mth(nt, "MAXIMUM", joint, j)
+        joint = mth(nt, "MULTIPLY", joint, faint)
+        wet = map_range(nt, noise(nt, obj, 0.045, 5, 0.6).outputs[0], 0.52, 0.62)       # puddles from the deluge
+        wet = mth(nt, "MULTIPLY", wet, map_range(nt, mth(nt, "SQRT", mth(nt, "ADD", mth(nt, "MULTIPLY", sep.outputs["X"], sep.outputs["X"]),
+                                                                         mth(nt, "MULTIPLY", sep.outputs["Y"], sep.outputs["Y"]))), 160.0, 60.0))
         # each slab a slightly different grey
         snap = nt.nodes.new("ShaderNodeVectorMath"); snap.operation = "SNAP"
         nt.links.new(obj, snap.inputs[0]); snap.inputs[1].default_value = (slabs, slabs, 1000.0)
@@ -474,8 +486,9 @@ def mat_concrete(name, tint=(0.42, 0.41, 0.39), scale=0.3, slabs=0.0):
         stain = noise(nt, obj, 0.035, 8, 0.7).outputs[0]
         dist = mth(nt, "SQRT", mth(nt, "ADD", mth(nt, "MULTIPLY", sep.outputs["X"], sep.outputs["X"]),
                                    mth(nt, "MULTIPLY", sep.outputs["Y"], sep.outputs["Y"])))
-        shade = mth(nt, "MULTIPLY", map_range(nt, cell.outputs[0], 0.0, 1.0, 0.82, 1.08),
-                    map_range(nt, stain, 0.3, 0.7, 0.6, 1.1))
+        shade = mth(nt, "MULTIPLY", map_range(nt, cell.outputs[0], 0.0, 1.0, 0.9, 1.05),
+                    map_range(nt, stain, 0.25, 0.75, 0.5, 1.15))
+        shade = mth(nt, "MULTIPLY", shade, map_range(nt, wet, 0.0, 1.0, 1.0, 0.55))
         shade = mth(nt, "MULTIPLY", shade, map_range(nt, dist, 25.0, 85.0, 0.45, 1.0))      # scorch
         shade = mth(nt, "MULTIPLY", shade, map_range(nt, joint, 0.0, 1.0, 1.0, 0.25))
         mix = nt.nodes.new("ShaderNodeMix"); mix.data_type = "RGBA"; mix.blend_type = "MULTIPLY"
@@ -489,6 +502,8 @@ def mat_concrete(name, tint=(0.42, 0.41, 0.39), scale=0.3, slabs=0.0):
         height = mth(nt, "SUBTRACT", fine, mth(nt, "MULTIPLY", joint, 3.0))
     nt.links.new(col, b.inputs["Base Color"])
     b.inputs["Roughness"].default_value = 0.85
+    if slabs:
+        nt.links.new(map_range(nt, wet, 0.0, 1.0, 0.85, 0.12), b.inputs["Roughness"])
     nt.links.new(bump(nt, height, 0.35, 0.02), b.inputs["Normal"])
     nt.links.new(b.outputs[0], out.inputs[0])
     return m
@@ -579,7 +594,7 @@ def build_pad():
     dark = mat_paint("LauncherDark", (0.10, 0.10, 0.105), rough=0.7, coat=0.0, dirt=0.3)
     light = mat_paint("TowerLight", (0.62, 0.63, 0.64), rough=0.55, coat=0.0, dirt=0.25)
     white = mat_paint("PadWhite", (0.8, 0.8, 0.8), rough=0.5, coat=0.1, dirt=0.15)
-    conc = mat_concrete("PadConcrete", (0.36, 0.35, 0.33), 0.08, slabs=7.5)
+    conc = mat_concrete("PadConcrete", (0.36, 0.35, 0.33), 0.08, slabs=12.0)
     gravel = mat_concrete("Crawlerway", (0.34, 0.29, 0.22), 1.5)
     lamp, lt, lo_ = node_mat("Floodlight")
     em = lt.nodes.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (1.0, 0.93, 0.8, 1)
