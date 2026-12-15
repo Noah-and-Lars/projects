@@ -21,6 +21,7 @@ working file: if a video is in this folder, it can be posted as it is.
 | `pov-1-hour-sleep.mp4` (+ `pov-1-hour-sleep-effects-only.mp4`) | 26 s | `pov-1-hour-sleep-cover.png` |
 | `what-happens-when-you-tap-your-card.mp4` | 24 s | `what-happens-when-you-tap-your-card-cover.png` |
 | `how-does-face-unlock-work.mp4` | 24 s | `how-does-face-unlock-work-cover.png` |
+| `opposite-ends-of-the-universe-entanglement.mp4` (+ `-no-music.mp4`) | 25 s | `opposite-ends-of-the-universe-entanglement-cover.png` |
 
 Every video here is 1080x1920 (9:16), 30 frames a second, MP4 with H.264
 picture and AAC stereo sound, which is what Instagram asks for. Each one loops
@@ -28,7 +29,7 @@ back into its own first shot. (The Chernobyl series is three parts posted on dif
 parts 1 and 2 end on a "coming soon" card and then cut back to the opening.)
 
 To add or refresh a video, run `npm run instagram` inside its project folder
-(`robot-vacuum-explainer/`, `smartphone-explainer/`, `red-team-explainer/`, `fusion-reactor-explainer/`, `chernobyl-today-explainer/`, `microwave-explainer/`, `voyager-explainer/`, `race-car-hard-edit/`, `pov-launch-day/`, `hard-drive-explainer/`, `pov-1-hour-sleep/`, `card-tap-explainer/` (`node tools/instagram.js`), `face-unlock-explainer/`).
+(`robot-vacuum-explainer/`, `smartphone-explainer/`, `red-team-explainer/`, `fusion-reactor-explainer/`, `chernobyl-today-explainer/`, `microwave-explainer/`, `voyager-explainer/`, `race-car-hard-edit/`, `pov-launch-day/`, `hard-drive-explainer/`, `pov-1-hour-sleep/`, `card-tap-explainer/` (`node tools/instagram.js`), `face-unlock-explainer/`, `entanglement-explainer/` (`node tools/instagram.js`)).
 The Voyager video's distance must be re-checked on posting day (see `voyager-explainer/README.md`).
 The toothbrush video was copied in by hand.
 The race car video (`race-car-hard-edit/`) has **sound effects only**: add the song "addiction (Slowed)" (LONOWN, Asenssia) in the app and keep Instagram's default selection (see `race-car-hard-edit/CAPTION.md`).

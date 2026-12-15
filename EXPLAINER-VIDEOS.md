@@ -47,6 +47,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `pov-1-hour-sleep/` | POV: you only slept 1 hour a night (POV series #2) | 26 s, approved first draft. Soft, warm blocky low-poly 3D, first person through your own eyes in a cosy flat (bedroom, kitchen, bathroom); hoodie sleeves and bare hands, tiredness shown on screen, regular subtitles, two checked fact cards, a bouncy synthesised tune that slows and wobbles. |
 | `card-tap-explainer/` | What happens when you tap your card? | 24 s, approved first draft. A made-up contactless card tapped on a made-up reader in a café; the card turns see-through (coil and chip), the reader's field powers it (too far vs close enough, with gauges), a one-time code panel, a model town for the trip to the bank with a real-time stopwatch. Plain blocky faces. |
 | `face-unlock-explainer/` | How does face unlock work? | 24 s, approved first draft. A blocky person in a bedroom at night; a made-up phone (no logo) whose top edge holds dot projector, infrared camera, flood light and front camera; dots that trace the face, the infrared view, a colour depth map, a locked vault in the main chip, a flat photo that fails and an identical twin that gets in. Says "face unlock" on screen, never a brand. |
+| `entanglement-explainer/` | Opposite ends of the universe: they still know (quantum entanglement) | 25 s, posted 15 Dec 2026. Two glowing photons burst apart across a spiral galaxy; up close, faint turning polarisation arrows; a split screen (Earth / light-years away) with a slotted light filter each: vertical gets through, horizontal is blocked, "INSTANTLY"; two lists of arrows that look random until compared; "PROVEN. NOBEL PRIZE 2022. STILL NO ONE KNOWS WHY." Eerie theremin music. Keeps the tracker bar (the galaxy video drops it, as an experiment). |
 | `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
@@ -445,6 +446,38 @@ A 40-second final render takes about a minute and a half.
 - **Dates on screens**: the lock screen said Sunday for a Monday; the commander caught it. Check weekdays.
 - **Brands**: "face unlock" on screen, a made-up phone and lock screen, made-up app icons; the caption uses #faceid
   only as a search tag. The best-known system's maker's own pages were the sources (named only in the README).
+
+## Learned on the entanglement video
+
+- **Use the real thing, not an analogy, when the person asks.** The plan had two spinning coins (heads / tails).
+  The person asked "shouldn't they be electrons instead of H and T", then "do photons or whatever is the real
+  thing". Photons with polarisation are what the 2022 Nobel experiments measured, and an arrow per photon (faint
+  and slowly turning before measuring, solid after) reads better than coins. Coins were also a slightly wrong
+  picture (a coin already "is" heads or tails underneath). Physics topics get checked hardest in the comments: keep
+  a "What the video simplifies" list in the README (light-years is a thought experiment, about 1,200 km is the real
+  record; "instantly" sends no signal; same-or-opposite pairs both exist).
+- **"Just do everything simple ... but not that simple."** A polarising splitter cube (accurate) read as grey haze
+  on a phone. What worked: the textbook picket-fence filter, facing the camera so both arrows lie flat on screen
+  (an arrow pointing at the camera disappears), a screen on top showing ↕ ✓ or ↔ ✗, a lamp. One arrow per photon;
+  the blurred "ghost" arrows read as a flower and were dropped. The README notes that a real wire-grid polariser
+  passes light at right angles to its wires.
+- **A split screen** for "at the same instant": two full renders, keeping the middle half of each (`draw()` in
+  `main.js`), a divider, a name tag per half. Both photons fly in at once; the far one's arrow snaps the moment the
+  Earth one is measured, and its own filter confirms it later.
+- **Eerie music on request** ("distinct space / eerie music, it's deep space"): no drum kit. A low drone with a
+  semitone rub, a soft heartbeat, a cold high shimmer, echoing glassy plucks, and two theremin-like voices (one sine
+  each, sliding between notes with a slow vibrato that deepens) for the two photons, left and right, singing high
+  and low at the measurement. Quiet bars are lifted per bar; -12.6 LUFS, peak -2 dBFS.
+- **Galaxy dots shimmer when the camera zooms or orbits slowly**: a cloud of one-pixel points moving by less than a
+  pixel flickers. Wide galaxy shots are held still; the flicker counter then reads zero there. A spinning planet
+  with dithered clouds does the same: keep background planets still.
+- **The loop by running the hook backwards**: in the last half second the two photons rush back together along
+  their own path, into the flash that opens the video.
+- **Known flaws left in the posted video** (it was posted before they were fixed): the "NO." stamp overlaps the
+  picture behind it, and the tracker's "NO SIGNAL" label is drawn smaller than the others because it is too long
+  for the gap. Next time keep tracker names to eight letters or fewer.
+- **Tracker experiment**: this video keeps the chapter tracker; the galaxy video posted with it drops it. Compare
+  the two retention graphs before deciding whether the bar stays in the series.
 
 ## What the first Instagram numbers showed
 
