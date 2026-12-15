@@ -165,3 +165,11 @@ For the jet video (fighters shooting down a military cargo plane; no real nation
 crew bail out), run a devil's-advocate debate before planning: the commander pitches, a second cloud chat
 argues the cons (retention, render cost, realism, platform/misinformation risk, done-before), 2-3 rounds max,
 then one final plan plus a short "what changed and why" for the person to judge.
+
+### Chats (15 Dec 2026)
+- **HIGH COMMAND**: this commander chat (decisions, checking previews, messaging build chats).
+- **XO – Executive Officer (Q&A)** (cloud session `session_01BFsvpVSNaUnbNh87YtHRfT`): answers the person's
+  general questions and brainstorms, checks single model licences, may add rows to MODEL-LIBRARY.md. It does
+  not instruct build chats. Send general questions there to save commander context.
+- **Cinematic Rocket** (PC, `session_01BFsvpWPdeqRkdRBr5oM36x`), **Cinematic car edit in Blender** (PC,
+  `session_01BFsvpXgB6Uqa8MG6HJtx6i`).
