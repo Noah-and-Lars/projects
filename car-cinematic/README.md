@@ -8,7 +8,7 @@ turns beats into frames; the stand-in is 80. The video is 32 beats (8 bars) = 24
 
 | Beats | Shot | State |
 | --- | --- | --- |
-| 0-6 | Dark warehouse, camera already creeping in; headlights flick on at beat 2 | set up, not rendered |
+| 0-6 | Dark warehouse, camera already creeping in; headlights flick on at beat 2 | half-size test clip rendered |
 | 6-12 | Slow pan along the side, reflections sliding over the paint | planned |
 | 12-16 | Wheel close-up, raindrops, brake glow | planned |
 | 16-24 | The car drives out through the doors into the rain; rolling shots, city lights streaking | planned |
@@ -30,8 +30,15 @@ denoising, scene kept on the card) a full-size frame takes about 12 s, so 750 fr
 2.5 hours; the other timings are noted in `blender/shoot.py`. Not yet checked for flicker in a
 moving clip.
 
-Shot 1 is set up (camera move, headlights, drifting dust) and can be played in the viewport
-(space bar, in the camera view). It has not been rendered yet.
+Shot 1 is set up (camera move, headlights, drifting dust) and rendered as a half-size test clip
+(135 frames in 7 minutes, 3 s per frame). Measured against three clean reference frames, the
+fast settings jump about 2.3 times as much from frame to frame, mostly on the window wall, in
+the beams and on the paint. Whether that shows as flicker still has to be judged by eye. The
+full-size shot has not been rendered.
+
+    shoot.quality(**shoot.ANIMATION)
+    shoot.clip("<render folder>/clips/s1", 0, 134)                      # numbered pictures
+    shoot.video("<render folder>/clips/s1", "<render folder>/clips/shot1.mp4")
 
 ## Credits (CC BY 4.0, both need this line wherever the video is shared)
 
@@ -79,7 +86,7 @@ is free first.
 | `blender/warehouse.py` | Imports the warehouse, removes the wall paintings. |
 | `blender/stage.py` | Parks the car, wet floor with puddles, moonlight, haze, dust, headlights, camera, render settings. All the numbers to tune are at the top. |
 | `blender/shots.py` | The beat grid and the shots: camera moves, headlight switching, drifting dust. |
-| `blender/shoot.py` | Renders a still with the render window open and notes the render time; quality presets for stills and animation. |
+| `blender/shoot.py` | Renders stills and clips with the render window open and notes the render time; quality presets; joins frames into an MP4. |
 | `blender/live.py` | The control folder and viewport screenshots. |
 
 ## What was changed on the models (in memory only, the model files stay untouched)
