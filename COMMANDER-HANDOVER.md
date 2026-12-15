@@ -131,3 +131,9 @@ Wormholes are theory only (allowed by general relativity, never found; a natural
 2-8 s drifting closer, stars bend round it, gloved hand reaches out; 8-15 s falling in, the stars behind shrink to a
 ring, tunnel walls stream past; 15-21 s tunnel shakes, "IT SHOULD COLLAPSE..."; 21-25 s out under an alien sky,
 "...OR YOU END UP HERE?" -> "WHERE WOULD YOU GO? 👇". Start after the SLS still proves the Blender set-up.
+
+### Rule change (15 Dec 2026): real car badges allowed in car edits
+The person decided car cinematics may keep real badges and logos (common in car edits; low risk while the account
+earns nothing). Revisit if the account starts earning. The no-brands rule still applies to the explainers.
+Car cinematic: local chat "Cinematic Car" on the person's PC, folder `car-cinematic/`, CC850 model in an abandoned
+warehouse (see `MODEL-LIBRARY.md`). Both local chats share one GPU: never render at the same time.
