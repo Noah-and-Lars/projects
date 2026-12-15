@@ -1,13 +1,19 @@
 # Car cinematic
 
 A moody night car edit made in Blender: a clean, shiny car parked in a wrecked warehouse.
-About 25 s, 1080x1920 (vertical), 30 fps, made to loop. Slow, smooth camera, no shake, no words
-on screen. Every cut sits on one tempo constant (`BPM` in `blender/build.py`, stand-in 80).
+1080x1920 (vertical), 30 fps, made to loop. Slow, smooth camera, no shake, no words on screen.
 
-Planned shots: headlights flick on in the dark warehouse (frame 0, already moving) -> slow pan
-along the side with reflections sliding over the paint -> wheel close-up, raindrops, brake glow
--> the car drives out through the warehouse doors into the rain, rolling shots with city lights
-streaking -> rear lights fade into fog -> back to the warehouse (loop).
+Timing: everything is counted in beats of the song (`blender/shots.py`). One number, `BPM`,
+turns beats into frames; the stand-in is 80. The video is 32 beats (8 bars) = 24 s at 80 BPM.
+
+| Beats | Shot | State |
+| --- | --- | --- |
+| 0-6 | Dark warehouse, camera already creeping in; headlights flick on at beat 2 | set up, not rendered |
+| 6-12 | Slow pan along the side, reflections sliding over the paint | planned |
+| 12-16 | Wheel close-up, raindrops, brake glow | planned |
+| 16-24 | The car drives out through the doors into the rain; rolling shots, city lights streaking | planned |
+| 24-29 | Rear lights fade into fog | planned |
+| 29-32 | Back in the warehouse, ending exactly where frame 0 starts (loop) | planned |
 
 ## Status
 
@@ -22,7 +28,10 @@ car, a warm ceiling lamp and the headlights on. The interior lettering is rebuil
 Animation speed: with `shoot.quality(**shoot.ANIMATION)` (96 samples, adaptive sampling, fast
 denoising, scene kept on the card) a full-size frame takes about 12 s, so 750 frames take about
 2.5 hours; the other timings are noted in `blender/shoot.py`. Not yet checked for flicker in a
-moving clip. The animation itself has not been started.
+moving clip.
+
+Shot 1 is set up (camera move, headlights, drifting dust) and can be played in the viewport
+(space bar, in the camera view). It has not been rendered yet.
 
 ## Credits (CC BY 4.0, both need this line wherever the video is shared)
 
@@ -69,7 +78,8 @@ is free first.
 | `blender/labels.py`, `blender/interior.py` | Rebuild the interior lettering (dials, switches, gear plate) as sharp text and line work. |
 | `blender/warehouse.py` | Imports the warehouse, removes the wall paintings. |
 | `blender/stage.py` | Parks the car, wet floor with puddles, moonlight, haze, dust, headlights, camera, render settings. All the numbers to tune are at the top. |
-| `blender/shoot.py` | Renders a still with the render window open and notes the render time. |
+| `blender/shots.py` | The beat grid and the shots: camera moves, headlight switching, drifting dust. |
+| `blender/shoot.py` | Renders a still with the render window open and notes the render time; quality presets for stills and animation. |
 | `blender/live.py` | The control folder and viewport screenshots. |
 
 ## What was changed on the models (in memory only, the model files stay untouched)

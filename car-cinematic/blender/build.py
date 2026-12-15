@@ -30,11 +30,11 @@ import labels  # noqa: E402
 import live  # noqa: E402
 import scene  # noqa: E402
 import shoot  # noqa: E402
+import shots  # noqa: E402
 import stage  # noqa: E402
 import warehouse  # noqa: E402
 
-BPM = 80.0   # stand-in tempo; every cut will be placed on this grid
-FPS = 30
+FPS = 30      # the tempo and the cuts live in shots.py
 RES = (1080, 1920)
 
 STATE = {}
@@ -104,7 +104,7 @@ def run(o):
 
 def rebuild():
     """Re-reads the scripts and builds everything again (used from the control folder)."""
-    for m in (car, labels, interior, warehouse, stage, shoot, scene):
+    for m in (car, labels, interior, warehouse, stage, shots, shoot, scene):
         importlib.reload(m)
     run(STATE["options"])
 
@@ -129,5 +129,5 @@ if __name__ == "__main__":
         if not opts["out"]:
             raise SystemExit("--live needs --out (or CAR_RENDERS) for its control folder")
         live.start(os.path.join(opts["out"], "control"),
-                   {"bpy": bpy, "STATE": STATE, "rebuild": rebuild, "shoot": shoot, "stage": stage})
+                   {"bpy": bpy, "STATE": STATE, "rebuild": rebuild, "shoot": shoot, "stage": stage, "shots": shots})
     run(opts)

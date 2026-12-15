@@ -4,6 +4,7 @@ import bpy
 import car
 import interior
 import live
+import shots
 import stage
 import warehouse
 
@@ -72,4 +73,14 @@ def step_stage(o, state, say):
         ov["area"].spaces.active.region_3d.view_perspective = "CAMERA"
 
 
-STEPS = [step_import, step_debrand, step_lettering, step_warehouse, step_stage]
+def step_shots(o, state, say):
+    say("setting up shot 1 (headlights flick on) ...")
+    shots.timeline()
+    state["shot1"] = shots.shot1(state)
+    print("    shot 1: frames %d to %d, headlights on at frame %d" % (state["shot1"]["frames"] + (state["shot1"]["lights_on"],)), flush=True)
+    ov = live.view3d_override()
+    if ov:
+        ov["area"].spaces.active.region_3d.view_perspective = "CAMERA"
+
+
+STEPS = [step_import, step_debrand, step_lettering, step_warehouse, step_stage, step_shots]

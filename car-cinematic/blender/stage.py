@@ -338,6 +338,7 @@ def lamps_on(mat, bsdf, root):
     colour = N("ShaderNodeMix"); colour.data_type = "RGBA"
     L(front.outputs[0], colour.inputs[0]); L(tex, colour.inputs[6]); L(white.outputs[2], colour.inputs[7])
     power = N("ShaderNodeMapRange")
+    power.name = "LampPower"                    # the animation switches the lamps with this node
     power.inputs["To Min"].default_value = TAILLIGHT_GLOW
     power.inputs["To Max"].default_value = HEADLIGHT_GLOW * 2.0     # x2: the grey picture is darker than the coloured one
     L(front.outputs[0], power.inputs["Value"])
