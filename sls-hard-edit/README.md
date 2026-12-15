@@ -29,13 +29,23 @@ The scene is built and rendered locally on an NVIDIA graphics card; nothing is r
 | 14–20 s | Climbing through clouds, sky darkening |
 | 20–25 s | The two side boosters separating and falling away in space, then cut back to ignition so it loops |
 
+**Onboard cameras** (asked for the full edit): mix the outside cameras with cameras "strapped to the
+rocket", like real launch footage. They ride with the rocket; a slight vibration is fine there, but
+no random shake.
+- (a) Looking down the side of the core stage as the tower and pad fall away after liftoff.
+- (b) Looking back along a booster at its flame as the ground shrinks and the coast appears.
+- (c) Booster separation seen from onboard, the boosters tumbling away with Earth's curve behind.
+
 Cuts follow **one BPM constant** (stand-in about 150 BPM; the person is choosing an Instagram song,
 which never goes in the repo). Sound effects only (rumble, ignition, whooshes), at about -21 LUFS.
 
 ### Checkpoints (wait for the person's OK at each)
 1. One full-size still: the SLS on the pad at sunset with engines igniting. **Approved** in its
    second version, with the Cycles fast look.
-2. A launch test: 3 to 5 s of ignition and liftoff in motion. **Rendered, waiting for OK.** Asked for with it, and done: big smoke clouds to both sides, white-hot booster
+2. A launch test: 3 to 5 s of ignition and liftoff in motion. **Second version rendered, waiting for
+   OK.** The liftoff frames were liked. Fixes asked for and made: a darker engine close-up so the
+   bells and plumes stay visible, fire light that builds gradually, a background that is no longer
+   empty, and a check of the smoke for shimmer (see "Render speed"). Asked for with it, and done: big smoke clouds to both sides, white-hot booster
    flames, see-through blue RS-25 plumes with shock diamonds, subtle foam weathering, a small US
    flag, and close-up detail on the rocket (close-up stills of its middle and top were shown first).
 3. The full edit on the beat grid, then polish from feedback. Engines per shot, as the person
@@ -76,6 +86,7 @@ The optional launch-site model from the library is not used.
   towers, the slabbed concrete pad and crawlerway, the sunset sky with two cloud layers, the fire and
   smoke simulation, the engine jets, the fire lights, a lens glow, the cameras and the render settings.
 - `blender/rocket_detail.py`: the rocket's close-up detail (used by `scene.py`).
+- `blender/environment.py`: the land round the pad (used by `scene.py`).
 - `tools/encode.py`: joins rendered frames into an MP4 with Blender's own encoder.
 - `tools/fetch_model.py`, `tools/fetch_model.sh`, `stills/cpu-test-dusk-ignition.png`: left over from the
   Saturn V version. They are **not used** by the SLS scene.
@@ -118,6 +129,12 @@ The optional launch-site model from the library is not used.
    The frame render skips frames that already exist, so an interrupted run can simply be started
    again. Add `--frame 60 --still OUT\check.png` in place of `--frames` to look at one frame of it.
 
+**The graphics card is shared with another project.** Before any render (`--still` or `--frames`)
+the script checks the card's load and whether another Blender is open, and refuses to start if
+so (it prints `RENDER not started: ...` and exits with code 3). It is the same check as in
+`../car-cinematic/blender/shoot.py`. `--force` overrides it. Baking the simulation and joining
+frames into a video use the processor only and are not checked.
+
 Options (all optional except `--models`):
 
 | Option | What it does |
@@ -144,6 +161,8 @@ Options (all optional except `--models`):
 | `--frames DIR` | With `--anim`: renders every frame into DIR. Frames already there are skipped. |
 | `--adaptive 0.02` | Cycles noise threshold for adaptive sampling. Higher is faster and grainier. |
 | `--set a:1,b:2` | Sets any other Cycles setting by name. |
+| `--only 22,40` | With `--frames`: renders just these frames of the animation, to redo a few. |
+| `--force` | Renders even if the graphics card is busy or another Blender is open. |
 | `--blend FILE` | Saves the built scene, to open and look around in Blender. |
 
 ## How the scene works
@@ -199,10 +218,12 @@ The model is plain up close, so detail is added without changing its shape, most
 
 ## The launch test (`--anim 1,110`)
 3.7 s at 30 fps, real time, in two shots with a hard cut.
-- **Frames 1-18, engine close-up** from the corner of the deck, pushing steadily in (it is already
-  moving on frame 1). The four RS-25s light a tenth of a second apart: see-through blue plumes with
+- **Frames 1-17, engine close-up** from the corner of the deck, pushing steadily in (it is already
+  moving on frame 1). It is exposed one stop darker than the wide shot (`CLOSE_EXPOSURE`), or the
+  floodlit deck and the plumes wash out to white. The four RS-25s light a tenth of a second apart: see-through blue plumes with
   shock diamonds, the bright discs strung along each plume's axis.
-- **Frames 19-110, the wide pad shot.** The boosters light on frame 18 with white-hot flames, the
+- **Frames 18-110, the wide pad shot.** The cut is on the frame the boosters light, so their first
+  flash is never seen in the close-up. The boosters light with white-hot flames, the
   rocket leaves on frame 20 and climbs at 5.5 m/s2 (about 25 m by the end), the six arms swing
   clear, and the camera tilts up after the rocket and eases 14 m closer. No shake.
 - The wide shot is wider than the checkpoint 1 still (56 mm, camera further round to the south) so
@@ -211,6 +232,22 @@ The model is plain up close, so detail is added without changing its shape, most
   "Ignite" value and a "Flicker" value that are animated. The simulation's sources stay on the pad.
 - **Hydrogen fire**: the simulation gives the core engines ordinary orange fire. Until the boosters
   light, the smoke material's "FireLevel" shows it only faintly, because hydrogen burns almost clear.
+- **Gradual light**: the fire lights ramp up over 12 frames, and the trench fire's brightness stays
+  low until its sources switch on (frame 22) and then builds over 18 frames. In the first version
+  the trench fire came on within one frame, a visible jump in the scene's brightness. **The
+  rendered second version still has a smaller pop at frame 22**: frames 22 to 40 need re-rendering
+  with the current script (`--only 22,40`), which was refused because the card was in use.
+
+## The land (`environment.py`)
+- One map made with numpy says where there is water, sand and thick scrub. The ground material reads
+  it, and the same map places 30,000 low trees and bushes, so none stand in water.
+- The sea is about 950 m east of the pad behind a sandy shore; lagoons lie further out.
+- A few plain buildings with some lit windows, two propellant spheres and a water tower are placed
+  by direction and distance from the pad camera, so they sit where its wide shot sees them.
+- **Haze**: every far material fades into a pink-brown haze with distance from the camera
+  (`HAZE_DIST`, `HAZE_LEVEL`). It costs nothing to render, unlike real fog.
+- From the low pad camera the far ground is seen nearly edge-on: what shows is the buildings, tanks,
+  a thin tree line and the haze. The coast and lagoons only show from higher cameras.
 
 ## Render speed
 - **Ray-marched volumes** (`volume_biased` on, `volume_step_rate` 2.5) are now the default. Cycles'
@@ -218,6 +255,12 @@ The model is plain up close, so detail is added without changing its shape, most
   smoke filled the frame. This was the biggest single saving.
 - Then samples (32 with denoising), light bounces inside the smoke (`--vbounces 3`), and adaptive
   sampling (`--adaptive`). Persistent data is on, so little is rebuilt between frames.
+- **Smoke shimmer was measured, not guessed.** Three frames from the smokiest part were rendered
+  again at 256 samples and the frame-to-frame change compared: the 32-sample frames change only
+  about 5% more than the 256-sample ones, so what moves is the smoke itself, not render noise, and
+  more samples would not help. Cycles has no separate sample count for volumes; adaptive sampling
+  is what puts extra samples where noise remains. The one shimmer source found was in the smoke
+  material: a noise that stands still while the smoke moves through it. It is now much weaker.
 
 ## Cycles or EEVEE
 The same scene renders in both; the stills for checkpoint 1 were made in both to compare.
@@ -240,7 +283,8 @@ Render times depend on the PC and are not kept here; measure with `--repeat 2`.
 ## What still looks plain (after the launch test)
 1. The launcher and tower are still boxes and beams: the detail is repeated shapes, with no cables,
    hoses, signs or weathering, and the booster support posts are plain pillars.
-2. Beyond the concrete there is only flat scrub: no roads, fences, buildings or trees.
+2. The land is simple: blob trees, box buildings, no roads beyond the crawlerway, and the concrete
+   apron is a hard-edged square.
 3. The rocket's only marking is the flag: no black-and-white check marks on the boosters. Its
    painted detail is about 1.5 cm per pixel, fine from 40 m but soft in an extreme close-up.
 4. All smoke is one material. Real booster smoke is browner than the white steam, and the hydrogen

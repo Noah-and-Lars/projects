@@ -2,7 +2,8 @@
 
     blender -b -P tools\\encode.py -- FRAMES_DIR OUT.mp4 [fps]
 
-Takes every .png in FRAMES_DIR in name order. H.264, high quality, no sound.
+Takes every .png in FRAMES_DIR in name order. H.264 at near-lossless quality, a key frame every
+12 frames and no B-frames (so it plays and scrubs cleanly in any player), no sound.
 """
 import bpy, os, sys
 
@@ -35,8 +36,11 @@ except Exception:
 sc.render.image_settings.file_format = "FFMPEG"
 sc.render.ffmpeg.format = "MPEG4"
 sc.render.ffmpeg.codec = "H264"
-sc.render.ffmpeg.constant_rate_factor = "HIGH"
-sc.render.ffmpeg.ffmpeg_preset = "GOOD"
+sc.render.ffmpeg.constant_rate_factor = "PERC_LOSSLESS"
+sc.render.ffmpeg.ffmpeg_preset = "BEST"
+sc.render.ffmpeg.gopsize = 12
+sc.render.ffmpeg.use_max_b_frames = True
+sc.render.ffmpeg.max_b_frames = 0
 sc.render.ffmpeg.audio_codec = "NONE"
 sc.render.filepath = out
 bpy.ops.render.render(animation=True)
