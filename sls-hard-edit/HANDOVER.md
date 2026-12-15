@@ -17,9 +17,9 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   (2) render video frames 1-192 with the fast settings; (3) run `tools/check_frames.py` on them
   and look at its contact sheet: no frame may be only smoke, no jumps except at cuts;
   (4) encode, send the clip to the person, push a preview; (5) wait for the person's OK.
-- **Not yet looked at**: the last test (`--pick 16,30,112,136` and an aerial view) rendered without
-  errors after the igniter sparks, birds, remote cameras, lightning wires and plant-shaped scrub were
-  added, but nobody has looked at the pictures. Look at them before trusting those additions.
+- **Last test looked at once** (`--pick 16,30,112,136` at medium detail, and an aerial view), after
+  the igniter sparks, birds, remote cameras, lightning wires and plant-shaped scrub were added.
+  What it showed is under "Open notes" below; nothing was fixed afterwards. See "Next steps" at the end.
 
 ## Rules (the person's; they do not change without the person saying so in the chat)
 - No labels, callouts or descriptions. Only text: a small "MACHINES AT FULL POWER #3" tag in the
@@ -97,22 +97,30 @@ Adding `--python-expr "..."` before `--` runs a line of Python on the built scen
 - Baked smoke is loaded as a plain volume sequence. Setting up a simulation object on a cache
   folder wipes it, so the simulation is only created with `--bake`.
 
-## Open notes from the commander chat (done in code unless marked)
-- Deluge as heavy jets and rolling mist, not sparkles: done (streaked drops plus a mist volume),
-  seen once on a medium-detail frame.
-- Scrub as plants, not boulders: done (tufts of fronds, 46,000 plants), **not yet looked at**.
-- Lightning catenary wires between the tower tops: done, **not yet looked at**.
-- "Floating white panels" near the lightning towers: they were pale far buildings on dark ground;
-  their walls are now dark. **Check on the aerial view.**
-- Igniter sparks under the nozzles, birds scattering at booster ignition, remote cameras on
-  tripods (one falls over): done, **not yet looked at**.
+## Open notes from the commander chat (state after the last test)
+- Deluge as heavy jets and rolling mist, not sparkles: done (streaked drops plus a mist volume).
+  Looked right on one medium-detail wide frame.
+- Igniter sparks under the nozzles: in, but **far too many and too bright**. In the close-ups
+  (video frames 16 and 30) they fill the lower half of the picture with white streaks and hide
+  the engines. Cut the count to a few hundred, shorten and dim them (`Sparks` in `edit.py`:
+  `count`, emission strength 120, `size`).
+- Lightning catenary wires: in. They read well from the pad camera (wide shot), but are almost
+  invisible from the aerial view: thicken them a little or make them paler if a high shot needs them.
+- Scrub as plants, not boulders: the boulders are gone, but from the aerial view the new plants
+  **do not show at all**: the land is one dark, smooth surface. Make the plants paler and larger,
+  or give the ground itself patchy colour, and check from above and from the pad camera.
+- "Floating white panels" near the lightning towers: they are the far buildings. Their walls
+  were darkened, but they **still read as pale boxes** on the dark ground in the aerial view.
+  Darken further, or give them ground detail (a paved yard, shadows) so they sit on the land.
+- Booster flames after the drop: at video frame 136 there is a white-hot glow under the rocket
+  seen through the steam; at 112 it is an orange glow. Judge on the full-detail frames of shot 7.
+- Birds and remote cameras: in. At the wide shot's distance they are only specks; fine as they are.
+  The falling camera has not been checked in motion.
 - Vapour puffs from the propellant spheres and umbilical hoses: **not done**.
-- Pad floor less regular, with stains and wet patches; pad on a raised mound with a small
-  hardstand, gravel crawlerway, road, fence, water tower: done and seen on an aerial test.
-- Booster flames must read as blinding white-hot pillars after the drop, visible under the steam:
-  turned up, then eased twice for glare. **Judge on the full-detail frames of shot 7.**
+- Pad on a raised mound with a small hardstand, gravel crawlerway, road, fence, water tower: done.
 - Tower fly-by test (shot 10) for the tower detail: that shot belongs to part 2.
-- Tell the commander what the added detail costs in render time: not measured yet.
+- Tell the commander what the added detail costs in render time: not measured. Only figure so
+  far: the four test frames above took 9-17 s each at 60% size, 32 samples, with the bake running.
 
 ## Known issues
 - Before the drop, the medium simulation shows a lot of steam at both sides; the full-detail one
@@ -138,3 +146,27 @@ Adding `--python-expr "..."` before `--` runs a line of Python on the built scen
   with many shadow-casting lights.
 - Stop a background bake by its task id, never by killing every Blender: the car project's
   Blender may be open.
+
+## Next steps (the to-do list, in order)
+1. Check the full-detail bake finished: its cache folder should hold 355 noise files. If it
+   stopped early, run the bake command again (it starts over).
+2. Fix what the last test showed: fewer and dimmer igniter sparks; scrub that shows from above;
+   far buildings that sit on the ground. Then add the vapour puffs at the spheres and hoses.
+3. Render the test frames again (`--pick 16,30,112,136` and the aerial view), look at them, and
+   push a preview.
+4. Render full-detail frames of shots 7-8 (`--pick 104,120,136,144,152,166,180,192`). Check: rocket
+   clearly visible in every frame, no round dome in the steam, booster flames blinding white-hot.
+   Push a preview and show the person.
+5. Measure what the added detail costs (a frame with and without ice, deluge, sparks, mist) and
+   the peak graphics memory, with the bake finished. Tell the person and the commander.
+6. Render video frames 1-192 with the fast settings, run `tools/check_frames.py`, look at the
+   contact sheet, re-render anything bad, encode, send the clip to the person, push a preview.
+   Wait for the person's OK on part 1.
+7. Update `README.md` for part 1 (the `--edit` and `--pick` options, the view clearing, the mound,
+   ice, vapour, deluge, sparks).
+8. Part 2 (shots 9-15): a second, coarser simulation that follows the rocket for the climb, the
+   smoke trail, the cloud layer, the onboard cameras, the tower fly-by test. Show the person.
+9. Part 3 (shots 16-19): Earth from high up, booster separation, the EEVEE trial with a
+   side-by-side of shot 18. Show the person.
+10. Finish: sound effects at about -21 LUFS, the three audio copies, the caption with both credit
+    lines, the pinned comment, `instagram-ready/`, and the "Learned on" section.
