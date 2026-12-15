@@ -39,11 +39,54 @@ no random shake.
 Cuts follow **one BPM constant** (stand-in about 150 BPM; the person is choosing an Instagram song,
 which never goes in the repo). Sound effects only (rumble, ignition, whooshes), at about -21 LUFS.
 
+### Shot list for the full edit (proposed, waiting for the person's OK)
+64 beats at the stand-in 150 BPM: one beat is 0.4 s (12 frames), so 25.6 s and 768 frames. Every cut
+is on a beat, and all times come from the one beat constant, so they move together when the real
+song's tempo is known. Lenses are for this scene's camera (a 36 mm tall, 20 mm wide upright frame).
+"Onboard" cameras are fixed to the rocket and only vibrate slightly; all other cameras move smoothly.
+
+| # | Time (s) | What the camera sees | Where the camera is and how it moves | Lens |
+| --- | --- | --- | --- | --- |
+| 1 | 0.0-0.4 | BOOM 1: the first RS-25 lights. Its blue plume bursts on with a blue-white flash on the deck. Frost shakes loose. Series tag. | On the deck corner, 50 m from the engines, level with the bells. Pushing in (already moving on frame 1). | 105 mm |
+| 2 | 0.4-0.8 | BOOM 2: the second engine lights, flash, more ice falling past. | Same line of sight, punched in closer on the second bell. Still pushing in. | 150 mm |
+| 3 | 0.8-1.2 | BOOM 3: the third engine lights, seen from below with the lit bells overhead. | Low under the deck edge on the other side, looking up about 25 degrees. Slow rise. | 70 mm |
+| 4 | 1.2-1.6 | BOOM 4: all four plumes lit, shock diamonds in a row, ice falling like snow past them. | Front-on to the engines from 35 m, level. Easing back to take in all four. | 85 mm |
+| 5 | 1.6-2.4 | The pause, part 1: the middle of the rocket. White cold vapour streams off the core and upper stage and flows down the sides. | Beside the rocket at half its height, 60 m out. Drifting slowly downward. | 85 mm |
+| 6 | 2.4-3.2 | The pause, part 2: the whole pad. The water deluge sprays across the deck; white steam rolls out from under the launcher. | The wide pad shot (low, 250 m away). Slow push-in. | 56 mm |
+| 7 | 3.2-4.8 | THE DROP: both boosters ignite together. White-hot flames, one flash, smoke and steam exploding out of both sides. Slow motion (half speed). | The wide pad shot, continuing the push-in. | 56 mm |
+| 8 | 4.8-6.4 | Liftoff from below: the rocket rises out of the steam on its flames, ice still falling. Slow motion, speeding up to real time at the end. | Almost on the ground, 70 m from the pad, looking steeply up. Tilting up with the rocket. | 24 mm |
+| 9 | 6.4-8.0 | ONBOARD (a): looking down the side of the core. Boosters and flames below, the tower and pad falling away, smoke swallowing the pad. | Fixed to the core just under the intertank, looking straight down its side. | 14 mm |
+| 10 | 8.0-9.6 | Tower fly-by: the rocket roars up past the top of the tower, engines and flames filling the frame as they pass. Speed ramp: fast in, slow as the engines pass. | On the tower's top level, 25 m from the rocket. Panning up, then letting it go. | 35 mm |
+| 11 | 9.6-11.2 | The long view: the rocket on a pillar of fire above an enormous cloud that has engulfed the pad and tower base. | 3 km away, 30 m up. Tracking the rocket smoothly. | 300 mm |
+| 12 | 11.2-12.8 | ONBOARD (b): looking back along a booster at its flame. The ground shrinks, the pad cloud becomes a dot, the coastline appears. | Fixed to a booster's nose, looking back down its length. | 16 mm |
+| 13 | 12.8-14.4 | Air fly-by: the rocket enters at the bottom of the frame, passes and leaves at the top, its smoke trail hanging behind. Speed ramp on the pass. | Fixed in the sky 2 km up, 300 m to the side of the flight path. Slight tilt up. | 50 mm |
+| 14 | 14.4-16.8 | Through the clouds: the rocket punches up through a cloud layer lit pink by the low sun, the trail glowing behind it. | Above the cloud layer, 1.5 km to the side. Slow tilt up after it. | 70 mm |
+| 15 | 16.8-19.2 | Darkening sky: the rocket small against deep blue turning black, the plume spreading wide in thin air, the horizon's haze line below. | A chase view, 4 km away and slightly below. Tracking. | 135 mm |
+| 16 | 19.2-20.8 | ONBOARD (c): down the core between the two boosters, the curve of the Earth and the coast far below. The booster flames fade out. | Fixed to the core near the top, looking down between the boosters. | 14 mm |
+| 17 | 20.8-22.4 | SEPARATION, onboard: the separation motors flash and both boosters peel away and start to tumble, Earth's curve behind them. | The same onboard camera, no cut in viewpoint (a cut on the beat to a tighter crop). | 20 mm |
+| 18 | 22.4-24.0 | Separation from outside: the core flies on over four blue plumes while the two boosters tumble away, the Earth's limb glowing. | Alongside, 400 m away. A slow arc round the rocket. | 50 mm |
+| 19 | 24.0-25.6 | A booster's view: looking up from a falling booster as the core shrinks to a blue star, the Earth turning below. Cut back to shot 1, so it loops. | Fixed to a tumbling booster (its slow tumble moves the view). | 24 mm |
+
+Engines: Cycles fast for shots 1-14 (smoke or fire close up). Shots 15-19 have almost no smoke and
+are the ones to try in EEVEE; shot 18 is planned as the side-by-side test of the two.
+
+What has to be built that does not exist yet:
+- **Opening**: staggered engine lighting on the beat with a light flash per engine and brighter plumes.
+- **Cold vapour** off the core and upper stage, **ice and frost** falling past the engines, the
+  **water deluge** on the deck.
+- **Much bigger smoke**: a larger simulation box and more smoke, rising past the platform and
+  engulfing the base; a second, coarser simulation of the whole cloud for the far and high views.
+- **The smoke trail** behind the climbing rocket (shots 11-15).
+- **Onboard camera mounts**, the **cloud layer** to fly through, and the **Earth from high up**:
+  coastline, cloud cover, the curve and the glowing limb.
+- **Booster separation**: motor flashes, the boosters' tumble, the booster flames dying.
+- The series tag and the sound effects.
+
 ### Checkpoints (wait for the person's OK at each)
 1. One full-size still: the SLS on the pad at sunset with engines igniting. **Approved** in its
    second version, with the Cycles fast look.
-2. A launch test: 3 to 5 s of ignition and liftoff in motion. **Third version rendered, waiting for
-   OK.** The liftoff frames were liked. Fixes asked for and made: a darker engine close-up so the
+2. A launch test: 3 to 5 s of ignition and liftoff in motion. **Approved in its second version (steady, no flicker, good cut and
+   background); the trench fire pop is fixed in the third.** The liftoff frames were liked. Fixes asked for and made: a darker engine close-up so the
    bells and plumes stay visible, fire light that builds gradually, a background that is no longer
    empty, and a check of the smoke for shimmer (see "Render speed"). Asked for with it, and done: big smoke clouds to both sides, white-hot booster
    flames, see-through blue RS-25 plumes with shock diamonds, subtle foam weathering, a small US
