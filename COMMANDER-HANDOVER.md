@@ -113,3 +113,14 @@ redone as POV #2. A soft-lit low-poly "What if…" style (reference they liked) 
   on a phone screen, faces in mirrors, codes/numbers that change between shots.
 - Small repository-wide edits (e.g. hashtags in every caption) are cheaper to do yourself than to wake
   every finished chat.
+
+## Update, 15 Dec 2026
+
+- **Posted**: quantum entanglement explainer (`entanglement-explainer/`, keeps the chapter tracker bar).
+- **In progress**: galaxy collision explainer (`galaxy-collision-explainer/`, title "A GIANT GALAXY IS HEADING FOR US" /
+  "WILL IT HIT?", no tracker bar as an experiment vs entanglement; picture fixes pending the person's OK).
+- **Blender test**: Machines at Full Power #3 is now the **SLS** launch (orange core). Built and rendered by a
+  *local* chat on the person's Windows PC (RTX 3060 Ti) called "Cinematic Rocket"; cloud chats cannot message it, the
+  person pastes prompts. Models live in a folder outside the repo; licences and credits are in `MODEL-LIBRARY.md`.
+  The cloud scene work is in `saturn-v-hard-edit/`. Song still to be chosen.
+- Pinned first comments are now part of every post (written with the caption).
