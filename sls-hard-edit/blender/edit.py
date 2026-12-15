@@ -30,6 +30,7 @@ LIFTOFF_T = SRB_T + 0.07
 LIFT_ACC = 5.5                                 # m/s2
 DOM_LO, DOM_HI = (-125.0, -85.0, 0.0), (125.0, 85.0, 96.0)   # the bigger box the smoke is simulated in
 TAG = "MACHINES AT FULL POWER #3"
+TAG_LINES = "MACHINES AT\nFULL POWER #3"
 CTX = {}
 
 
@@ -612,30 +613,57 @@ class Birds:
 
 # ---------------------------------------------------------------- series tag
 def build_tag(S):
-    cu = bpy.data.curves.new("Tag", "FONT"); cu.body = TAG; cu.align_x = "LEFT"; cu.size = 1.0
-    o = bpy.data.objects.new("Tag", cu); bpy.context.scene.collection.objects.link(o)
-    m, nt, out = S.node_mat("Tag")
-    em = nt.nodes.new("ShaderNodeEmission"); em.name = "Glow"
-    em.inputs["Color"].default_value = (1, 1, 1, 1)
-    nt.links.new(em.outputs[0], out.inputs[0])
-    cu.materials.append(m)
-    for k in ("visible_diffuse", "visible_glossy", "visible_shadow", "visible_transmission", "visible_volume_scatter"):
-        setattr(o, k, False)
-    return o
+    """The series tag: bold white capitals on two lines, with a soft dark halo behind them so it
+    reads over a bright frame. Blender's own font, thickened (no font files needed). The halo is
+    two wider copies of the text that darken what is behind them a little each."""
+    made = []
+    for name, offset, dark in (("Tag", 0.028, None), ("TagHalo1", 0.075, 0.30), ("TagHalo2", 0.14, 0.18)):
+        cu = bpy.data.curves.new(name, "FONT"); cu.body = TAG_LINES; cu.align_x = "LEFT"; cu.size = 1.0
+        cu.offset = offset; cu.space_line = 1.05
+        o = bpy.data.objects.new(name, cu); bpy.context.scene.collection.objects.link(o)
+        m, nt, out = S.node_mat(name)
+        if dark is None:
+            em = nt.nodes.new("ShaderNodeEmission"); em.name = "Glow"
+            em.inputs["Color"].default_value = (1, 1, 1, 1)
+            nt.links.new(em.outputs[0], out.inputs[0])
+        else:
+            tr = nt.nodes.new("ShaderNodeBsdfTransparent"); hold = nt.nodes.new("ShaderNodeEmission")
+            hold.inputs["Strength"].default_value = 0.0
+            mix = nt.nodes.new("ShaderNodeMixShader"); mix.name = "Halo"; mix.inputs[0].default_value = dark
+            nt.links.new(tr.outputs[0], mix.inputs[1]); nt.links.new(hold.outputs[0], mix.inputs[2])
+            nt.links.new(mix.outputs[0], out.inputs[0])
+            m["dark"] = dark
+        cu.materials.append(m)
+        for k in ("visible_diffuse", "visible_glossy", "visible_shadow", "visible_transmission", "visible_volume_scatter"):
+            setattr(o, k, False)
+        made.append(o)
+    bpy.context.view_layer.update()
+    xs = [v[0] for v in made[0].bound_box]
+    made[0]["width"] = max(xs) - min(xs)                 # width of the text at size 1
+    return made
 
 
-def place_tag(o, cam, lens, exposure, frame):
-    """Top left, clear of the right 12% and bottom 18% of the frame, for the first second only."""
+def place_tag(tags, cam, lens, exposure, frame):
+    """Top left, clear of the right 12% and bottom 18% of the frame, for the first second only.
+    Capital letters about 2.7% of the frame's height, fading out over the last few frames."""
     last = FPS_OUT
-    o.hide_render = frame > last
-    if o.hide_render:
+    for o in tags:
+        o.hide_render = frame > last
+    if frame > last:
         return
     d = 1.5
     h = d * 36.0 / lens; w = h * 0.5625
-    size = 0.0165 * h
-    o.matrix_world = cam.matrix_world @ Matrix.Translation((-w / 2 + 0.075 * w, h / 2 - 0.085 * h, -d)) @ Matrix.Scale(size, 4)
-    fade = min(1.0, (last - frame + 1) / 5.0)
-    o.data.materials[0].node_tree.nodes["Glow"].inputs["Strength"].default_value = 1.3 * fade / exposure
+    size = min(0.038 * h, 0.78 * w / tags[0]["width"])
+    fade = min(1.0, (last - frame + 1) / 4.0)
+    for i, o in enumerate(tags):
+        # each halo sits a hair behind the text and a little lower, like a soft drop shadow
+        drop = (0.0, 0.0, 0.0) if i == 0 else (0.004 * h * i, -0.005 * h * i, -0.002 * i)
+        o.matrix_world = cam.matrix_world @ Matrix.Translation((-w / 2 + 0.065 * w + drop[0], h / 2 - 0.075 * h + drop[1], -d + drop[2])) @ Matrix.Scale(size, 4)
+        m = o.data.materials[0]
+        if i == 0:
+            m.node_tree.nodes["Glow"].inputs["Strength"].default_value = 1.6 * fade / exposure
+        else:
+            m.node_tree.nodes["Halo"].inputs[0].default_value = m["dark"] * fade
 
 
 # ---------------------------------------------------------------- story animation
