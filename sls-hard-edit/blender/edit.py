@@ -223,6 +223,54 @@ def build_vapour(S, rocket):
     return mats
 
 
+def build_mist(S):
+    """The deluge as most of it is seen: rolling white mist and spray lying low over the deck,
+    thickest where the jets land round the exhaust hole, and spilling down the launcher's sides.
+    A block of fog shaped by noise that drifts; "Mist" (0 to 1) turns it on, "Flow" moves it."""
+    m, nt, out = S.node_mat("DelugeMist")
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(geo.outputs["Position"], sep.inputs[0])
+    x, y, z = sep.outputs["X"], sep.outputs["Y"], sep.outputs["Z"]
+    level = nt.nodes.new("ShaderNodeValue"); level.name = "Mist"; level.outputs[0].default_value = 0.0
+    flow = nt.nodes.new("ShaderNodeValue"); flow.name = "Flow"
+    h = S.mth(nt, "SUBTRACT", z, S.DECK_Z)
+    on_deck = S.mth(nt, "MULTIPLY", S.map_range(nt, S.mth(nt, "ABSOLUTE", x), S.ML_X + 0.5, S.ML_X - 2.5),
+                    S.mth(nt, "MULTIPLY", S.map_range(nt, y, S.ML_Y0 - 0.5, S.ML_Y0 + 2.5), S.map_range(nt, y, 15.0, 11.0)))
+    above = S.mth(nt, "MULTIPLY", S.mth(nt, "POWER", S.map_range(nt, h, 7.5, 0.0), 1.6), S.map_range(nt, h, -0.3, 0.3))
+    over = S.mth(nt, "MULTIPLY", on_deck, above)                               # lying on the deck
+    spill = S.mth(nt, "MULTIPLY", S.mth(nt, "SUBTRACT", 1.0, on_deck),          # falling down the sides
+                  S.mth(nt, "MULTIPLY", S.map_range(nt, h, -7.5, 1.0, 0.0, 0.8), S.map_range(nt, h, 2.5, 0.5)))
+    hx = S.mth(nt, "DIVIDE", S.mth(nt, "ABSOLUTE", x), S.HOLE_X + 6.0)
+    hy = S.mth(nt, "DIVIDE", S.mth(nt, "ABSOLUTE", y), S.HOLE_Y + 7.0)
+    landing = S.map_range(nt, S.mth(nt, "MAXIMUM", hx, hy), 1.7, 0.7, 0.35, 1.0)
+    mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (0.16, 0.16, 0.3)
+    nt.links.new(geo.outputs["Position"], mp.inputs["Vector"])
+    n = S.noise(nt, mp.outputs[0], 1.0, 5, 0.6, "4D")
+    nt.links.new(flow.outputs[0], n.inputs["W"])
+    wisp = S.map_range(nt, n.outputs[0], 0.36, 0.68)
+    dens = S.mth(nt, "MULTIPLY", S.mth(nt, "MULTIPLY", S.mth(nt, "ADD", over, spill), landing),
+                 S.mth(nt, "MULTIPLY", wisp, level.outputs[0]))
+    vol = nt.nodes.new("ShaderNodeVolumePrincipled")
+    for nm in ("Density Attribute", "Temperature Attribute"):
+        if nm in vol.inputs:
+            vol.inputs[nm].default_value = ""
+    nt.links.new(S.mth(nt, "MULTIPLY", dens, 0.55), vol.inputs["Density"])
+    vol.inputs["Color"].default_value = (0.96, 0.97, 1.0, 1)
+    vol.inputs["Anisotropy"].default_value = 0.3
+    own = nt.nodes.new("ShaderNodeEmission")                                   # as if lit by the pad's floodlights
+    own.inputs["Color"].default_value = (0.9, 0.93, 1.0, 1)
+    nt.links.new(S.mth(nt, "MULTIPLY", dens, 0.09), own.inputs["Strength"])
+    add = nt.nodes.new("ShaderNodeAddShader")
+    nt.links.new(vol.outputs[0], add.inputs[0]); nt.links.new(own.outputs[0], add.inputs[1])
+    nt.links.new(add.outputs[0], out.inputs["Volume"])
+    lo = (-S.ML_X - 6.0, S.ML_Y0 - 6.0, S.DECK_Z - 8.0); hi = (S.ML_X + 6.0, 16.0, S.DECK_Z + 8.0)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=[(a + b) / 2 for a, b in zip(lo, hi)])
+    o = bpy.context.object; o.name = "DelugeMist"; o.scale = [b - a for a, b in zip(lo, hi)]
+    bpy.ops.object.transform_apply(scale=True)
+    o.data.materials.append(m); o.visible_shadow = False
+    return m
+
+
 # ---------------------------------------------------------------- ice and water (worked out, not simulated)
 def blob_base():
     bm = bmesh.new()
@@ -377,7 +425,7 @@ class Ice:
 class Deluge:
     """The water deluge: arcs of spray from the nozzles on the deck toward the exhaust hole. Each
     drop flies a plain arc and starts again, so it loops for as long as the water is on."""
-    def __init__(self, S, per_nozzle=2200):
+    def __init__(self, S, per_nozzle=1600):
         rng = np.random.default_rng(23)
         noz = np.array(S.RAINBIRDS)
         n = self.n = len(noz) * per_nozzle
@@ -394,20 +442,115 @@ class Deluge:
         b = nt.nodes.new("ShaderNodeBsdfPrincipled")
         b.inputs["Base Color"].default_value = (0.85, 0.9, 0.95, 1); b.inputs["Roughness"].default_value = 0.25
         tr = nt.nodes.new("ShaderNodeBsdfTransparent"); mix = nt.nodes.new("ShaderNodeMixShader")
-        mix.inputs[0].default_value = 0.55                      # half see-through, so the arcs read as spray
+        fade = nt.nodes.new("ShaderNodeAttribute"); fade.attribute_name = "fade"   # set per drop, per frame
+        nt.links.new(fade.outputs["Fac"], mix.inputs[0])
         nt.links.new(tr.outputs[0], mix.inputs[1]); nt.links.new(b.outputs[0], mix.inputs[2])
         nt.links.new(mix.outputs[0], o.inputs[0])
         self.obj = blob_mesh("Spray", n, self.base, tri, m)
         self.obj.visible_shadow = False
+        self.fade = self.obj.data.attributes.new("fade", "FLOAT", "POINT")
 
-    def update(self, t):
+    def update(self, t, rate=1.0):
+        """Each drop is drawn as a streak as long as it travels while the shutter is open, and
+        fainter the longer the streak: heavy water in motion, not bright points."""
         on = t - DELUGE_T - self.phase * 0.6
         tau = np.mod(np.maximum(on, 0), self.life)
         pos = self.p0 + self.v0 * tau[:, None]
         pos[:, 2] -= 0.5 * G * tau ** 2
-        stretch = 1.0 + 0.05 * np.linalg.norm(self.v0 - np.array([0, 0, G]) * tau[:, None], axis=1)
-        v = self.base[None] * (self.size * stretch)[:, None, None] + pos[:, None, :]
+        vel = self.v0 - np.array([0, 0, G]) * tau[:, None]
+        speed = np.linalg.norm(vel, axis=1)
+        streak = speed * rate * 0.5 / FPS_OUT
+        along = vel / np.maximum(speed, 1e-6)[:, None]
+        v = self.base[None] * self.size[:, None, None]
+        v = v + np.sign((v * along[:, None, :]).sum(axis=2, keepdims=True)) * along[:, None, :] * (streak / 2)[:, None, None]
+        # dense and solid as it leaves the nozzle, breaking up and thinning along the arc
+        thin = np.clip(1.0 - 0.75 * tau / self.life, 0.2, 1.0)
+        self.fade.data.foreach_set("value", np.repeat(np.clip(self.size / (self.size + streak), 0.1, 1.0) * 0.6 * thin, len(self.base)))
+        v = v + pos[:, None, :]
         v[on <= 0] = (0.0, 0.0, -400.0)
+        self.obj.data.vertices.foreach_set("co", v.reshape(-1))
+        self.obj.data.update()
+
+
+class Sparks:
+    """The hydrogen burn-off igniters ("sparklers"): showers of bright sparks thrown sideways just
+    under the engine nozzles, from before the first engine lights until the last one has. Each
+    spark flies a short arc and is drawn as a glowing streak along its path."""
+    def __init__(self, S, rocket_z0, count=2600):
+        rng = np.random.default_rng(31)
+        src = np.array([(-5.2, -5.3), (5.2, -5.3), (-5.2, 5.3), (5.2, 5.3), (0.0, -5.5), (0.0, 5.5)])
+        n = self.n = count
+        k = rng.integers(0, len(src), n)
+        self.p0 = np.stack([src[k, 0], src[k, 1], np.full(n, rocket_z0 - 1.3)], axis=1)
+        aim = np.arctan2(-src[k, 1], -src[k, 0]) + rng.normal(0, 0.38, n)
+        elev = rng.normal(0.12, 0.22, n); speed = rng.uniform(13.0, 27.0, n)
+        self.v0 = np.stack([speed * np.cos(elev) * np.cos(aim), speed * np.cos(elev) * np.sin(aim), speed * np.sin(elev)], axis=1)
+        self.life = rng.uniform(0.22, 0.6, n); self.phase = rng.uniform(0, 1, n) * self.life
+        self.size = rng.uniform(0.012, 0.03, n)
+        self.end = ENGINE_T[-1] + 0.12
+        self.base, tri = blob_base()
+        m, nt, o = S.node_mat("Sparks")
+        em = nt.nodes.new("ShaderNodeEmission"); bb = nt.nodes.new("ShaderNodeBlackbody"); bb.inputs[0].default_value = 2700
+        nt.links.new(bb.outputs[0], em.inputs["Color"]); em.inputs["Strength"].default_value = 120.0
+        nt.links.new(em.outputs[0], o.inputs[0])
+        self.obj = blob_mesh("Sparks", n, self.base, tri, m)
+        self.obj.visible_shadow = False
+
+    def update(self, t, rate=1.0):
+        tau = np.mod(t + 20.0 - self.phase, self.life)
+        born = t - tau                                    # when this spark left the igniter
+        pos = self.p0 + self.v0 * tau[:, None]
+        pos[:, 2] -= 0.5 * G * tau ** 2
+        vel = self.v0 - np.array([0, 0, G]) * tau[:, None]
+        speed = np.linalg.norm(vel, axis=1)
+        streak = speed * rate * 0.5 / FPS_OUT
+        along = vel / np.maximum(speed, 1e-6)[:, None]
+        v = self.base[None] * (self.size * (1 - 0.6 * tau / self.life))[:, None, None]
+        v = v + np.sign((v * along[:, None, :]).sum(axis=2, keepdims=True)) * along[:, None, :] * (streak / 2)[:, None, None]
+        v = v + pos[:, None, :]
+        v[born > self.end] = (0.0, 0.0, -400.0)
+        self.obj.data.vertices.foreach_set("co", v.reshape(-1))
+        self.obj.data.update()
+
+
+class Birds:
+    """A small flock on the ground beside the pad that takes off and scatters when the boosters
+    light. Each bird is two flapping triangles; its path is a straight climb away from the pad."""
+    def __init__(self, S, count=18):
+        rng = np.random.default_rng(41)
+        n = self.n = count
+        self.p0 = np.stack([rng.uniform(-78.0, -38.0, n), rng.uniform(-118.0, -84.0, n), np.full(n, 0.25)], axis=1)
+        away = self.p0[:, :2] / np.linalg.norm(self.p0[:, :2], axis=1, keepdims=True)
+        turn = rng.normal(0, 0.5, n)
+        head = np.stack([away[:, 0] * np.cos(turn) - away[:, 1] * np.sin(turn), away[:, 0] * np.sin(turn) + away[:, 1] * np.cos(turn)], axis=1)
+        self.vel = np.concatenate([head * rng.uniform(8.0, 14.0, (n, 1)), rng.uniform(2.5, 6.0, (n, 1))], axis=1)
+        self.t0 = SRB_T + rng.uniform(0.05, 0.45, n)
+        self.rate = rng.uniform(5.0, 8.0, n); self.phase = rng.uniform(0, math.tau, n)
+        self.head = head
+        me = bpy.data.meshes.new("Birds")
+        me.vertices.add(n * 6)
+        me.loops.add(n * 6); me.loops.foreach_set("vertex_index", np.arange(n * 6))
+        me.polygons.add(n * 2)
+        me.polygons.foreach_set("loop_start", np.arange(n * 2) * 3)
+        me.polygons.foreach_set("loop_total", np.full(n * 2, 3))
+        me.update(calc_edges=True)
+        self.obj = bpy.data.objects.new("Birds", me); bpy.context.scene.collection.objects.link(self.obj)
+        me.materials.append(S.principled("Bird", (0.015, 0.015, 0.018), rough=0.7))
+        self.obj.visible_shadow = False
+
+    def update(self, t):
+        tau = np.maximum(t - self.t0, 0)
+        pos = self.p0 + self.vel * tau[:, None]
+        flying = (t > self.t0)
+        flap = np.where(flying, np.radians(55.0) * np.sin(math.tau * self.rate * tau + self.phase), np.radians(-70.0))
+        f3 = np.concatenate([self.head, np.zeros((self.n, 1))], axis=1)
+        side = np.stack([-self.head[:, 1], self.head[:, 0], np.zeros(self.n)], axis=1)
+        up = np.array([0.0, 0.0, 1.0])
+        nose, tail = pos + f3 * 0.22, pos - f3 * 0.2
+        v = np.empty((self.n, 6, 3))
+        for j, sgn in enumerate((-1.0, 1.0)):
+            tip = pos + sgn * side * (0.42 * np.cos(flap))[:, None] + up * (0.42 * np.sin(flap))[:, None] - f3 * 0.05
+            v[:, 3 * j], v[:, 3 * j + 1], v[:, 3 * j + 2] = nose, tail, tip
         self.obj.data.vertices.foreach_set("co", v.reshape(-1))
         self.obj.data.update()
 
@@ -460,6 +603,12 @@ def animate(S, c, frames):
         for t, ang in ((SRB_T - 0.05, 0.0), (SRB_T + 0.5, 36.0), (SRB_T + 1.2, 72.0)):
             a.rotation_euler.z = math.radians(ang)
             a.keyframe_insert("rotation_euler", index=2, frame=story_frame(t))
+    # one of the remote cameras near the pad is knocked over by the blast
+    tip = bpy.data.objects.get("RemoteCamTip")
+    if tip:
+        for t, ang in ((SRB_T + 0.55, 0.0), (SRB_T + 0.85, 55.0), (SRB_T + 1.0, 88.0)):
+            tip.rotation_euler.x = math.radians(ang)
+            tip.keyframe_insert("rotation_euler", index=0, frame=story_frame(t))
     # as each arm lets go, its hoses drop away from the rocket and hang from the arm's end
     for o in bpy.data.objects:
         if o.name.startswith("Hose"):
@@ -510,6 +659,12 @@ def animate(S, c, frames):
         key(nodes["FireLevel"].outputs[0], ((0.0, 0.06), (SRB_T + 0.12, 0.06), (SRB_T + 0.75, 0.4)))
         # the cleared box over the deck stays almost fully cleared, so the rocket is never hidden
         key(nodes["DeckClear"].outputs[0], ((0.0, 1.0), (SRB_T + 0.8, 1.0), (SRB_T + 2.0, 0.8)))
+    if c.get("mist"):
+        nodes = c["mist"].node_tree.nodes
+        key(nodes["Mist"].outputs[0], ((0.0, 0.0), (DELUGE_T, 0.0), (DELUGE_T + 0.9, 1.0), (LIFTOFF_T + 0.3, 1.0), (LIFTOFF_T + 1.3, 0.4)))
+        fl = nodes["Flow"].outputs[0]
+        for f in range(1, frames + 12, 10):
+            fl.default_value = f / STORY_FPS * 0.5; fl.keyframe_insert("default_value", frame=f)
     for m in c.get("vapour", []):
         nodes = m.node_tree.nodes
         flow = nodes["Flow"].outputs[0]
@@ -530,6 +685,9 @@ def setup(S, c):
     c["vapour"] = build_vapour(S, c["rocket"])
     c["ice"] = Ice(S, c["rocket"].location.z)
     c["deluge"] = Deluge(S)
+    c["mist"] = build_mist(S)
+    c["sparks"] = Sparks(S, c["rocket"].location.z)
+    c["birds"] = Birds(S)
     c["tag"] = build_tag(S)
     c["line"] = timeline()
     animate(S, c, story_frames())
@@ -549,7 +707,8 @@ def goto(frame):
     cam.rotation_euler = (aim - loc).to_track_quat("-Z", "Y").to_euler()
     cam.data.lens = lens
     sc.cycles.film_exposure = exposure
-    c["ice"].update(t, SHOTS[k]["speed"](u)); c["deluge"].update(t)
+    c["ice"].update(t, SHOTS[k]["speed"](u)); c["deluge"].update(t, SHOTS[k]["speed"](u))
+    c["sparks"].update(t, SHOTS[k]["speed"](u)); c["birds"].update(t)
     smoke = bpy.data.materials.get("SmokeAndFire")
     if smoke:
         v = SHOTS[k]["view"](S, t) if "view" in SHOTS[k] else {}

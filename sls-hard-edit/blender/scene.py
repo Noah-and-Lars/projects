@@ -743,10 +743,8 @@ def build_pad():
             hose.parent = root; hose.location = pivot - hinge
         arms.append(root)
     # ---- pad surface, flame deflector, lightning towers
-    K["conc"].box((-300, -330, -2.0), (300, 300, 0.0))
-    for sx in (-1, 1):                       # crawlerway: two gravel tracks leading away from the pad
-        K["gravel"].box((sx * 11 - 6, -700, -1.9), (sx * 11 + 6, ML_Y0 - 12, 0.06))
-    for kx, ky in ((63, 262), (125, 126), (-130, -75)):
+    # (the ground itself, the hardstand, the crawlerway and the mound are built in environment.py)
+    for kx, ky in ((63, 262), (118, 96), (-130, -75)):
         h, a0, a1, lev = 150.0, 7.0, 1.6, 15
         for i in range(lev):
             za, zb = i * h / lev, (i + 1) * h / lev
@@ -759,6 +757,8 @@ def build_pad():
                 K["steel"].beam((kx + sx * ra, ky + sy * ra, za), (kx + tx * rb, ky + ty * rb, zb), 0.26)
         K["white"].beam((kx, ky, h), (kx, ky, h + 30), 1.0)
         K["beacon"].box((kx - 0.8, ky - 0.8, h + 30), (kx + 0.8, ky + 0.8, h + 31.6))
+        for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):          # footings, for a tower that stands off the mound
+            K["conc"].box((kx + sx * a0 - 1.0, ky + sy * a0 - 1.0, environment.GROUND_Z - 0.5), (kx + sx * a0 + 1.0, ky + sy * a0 + 1.0, 0.3))
 
     # ---- more tower detail: mid-height beams, stairs up the west face, pipes, floodlights
     for i in range(17):
@@ -974,6 +974,19 @@ def build_pad():
         K["steel"].beam((x, y, 0), (x, y, h), 0.45)
         K["steel"].box((x - 1.3, y - 0.4, h - 0.3), (x + 1.3, y + 0.4, h + 1.0))
         K["lamp"].box((x - 1.15, y - 0.5, h - 0.15), (x + 1.15, y - 0.4, h + 0.85))
+    # lightning protection: wires strung between the tops of the three towers, sagging a little,
+    # round and above the rocket, and one wire from each top down to an anchor in the ground
+    tops = [Vector((63.0, 262.0, 180.0)), Vector((118.0, 96.0, 180.0)), Vector((-130.0, -75.0, 180.0))]
+    for i in range(3):
+        a, b = tops[i], tops[(i + 1) % 3]
+        prev = a
+        for k in range(1, 17):
+            u = k / 16
+            p = a.lerp(b, u); p.z -= 14.0 * 4 * u * (1 - u)
+            K["dark"].beam(prev, p, 0.22); prev = p
+        away = Vector((a.x, a.y - 30.0, 0.0)).normalized()
+        foot = (a.x + away.x * 160.0, a.y + away.y * 160.0)
+        K["dark"].beam(a, (foot[0], foot[1], float(environment.ground_height(*foot))), 0.18)
     objs = [K["steel"].finish("LauncherSteel", steel), K["dark"].finish("LauncherDark", dark),
             K["light"].finish("LauncherLight", light), K["white"].finish("LauncherWhite", white),
             K["conc"].finish("PadConcrete", conc), K["gravel"].finish("Crawlerway", gravel),

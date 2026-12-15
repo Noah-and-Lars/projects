@@ -17,7 +17,36 @@ COAST_X = 950.0            # the sea begins about this far east (+x) of the pad
 HAZE_COLOR = (0.60, 0.29, 0.24)
 HAZE_LEVEL = 0.36          # brightness of the haze (it should match the sky just above the horizon)
 HAZE_DIST = 6000.0         # metres over which things fade about two thirds of the way into it
+GROUND_Z = -6.0            # the land lies this far below the pad: the pad sits on a raised mound
+MOUND_C, MOUND_HALF, MOUND_R = (0.0, 5.0), (140.0, 105.0), 50.0     # the mound's flat top (a rounded rectangle)
+SLOPE, RAMP = 55.0, 170.0  # width of the mound's sides, and of the gentle ramp the crawlerway climbs
 MAP = {}
+
+
+def rounded(x, y, c, half, r):
+    """Distance outside a rounded rectangle (negative inside)."""
+    qx = np.abs(x - c[0]) - (half[0] - r); qy = np.abs(y - c[1]) - (half[1] - r)
+    return np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - r
+
+
+def ground_height(x, y):
+    """Height of the ground: 0 on the mound's top, GROUND_Z away from it, with a long ramp to the south."""
+    x = np.asarray(x, float); y = np.asarray(y, float)
+    dist = rounded(x, y, MOUND_C, MOUND_HALF, MOUND_R)
+    on_ramp = (y < MOUND_C[1]) * (1 - np.clip((np.abs(x) - 22.0) / 18.0, 0, 1))
+    t = np.clip(dist / (SLOPE + (RAMP - SLOPE) * on_ramp), 0, 1)
+    return GROUND_Z * t * t * (3 - 2 * t)
+
+
+def outline(c, half, r, per_corner=12):
+    """Points round a rounded rectangle, anticlockwise."""
+    pts = []
+    for (sx, sy, a0) in ((1, 1, 0.0), (-1, 1, 90.0), (-1, -1, 180.0), (1, -1, 270.0)):
+        cx, cy = c[0] + sx * (half[0] - r), c[1] + sy * (half[1] - r)
+        for k in range(per_corner + 1):
+            a = math.radians(a0 + 90.0 * k / per_corner)
+            pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return pts
 
 
 def terrain():
@@ -89,7 +118,7 @@ def mat_ground(S, img):
     fine = S.noise(nt, pos, 0.08, 6, 0.7).outputs[0]
     fac = S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", veg, 0.55), S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", big, 0.25),
                                                                    S.mth(nt, "MULTIPLY", fine, 0.2)))
-    land_col = S.ramp(nt, fac, [(0.18, (0.17, 0.15, 0.09)), (0.42, (0.08, 0.085, 0.04)), (0.75, (0.022, 0.036, 0.016))])
+    land_col = S.ramp(nt, fac, [(0.18, (0.30, 0.26, 0.16)), (0.42, (0.15, 0.17, 0.08)), (0.75, (0.06, 0.10, 0.04))])
     mixc = nt.nodes.new("ShaderNodeMix"); mixc.data_type = "RGBA"
     nt.links.new(sand, mixc.inputs["Factor"]); nt.links.new(land_col, mixc.inputs["A"])
     mixc.inputs["B"].default_value = (0.36, 0.31, 0.22, 1)
@@ -106,52 +135,78 @@ def mat_ground(S, img):
     return m
 
 
-def trees(S, count=30000, reach=3000.0):
-    """Low trees and bushes as one mesh of squashed blobs, thickest where the map says scrub."""
+def trees(S, count=46000, reach=3000.0):
+    """Scrub as plants, not blobs: every plant is a tuft of narrow pointed fronds fanning up and
+    out from one spot (palmetto, bush or grass clump by size), a few of them tall enough to be
+    small trees. They stand in thickets with bare ground between, never in water. Each frond takes
+    its own colour, from dark green through olive to dry tan, so a thicket has a broken outline
+    and a broken colour."""
     rng = np.random.default_rng(5)
-    # in clumps: thickets with bare ground between them, not an even scatter
-    cx = rng.uniform(-reach, reach, count); cy = rng.uniform(-reach, reach, count)
-    spread = rng.uniform(5.0, 22.0, count)
-    x = (cx[:, None] + rng.normal(0, 1, (count, 14)) * spread[:, None]).ravel()
-    y = (cy[:, None] + rng.normal(0, 1, (count, 14)) * spread[:, None]).ravel()
+    cx = rng.uniform(-reach, reach, count // 6); cy = rng.uniform(-reach, reach, count // 6)
+    spread = rng.uniform(4.0, 20.0, cx.size)
+    x = (cx[:, None] + rng.normal(0, 1, (cx.size, 60)) * spread[:, None]).ravel()
+    y = (cy[:, None] + rng.normal(0, 1, (cx.size, 60)) * spread[:, None]).ravel()
     keep = (sample("water", x, y) < 0.2) & (sample("sand", x, y) < 0.3)
-    keep &= ~((np.abs(x) < 320) & (y > -350) & (y < 320))                 # not on the pad apron
-    keep &= ~((np.abs(x) < 30) & (y < 0))                                 # not on the crawlerway
-    keep &= rng.uniform(0, 1, x.size) < (0.03 + sample("veg", x, y) ** 1.5)
+    keep &= rounded(x, y, MOUND_C, (238.0, 203.0), 80.0) > 0              # not on the mound, its road or fence
+    keep &= ~((np.abs(x) < 34) & (y < 0))                                 # not on the crawlerway
+    keep &= rng.uniform(0, 1, x.size) < (0.05 + sample("veg", x, y) ** 1.3)
     x, y = x[keep][:count], y[keep][:count]
     n = x.size
-    bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
-    bm.verts.ensure_lookup_table()
-    base = np.array([v.co[:] for v in bm.verts])
-    tri = np.array([[v.index for v in f.verts] for f in bm.faces])
-    bm.free()
-    h = rng.uniform(0.8, 3.2, n) ** 2 * (0.5 + 0.7 * sample("veg", x, y))       # many low bushes, a few trees
-    w = h * rng.uniform(0.9, 2.2, n)
-    lump = 1.0 + 0.42 * rng.standard_normal((n, len(base), 1)).clip(-1, 1)     # ragged, not round
-    v = base[None] * lump * np.stack([w, w, h * 0.6], axis=1)[:, None, :] / 1.0
-    v[..., 0] += x[:, None]; v[..., 1] += y[:, None]; v[..., 2] += (h * 0.45 - 0.6)[:, None]
-    f = (tri[None] + (np.arange(n) * len(base))[:, None, None]).reshape(-1, 3)
-    me = bpy.data.meshes.new("Trees")
-    me.vertices.add(n * len(base)); me.vertices.foreach_set("co", v.reshape(-1))
-    me.loops.add(len(f) * 3); me.loops.foreach_set("vertex_index", f.reshape(-1))
-    me.polygons.add(len(f))
-    me.polygons.foreach_set("loop_start", np.arange(len(f)) * 3)
-    me.polygons.foreach_set("loop_total", np.full(len(f), 3))
-    me.polygons.foreach_set("use_smooth", np.ones(len(f), bool))
+    fronds = 10
+    size = rng.uniform(0.6, 1.5, n) ** 2 * (0.6 + 0.6 * sample("veg", x, y))     # mostly knee to head high
+    size *= np.where(rng.uniform(0, 1, n) < 0.05, rng.uniform(2.0, 3.5, n), 1.0)  # a few small trees
+    ang = rng.uniform(0, math.tau, (n, fronds))
+    tilt = np.radians(rng.uniform(10.0, 75.0, (n, fronds)))
+    length = size[:, None] * rng.uniform(0.6, 1.15, (n, fronds))
+    out = np.stack([np.sin(tilt) * np.cos(ang), np.sin(tilt) * np.sin(ang), np.cos(tilt)], axis=2)
+    side = np.stack([-np.sin(ang), np.cos(ang), np.zeros_like(ang)], axis=2)
+    base = np.stack([x, y, ground_height(x, y) - 0.6], axis=1)[:, None, :]
+    half = (length * rng.uniform(0.07, 0.14, (n, fronds)))[..., None] * side
+    foot = base + out * (length * 0.08)[..., None]
+    v = np.stack([foot + half, foot - half, base + out * length[..., None]], axis=2)   # (plants, fronds, 3 corners, xyz)
+    nt_ = n * fronds
+    me = bpy.data.meshes.new("Scrub")
+    me.vertices.add(nt_ * 3); me.vertices.foreach_set("co", v.reshape(-1))
+    me.loops.add(nt_ * 3); me.loops.foreach_set("vertex_index", np.arange(nt_ * 3))
+    me.polygons.add(nt_)
+    me.polygons.foreach_set("loop_start", np.arange(nt_) * 3)
+    me.polygons.foreach_set("loop_total", np.full(nt_, 3))
     me.update(calc_edges=True)
-    o = bpy.data.objects.new("Trees", me); bpy.context.scene.collection.objects.link(o)
-    m, nt, out = S.node_mat("Scrub")
+    o = bpy.data.objects.new("Scrub", me); bpy.context.scene.collection.objects.link(o)
+    m, nt, out_ = S.node_mat("Scrub")
     b = nt.nodes.new("ShaderNodeBsdfPrincipled")
     geo = nt.nodes.new("ShaderNodeNewGeometry")
     nt.links.new(S.ramp(nt, geo.outputs["Random Per Island"],
-                        [(0.0, (0.006, 0.014, 0.006)), (0.6, (0.013, 0.022, 0.009)), (1.0, (0.026, 0.028, 0.012))]),
-                 b.inputs["Base Color"])
-    b.inputs["Roughness"].default_value = 0.9
-    nt.links.new(hazed(S, nt, b.outputs[0]), out.inputs[0])
+                        [(0.0, (0.012, 0.028, 0.010)), (0.45, (0.030, 0.050, 0.016)), (0.8, (0.075, 0.080, 0.028)),
+                         (0.93, (0.20, 0.16, 0.08))]), b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = 0.8
+    nt.links.new(hazed(S, nt, b.outputs[0]), out_.inputs[0])
     me.materials.append(m)
-    print(f"ENV {n} trees")
+    print(f"ENV {n} plants")
     return o
+
+
+def remote_cameras(S):
+    """Remote cameras round the pad, as photographers leave them: small boxes on tripods and a few
+    low protective housings. The one named RemoteCamTip is hinged at its feet, so it can be blown over."""
+    body = mat_far(S, "CameraBody", (0.03, 0.03, 0.035), 0.5)
+    made = None
+    for i, (x, y, tip) in enumerate(((-34.0, -63.0, True), (-58.0, -52.0, False), (-12.0, -70.0, False), (22.0, -66.0, False),
+                                      (-76.0, -24.0, False), (48.0, -58.0, False), (-66.0, 18.0, False), (-92.0, -60.0, False))):
+        k = S.Kit()
+        for a in (90.0, 210.0, 330.0):
+            k.beam((0.45 * math.cos(math.radians(a)), 0.45 * math.sin(math.radians(a)), 0.0), (0.0, 0.0, 1.35), 0.04)
+        k.box((-0.13, -0.2, 1.35), (0.13, 0.2, 1.6))
+        k.box((-0.06, -0.38, 1.41), (0.06, -0.2, 1.54))                       # lens, pointing at the pad
+        o = k.finish("RemoteCamTip" if tip else f"RemoteCam{i}", body)
+        o.location = (x, y, float(ground_height(x, y)) + 0.05)
+        o.rotation_euler = (0, 0, math.atan2(-y, -x) + math.pi / 2)
+        made = o if tip else made
+    k = S.Kit()
+    for (x, y) in ((-44.0, -40.0), (30.0, -44.0), (-70.0, -70.0)):            # low housings
+        k.box((x - 0.4, y - 0.35, 0.05), (x + 0.4, y + 0.35, 0.7))
+    k.finish("CameraHousings", body)
+    return made
 
 
 def buildings(S, cam_xy, bearing):
@@ -161,7 +216,8 @@ def buildings(S, cam_xy, bearing):
         a = math.radians(bearing + off)
         return cam_xy[0] + dist * math.cos(a), cam_xy[1] + dist * math.sin(a)
 
-    wall = mat_far(S, "FarWall", (0.42, 0.42, 0.42)); dark = mat_far(S, "FarDark", (0.12, 0.12, 0.13))
+    # walls kept dark: pale boxes far off on dark ground read as panels floating in the air
+    wall = mat_far(S, "FarWall", (0.17, 0.17, 0.17)); dark = mat_far(S, "FarDark", (0.08, 0.08, 0.085))
     white = mat_far(S, "FarWhite", (0.5, 0.5, 0.5), 0.5)
     lamp, lt, lo = S.node_mat("FarLamp")
     em = lt.nodes.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (1.0, 0.85, 0.6, 1)
@@ -175,7 +231,7 @@ def buildings(S, cam_xy, bearing):
         x, y = at(off, dist)
         if sample("water", x, y) > 0.3:
             continue
-        K["wall"].box((x - w / 2, y - d / 2, -0.6), (x + w / 2, y + d / 2, h))
+        K["wall"].box((x - w / 2, y - d / 2, GROUND_Z - 0.6), (x + w / 2, y + d / 2, h))
         K["dark"].box((x - w / 2 - 0.5, y - d / 2 - 0.5, h), (x + w / 2 + 0.5, y + d / 2 + 0.5, h + 0.8))
         for zz in np.arange(3.0, h - 2.0, 4.5):                               # rows of lit windows
             for k in range(int(w / 6)):
@@ -186,25 +242,134 @@ def buildings(S, cam_xy, bearing):
                                   (x - w / 2, y - d / 2 + 3.6 + k * 3 % max(1, int(d - 4)), zz + 1.3))
     for off, dist, r in ((-8.6, 660, 7.5), (9.0, 720, 6.5)):                   # propellant spheres
         x, y = at(off, dist)
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=r, location=(x, y, r + 5.0))
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=r, location=(x, y, r + 5.0 + GROUND_Z))
         s = bpy.context.object; s.name = "PropellantSphere"; s.data.materials.append(white)
         for p in s.data.polygons:
             p.use_smooth = True
         for k in range(6):
             a = math.tau * k / 6
-            K["wall"].beam((x + r * 0.8 * math.cos(a), y + r * 0.8 * math.sin(a), -0.6),
-                           (x + r * 0.7 * math.cos(a), y + r * 0.7 * math.sin(a), r + 3.0), 0.7)
+            K["wall"].beam((x + r * 0.8 * math.cos(a), y + r * 0.8 * math.sin(a), GROUND_Z - 0.6),
+                           (x + r * 0.7 * math.cos(a), y + r * 0.7 * math.sin(a), r + 3.0 + GROUND_Z), 0.7)
     x, y = at(5.5, 1320)                                                       # water tower
-    K["white"].beam((x, y, -0.6), (x, y, 42.0), 4.5)
+    K["white"].beam((x, y, GROUND_Z - 0.6), (x, y, 42.0), 4.5)
     K["white"].beam((x, y, 42.0), (x, y, 52.0), 15.0)
     for key, mat in (("wall", wall), ("dark", dark), ("lamp", lamp), ("white", white)):
         K[key].finish("Far_" + key, mat)
 
 
+def flat(name, pts, z, mat):
+    """A flat shape from a list of outline points."""
+    bm = bmesh.new()
+    bm.faces.new([bm.verts.new((x, y, z)) for x, y in pts])
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
+    me.materials.append(mat)
+    return o
+
+
+def strip(name, left, right, mat, lift=0.07):
+    """A ribbon lying on the ground between two lines of points (roads, tracks)."""
+    bm = bmesh.new()
+    rows = [(bm.verts.new((lx, ly, float(ground_height(lx, ly)) + lift)), bm.verts.new((rx, ry, float(ground_height(rx, ry)) + lift)))
+            for (lx, ly), (rx, ry) in zip(left, right)]
+    for (a0, b0), (a1, b1) in zip(rows[:-1], rows[1:]):
+        bm.faces.new((a0, b0, b1, a1))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    for p_ in me.polygons:
+        p_.use_smooth = True
+    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
+    me.materials.append(mat)
+    return o
+
+
+def build_mound(S, ground):
+    """The pad's surroundings, as at a real launch site: the launcher stands on a modest concrete
+    hardstand on top of a low grassy mound; the exhaust leaves along concrete aprons at the two
+    trench ends; the crawlerway's two light gravel tracks climb a ramp from the south; a road and
+    a fence run round the foot of the mound, and a water tower stands beyond it."""
+    # the mound itself: a grid of ground, flat on top and sloping down to the land
+    xs = np.arange(-560.0, 561.0, 4.0); ys = np.arange(-640.0, 521.0, 4.0)
+    X, Y = np.meshgrid(xs, ys)
+    Z = ground_height(X, Y)
+    nx, ny = len(xs), len(ys)
+    me = bpy.data.meshes.new("Mound")
+    me.vertices.add(nx * ny)
+    me.vertices.foreach_set("co", np.stack([X, Y, Z], axis=2).reshape(-1))
+    i = (np.arange(ny - 1)[:, None] * nx + np.arange(nx - 1)[None, :]).reshape(-1)
+    quads = np.stack([i, i + 1, i + nx + 1, i + nx], axis=1)
+    me.loops.add(quads.size); me.loops.foreach_set("vertex_index", quads.reshape(-1))
+    me.polygons.add(len(quads))
+    me.polygons.foreach_set("loop_start", np.arange(len(quads)) * 4)
+    me.polygons.foreach_set("loop_total", np.full(len(quads), 4))
+    me.polygons.foreach_set("use_smooth", np.ones(len(quads), bool))
+    me.update(calc_edges=True)
+    o = bpy.data.objects.new("Mound", me); bpy.context.scene.collection.objects.link(o)
+    me.materials.append(ground)
+    # the hardstand: weathered concrete in big slabs, just round the launcher and tower
+    conc = S.mat_concrete("PadConcrete", (0.50, 0.49, 0.46), 0.08, slabs=12.0)
+    flat("Hardstand", outline((0.0, 8.0), (58.0, 58.0), 14.0), 0.04, conc)
+    # concrete aprons where the exhaust leaves the flame trench, with low walls for the first stretch
+    scorched = S.mat_concrete("TrenchConcrete", (0.20, 0.19, 0.18), 0.15)
+    K = S.Kit()
+    for sx in (-1, 1):
+        K.box((min(sx * 20.5, sx * 112.0), -11.0, -0.6), (max(sx * 20.5, sx * 112.0), 11.0, 0.07))
+        for sy in (-1, 1):
+            K.box((min(sx * 20.5, sx * 62.0), sy * 11.0 - 0.4, 0.0), (max(sx * 20.5, sx * 62.0), sy * 11.0 + 0.4, 1.7))
+    K.finish("TrenchAprons", scorched)
+    # the crawlerway: two light grey gravel tracks with grass between, up the ramp from the south
+    gravel = S.mat_concrete("Crawlerway", (0.55, 0.53, 0.48), 1.5)
+    ys_ = np.arange(-640.0, -29.0, 8.0)
+    for cx in (-9.5, 9.5):
+        strip("CrawlerTrack", [(cx - 3.6, y) for y in ys_], [(cx + 3.6, y) for y in ys_], gravel)
+    # a road round the foot of the mound, and a fence outside it
+    asphalt = mat_far(S, "Road", (0.07, 0.07, 0.075), 0.7)
+    inner = outline(MOUND_C, (212.0, 177.0), 70.0); outer = outline(MOUND_C, (220.0, 185.0), 78.0)
+    strip("PerimeterRoad", inner + inner[:1], outer + outer[:1], asphalt)
+    fence = mat_far(S, "Fence", (0.45, 0.45, 0.45), 0.5)
+    F = S.Kit()
+    line = outline(MOUND_C, (232.0, 197.0), 90.0, per_corner=22)
+    posts = []
+    for (xa, ya), (xb, yb) in zip(line, line[1:] + line[:1]):
+        n = max(1, int(math.hypot(xb - xa, yb - ya) / 8.0))
+        for k in range(n):
+            x, y = xa + (xb - xa) * k / n, ya + (yb - ya) * k / n
+            if abs(x) < 26 and y < 0:
+                posts.append(None); continue                  # the gate where the crawlerway comes through
+            posts.append((x, y, float(ground_height(x, y))))
+    for pa, pb in zip(posts, posts[1:] + posts[:1]):
+        if pa is None:
+            continue
+        F.beam(pa, (pa[0], pa[1], pa[2] + 2.5), 0.09)
+        if pb is not None:
+            for h in (1.2, 2.4):
+                F.beam((pa[0], pa[1], pa[2] + h), (pb[0], pb[1], pb[2] + h), 0.05)
+    F.finish("Fence", fence)
+    # the water tower for the deluge: a round tank on a round column, with struts
+    wx, wy = 150.0, 190.0
+    gz = float(ground_height(wx, wy))
+    tower = mat_far(S, "WaterTower", (0.6, 0.6, 0.6), 0.5)
+    for name, radius, z0, z1 in (("WaterColumn", 2.6, gz, 52.0), ("WaterTank", 9.0, 52.0, 66.0)):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=40, radius=radius, depth=z1 - z0, location=(wx, wy, (z0 + z1) / 2))
+        o = bpy.context.object; o.name = name; o.data.materials.append(tower)
+        for p_ in o.data.polygons:
+            p_.use_smooth = len(p_.vertices) == 4
+    bpy.ops.mesh.primitive_cone_add(vertices=40, radius1=9.0, radius2=0.5, depth=3.0, location=(wx, wy, 67.5))
+    bpy.context.object.name = "WaterRoof"; bpy.context.object.data.materials.append(tower)
+    W = S.Kit()
+    for k in range(6):
+        a = math.tau * k / 6
+        W.beam((wx + 13 * math.cos(a), wy + 13 * math.sin(a), gz), (wx + 7 * math.cos(a), wy + 7 * math.sin(a), 53.0), 0.8)
+    W.finish("WaterStruts", tower)
+
+
 def build(S):
     img = terrain()
-    bpy.ops.mesh.primitive_plane_add(size=400000, location=(0, 0, -0.6))
-    g = bpy.context.object; g.name = "Ground"; g.data.materials.append(mat_ground(S, img))
+    ground = mat_ground(S, img)
+    bpy.ops.mesh.primitive_plane_add(size=400000, location=(0, 0, GROUND_Z - 0.05))
+    g = bpy.context.object; g.name = "Ground"; g.data.materials.append(ground)
+    build_mound(S, ground)
+    remote_cameras(S)
     trees(S)
     cam = S.CAM_LOC; aim = S.CAM_AIM
     buildings(S, (cam[0], cam[1]), math.degrees(math.atan2(aim[1] - cam[1], aim[0] - cam[0])))
