@@ -55,6 +55,12 @@ def card_in_use():
     return None
 
 
+def release_card():
+    """Lets go of the copy of the scene that is kept on the graphics card between frames (about
+    2.4 GB of its memory), so the card is free for the other project while nothing renders here."""
+    bpy.context.scene.render.use_persistent_data = False
+
+
 def _refuse(note):
     reason = card_in_use()
     if reason:
@@ -162,6 +168,7 @@ def clip(folder, first, last, percent=100, force=False):
         for handlers in (bpy.app.handlers.render_complete, bpy.app.handlers.render_cancel):
             if restore in handlers:
                 handlers.remove(restore)
+        bpy.app.timers.register(release_card, first_interval=3.0)
 
     sc.frame_start, sc.frame_end = first, last
     sc.render.filepath = os.path.join(folder, "f_")
