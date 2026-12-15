@@ -203,3 +203,23 @@ shot); the person hasn't approved it. Backlog of ~10 ready pixel videos to post 
 profile rework planned (display name/bio/picture: a realistic render of the pixel engineer). Next realistic ideas:
 jet vs cargo plane (run the debate first), wormhole POV, black hole, galaxy fly-over, car edit.
 Pending check-ins the person may expect: Insights for entanglement and race car.
+
+### Small details from 15 Dec (easy to lose)
+- The person approves PC-chat permission prompts from their phone (Claude app, Code tab); "always allow" for
+  High Command's messages is on in the rocket chat. Local chats can't message back: read them with list_events /
+  get_session and pull `<project>/previews/*.jpg` (they push previews + a two-line status in the commit message
+  automatically, no need to ask). A local chat's Read of an image also shows that image to the person in its chat.
+- Check-ins happen only when the person messages or asks for a reminder (they declined a regular timer).
+  They like "send fixes you think are needed without asking", then a short note of what was sent.
+- Their eye catches: clipping (boots through the skirt lip), flat/plain areas (heat shield, platform, far land,
+  the crawler strip), "brown ceiling" overhead. Iterations on a tiny detail: cap at ~2 rounds, then decide.
+- Rocket chat model: switched to Opus 5.5 (Fable only for very hard parts). Usage limit is the person's tightest
+  constraint (5-hour windows); suggest Opus for routine chats. Car chat is still on Fable (suggested Opus).
+- GPU is shared: one render at a time; the rocket's card check counts any other Blender (car's window must be
+  closed for rocket renders). Spotify/browsing on the PC is fine during renders.
+- Tag on the SLS edit stays 1 s (rocket chat kept the original rule); fine.
+- Paths on the PC exist only in the local chats' memory/hand-overs, never in the repo.
+- Debate idea for the jet video (on hold), XO for questions, profile rework planned (realistic render of the pixel
+  engineer as the new picture; display name/bio drafts were offered: "Pixel Engineer | Machines & Space").
+- Commercial use: account is not earning; prefer licences that allow commercial use anyway. Car edits may keep
+  real badges while not earning.
