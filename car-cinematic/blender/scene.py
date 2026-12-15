@@ -1,0 +1,74 @@
+"""The build steps of the scene, in order. build.py runs one step per redraw of the window."""
+import bpy
+
+import car
+import interior
+import live
+import stage
+import warehouse
+
+
+def look_at_car():
+    """Solid viewport (cheap for the graphics card) that shows the textures, framed on the car."""
+    ov = live.view3d_override()
+    if not ov:
+        return
+    space = ov["area"].spaces.active
+    space.shading.type = "SOLID"
+    space.shading.light = "STUDIO"
+    space.shading.color_type = "TEXTURE"
+    space.clip_start = 0.01
+    live.view()
+
+
+def step_import(o, state, say):
+    say("importing the car ...")
+    state["car"] = car.import_car(o["models"])
+    for ob in bpy.data.objects:
+        ob.select_set(False)
+    look_at_car()
+
+
+def step_debrand(o, state, say):
+    """Off unless --nobrand is given: the car keeps its badges and logos."""
+    if not o.get("nobrand"):
+        return
+    say("removing badges, logos and names ...")
+    for line in car.debrand(state["car"]):
+        print("   ", line, flush=True)
+
+
+def step_lettering(o, state, say):
+    say("rebuilding the interior lettering as sharp text ...")
+    for part, made, missed in interior.rebuild(state["car"]):
+        print("    %s: %d labels, %d spots not found %s" % (part, made, len(missed), missed[:6]), flush=True)
+
+
+def step_warehouse(o, state, say):
+    say("importing the warehouse ...")
+    state["warehouse"] = warehouse.import_warehouse(o["models"])
+    for ob in bpy.data.objects:
+        ob.select_set(False)
+    print("    removed wall paintings:", state["warehouse"]["removed"], flush=True)
+
+
+def step_stage(o, state, say):
+    say("parking the car, wet floor, moonlight, haze ...")
+    hidden = stage.park_car(state["car"], state["warehouse"])
+    print("    put away:", hidden, flush=True)
+    stage.fix_warehouse_materials(state["warehouse"])
+    stage.shine_car(state["car"])
+    state["lights"] = {"moon": stage.moonlight(), "north": stage.north_glow(),
+                       "lamp": stage.ceiling_lamp(state["warehouse"]),
+                       "head": stage.headlights(state["car"])}
+    state["haze"] = stage.haze()
+    state["dust"] = stage.dust()
+    state["camera"] = stage.camera_still()
+    stage.render_settings()
+    ov = live.view3d_override()
+    if ov:
+        ov["area"].spaces.active.clip_end = 300.0
+        ov["area"].spaces.active.region_3d.view_perspective = "CAMERA"
+
+
+STEPS = [step_import, step_debrand, step_lettering, step_warehouse, step_stage]

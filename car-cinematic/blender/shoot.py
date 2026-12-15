@@ -1,0 +1,47 @@
+"""Renders a still with Blender's render window open, so the picture can be watched while it builds.
+
+Never started by the build itself: the graphics card is shared, so a render is only ever
+started on purpose (from the control folder, see live.py).
+"""
+import os
+import time
+
+import bpy
+
+import live
+
+_RUN = {}
+
+
+def _finish(tag):
+    def handler(*_args):
+        if "t0" not in _RUN:
+            return
+        seconds = time.time() - _RUN.pop("t0")
+        with open(_RUN["note"], "w", encoding="utf-8") as f:
+            f.write("%s %.1f s\n" % (tag, seconds))
+        print("RENDER %s after %.1f s -> %s" % (tag, seconds, _RUN["path"]), flush=True)
+    return handler
+
+
+_DONE, _STOPPED = _finish("done"), _finish("stopped")
+
+
+def still(path, percent=100, samples=None):
+    """Starts the render and returns at once. When it ends, <path>.txt says how long it took."""
+    sc = bpy.context.scene
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    note = os.path.splitext(path)[0] + ".txt"
+    if os.path.exists(note):
+        os.remove(note)
+    sc.render.filepath = path
+    sc.render.resolution_percentage = percent
+    if samples:
+        sc.cycles.samples = samples
+    for handlers, fn in ((bpy.app.handlers.render_complete, _DONE), (bpy.app.handlers.render_cancel, _STOPPED)):
+        if fn not in handlers:
+            handlers.append(fn)
+    _RUN.update(t0=time.time(), note=note, path=path)
+    with bpy.context.temp_override(**live.view3d_override()):
+        bpy.ops.render.render("INVOKE_DEFAULT", write_still=True)
+    print("RENDER started", path, flush=True)
