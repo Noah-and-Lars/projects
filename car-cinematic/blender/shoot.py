@@ -27,8 +27,10 @@ def _finish(tag):
 _DONE, _STOPPED = _finish("done"), _finish("stopped")
 
 
-def still(path, percent=100, samples=None):
-    """Starts the render and returns at once. When it ends, <path>.txt says how long it took."""
+def still(path, percent=100, samples=None, noise=None):
+    """Starts the render and returns at once. When it ends, <path>.txt says how long it took.
+    percent = size of the picture, samples = most light samples per pixel, noise = how clean a
+    pixel must be before the renderer stops working on it (smaller = cleaner and slower)."""
     sc = bpy.context.scene
     os.makedirs(os.path.dirname(path), exist_ok=True)
     note = os.path.splitext(path)[0] + ".txt"
@@ -38,6 +40,8 @@ def still(path, percent=100, samples=None):
     sc.render.resolution_percentage = percent
     if samples:
         sc.cycles.samples = samples
+    if noise:
+        sc.cycles.adaptive_threshold = noise
     for handlers, fn in ((bpy.app.handlers.render_complete, _DONE), (bpy.app.handlers.render_cancel, _STOPPED)):
         if fn not in handlers:
             handlers.append(fn)

@@ -19,30 +19,44 @@ CAR_HEADING = 90.0            # degrees: the nose points along +X, towards the d
 
 MOON_ELEVATION = 37.0         # degrees above the horizon
 MOON_AZIMUTH = 20.0           # its light travels north, turned this far towards the doors
-MOON_STRENGTH = 6.0
+MOON_STRENGTH = 60.0
 MOON_COLOR = (0.55, 0.72, 1.0)
 SKY_COLOR = (0.010, 0.016, 0.030)
 SKY_STRENGTH = 0.35
 
-HAZE_DENSITY = 0.018          # per metre; higher = thicker air, brighter beams, less depth
-HAZE_ANISOTROPY = 0.6
+HAZE_DENSITY = 0.014          # per metre; higher = thicker air, brighter beams, less depth
+HAZE_ANISOTROPY = 0.75
+HAZE_NEAR_CAR = 0.40          # share of the haze left right around the car, so it stays crisp
+HAZE_CLEAR_ZONE = (2.2, 2.0, 1.5)   # half-sizes of that clearer bubble: along, across, up
 
-HEADLIGHT_POWER = 900.0       # watts per lamp
+HEADLIGHT_POWER = 7000.0      # watts per lamp
 HEADLIGHT_COLOR = (0.82, 0.90, 1.0)
-HEADLIGHT_GLOW = 60.0         # brightness of the lamp glass itself
+HEADLIGHT_CONE = 16.0         # degrees: narrow, so each lamp throws a clear beam
+HEADLIGHT_GLOW = 45.0         # brightness of the lamp glass itself
+TAILLIGHT_GLOW = 6.0
 
 LAMP_ON = "Circle.002"        # the ceiling lamp that still works (name starts with this)
 LAMP_POWER = 140.0
 LAMP_COLOR = (1.0, 0.62, 0.30)
 
-NORTH_GLOW_POWER = 500.0      # faint city glow behind the high north windows
+NORTH_GLOW_POWER = 2200.0     # faint city glow behind the high north windows
+
+PAINT_COLOR = (0.50, 0.52, 0.56)    # cool silver
 
 PUDDLE_SCALE = 0.42           # size of the random puddles (smaller number = bigger puddles)
 PUDDLE_AMOUNT = 0.47          # 0.4 = floor mostly wet, 0.6 = only a few puddles
 BIG_PUDDLE = (12.6, 5.4, 2.6, 1.7)   # x, y, half-length, half-width: in front of the car
 
-DUST_COUNT = 9000
+DUST_COUNT = 32000
+DUST_SIZE = 0.0021            # typical radius of a speck in metres (far larger than real dust, to show up)
 DUST_BOX = ((4.0, 0.3, 0.05), (16.0, 9.0, 4.8))
+
+GLASS_CLEAR = 0.07            # share of light that goes straight through the dirty panes
+GLASS_HOLES = 0.60            # 0.5 = half of the glass is broken out, 0.7 = only a few holes (the holes make the beams)
+GLASS_HOLE_SIZE = 1.1         # smaller number = bigger holes
+GLASS_GLOW = 0.10             # share of the rest that the panes scatter as a soft glow
+
+EXPOSURE = 0.5                # overall brightness of the picture, in stops
 
 CAMERA_STILL = {"location": (15.7, 7.3, 0.50), "aim": (9.9, 4.5, 1.30), "lens": 35.0, "fstop": 2.8,
                 "focus": (11.4, 4.6, 0.6)}
@@ -92,18 +106,44 @@ def fix_warehouse_materials(warehouse):
 
 
 def frosted_glass(mat, bsdf):
-    """Dirty panes: they let moonlight through as a soft glow (the holes let whole beams in)."""
+    """Dirty, broken panes: where glass is missing the moonlight comes through untouched and
+    shows as separate beams in the haze; what is left of the glass only glows faintly."""
     nt = mat.node_tree
     out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
-    trans = nt.nodes.new("ShaderNodeBsdfTranslucent")
     tex = bsdf.inputs["Base Color"].links[0].from_socket if bsdf.inputs["Base Color"].is_linked else None
+    glow = nt.nodes.new("ShaderNodeBsdfTranslucent")
+    clear = nt.nodes.new("ShaderNodeBsdfTransparent")
     if tex:
-        nt.links.new(tex, trans.inputs["Color"])
-    mix = nt.nodes.new("ShaderNodeMixShader")
-    mix.inputs[0].default_value = 0.55
-    nt.links.new(bsdf.outputs[0], mix.inputs[1])
-    nt.links.new(trans.outputs[0], mix.inputs[2])
-    nt.links.new(mix.outputs[0], out.inputs["Surface"])
+        nt.links.new(tex, glow.inputs["Color"])
+        nt.links.new(tex, clear.inputs["Color"])
+    mix1 = nt.nodes.new("ShaderNodeMixShader")
+    mix1.inputs[0].default_value = GLASS_GLOW
+    nt.links.new(bsdf.outputs[0], mix1.inputs[1])
+    nt.links.new(glow.outputs[0], mix1.inputs[2])
+    # broken-out pieces: irregular holes where the light comes through untouched
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = GLASS_HOLE_SIZE
+    noise.inputs["Detail"].default_value = 2.5
+    noise.inputs["Distortion"].default_value = 1.2
+    nt.links.new(geo.outputs["Position"], noise.inputs["Vector"])
+    holes = nt.nodes.new("ShaderNodeMapRange")
+    holes.inputs["From Min"].default_value = GLASS_HOLES
+    holes.inputs["From Max"].default_value = GLASS_HOLES + 0.004
+    holes.inputs["To Min"].default_value = GLASS_CLEAR
+    holes.inputs["To Max"].default_value = 1.0
+    nt.links.new(noise.outputs[0], holes.inputs["Value"])
+    hole_colour = nt.nodes.new("ShaderNodeMix"); hole_colour.data_type = "RGBA"
+    hole_colour.inputs[7].default_value = (1.0, 1.0, 1.0, 1.0)
+    nt.links.new(holes.outputs["Result"], hole_colour.inputs[0])
+    if tex:
+        nt.links.new(tex, hole_colour.inputs[6])
+    nt.links.new(hole_colour.outputs[2], clear.inputs["Color"])
+    mix2 = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(holes.outputs["Result"], mix2.inputs[0])
+    nt.links.new(mix1.outputs[0], mix2.inputs[1])
+    nt.links.new(clear.outputs[0], mix2.inputs[2])
+    nt.links.new(mix2.outputs[0], out.inputs["Surface"])
 
 
 def wet_floor(mat, bsdf):
@@ -169,17 +209,61 @@ def wet_floor(mat, bsdf):
 
 
 def shine_car(car_parts):
-    """A clean, freshly polished car: clear coat on the paint, headlights switched on."""
+    """A clean, freshly polished car: metallic paint under a mirror-smooth clear coat, so the
+    windows and lamps of the hall show in the bodywork; all lamps switched on."""
+    done = set()
     for o in car_parts["body"].values():
         for m in o.data.materials:
             b = _principled(m)
-            if not b:
+            if not b or m.name in done:
                 continue
+            done.add(m.name)
             if "Paint" in m.name:
+                b.inputs["Base Color"].default_value = PAINT_COLOR + (1.0,)
+                b.inputs["Metallic"].default_value = 0.9
+                b.inputs["Roughness"].default_value = 0.24
                 b.inputs["Coat Weight"].default_value = 1.0
-                b.inputs["Coat Roughness"].default_value = 0.03
+                b.inputs["Coat Roughness"].default_value = 0.012
+                b.inputs["Coat IOR"].default_value = 1.6
             if "LightEmissive" in m.name:
-                b.inputs["Emission Strength"].default_value = HEADLIGHT_GLOW
+                lamps_on(m, b, car_parts["root"])
+
+
+def lamps_on(mat, bsdf, root):
+    """The model's glowing lamp parts are a see-through layer that only adds light. As imported
+    that layer is invisible, so it is rebuilt here: clear, plus the lamp picture as light.
+    Everything at the front shines white and bright, the rear lamps keep their red and are dimmer."""
+    nt = mat.node_tree
+    N, L = nt.nodes.new, nt.links.new
+    out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+    if not bsdf.inputs["Emission Color"].is_linked:
+        return
+    tex = bsdf.inputs["Emission Color"].links[0].from_socket
+    where = N("ShaderNodeTexCoord")
+    where.object = root                        # the car's own coordinates: the nose is at -Y
+    split = N("ShaderNodeSeparateXYZ")
+    L(where.outputs["Object"], split.inputs[0])
+    front = N("ShaderNodeMath"); front.operation = "LESS_THAN"
+    front.inputs[1].default_value = 0.0
+    L(split.outputs["Y"], front.inputs[0])
+    grey = N("ShaderNodeRGBToBW")
+    L(tex, grey.inputs[0])
+    white = N("ShaderNodeMix"); white.data_type = "RGBA"; white.blend_type = "MULTIPLY"
+    white.inputs[0].default_value = 1.0
+    white.inputs[7].default_value = HEADLIGHT_COLOR + (1.0,)
+    L(grey.outputs[0], white.inputs[6])
+    colour = N("ShaderNodeMix"); colour.data_type = "RGBA"
+    L(front.outputs[0], colour.inputs[0]); L(tex, colour.inputs[6]); L(white.outputs[2], colour.inputs[7])
+    power = N("ShaderNodeMapRange")
+    power.inputs["To Min"].default_value = TAILLIGHT_GLOW
+    power.inputs["To Max"].default_value = HEADLIGHT_GLOW * 2.0     # x2: the grey picture is darker than the coloured one
+    L(front.outputs[0], power.inputs["Value"])
+    emit = N("ShaderNodeEmission")
+    L(colour.outputs[2], emit.inputs["Color"]); L(power.outputs["Result"], emit.inputs["Strength"])
+    clear = N("ShaderNodeBsdfTransparent")
+    add = N("ShaderNodeAddShader")
+    L(clear.outputs[0], add.inputs[0]); L(emit.outputs[0], add.inputs[1])
+    L(add.outputs[0], out.inputs["Surface"])
 
 
 def moonlight():
@@ -188,7 +272,7 @@ def moonlight():
     sun = bpy.data.lights.new("Moon", "SUN")
     sun.energy = MOON_STRENGTH
     sun.color = MOON_COLOR
-    sun.angle = math.radians(1.2)
+    sun.angle = math.radians(0.6)       # a small disc in the sky: sharp-edged beams
     ob = bpy.data.objects.new("Moon", sun)
     ob.location = (8.0, -8.0, 9.0)
     ob.rotation_euler = (-travel).to_track_quat("Z", "Y").to_euler()
@@ -252,13 +336,13 @@ def headlights(car_parts):
         light = bpy.data.lights.new("Headlight_" + side, "SPOT")
         light.energy = HEADLIGHT_POWER
         light.color = HEADLIGHT_COLOR
-        light.spot_size = math.radians(70.0)
-        light.spot_blend = 0.6
+        light.spot_size = math.radians(HEADLIGHT_CONE)
+        light.spot_blend = 0.2
         light.shadow_soft_size = 0.04
         ob = bpy.data.objects.new("Headlight_" + side, light)
         ob.parent = root
         ob.location = (x, -2.13, 0.50)                      # car's own coordinates: nose is -Y
-        ob.rotation_euler = (math.radians(-87.0), 0.0, 0.0)  # looks forward, dipped 3 degrees
+        ob.rotation_euler = (math.radians(-86.0), 0.0, 0.0)  # looks forward, dipped 4 degrees
         bpy.context.scene.collection.objects.link(ob)
         lamps.append(ob)
     return lamps
@@ -279,12 +363,34 @@ def haze():
     mat.use_nodes = True
     nt = mat.node_tree
     nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputMaterial")
-    vol = nt.nodes.new("ShaderNodeVolumeScatter")
-    vol.inputs["Density"].default_value = HAZE_DENSITY
+    N, L = nt.nodes.new, nt.links.new
+    out = N("ShaderNodeOutputMaterial")
+    vol = N("ShaderNodeVolumeScatter")
     vol.inputs["Anisotropy"].default_value = HAZE_ANISOTROPY
     vol.inputs["Color"].default_value = (0.92, 0.95, 1.0, 1.0)
-    nt.links.new(vol.outputs[0], out.inputs["Volume"])
+    # thinner in a soft bubble around the car, full strength everywhere else
+    geo = N("ShaderNodeNewGeometry")
+    sub = N("ShaderNodeVectorMath"); sub.operation = "SUBTRACT"
+    sub.inputs[1].default_value = (CAR_SPOT[0], CAR_SPOT[1], 0.6)
+    L(geo.outputs["Position"], sub.inputs[0])
+    heading = math.radians(CAR_HEADING)
+    turn = N("ShaderNodeVectorRotate"); turn.rotation_type = "Z_AXIS"
+    turn.inputs["Angle"].default_value = -heading
+    L(sub.outputs[0], turn.inputs["Vector"])
+    across, along, up = HAZE_CLEAR_ZONE[1], HAZE_CLEAR_ZONE[0], HAZE_CLEAR_ZONE[2]
+    mul = N("ShaderNodeVectorMath"); mul.operation = "MULTIPLY"
+    mul.inputs[1].default_value = (1.0 / across, 1.0 / along, 1.0 / up)   # the car's own axes: X across, Y along
+    L(turn.outputs[0], mul.inputs[0])
+    dist = N("ShaderNodeVectorMath"); dist.operation = "LENGTH"
+    L(mul.outputs[0], dist.inputs[0])
+    fade = N("ShaderNodeMapRange"); fade.interpolation_type = "SMOOTHSTEP"
+    fade.inputs["From Min"].default_value = 0.8
+    fade.inputs["From Max"].default_value = 1.7
+    fade.inputs["To Min"].default_value = HAZE_DENSITY * HAZE_NEAR_CAR
+    fade.inputs["To Max"].default_value = HAZE_DENSITY
+    L(dist.outputs["Value"], fade.inputs["Value"])
+    L(fade.outputs["Result"], vol.inputs["Density"])
+    L(vol.outputs[0], out.inputs["Volume"])
     me.materials.append(mat)
     return box
 
@@ -296,7 +402,7 @@ def dust(seed=7):
     verts, faces = [], []
     for _ in range(DUST_COUNT):
         c = Vector((rnd.uniform(x0, x1), rnd.uniform(y0, y1), rnd.uniform(z0, z1)))
-        r = min(0.0012 * math.exp(rnd.gauss(0.0, 0.5)), 0.006)
+        r = min(DUST_SIZE * math.exp(rnd.gauss(0.0, 0.5)), DUST_SIZE * 4.0)
         i = len(verts)
         verts += [c + Vector(v) * r for v in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))]
         faces += [(i + a, i + b, i + c2) for a, b, c2 in
@@ -360,7 +466,7 @@ def render_settings(device="GPU"):
         if hasattr(sc.cycles, key):
             setattr(sc.cycles, key, value)
     sc.cycles.max_bounces = 8
-    sc.cycles.volume_bounces = 1
+    sc.cycles.volume_bounces = 0        # light is scattered once by the haze: crisp beams, no milky veil
     sc.cycles.transparent_max_bounces = 12
     sc.cycles.sample_clamp_indirect = 8.0
     sc.render.resolution_x, sc.render.resolution_y = 1080, 1920
@@ -371,4 +477,4 @@ def render_settings(device="GPU"):
         sc.view_settings.look = "AgX - Medium High Contrast"
     except TypeError:
         pass
-    sc.view_settings.exposure = 0.0
+    sc.view_settings.exposure = EXPOSURE

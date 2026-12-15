@@ -11,9 +11,14 @@ streaking -> rear lights fade into fog -> back to the warehouse (loop).
 
 ## Status
 
-Step 1, in progress: the car is imported and parked in the warehouse with moonlight through the
-broken windows, haze, dust, puddles, headlights and a camera for the first still. The interior
-lettering is rebuilt as sharp text. The first full-size still has not been rendered yet.
+Step 1 done: first full-size still of the car in the warehouse (1080x1920, 600 samples, about
+2 minutes on an RTX 3060 Ti with OptiX). Moonlight comes through broken-out window panes as
+separate beams, with haze, floating dust, puddles, a warm ceiling lamp and the headlights on.
+The interior lettering is rebuilt as sharp text. Waiting for feedback before the animation.
+
+The still was rendered with:
+
+    shoot.still("<render folder>/stills/step1_warehouse.png", percent=100, samples=600, noise=0.01)
 
 ## Credits (CC BY 4.0, both need this line wherever the video is shared)
 
