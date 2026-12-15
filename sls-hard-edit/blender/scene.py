@@ -16,8 +16,12 @@
         --device GPU     OptiX, else CUDA; CPU to force the processor
         --nosim          no simulated smoke (quick look at rocket, pad and light)
         --nofire         no engine jets or fire light either (to check models and paint)
+        --anim 1,110     animate the launch test over these frames (ignition, liftoff, arms, camera)
+        --frames DIR     with --anim: render every frame into DIR as f_0001.png ... (skips frames already there)
+        --adaptive 0.02  Cycles noise threshold: higher stops sampling clean areas sooner (faster, grainier)
+        --set a:1,b:2    set any other Cycles settings by name, e.g. volume_biased:True,volume_step_rate:3
         --blend FILE     save the built scene to open in Blender
-        --camloc x,y,z --camaim x,y,z --lens 64   another camera position, target and lens (mm)
+        --camloc x,y,z --camaim x,y,z --lens 56   another camera position, target and lens (mm)
 
 Units are metres, z is up, the rocket stands on the origin with its two boosters along x.
 Everything except the two downloaded models is made here in code. The models are never copied
@@ -42,12 +46,17 @@ HOLE_X, HOLE_Y = 11.6, 5.6  # half size of the exhaust hole in the deck
 TOWER_Y = 21.0            # tower centre, behind the rocket (+y)
 TOWER_W = 12.0
 TOWER_H = 106.0
-SUN_ROT = 300.0           # degrees; sky convention: direction to sun = (sin r, cos r)
+SUN_ROT = 250.0           # degrees; sky convention: direction to sun = (sin r, cos r)
 SUN_ELEV = 1.5
 FPS = 30
-HORIZON_GLOW = 0.9        # strength of the orange-red band along the horizon
-FIRE_GLOW = 11.0          # brightness of the simulated fire (per metre of flame looked through)
-SRB_START = 18            # simulation frame at which the boosters light (core engines light at 1)
+HORIZON_GLOW = 1.5        # strength of the orange-red band along the horizon
+FIRE_GLOW = 8.0           # brightness of the simulated fire (per metre of flame looked through)
+SRB_START = 18            # frame at which the boosters light (core engines light at 1)
+LIFTOFF = 20              # frame at which the rocket starts to rise
+LIFT_ACC = 5.5            # m/s2, about what the real rocket manages off the pad
+CAM_LOC, CAM_AIM, CAM_LENS = (-128.0, -222.0, 4.2), (3.0, 2.0, 56.0), 56.0   # the wide pad shot
+CUT = SRB_START + 1       # launch test: frames before this are the engine close-up, the rest the wide shot
+CLOSE_LOC, CLOSE_AIM, CLOSE_LENS = (-34.0, -46.0, 16.4), (0.0, -1.0, 17.6), 105.0
 DOM_LO, DOM_HI = (-96.0, -56.0, 0.0), (96.0, 56.0, 56.0)   # box the smoke is simulated in
 
 
@@ -57,7 +66,8 @@ def args():
            "models": os.environ.get("ROCKET_MODELS"), "cache": os.environ.get("SLS_CACHE"),
            "frame": 66, "simframes": 70, "simres": 256, "bake": False, "nosim": False, "nofire": False, "exposure": 0.0,
            "camloc": None, "camaim": None, "lens": None, "vbounces": 6,
-           "engine": "CYCLES", "repeat": 1, "noise": 2}
+           "engine": "CYCLES", "repeat": 1, "noise": 2,
+           "anim": None, "frames": None, "adaptive": 0.02, "set": None}
     i = 0
     while i < len(a):
         k = a[i].lstrip("-")
@@ -68,7 +78,7 @@ def args():
             out[k] = True; i += 1
         else:
             out[k] = a[i + 1]; i += 2
-    for k in ("res", "exposure"):
+    for k in ("res", "exposure", "adaptive"):
         out[k] = float(out[k])
     for k in ("samples", "frame", "simframes", "simres", "vbounces", "repeat", "noise"):
         out[k] = int(out[k])
@@ -113,7 +123,7 @@ def map_range(nt, val, a, b, c=0.0, d=1.0, clamp=True):
     n.inputs["From Min"].default_value = a; n.inputs["From Max"].default_value = b
     n.inputs["To Min"].default_value = c; n.inputs["To Max"].default_value = d
     nt.links.new(val, n.inputs["Value"])
-    return n.outputs[0]
+    return n.outputs[0]            # (its .node gives the node, e.g. to set smoothstep)
 
 
 def ramp(nt, fac, stops):
@@ -585,32 +595,49 @@ def build_pad():
         K["dark"].beam((x, ty0 - 0.3, z1), (x, ty0 - 0.3, top - 4), 0.32)                     # pipes
     K["steel"].box((-w - 0.5, ty0 - 0.5, top), (w + 0.5, ty1 + 0.5, top + 0.6))
     K["white"].beam((0, TOWER_Y, top), (0, TOWER_Y, top + 17), 0.5)                           # mast
-    # ---- arms from the tower to the rocket (heights above the nozzle exits)
+    # ---- arms from the tower to the rocket (heights above the nozzle exits). Each arm is its own
+    # object, hinged at the tower, so it can swing clear at liftoff.
     rz = z1 + LIFT
+    arms = []
     for zl, half, room in ((33.0, 1.0, False), (46.0, 1.3, False), (59.5, 1.3, False), (66.5, 1.1, False),
                            (74.5, 1.1, False), (80.6, 1.3, True)):
         z = rz + zl
+        A = {k: Kit() for k in ("steel", "dark", "end")}
         y_end = skin_radius(zl) + (2.6 if room else 0.35)
         for xx in (-half, half):
             for zz in (0, 2 * half):
-                K["steel"].beam((xx, ty0, z + zz), (xx, y_end, z + zz), 0.26)
+                A["steel"].beam((xx, ty0, z + zz), (xx, y_end, z + zz), 0.26)
         n = max(2, int((ty0 - y_end) / (2 * half)))
         for i in range(n):
             ya = ty0 + (y_end - ty0) * i / n; yb = ty0 + (y_end - ty0) * (i + 1) / n
             for xx in (-half, half):
-                K["steel"].beam((xx, ya, z), (xx, yb, z + 2 * half), 0.16)
-                K["steel"].beam((xx, yb, z), (xx, yb, z + 2 * half), 0.16)
-            K["steel"].beam((-half, yb, z + 2 * half), (half, yb, z + 2 * half), 0.16)
-        K["dark"].box((-half, y_end, z - 0.1), (half, ty0, z + 0.05))
+                A["steel"].beam((xx, ya, z), (xx, yb, z + 2 * half), 0.16)
+                A["steel"].beam((xx, yb, z), (xx, yb, z + 2 * half), 0.16)
+            A["steel"].beam((-half, yb, z + 2 * half), (half, yb, z + 2 * half), 0.16)
+            for xx in (-half, half):                                              # walkway rail
+                A["steel"].beam((xx, ya, z + 1.1), (xx, yb, z + 1.1), 0.06)
+        A["dark"].box((-half, y_end, z - 0.1), (half, ty0, z + 0.05))
+        for xx in (-half + 0.25, half - 0.25):                                    # hoses along the arm
+            A["dark"].beam((xx, ty0, z + 0.35), (xx, y_end + 0.3, z + 0.35), 0.2)
         if room:   # crew access arm ends in the white room at the capsule hatch
-            K["white"].box((-1.9, skin_radius(zl) + 0.3, z - 0.3), (1.9, y_end + 0.4, z + 3.0))
+            A["end"].box((-1.9, skin_radius(zl) + 0.3, z - 0.3), (1.9, y_end + 0.4, z + 3.0))
         else:
-            K["light"].box((-half - 0.2, y_end - 0.1, z - 0.2), (half + 0.2, y_end + 0.9, z + 2 * half + 0.2))
+            A["end"].box((-half - 0.2, y_end - 0.1, z - 0.2), (half + 0.2, y_end + 0.9, z + 2 * half + 0.2))
+        hinge = Vector((half, ty0, z))
+        root = None
+        for key, mat in (("steel", steel), ("dark", dark), ("end", white if room else light)):
+            ob = A[key].finish(f"Arm{len(arms)}_{key}", mat)
+            ob.data.transform(Matrix.Translation(-hinge))
+            if root is None:
+                root = ob; ob.location = hinge
+            else:
+                ob.parent = root
+        arms.append(root)
     # ---- pad surface, flame deflector, lightning towers
     K["conc"].box((-300, -330, -2.0), (300, 300, 0.0))
     for sx in (-1, 1):                       # crawlerway: two gravel tracks leading away from the pad
         K["gravel"].box((sx * 11 - 6, -700, -1.9), (sx * 11 + 6, ML_Y0 - 12, 0.06))
-    for kx, ky in ((119, 241), (147, 98), (-130, -75)):
+    for kx, ky in ((63, 262), (125, 126), (-130, -75)):
         h, a0, a1, lev = 150.0, 7.0, 1.6, 15
         for i in range(lev):
             za, zb = i * h / lev, (i + 1) * h / lev
@@ -695,7 +722,7 @@ def build_pad():
         for y in (-13.5, 8.0, 29.5):
             K["steel"].box((x - 2.7, y - 2.7, z0 - 0.7), (x + 2.7, y + 2.7, z0))
     # ---- round the pad: floodlight poles
-    for (x, y, h) in ((-87, -66, 30), (-30, -64, 30), (84, -40, 30), (-120, 60, 30)):
+    for (x, y, h) in ((-74, -82, 30), (-18.5, -73, 30), (84, -40, 30), (-120, 60, 30)):
         K["steel"].beam((x, y, 0), (x, y, h), 0.45)
         K["steel"].box((x - 1.3, y - 0.4, h - 0.3), (x + 1.3, y + 0.4, h + 1.0))
         K["lamp"].box((x - 1.15, y - 0.5, h - 0.15), (x + 1.15, y - 0.4, h + 0.85))
@@ -718,7 +745,7 @@ def build_pad():
         ck.box(lo, hi)
     coll = ck.finish("DeckCollider", steel)
     coll.hide_render = True; coll.display_type = "WIRE"
-    return objs, [coll, defl]
+    return objs, [coll, defl], arms
 
 
 def build_ground():
@@ -824,26 +851,35 @@ def build_sim(cache, res, frames, info, colliders, upres=2):
     return dom
 
 
-def load_smoke(cache, frame):
-    """Shows one baked simulation frame. The baked files are read as a plain volume, because
-    Blender empties the simulation folder whenever a new simulation object is set up on it.
-    The fine-detail file is used when the bake made one."""
-    f = os.path.join(cache, "noise", f"fluid_noise_{frame:04d}.vdb")
-    if not os.path.isfile(f):
-        f = os.path.join(cache, "data", f"fluid_data_{frame:04d}.vdb")
+def load_smoke(cache, frame, count=0):
+    """Shows the baked simulation. The baked files are read as a plain volume, because Blender
+    empties the simulation folder whenever a new simulation object is set up on it. The
+    fine-detail files are used when the bake made them. With count > 0 the volume follows the
+    timeline (file 1 on frame 1); otherwise it shows the one frame asked for."""
+    def path(n):
+        f = os.path.join(cache, "noise", f"fluid_noise_{n:04d}.vdb")
+        return f if os.path.isfile(f) else os.path.join(cache, "data", f"fluid_data_{n:04d}.vdb")
+    f = path(1 if count else frame)
     if not os.path.isfile(f):
         print("NOTE no simulation frame", frame, "in the cache folder: run once with --bake")
         return None
     v = bpy.data.volumes.new("Smoke"); v.filepath = f
+    if count:
+        v.is_sequence = True; v.frame_duration = count; v.frame_start = 1; v.frame_offset = 0
+        v.sequence_mode = "EXTEND"
     o = bpy.data.objects.new("Smoke", v); bpy.context.scene.collection.objects.link(o)
-    v.grids.load()
-    names = [g.name for g in v.grids]
+    # the first frames of a sequence hold no smoke yet, so the grid names and voxel size are read
+    # from the last frame
+    probe = bpy.data.volumes.new("Probe"); probe.filepath = path(count if count else frame)
+    probe.grids.load()
+    names = [g.name for g in probe.grids]
     dens = next((n for n in names if "density" in n), "density")
     flame = next((n for n in names if "flame" in n), "flame")
-    dx = v.grids[0].matrix_object[0][0]            # voxel size; the grid starts at the box corner
+    dx = probe.grids[0].matrix_object[0][0]        # voxel size; the grid starts at the box corner
+    bpy.data.volumes.remove(probe)
     o.location = Vector(DOM_LO) + Vector((dx / 2,) * 3)
     v.materials.append(mat_smoke(dens, flame))
-    print(f"SMOKE frame {frame}, {os.path.basename(f)}, voxel {dx:.2f} m, grids {names}")
+    print(f"SMOKE {'sequence of ' + str(count) if count else 'frame ' + str(frame)}, {os.path.basename(f)}, voxel {dx:.2f} m")
     return o
 
 
@@ -883,7 +919,11 @@ def mat_smoke(dens_name="density", flame_name="flame"):
     nt.links.new(ramp(nt, thick.outputs[0], [(0.0, (0.90, 0.87, 0.82)), (1.0, (0.68, 0.60, 0.52))]), vol.inputs["Color"])
     vol.inputs["Anisotropy"].default_value = 0.2
     # above the deck the fire is the glowing jet cones, so the simulated fire is faded there too
+    # "FireLevel" is animated in the launch test: hydrogen burns almost clear, so until the
+    # boosters light the simulated fire is shown only faintly
+    level = nt.nodes.new("ShaderNodeValue"); level.name = "FireLevel"; level.outputs[0].default_value = 1.0
     glow = mth(nt, "MULTIPLY", mth(nt, "POWER", fl, 1.5), mth(nt, "MULTIPLY", keep, FIRE_GLOW))
+    glow = mth(nt, "MULTIPLY", glow, level.outputs[0])
     nt.links.new(glow, vol.inputs["Emission Strength"])
     bb = nt.nodes.new("ShaderNodeBlackbody")
     nt.links.new(map_range(nt, fl, 0.0, 1.0, 1250, 3300), bb.inputs[0])
@@ -892,65 +932,97 @@ def mat_smoke(dens_name="density", flame_name="flame"):
     return m
 
 
-def mat_plume(name, kelvin, strength, diamonds=False):
-    """The bright jet right at a nozzle: a glowing cone, hottest in the middle."""
+def mat_plume(name, kind, strength):
+    """The visible jet under a nozzle, as a glowing cone with no smoke in it.
+    'srb': a booster's flame, white-hot at the nozzle, yellow then orange further down and at
+           its ragged edge.
+    'rs25': a hydrogen engine's plume, a faint see-through blue with shock diamonds, the bright
+           discs strung along its axis.
+    Two nodes are left for animating: "Ignite" (0 = out, 1 = lit) and "Flicker" (its W moves the
+    turbulence)."""
     m, nt, out = node_mat(name)
     tc = nt.nodes.new("ShaderNodeTexCoord")
     sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(tc.outputs["Generated"], sep.inputs[0])
     dx = mth(nt, "SUBTRACT", sep.outputs["X"], 0.5); dy = mth(nt, "SUBTRACT", sep.outputs["Y"], 0.5)
     r = mth(nt, "MULTIPLY", mth(nt, "SQRT", mth(nt, "ADD", mth(nt, "MULTIPLY", dx, dx), mth(nt, "MULTIPLY", dy, dy))), 2.0)
-    mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (6, 6, 2.5); mp.name = "Flow"
+    t = mth(nt, "SUBTRACT", 1.0, sep.outputs["Z"])                 # 0 at the nozzle, 1 at the far end
+    taper = 0.42 if kind == "srb" else 0.66                         # nozzle radius / far-end radius
+    rr = mth(nt, "DIVIDE", r, map_range(nt, t, 0.0, 1.0, taper, 1.0))   # 0 on the axis, 1 at the cone's edge
+    mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (7, 7, 14) if kind == "srb" else (5, 5, 6)
     nt.links.new(tc.outputs["Generated"], mp.inputs["Vector"])
     n = noise(nt, mp.outputs[0], 1.0, 5, 0.6, "4D"); n.name = "Flicker"
-    edge = mth(nt, "ADD", r, mth(nt, "MULTIPLY", mth(nt, "SUBTRACT", n.outputs[0], 0.5), 0.5))
-    core = map_range(nt, edge, 1.0, 0.15, 0.0, 1.0)
-    fade = map_range(nt, sep.outputs["Z"], 0.0, 0.35, 0.25, 1.0)     # z=1 at the nozzle
-    e = mth(nt, "MULTIPLY", mth(nt, "POWER", core, 1.6), fade)
-    if diamonds:
-        dm = mth(nt, "ADD", mth(nt, "MULTIPLY", mth(nt, "SINE", mth(nt, "MULTIPLY", sep.outputs["Z"], 26.0)), 0.5), 0.6)
-        e = mth(nt, "MULTIPLY", e, dm)
+    ign = nt.nodes.new("ShaderNodeValue"); ign.name = "Ignite"; ign.outputs[0].default_value = 1.0
     vol = nt.nodes.new("ShaderNodeVolumePrincipled")
     vol.inputs["Density"].default_value = 0.0
-    for name in ("Density Attribute", "Temperature Attribute"):
-        if name in vol.inputs:
-            vol.inputs[name].default_value = ""
-    nt.links.new(mth(nt, "MULTIPLY", e, strength), vol.inputs["Emission Strength"])
-    if kelvin:
+    for nm in ("Density Attribute", "Temperature Attribute"):
+        if nm in vol.inputs:
+            vol.inputs[nm].default_value = ""
+    wob = mth(nt, "SUBTRACT", n.outputs[0], 0.5)
+    if kind == "srb":
+        edge = mth(nt, "ADD", rr, mth(nt, "MULTIPLY", wob, map_range(nt, t, 0.0, 1.0, 0.25, 1.3)))
+        core = map_range(nt, edge, 1.0, 0.05, 0.0, 1.0)
+        fade = map_range(nt, t, 0.5, 1.0, 1.0, 0.0)
+        fade.node.interpolation_type = "SMOOTHSTEP"
+        e = mth(nt, "MULTIPLY", mth(nt, "POWER", core, 1.3), fade)
+        hot = mth(nt, "MULTIPLY", core, map_range(nt, t, 0.0, 0.9, 1.0, 0.3))
         bb = nt.nodes.new("ShaderNodeBlackbody")
-        hot = mth(nt, "MULTIPLY", core, map_range(nt, sep.outputs["Z"], 0.0, 1.0, 0.45, 1.0))
-        nt.links.new(map_range(nt, hot, 0.0, 1.0, kelvin * 0.4, kelvin), bb.inputs[0])
+        nt.links.new(map_range(nt, hot, 0.0, 1.0, 1300, 3700), bb.inputs[0])
         nt.links.new(bb.outputs[0], vol.inputs["Emission Color"])
     else:
-        vol.inputs["Emission Color"].default_value = (0.55, 0.75, 1.0, 1)
+        edge = mth(nt, "ADD", rr, mth(nt, "MULTIPLY", wob, 0.25))
+        body = mth(nt, "MULTIPLY", mth(nt, "POWER", map_range(nt, edge, 1.0, 0.0, 0.0, 1.0), 1.6),
+                   mth(nt, "POWER", map_range(nt, t, 0.0, 1.0, 1.0, 0.0), 1.3))
+        # shock diamonds: bright discs on the axis, fainter and wider apart down the plume
+        phase = mth(nt, "MULTIPLY", mth(nt, "POWER", t, 0.8), 7.0)
+        disc = mth(nt, "POWER", mth(nt, "MAXIMUM", mth(nt, "COSINE", mth(nt, "MULTIPLY", phase, 2 * math.pi)), 0.0), 5.0)
+        disc = mth(nt, "MULTIPLY", disc, map_range(nt, rr, 0.6, 0.05, 0.0, 1.0))
+        disc = mth(nt, "MULTIPLY", disc, mth(nt, "POWER", map_range(nt, t, 0.02, 0.8, 1.0, 0.0), 2.0))
+        e = mth(nt, "ADD", mth(nt, "MULTIPLY", body, 0.45), mth(nt, "MULTIPLY", disc, 5.0))
+        mixc = nt.nodes.new("ShaderNodeMix"); mixc.data_type = "RGBA"
+        nt.links.new(mth(nt, "MINIMUM", disc, 1.0), mixc.inputs["Factor"])
+        mixc.inputs["A"].default_value = (0.16, 0.40, 1.0, 1); mixc.inputs["B"].default_value = (0.75, 0.88, 1.0, 1)
+        nt.links.new(mixc.outputs["Result"], vol.inputs["Emission Color"])
+    nt.links.new(mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", e, ign.outputs[0]), strength), vol.inputs["Emission Strength"])
     nt.links.new(vol.outputs[0], out.inputs["Volume"])
     return m
 
 
 def build_plumes(rocket, info):
-    """Bright jets under each nozzle (parented to the rocket), and lights so the fire shines on things."""
-    srb = mat_plume("PlumeSRB", 3400, 34.0)
-    core = mat_plume("PlumeCore", 0, 5.0, diamonds=True)
-    length = DECK_Z + LIFT - 0.5
+    """Jets under each nozzle and the lights that stand in for the fire's glow. The jets and the
+    lights near the nozzles ride with the rocket; the lights in the trench stay on the pad.
+    Returns what the launch animation needs to switch them on."""
+    srb = mat_plume("PlumeSRB", "srb", 26.0)
+    cores = []
     for sx in (-1, 1):
-        bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=3.0, radius2=1.75, depth=length,
-                                        location=(sx * info["booster_x"], info["booster_y"], -length / 2))
+        length = 44.0
+        bpy.ops.mesh.primitive_cone_add(vertices=28, radius1=4.6, radius2=1.95, depth=length,
+                                        location=(sx * info["booster_x"], info["booster_y"], -length / 2 + 0.15))
         o = bpy.context.object; o.name = f"PlumeSRB{sx}"; o.data.materials.append(srb); o.parent = rocket
         o.visible_shadow = False
     for i, (x, y) in enumerate(info["engines"]):
-        bpy.ops.mesh.primitive_cone_add(vertices=20, radius1=1.9, radius2=1.15, depth=length,
-                                        location=(x, y, -length / 2))
-        o = bpy.context.object; o.name = f"PlumeCore{i}"; o.data.materials.append(core); o.parent = rocket
+        length = 17.0
+        bpy.ops.mesh.primitive_cone_add(vertices=20, radius1=1.75, radius2=1.15, depth=length,
+                                        location=(x, y, -length / 2 + 0.1))
+        cores.append(mat_plume(f"PlumeCore{i}", "rs25", 7.0))     # one each, so they can light in turn
+        o = bpy.context.object; o.name = f"PlumeCore{i}"; o.data.materials.append(cores[-1]); o.parent = rocket
         o.visible_shadow = False
-    for name, loc, power, col, size in (
-            ("FireUnder", (0, 0, 3.6), 6.0e4, (1.0, 0.50, 0.18), 5.0),
-            ("FireExit-1", (-27, -2, 3.0), 4.0e4, (1.0, 0.48, 0.16), 4.0),
-            ("FireExit1", (27, -2, 3.0), 4.0e4, (1.0, 0.48, 0.16), 4.0),
-            ("FireSRB-1", (-info["booster_x"], -3.2, DECK_Z + 0.5), 1.8e4, (1.0, 0.66, 0.34), 2.0),
-            ("FireSRB1", (info["booster_x"], -3.2, DECK_Z + 0.5), 1.8e4, (1.0, 0.66, 0.34), 2.0),
-            ("FireBack", (0, 4.0, DECK_Z + 0.4), 1.2e4, (1.0, 0.62, 0.3), 2.0)):
+    lights = []
+    bx, by = info["booster_x"], info["booster_y"]
+    for name, loc, power, col, size, rides, start in (
+            ("FireUnder", (0, 0, 3.6), 6.0e4, (1.0, 0.50, 0.18), 5.0, False, SRB_START),
+            ("FireExit-1", (-27, -2, 3.0), 4.0e4, (1.0, 0.48, 0.16), 4.0, False, SRB_START + 4),
+            ("FireExit1", (27, -2, 3.0), 4.0e4, (1.0, 0.48, 0.16), 4.0, False, SRB_START + 4),
+            ("FireSRB-1", (-bx, by - 3.4, -3.0), 1.6e4, (1.0, 0.70, 0.40), 2.0, True, SRB_START),
+            ("FireSRB1", (bx, by - 3.4, -3.0), 1.6e4, (1.0, 0.70, 0.40), 2.0, True, SRB_START),
+            ("FireBack", (0, 4.0, -2.2), 1.2e4, (1.0, 0.62, 0.3), 2.0, True, SRB_START),
+            ("FireCore", (0, -4.2, -1.5), 2.5e3, (0.6, 0.75, 1.0), 1.5, True, 1)):
         L = bpy.data.lights.new(name, "POINT"); L.energy = power; L.color = col; L.shadow_soft_size = size
         lo = bpy.data.objects.new(name, L); lo.location = loc
         bpy.context.scene.collection.objects.link(lo)
+        if rides:
+            lo.parent = rocket
+        lights.append((L, start))
+    return {"srb": srb, "cores": cores, "lights": lights}
 
 
 def bake(dom, frames, cache):
@@ -1044,7 +1116,7 @@ def build_world():
     to_sun = Vector((math.sin(r) * math.cos(e), math.cos(r) * math.cos(e), math.sin(e)))
     so.rotation_euler = (-to_sun).to_track_quat("-Z", "Y").to_euler()
     # pad floodlights on the rocket (the poles and lamp boxes are built with the pad)
-    for name, loc, power in (("FloodLeft", (-87, -66, 30), 7.0e5), ("FloodRight", (-30, -64, 30), 3.5e5)):
+    for name, loc, power in (("FloodLeft", (-74, -82, 30), 7.0e5), ("FloodRight", (-18.5, -73, 30), 4.5e5)):
         L = bpy.data.lights.new(name, "SPOT"); L.energy = power; L.color = (1.0, 0.9, 0.76)
         L.spot_size = math.radians(62); L.spot_blend = 0.5; L.shadow_soft_size = 1.0
         lo = bpy.data.objects.new(name, L); lo.location = loc; sc.collection.objects.link(lo)
@@ -1056,14 +1128,74 @@ def build_world():
 def build_camera(loc=None, aim=None, lens=None):
     """Default: the wide pad shot, from low down and far away with a long lens."""
     sc = bpy.context.scene
-    cam = bpy.data.cameras.new("Cam"); cam.lens = float(lens or 64); cam.sensor_fit = "VERTICAL"; cam.sensor_height = 36
+    cam = bpy.data.cameras.new("Cam"); cam.lens = float(lens or CAM_LENS); cam.sensor_fit = "VERTICAL"; cam.sensor_height = 36
     cam.clip_start = 0.5; cam.clip_end = 400000
     co = bpy.data.objects.new("Cam", cam); sc.collection.objects.link(co)
     sc.camera = co
-    co.location = [float(v) for v in loc.split(",")] if loc else (-172, -190, 4.2)
-    target = Vector([float(v) for v in aim.split(",")]) if aim else Vector((-4, 6, 58))
+    co.location = [float(v) for v in loc.split(",")] if loc else CAM_LOC
+    target = Vector([float(v) for v in aim.split(",")]) if aim else Vector(CAM_AIM)
     co.rotation_euler = (target - co.location).to_track_quat("-Z", "Y").to_euler()
-    return co
+    return co, target
+
+
+def animate_launch(rocket, arms, fire, cam, target, first, last):
+    """The launch test: the four core engines light on frame 1, the boosters on SRB_START, the
+    rocket leaves on LIFTOFF and climbs at LIFT_ACC, the arms swing clear, and the camera tilts
+    up after the rocket and eases a little closer. Everything is smooth: no shake."""
+    sc = bpy.context.scene
+    sc.frame_start, sc.frame_end = first, last
+    z0 = rocket.location.z
+
+    def rise(f):
+        t = max(0.0, (f - LIFTOFF) / FPS)
+        return 0.5 * LIFT_ACC * t * t
+
+    for f in range(first, last + 1):
+        rocket.location.z = z0 + rise(f)
+        rocket.keyframe_insert("location", index=2, frame=f)
+    for a in arms:
+        for f, ang in ((SRB_START - 2, 0.0), (SRB_START + 14, 36.0), (SRB_START + 36, 72.0)):
+            a.rotation_euler.z = math.radians(ang)
+            a.keyframe_insert("rotation_euler", index=2, frame=f)
+    if fire:
+        lit = [(m, 1 + 3 * i, 6) for i, m in enumerate(fire["cores"])] + [(fire["srb"], SRB_START, 5)]
+        for mat, start, ramp in lit:               # the four engines light a tenth of a second apart
+            v = mat.node_tree.nodes["Ignite"].outputs[0]
+            for f, val in ((start - 1, 0.0), (start + ramp, 1.0)):
+                v.default_value = val; v.keyframe_insert("default_value", frame=f)
+            w = mat.node_tree.nodes["Flicker"].inputs["W"]
+            for f in range(first - 5, last + 10, 5):
+                w.default_value = f * 0.2; w.keyframe_insert("default_value", frame=f)
+        for L, start in fire["lights"]:
+            full = L.energy
+            for f, val in ((start - 1, 0.0), (start + 4, full)):
+                L.energy = val; L.keyframe_insert("energy", frame=f)
+    # Two shots with a hard cut between them. Before CUT: close on the engines from the deck's
+    # corner, pushing steadily in (already moving on the first frame). From CUT: the wide pad shot.
+    smoke = bpy.data.materials.get("SmokeAndFire")
+    if smoke:
+        v = smoke.node_tree.nodes["FireLevel"].outputs[0]
+        for f, val in ((SRB_START - 1, 0.06), (SRB_START + 5, 1.0)):
+            v.default_value = val; v.keyframe_insert("default_value", frame=f)
+    loc0 = cam.location.copy(); lens0 = cam.data.lens
+    toward = (Vector((0.0, 0.0, loc0.z)) - loc0); toward.z = 0; toward.normalize()
+    c_loc, c_aim = Vector(CLOSE_LOC), Vector(CLOSE_AIM)
+    c_dir = (c_aim - c_loc).normalized()
+    for f in range(first, last + 1):
+        if f < CUT:
+            k = (f - 1) / max(1, CUT - 2)
+            cam.location = c_loc + c_dir * 9.0 * k
+            aim = c_aim + Vector((0, 0, 0.8 * k))
+            cam.data.lens = CLOSE_LENS
+        else:
+            k = min(1.0, max(0.0, (f - CUT) / max(1, last - CUT)))
+            k = k * k * (3 - 2 * k)
+            cam.location = loc0 + toward * 14.0 * k
+            aim = target + Vector((0, 0, 0.5 * rise(f)))
+            cam.data.lens = lens0
+        cam.rotation_euler = (aim - cam.location).to_track_quat("-Z", "Y").to_euler()
+        cam.keyframe_insert("location", frame=f); cam.keyframe_insert("rotation_euler", frame=f)
+        cam.data.keyframe_insert("lens", frame=f)
 
 
 def setup_eevee(samples):
@@ -1088,7 +1220,7 @@ def setup_eevee(samples):
         L.use_shadow = not L.name.startswith("Fire")
 
 
-def setup_render(res, samples, device, exposure, vbounces=6, engine="CYCLES"):
+def setup_render(res, samples, device, exposure, vbounces=6, engine="CYCLES", adaptive=0.02, extra=None):
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
     sc.cycles.device = "CPU"
@@ -1110,10 +1242,14 @@ def setup_render(res, samples, device, exposure, vbounces=6, engine="CYCLES"):
             print("DEVICE none found, rendering on CPU")
     sc.cycles.samples = samples
     sc.cycles.use_adaptive_sampling = True
-    sc.cycles.adaptive_threshold = 0.02
+    sc.cycles.adaptive_threshold = adaptive
+    sc.cycles.adaptive_min_samples = 8
+    sc.render.use_persistent_data = True
     sc.cycles.use_denoising = True
     sc.cycles.denoiser = "OPENIMAGEDENOISE"
-    for k, v in (("volume_step_rate", 1.0), ("volume_max_steps", 512), ("denoising_use_gpu", True)):
+    # Ray-marched volumes instead of the newer null-scattering default: on this smoke it gave the
+    # same picture about ten times faster.
+    for k, v in (("volume_biased", True), ("volume_step_rate", 2.5), ("volume_max_steps", 512), ("denoising_use_gpu", True)):
         try:
             setattr(sc.cycles, k, v)
         except Exception:
@@ -1131,6 +1267,14 @@ def setup_render(res, samples, device, exposure, vbounces=6, engine="CYCLES"):
     sc.render.image_settings.file_format = "PNG"
     if engine.upper() == "EEVEE":
         setup_eevee(samples)
+    for pair in (extra or "").split(","):                # --set name:value,... sets any Cycles setting
+        if ":" in pair:
+            k, v = pair.split(":", 1)
+            try:
+                setattr(sc.cycles, k, {"True": True, "False": False}.get(v, v) if not v.replace(".", "").isdigit()
+                        else (float(v) if "." in v else int(v)))
+            except Exception as e:
+                print("NOTE cycles setting", k, "not set:", e)
     print("ENGINE", sc.render.engine)
 
 
@@ -1163,13 +1307,13 @@ def build(o):
     if not o["models"]:
         sys.exit("Give the folder with the two downloaded models: --models DIR")
     rocket, info = build_rocket(os.path.abspath(o["models"]))
-    _, colliders = build_pad()
+    _, colliders, arms = build_pad()
     build_ground()
     build_world()
-    build_camera(o["camloc"], o["camaim"], o["lens"])
-    if not o["nofire"]:
-        build_plumes(rocket, info)
-    setup_render(o["res"], o["samples"], o["device"], o["exposure"], o["vbounces"], o["engine"])
+    cam, target = build_camera(o["camloc"], o["camaim"], o["lens"])
+    fire = None if o["nofire"] else build_plumes(rocket, info)
+    span = [int(v) for v in o["anim"].split(",")] if o["anim"] else None
+    setup_render(o["res"], o["samples"], o["device"], o["exposure"], o["vbounces"], o["engine"], o["adaptive"], o["set"])
     setup_glow()
     dom = None
     if not o["nosim"]:
@@ -1181,7 +1325,9 @@ def build(o):
             dom = build_sim(cache, o["simres"], o["simframes"], info, colliders, o["noise"])
             bake(dom, o["simframes"], cache)
             dom.hide_render = True
-        load_smoke(cache, o["frame"])
+        load_smoke(cache, o["frame"], o["simframes"] if span else 0)
+    if span:
+        animate_launch(rocket, arms, fire, cam, target, span[0], span[1])
     bpy.context.scene.frame_set(o["frame"])
     return rocket, dom
 
@@ -1197,3 +1343,13 @@ if __name__ == "__main__":
             t0 = time.time()
             bpy.ops.render.render(write_still=True)
             print(f"RENDER_SECONDS pass {i + 1}: {time.time() - t0:.1f}")
+    elif o["anim"] and o["frames"]:
+        sc = bpy.context.scene
+        os.makedirs(os.path.abspath(o["frames"]), exist_ok=True)
+        sc.render.filepath = os.path.join(os.path.abspath(o["frames"]), "f_")
+        sc.render.use_overwrite = False                  # an interrupted render carries on where it stopped
+        n = sc.frame_end - sc.frame_start + 1
+        t0 = time.time()
+        bpy.ops.render.render(animation=True)
+        dt = time.time() - t0
+        print(f"ANIM_SECONDS {dt:.0f} for {n} frames, {dt / n:.1f} per frame")

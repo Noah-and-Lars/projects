@@ -4,8 +4,8 @@ The series' first video made with **Blender and a realistic look** (earlier ones
 The rocket is NASA's **SLS** (the orange Artemis Moon rocket). It began as a Saturn V video
 (this folder used to be `saturn-v-hard-edit/`); the notes from that first cloud build are kept at the bottom.
 
-Status: **checkpoint 1 (one still), second version after the person's feedback, rendered in both
-Cycles and EEVEE on their own PC. Waiting for their OK and their choice of render engine.**
+Status: **checkpoint 1 is approved (Cycles, fast settings). Checkpoint 2, the launch test, is set
+up and its simulation is baked; the frames are not rendered yet.**
 The scene is built and rendered locally on an NVIDIA graphics card; nothing is rendered in the cloud.
 
 ## What the person wants
@@ -33,13 +33,16 @@ Cuts follow **one BPM constant** (stand-in about 150 BPM; the person is choosing
 which never goes in the repo). Sound effects only (rumble, ignition, whooshes), at about -21 LUFS.
 
 ### Checkpoints (wait for the person's OK at each)
-1. One full-size still: the SLS on the pad at sunset with engines igniting. **Second version rendered
-   (Cycles and EEVEE), waiting for OK.** Feedback on the first version, all worked in: layered
-   billowing smoke with dark shadows and sunlit tops, real flame shapes with no blowout to white,
-   more pad and tower detail, textured concrete, a deeper sunset, and an EEVEE version for speed.
-   (Simulation at `--simres 256 --noise 2`, 70 frames; the still is frame 66.)
-2. A launch test: a few seconds of ignition and liftoff in motion.
-3. The full edit on the beat grid, then polish from feedback.
+1. One full-size still: the SLS on the pad at sunset with engines igniting. **Approved** in its
+   second version, with the Cycles fast look.
+2. A launch test: 3 to 5 s of ignition and liftoff in motion. **Set up, simulation baked, not yet
+   rendered.** Asked for with it, and done: big smoke clouds to both sides, white-hot booster
+   flames, see-through blue RS-25 plumes with shock diamonds, subtle foam weathering, a small US
+   flag, and close-up detail on the rocket (close-up stills of its middle and top were shown first).
+3. The full edit on the beat grid, then polish from feedback. Engines per shot, as the person
+   decided: **Cycles fast** for shots with smoke or fire close up; **try EEVEE** where smoke barely
+   shows (high in the clouds, space, booster separation) and show them a side-by-side of one such
+   shot. Adaptive sampling and denoising everywhere. Keep the floodlights on the rocket.
 4. On approval: the caption (with the model credits below), a pinned comment, the copy to
    `instagram-ready/`, and a "Learned on…" section in `../EXPLAINER-VIDEOS.md`.
 
@@ -58,7 +61,9 @@ What the script changes on them (CC BY asks that changes are stated):
   (blotchy, streaked, sprayed in bands, rough) on the core stage and the cone above it, white paint
   on the boosters, white on the upper stage, Orion and the escape tower, dark metal on the booster
   nozzles and under the engine section. Its four plain engine cones are replaced by the RS-25 model.
-  The model has no logos or lettering, and none are added.
+  The model has no logos or lettering, and none are added except a small US flag on the core.
+  Surface detail is painted on as bump and shade maps, and a few small parts are added (see
+  "Rocket detail" below). The model's own shape is not changed.
 - **RS-25**: its black-and-red colours are replaced. The bell is dull, slightly burnt silvery-bronze
   with a fine vertical tube pattern; the pipes and machinery above it are dark grey.
 
@@ -66,11 +71,13 @@ The launch pad, tower, lightning towers, ground, sky, clouds, fire and smoke are
 The optional launch-site model from the library is not used.
 
 ## Files
-- `blender/scene.py`: builds the whole scene in code and renders stills, in Cycles or EEVEE. It covers
-  the rocket and its materials, the mobile launcher with its tower, stairs, pipes, arms, service masts
-  and floodlights, the flame trench and deflector, three lightning towers, the slabbed concrete pad
-  and crawlerway, the sunset sky with two cloud layers, the fire and smoke simulation, the bright
-  engine jets, the fire lights, a lens glow, the camera and the render settings.
+- `blender/scene.py`: builds the whole scene in code and renders stills or the launch test, in Cycles
+  or EEVEE. It covers the rocket and its base materials, the mobile launcher with its tower, stairs,
+  pipes, swinging arms, service masts and floodlights, the flame trench and deflector, lightning
+  towers, the slabbed concrete pad and crawlerway, the sunset sky with two cloud layers, the fire and
+  smoke simulation, the engine jets, the fire lights, a lens glow, the cameras and the render settings.
+- `blender/rocket_detail.py`: the rocket's close-up detail (used by `scene.py`).
+- `tools/encode.py`: joins rendered frames into an MP4 with Blender's own encoder.
 - `tools/fetch_model.py`, `tools/fetch_model.sh`, `stills/cpu-test-dusk-ignition.png`: left over from the
   Saturn V version. They are **not used** by the SLS scene.
 
@@ -101,6 +108,16 @@ The optional launch-site model from the library is not used.
    ```
    The log line `DEVICE OPTIX` (or `CUDA`) confirms that the graphics card was used, and each
    `RENDER_SECONDS` line gives the time for one pass.
+6. The launch test (110 frames): bake its own simulation, render the frames, join them into a video.
+   Start Blender from a folder outside the repo for the bake, because the simulation writes a
+   25 MB helper file (`waveletNoiseTile.bin`) into the folder it is started from.
+   ```
+   blender -b -P blender\scene.py -- --models MODELS --cache CACHE2 --bake --simres 256 --noise 2 --simframes 110
+   blender -b -P blender\scene.py -- --models MODELS --cache CACHE2 --simframes 110 --anim 1,110 --samples 32 --vbounces 3 --frames OUT\launch
+   blender -b -P tools\encode.py -- OUT\launch OUT\launch-test.mp4 30
+   ```
+   The frame render skips frames that already exist, so an interrupted run can simply be started
+   again. Add `--frame 60 --still OUT\check.png` in place of `--frames` to look at one frame of it.
 
 Options (all optional except `--models`):
 
@@ -112,7 +129,7 @@ Options (all optional except `--models`):
 | `--simres 256` | Simulation detail: voxels along the 192 m long side of the simulated box. |
 | `--noise 2` | Adds wavelet detail that many times finer than the simulation grid (0 = off). |
 | `--simframes 70` | How many frames to simulate (30 = 1 second). |
-| `--frame 66` | Which simulation frame the still shows. |
+| `--frame 66` | Which frame a still shows. |
 | `--still FILE` | Renders one frame to FILE. |
 | `--engine CYCLES` | `CYCLES` (path traced) or `EEVEE` (rasterised, far faster). |
 | `--res 0.5` | Scales the 1080x1920 frame (0.5 = half size, for quick tests). |
@@ -122,15 +139,20 @@ Options (all optional except `--models`):
 | `--device GPU` | Cycles: graphics card (OptiX first, then CUDA); `CPU` forces the processor. |
 | `--nosim` | No smoke at all: a quick look at the rocket, pad and light. |
 | `--nofire` | No engine jets or fire lights either: for checking models and paint. |
-| `--camloc x,y,z` `--camaim x,y,z` `--lens 64` | Another camera position, target and lens (mm). |
+| `--camloc x,y,z` `--camaim x,y,z` `--lens 56` | Another camera position, target and lens (mm). |
 | `--exposure 0` | Brightens or darkens the picture (in stops). |
+| `--anim 1,110` | Animates the launch test over these frames: ignition, liftoff, arms, cameras. |
+| `--frames DIR` | With `--anim`: renders every frame into DIR. Frames already there are skipped. |
+| `--adaptive 0.02` | Cycles noise threshold for adaptive sampling. Higher is faster and grainier. |
+| `--set a:1,b:2` | Sets any other Cycles setting by name. |
 | `--blend FILE` | Saves the built scene, to open and look around in Blender. |
 
 ## How the scene works
 - **Units and layout**: metres, z up. The rocket stands on the origin with its boosters along x. The
   launcher deck is 14.3 m up, with the tower behind the rocket (+y). The camera for the pad shot is
   low and far away with a long lens, like real launch footage.
-- **Light**: the sun is 1.5° up on the camera's left, deep orange. The sky is Blender's physical sky
+- **Light**: the sun is 1.5° up, behind the camera and to its left, deep orange, so the smoke on
+  both sides of the pad is lit (with the sun square on the left the right-hand cloud went dark). The sky is Blender's physical sky
   plus a band of orange and red along the horizon, strongest toward the sun, and two flat cloud
   sheets that only the camera sees. Two floodlights on poles light the rocket, as on a real pad at
   dusk; the lamp boxes and red beacons are small glowing shapes. AgX view, "Medium High Contrast".
@@ -159,6 +181,45 @@ Options (all optional except `--models`):
   Blender empties a simulation's cache folder whenever a new simulation object is set up on it, so
   the script only creates the simulation when `--bake` is given.
 
+## Rocket detail (`rocket_detail.py`)
+The model is plain up close, so detail is added without changing its shape, mostly as paint.
+- **Detail maps**: for each part an image is made with numpy (no image files) and wrapped round the
+  part's axis: red is height (bumps), green is shade (grime, seams), blue a second colour.
+  - Core stage and the cone above it: lumpy foam, spray bands, raised closeout strips where the tank
+    sections join, a few sanded repair patches, faint dark streaks.
+  - Boosters: bolt rows either side of each joint ring (the rings are found by measuring the model),
+    thin factory seams, grime round the joints, seams on the nose cone, soot low on the aft skirt.
+  - Upper part: ring seams with bolt rows, three panel seams round the service module and four on
+    the fairing over the capsule, small hatches, a dark window, rings and ports up the escape tower.
+- **Added parts**: a cable raceway and two pressure lines down the core, 28 ribs and three rings on
+  each booster's aft skirt, clamps on the booster tunnel, eight small separation motors per booster,
+  five adapter rings, the escape tower's four abort-motor nozzles and four jettison-motor nozzles,
+  and a small US flag (drawn in code, 50 stars) on the side of the core the pad camera sees.
+- The model's own LOX feedline, attach struts, intertank ribs and booster joint rings are kept.
+- The booster axis is measured from the model: 6.81 m from the core's axis, 2.0 m radius.
+
+## The launch test (`--anim 1,110`)
+3.7 s at 30 fps, real time, in two shots with a hard cut.
+- **Frames 1-18, engine close-up** from the corner of the deck, pushing steadily in (it is already
+  moving on frame 1). The four RS-25s light a tenth of a second apart: see-through blue plumes with
+  shock diamonds, the bright discs strung along each plume's axis.
+- **Frames 19-110, the wide pad shot.** The boosters light on frame 18 with white-hot flames, the
+  rocket leaves on frame 20 and climbs at 5.5 m/s2 (about 25 m by the end), the six arms swing
+  clear, and the camera tilts up after the rocket and eases 14 m closer. No shake.
+- The wide shot is wider than the checkpoint 1 still (56 mm, camera further round to the south) so
+  the clouds from both trench exits fit in the frame.
+- **Jets**: each nozzle has a glowing cone with no smoke in it, parented to the rocket, with an
+  "Ignite" value and a "Flicker" value that are animated. The simulation's sources stay on the pad.
+- **Hydrogen fire**: the simulation gives the core engines ordinary orange fire. Until the boosters
+  light, the smoke material's "FireLevel" shows it only faintly, because hydrogen burns almost clear.
+
+## Render speed
+- **Ray-marched volumes** (`volume_biased` on, `volume_step_rate` 2.5) are now the default. Cycles'
+  newer null-scattering method gave the same picture on this smoke about ten times slower once
+  smoke filled the frame. This was the biggest single saving.
+- Then samples (32 with denoising), light bounces inside the smoke (`--vbounces 3`), and adaptive
+  sampling (`--adaptive`). Persistent data is on, so little is rebuilt between frames.
+
 ## Cycles or EEVEE
 The same scene renders in both; the stills for checkpoint 1 were made in both to compare.
 - **Cycles** traces the light properly: the fire lights the smoke from inside, the smoke shadows
@@ -177,18 +238,22 @@ The same scene renders in both; the stills for checkpoint 1 were made in both to
 
 Render times depend on the PC and are not kept here; measure with `--repeat 2`.
 
-## What still looks plain (after checkpoint 1, second version)
+## What still looks plain (before the launch test render)
 1. The launcher and tower are still boxes and beams: the detail is repeated shapes, with no cables,
    hoses, signs or weathering, and the booster support posts are plain pillars.
 2. Beyond the concrete there is only flat scrub: no roads, fences, buildings or trees.
-3. The rocket has no markings at all: no flag, no black-and-white check marks on the boosters.
+3. The rocket's only marking is the flag: no black-and-white check marks on the boosters. Its
+   painted detail is about 1.5 cm per pixel, fine from 40 m but soft in an extreme close-up.
 4. All smoke is one material. Real booster smoke is browner than the white steam, and the hydrogen
    engines' own flames are nearly see-through blue; here all fire is orange to white.
 5. The fire is a glowing mass more than separate flame tongues, with lumps about 0.4 m across at best, fine from 250 m but too soft for close-ups.
    The engine close-up (0-1 s) needs its own small, fine simulation.
 6. The simulation box ends 96 m to each side, so smoke must not be shown reaching that far.
 7. The clouds are flat sheets, fine from the ground only. The climb shot needs real cloud volumes.
-8. Nothing moves yet: no liftoff, arm swing, camera moves, separation, series tag or sound.
+8. The simulation's sources stay on the pad as the rocket climbs, and smoke and fire are faded out
+   above the deck, so the flames do not splash on the deck. Good for the first 25 m only.
+9. The RS-25 plumes are only seen in the 2.6 m gap above the deck; next to the lit boosters they vanish.
+10. Not made yet: the climb, the clouds, booster separation, the series tag and the sound.
 
 ## Notes from the first cloud build (Saturn V, Blender 4.2 on 4 CPU cores)
 - A long lens from far away looks like real launch footage; a wide lens close in made the rocket look
