@@ -223,6 +223,61 @@ def build_vapour(S, rocket):
     return mats
 
 
+def build_vents(S):
+    """Thin white vapour venting before ignition: a plume rising and drifting from a stack on top
+    of each propellant sphere, and cold vapour pouring down from where each umbilical hose meets
+    the rocket. One small fog cylinder each, shaped by noise in its own coordinates; "Vent" (0 to 1)
+    turns them all on and off, "Flow" moves the wisps along."""
+    m, nt, out = S.node_mat("VentPuff")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(tc.outputs["Object"], sep.inputs[0])
+    x, y, z = sep.outputs["X"], sep.outputs["Y"], sep.outputs["Z"]
+    u = S.map_range(nt, z, -1.0, 1.0, 0.0, 1.0)                      # 0 at the vent, 1 at the far end
+    r = S.mth(nt, "SQRT", S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", x, x), S.mth(nt, "MULTIPLY", y, y)))
+    width = S.mth(nt, "ADD", 0.18, S.mth(nt, "MULTIPLY", u, 0.8))     # narrow at the vent, spreading out
+    core = S.mth(nt, "POWER", S.mth(nt, "MAXIMUM", S.mth(nt, "SUBTRACT", 1.0, S.mth(nt, "DIVIDE", r, width)), 0.0), 1.3)
+    level = nt.nodes.new("ShaderNodeValue"); level.name = "Vent"; level.outputs[0].default_value = 1.0
+    flow = nt.nodes.new("ShaderNodeValue"); flow.name = "Flow"
+    vec = nt.nodes.new("ShaderNodeCombineXYZ")
+    nt.links.new(S.mth(nt, "MULTIPLY", x, 1.6), vec.inputs[0]); nt.links.new(S.mth(nt, "MULTIPLY", y, 1.6), vec.inputs[1])
+    nt.links.new(S.mth(nt, "SUBTRACT", S.mth(nt, "MULTIPLY", z, 1.4), flow.outputs[0]), vec.inputs[2])
+    n = S.noise(nt, vec.outputs[0], 1.6, 5, 0.6, "4D")
+    nt.links.new(S.mth(nt, "MULTIPLY", flow.outputs[0], 0.3), n.inputs["W"])
+    wisp = S.map_range(nt, n.outputs[0], 0.42, 0.72)
+    fade = S.mth(nt, "MULTIPLY", S.map_range(nt, u, 0.0, 0.08), S.map_range(nt, u, 1.0, 0.45))
+    dens = S.mth(nt, "MULTIPLY", S.mth(nt, "MULTIPLY", core, wisp), S.mth(nt, "MULTIPLY", fade, level.outputs[0]))
+    vol = nt.nodes.new("ShaderNodeVolumePrincipled")
+    for nm in ("Density Attribute", "Temperature Attribute"):
+        if nm in vol.inputs:
+            vol.inputs[nm].default_value = ""
+    nt.links.new(S.mth(nt, "MULTIPLY", dens, 0.9), vol.inputs["Density"])
+    vol.inputs["Color"].default_value = (0.95, 0.96, 0.99, 1)
+    vol.inputs["Anisotropy"].default_value = 0.3
+    nt.links.new(vol.outputs[0], out.inputs["Volume"])
+    made = []
+
+    def plume(name, base, length, radius, down, lean):
+        # the cylinder runs from the vent (local z = -1) to the far end (z = +1)
+        direction = Vector((lean[0], lean[1], -1.0 if down else 1.0)).normalized()
+        bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=1.0, depth=2.0,
+                                            location=Vector(base) + direction * (length / 2))
+        o = bpy.context.object; o.name = name
+        o.rotation_mode = "QUATERNION"; o.rotation_quaternion = direction.to_track_quat("Z", "Y")
+        o.scale = (radius, radius, length / 2)
+        o.data.materials.append(m); o.visible_shadow = False
+        made.append(o)
+
+    for i, sph in enumerate(o for o in bpy.data.objects if o.name.startswith("PropellantSphere")):
+        top = sph.matrix_world.translation + Vector((0, 0, sph.dimensions.z / 2 + 2.0))
+        plume(f"VentSphere{i}", top, 26.0, 7.0, False, (0.35, 0.15))
+    for o in [o for o in bpy.data.objects if o.name.startswith("Hose")]:
+        corners = [o.matrix_world @ Vector(c) for c in o.bound_box]
+        near = min(corners, key=lambda p: p.x * p.x + p.y * p.y)        # the end at the rocket
+        plume(f"Vent{o.name}", near, 9.0, 2.0, True, (near.x * 0.04, near.y * 0.04))
+    print(f"VENTS {len(made)}")
+    return m
+
+
 def build_mist(S):
     """The deluge as most of it is seen: rolling white mist and spray lying low over the deck,
     thickest where the jets land round the exhaust hole, and spilling down the launcher's sides.
@@ -476,7 +531,7 @@ class Sparks:
     """The hydrogen burn-off igniters ("sparklers"): showers of bright sparks thrown sideways just
     under the engine nozzles, from before the first engine lights until the last one has. Each
     spark flies a short arc and is drawn as a glowing streak along its path."""
-    def __init__(self, S, rocket_z0, count=2600):
+    def __init__(self, S, rocket_z0, count=450):
         rng = np.random.default_rng(31)
         src = np.array([(-5.2, -5.3), (5.2, -5.3), (-5.2, 5.3), (5.2, 5.3), (0.0, -5.5), (0.0, 5.5)])
         n = self.n = count
@@ -486,12 +541,12 @@ class Sparks:
         elev = rng.normal(0.12, 0.22, n); speed = rng.uniform(13.0, 27.0, n)
         self.v0 = np.stack([speed * np.cos(elev) * np.cos(aim), speed * np.cos(elev) * np.sin(aim), speed * np.sin(elev)], axis=1)
         self.life = rng.uniform(0.22, 0.6, n); self.phase = rng.uniform(0, 1, n) * self.life
-        self.size = rng.uniform(0.012, 0.03, n)
+        self.size = rng.uniform(0.008, 0.018, n)
         self.end = ENGINE_T[-1] + 0.12
         self.base, tri = blob_base()
         m, nt, o = S.node_mat("Sparks")
         em = nt.nodes.new("ShaderNodeEmission"); bb = nt.nodes.new("ShaderNodeBlackbody"); bb.inputs[0].default_value = 2700
-        nt.links.new(bb.outputs[0], em.inputs["Color"]); em.inputs["Strength"].default_value = 120.0
+        nt.links.new(bb.outputs[0], em.inputs["Color"]); em.inputs["Strength"].default_value = 40.0
         nt.links.new(em.outputs[0], o.inputs[0])
         self.obj = blob_mesh("Sparks", n, self.base, tri, m)
         self.obj.visible_shadow = False
@@ -503,7 +558,7 @@ class Sparks:
         pos[:, 2] -= 0.5 * G * tau ** 2
         vel = self.v0 - np.array([0, 0, G]) * tau[:, None]
         speed = np.linalg.norm(vel, axis=1)
-        streak = speed * rate * 0.5 / FPS_OUT
+        streak = speed * rate * 0.3 / FPS_OUT
         along = vel / np.maximum(speed, 1e-6)[:, None]
         v = self.base[None] * (self.size * (1 - 0.6 * tau / self.life))[:, None, None]
         v = v + np.sign((v * along[:, None, :]).sum(axis=2, keepdims=True)) * along[:, None, :] * (streak / 2)[:, None, None]
@@ -665,6 +720,12 @@ def animate(S, c, frames):
         fl = nodes["Flow"].outputs[0]
         for f in range(1, frames + 12, 10):
             fl.default_value = f / STORY_FPS * 0.5; fl.keyframe_insert("default_value", frame=f)
+    if c.get("vents"):
+        nodes = c["vents"].node_tree.nodes
+        key(nodes["Vent"].outputs[0], ((0.0, 1.0), (SRB_T - 0.1, 1.0), (SRB_T + 0.25, 0.0)))
+        fl = nodes["Flow"].outputs[0]
+        for f in range(1, frames + 12, 10):
+            fl.default_value = f / STORY_FPS * 0.8; fl.keyframe_insert("default_value", frame=f)
     for m in c.get("vapour", []):
         nodes = m.node_tree.nodes
         flow = nodes["Flow"].outputs[0]
@@ -686,6 +747,7 @@ def setup(S, c):
     c["ice"] = Ice(S, c["rocket"].location.z)
     c["deluge"] = Deluge(S)
     c["mist"] = build_mist(S)
+    c["vents"] = build_vents(S)
     c["sparks"] = Sparks(S, c["rocket"].location.z)
     c["birds"] = Birds(S)
     c["tag"] = build_tag(S)

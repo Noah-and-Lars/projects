@@ -118,7 +118,14 @@ def mat_ground(S, img):
     fine = S.noise(nt, pos, 0.08, 6, 0.7).outputs[0]
     fac = S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", veg, 0.55), S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", big, 0.25),
                                                                    S.mth(nt, "MULTIPLY", fine, 0.2)))
-    land_col = S.ramp(nt, fac, [(0.18, (0.30, 0.26, 0.16)), (0.42, (0.15, 0.17, 0.08)), (0.75, (0.06, 0.10, 0.04))])
+    land_col = S.ramp(nt, fac, [(0.18, (0.34, 0.29, 0.17)), (0.42, (0.20, 0.20, 0.10)), (0.75, (0.08, 0.11, 0.045))])
+    # thickets: dark clumps tens of metres across with open, paler grass between them
+    clump = S.map_range(nt, S.noise(nt, pos, 0.022, 6, 0.62).outputs[0], 0.47, 0.58)
+    thick = S.mth(nt, "MULTIPLY", clump, S.map_range(nt, veg, 0.05, 0.45, 0.35, 1.0))
+    mixt = nt.nodes.new("ShaderNodeMix"); mixt.data_type = "RGBA"
+    nt.links.new(thick, mixt.inputs["Factor"]); nt.links.new(land_col, mixt.inputs["A"])
+    mixt.inputs["B"].default_value = (0.022, 0.036, 0.014, 1)
+    land_col = mixt.outputs["Result"]
     mixc = nt.nodes.new("ShaderNodeMix"); mixc.data_type = "RGBA"
     nt.links.new(sand, mixc.inputs["Factor"]); nt.links.new(land_col, mixc.inputs["A"])
     mixc.inputs["B"].default_value = (0.36, 0.31, 0.22, 1)
@@ -153,7 +160,7 @@ def trees(S, count=46000, reach=3000.0):
     x, y = x[keep][:count], y[keep][:count]
     n = x.size
     fronds = 10
-    size = rng.uniform(0.6, 1.5, n) ** 2 * (0.6 + 0.6 * sample("veg", x, y))     # mostly knee to head high
+    size = rng.uniform(0.8, 1.6, n) ** 2 * (0.8 + 0.8 * sample("veg", x, y))     # mostly waist to twice head high
     size *= np.where(rng.uniform(0, 1, n) < 0.05, rng.uniform(2.0, 3.5, n), 1.0)  # a few small trees
     ang = rng.uniform(0, math.tau, (n, fronds))
     tilt = np.radians(rng.uniform(10.0, 75.0, (n, fronds)))
@@ -177,8 +184,8 @@ def trees(S, count=46000, reach=3000.0):
     b = nt.nodes.new("ShaderNodeBsdfPrincipled")
     geo = nt.nodes.new("ShaderNodeNewGeometry")
     nt.links.new(S.ramp(nt, geo.outputs["Random Per Island"],
-                        [(0.0, (0.012, 0.028, 0.010)), (0.45, (0.030, 0.050, 0.016)), (0.8, (0.075, 0.080, 0.028)),
-                         (0.93, (0.20, 0.16, 0.08))]), b.inputs["Base Color"])
+                        [(0.0, (0.015, 0.034, 0.012)), (0.45, (0.040, 0.066, 0.020)), (0.8, (0.10, 0.105, 0.036)),
+                         (0.93, (0.27, 0.22, 0.11))]), b.inputs["Base Color"])
     b.inputs["Roughness"].default_value = 0.8
     nt.links.new(hazed(S, nt, b.outputs[0]), out_.inputs[0])
     me.materials.append(m)
@@ -217,12 +224,13 @@ def buildings(S, cam_xy, bearing):
         return cam_xy[0] + dist * math.cos(a), cam_xy[1] + dist * math.sin(a)
 
     # walls kept dark: pale boxes far off on dark ground read as panels floating in the air
-    wall = mat_far(S, "FarWall", (0.17, 0.17, 0.17)); dark = mat_far(S, "FarDark", (0.08, 0.08, 0.085))
+    wall = mat_far(S, "FarWall", (0.09, 0.09, 0.09)); dark = mat_far(S, "FarDark", (0.08, 0.08, 0.085))
     white = mat_far(S, "FarWhite", (0.5, 0.5, 0.5), 0.5)
     lamp, lt, lo = S.node_mat("FarLamp")
     em = lt.nodes.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (1.0, 0.85, 0.6, 1)
     em.inputs["Strength"].default_value = 3.0; lt.links.new(em.outputs[0], lo.inputs[0])
-    K = {k: S.Kit() for k in ("wall", "dark", "lamp", "white")}
+    K = {k: S.Kit() for k in ("wall", "dark", "lamp", "white", "yard")}
+    yard = mat_far(S, "FarYard", (0.22, 0.21, 0.19), 0.9)
     rng = np.random.default_rng(9)
     # (direction off the view axis in degrees, distance, width, depth, height)
     for off, dist, w, d, h in ((10.5, 2600, 150, 110, 95), (9.5, 820, 60, 26, 11), (-8.5, 700, 46, 24, 9),
@@ -232,6 +240,7 @@ def buildings(S, cam_xy, bearing):
         if sample("water", x, y) > 0.3:
             continue
         K["wall"].box((x - w / 2, y - d / 2, GROUND_Z - 0.6), (x + w / 2, y + d / 2, h))
+        K["yard"].box((x - w / 2 - 22, y - d / 2 - 18, GROUND_Z - 0.6), (x + w / 2 + 22, y + d / 2 + 18, GROUND_Z + 0.12))
         K["dark"].box((x - w / 2 - 0.5, y - d / 2 - 0.5, h), (x + w / 2 + 0.5, y + d / 2 + 0.5, h + 0.8))
         for zz in np.arange(3.0, h - 2.0, 4.5):                               # rows of lit windows
             for k in range(int(w / 6)):
@@ -253,7 +262,9 @@ def buildings(S, cam_xy, bearing):
     x, y = at(5.5, 1320)                                                       # water tower
     K["white"].beam((x, y, GROUND_Z - 0.6), (x, y, 42.0), 4.5)
     K["white"].beam((x, y, 42.0), (x, y, 52.0), 15.0)
-    for key, mat in (("wall", wall), ("dark", dark), ("lamp", lamp), ("white", white)):
+    for x, y in [at(off, dist) for off, dist, _ in ((-8.6, 660, 7.5), (9.0, 720, 6.5))] + [at(5.5, 1320)]:
+        K["yard"].box((x - 26, y - 26, GROUND_Z - 0.6), (x + 26, y + 26, GROUND_Z + 0.12))
+    for key, mat in (("wall", wall), ("dark", dark), ("lamp", lamp), ("white", white), ("yard", yard)):
         K[key].finish("Far_" + key, mat)
 
 

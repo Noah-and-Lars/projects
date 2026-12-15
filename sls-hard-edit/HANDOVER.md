@@ -100,23 +100,18 @@ Adding `--python-expr "..."` before `--` runs a line of Python on the built scen
 ## Open notes from the commander chat (state after the last test)
 - Deluge as heavy jets and rolling mist, not sparkles: done (streaked drops plus a mist volume).
   Looked right on one medium-detail wide frame.
-- Igniter sparks under the nozzles: in, but **far too many and too bright**. In the close-ups
-  (video frames 16 and 30) they fill the lower half of the picture with white streaks and hide
-  the engines. Cut the count to a few hundred, shorten and dim them (`Sparks` in `edit.py`:
-  `count`, emission strength 120, `size`).
-- Lightning catenary wires: in. They read well from the pad camera (wide shot), but are almost
-  invisible from the aerial view: thicken them a little or make them paler if a high shot needs them.
-- Scrub as plants, not boulders: the boulders are gone, but from the aerial view the new plants
-  **do not show at all**: the land is one dark, smooth surface. Make the plants paler and larger,
-  or give the ground itself patchy colour, and check from above and from the pad camera.
-- "Floating white panels" near the lightning towers: they are the far buildings. Their walls
-  were darkened, but they **still read as pale boxes** on the dark ground in the aerial view.
-  Darken further, or give them ground detail (a paved yard, shadows) so they sit on the land.
+- Igniter sparks: cut to 450 fine, dimmer streaks; the engines stay visible. Fixed.
+- Lightning catenary wires: in. They read well from the pad camera, faint from the aerial view.
+- Scrub: the ground now has dark thickets and paler grass in patches tens of metres across, and
+  bigger plants; from the aerial view the land shows a pattern. Fixed.
+- "Floating white panels" (the far buildings): walls darkened again and each stands in a paved
+  yard. Check again on the next aerial view.
+- Vent puffs: done. A rising plume over each propellant sphere and cold vapour pouring down from
+  each umbilical hose (7 small fog cylinders, "VentPuff"), off as the boosters light.
 - Booster flames after the drop: at video frame 136 there is a white-hot glow under the rocket
   seen through the steam; at 112 it is an orange glow. Judge on the full-detail frames of shot 7.
 - Birds and remote cameras: in. At the wide shot's distance they are only specks; fine as they are.
   The falling camera has not been checked in motion.
-- Vapour puffs from the propellant spheres and umbilical hoses: **not done**.
 - Pad on a raised mound with a small hardstand, gravel crawlerway, road, fence, water tower: done.
 - Tower fly-by test (shot 10) for the tower detail: that shot belongs to part 2.
 - Tell the commander what the added detail costs in render time: not measured. Only figure so
@@ -150,10 +145,8 @@ Adding `--python-expr "..."` before `--` runs a line of Python on the built scen
 ## Next steps (the to-do list, in order)
 1. Check the full-detail bake finished: its cache folder should hold 355 noise files. If it
    stopped early, run the bake command again (it starts over).
-2. Fix what the last test showed: fewer and dimmer igniter sparks; scrub that shows from above;
-   far buildings that sit on the ground. Then add the vapour puffs at the spheres and hoses.
-3. Render the test frames again (`--pick 16,30,112,136` and the aerial view), look at them, and
-   push a preview.
+2. (Done: sparks, scrub, far buildings, vent puffs; preview `previews/part1-sparks-vents-ground.jpg`.)
+3. (Done.)
 4. Render full-detail frames of shots 7-8 (`--pick 104,120,136,144,152,166,180,192`). Check: rocket
    clearly visible in every frame, no round dome in the steam, booster flames blinding white-hot.
    Push a preview and show the person.
