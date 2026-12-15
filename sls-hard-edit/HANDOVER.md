@@ -117,6 +117,18 @@ Adding `--python-expr "..."` before `--` runs a line of Python on the built scen
 - Tell the commander what the added detail costs in render time: not measured. Only figure so
   far: the four test frames above took 9-17 s each at 60% size, 32 samples, with the bake running.
 
+- Engine section (done): dark sooty quilted heat shield (soft bump only, settled with the
+  commander; do not iterate further), fabric boots hanging below the shield inside the skirt's
+  lip, two gimbal actuators per engine, frosted feed lines and a manifold, boat-tail panel seams.
+  The two front deluge cannons moved to x = +/-12 so they no longer block the shot 1-2 camera.
+- Series tag (done): bold, two lines, capitals about 2% of frame height, soft shadow, first second only.
+- Far land (first pass, done): beyond about 5 km the ground material carries on with coast,
+  rivers, lakes, forest patches, fields and town lights; a ring of low cloud at 70 km. The haze
+  distance is the scene property `haze_dist` (6 km default; environment variable `SLS_HAZE_DIST`
+  overrides it). High views need about 20 km or the land is one brown haze. In dusk light the
+  variety is still subtle: revisit for shot 11 and part 2, and frame shot 11 low with a long lens so
+  the rocket and its cloud fill the frame.
+
 ## Known issues
 - Before the drop, the medium simulation shows a lot of steam at both sides; the full-detail one
   should be tighter. If the pad is hidden before the boosters light, cut `FlowSteamB` in `edit.sources`.

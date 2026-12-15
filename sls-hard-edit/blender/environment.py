@@ -8,7 +8,7 @@ ground material reads it, and the same map decides where trees stand, so trees n
 water. From the low pad camera the far ground is nearly edge-on, so what shows there is the
 tree line, the buildings and the haze; the coast and lagoons are for cameras higher up.
 """
-import bpy, bmesh, math
+import bpy, bmesh, math, os
 import numpy as np
 from rocket_detail import fractal
 
@@ -84,7 +84,10 @@ def sample(name, x, y):
 def hazed(S, nt, shader):
     """Fades a material into the horizon haze with distance from the camera."""
     cd = nt.nodes.new("ShaderNodeCameraData")
-    clear = S.mth(nt, "EXPONENT", S.mth(nt, "MULTIPLY", cd.outputs["View Distance"], -1.0 / HAZE_DIST))
+    # how far the haze reaches is the scene's "haze_dist" property, so high shots can see further
+    hd = nt.nodes.new("ShaderNodeAttribute"); hd.attribute_type = "VIEW_LAYER"; hd.attribute_name = "haze_dist"
+    clear = S.mth(nt, "EXPONENT", S.mth(nt, "DIVIDE", S.mth(nt, "MULTIPLY", cd.outputs["View Distance"], -1.0),
+                                        S.mth(nt, "MAXIMUM", hd.outputs["Fac"], 100.0)))
     em = nt.nodes.new("ShaderNodeEmission")
     em.inputs["Color"].default_value = (*HAZE_COLOR, 1); em.inputs["Strength"].default_value = HAZE_LEVEL
     mix = nt.nodes.new("ShaderNodeMixShader")
@@ -114,6 +117,20 @@ def mat_ground(S, img):
     nt.links.new(uv.outputs[0], t.inputs["Vector"])
     c = nt.nodes.new("ShaderNodeSeparateColor"); nt.links.new(t.outputs["Color"], c.inputs[0])
     water, veg, sand = c.outputs[0], c.outputs[1], c.outputs[2]
+    # beyond the map (from about 5 km out) the land goes on, worked out in the material: the
+    # coast running north and south, winding rivers and lakes, forest patches, and fields
+    x, y = sep.outputs["X"], sep.outputs["Y"]
+    edge = S.mth(nt, "MAXIMUM", S.mth(nt, "ABSOLUTE", x), S.mth(nt, "ABSOLUTE", y))
+    far = S.map_range(nt, edge, EXTENT * 0.72, EXTENT * 0.97)
+    coast_x = S.mth(nt, "ADD", COAST_X, S.mth(nt, "MULTIPLY", S.mth(nt, "SUBTRACT", S.noise(nt, pos, 0.00012, 4, 0.55).outputs[0], 0.5), 5000.0))
+    to_sea = S.mth(nt, "SUBTRACT", x, coast_x)
+    river = S.map_range(nt, S.mth(nt, "ABSOLUTE", S.mth(nt, "SUBTRACT", S.noise(nt, pos, 0.00025, 3, 0.5).outputs[0], 0.5)), 0.010, 0.005)
+    lake = S.map_range(nt, S.noise(nt, pos, 0.0004, 3, 0.5).outputs[0], 0.70, 0.715)
+    water_f = S.mth(nt, "MAXIMUM", S.map_range(nt, to_sea, -40.0, 40.0), S.mth(nt, "MAXIMUM", river, lake))
+    veg_f = S.map_range(nt, S.noise(nt, pos, 0.0006, 5, 0.6).outputs[0], 0.42, 0.62)
+    sand_f = S.mth(nt, "MULTIPLY", S.map_range(nt, S.mth(nt, "ABSOLUTE", to_sea), 160.0, 20.0), S.mth(nt, "SUBTRACT", 1.0, water_f))
+    lerp = lambda a, b: S.mth(nt, "ADD", a, S.mth(nt, "MULTIPLY", far, S.mth(nt, "SUBTRACT", b, a)))
+    water, veg, sand = lerp(water, water_f), lerp(veg, veg_f), lerp(sand, sand_f)
     big = S.noise(nt, pos, 0.004, 8, 0.6).outputs[0]
     fine = S.noise(nt, pos, 0.08, 6, 0.7).outputs[0]
     fac = S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", veg, 0.55), S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", big, 0.25),
@@ -126,6 +143,15 @@ def mat_ground(S, img):
     nt.links.new(thick, mixt.inputs["Factor"]); nt.links.new(land_col, mixt.inputs["A"])
     mixt.inputs["B"].default_value = (0.022, 0.036, 0.014, 1)
     land_col = mixt.outputs["Result"]
+    # fields far off: patchwork of paler cells in farmed areas, each its own shade
+    cells = nt.nodes.new("ShaderNodeTexVoronoi"); cells.inputs["Scale"].default_value = 0.004
+    nt.links.new(pos, cells.inputs["Vector"])
+    farmed = S.mth(nt, "MULTIPLY", S.map_range(nt, S.noise(nt, pos, 0.00015, 3, 0.5).outputs[0], 0.50, 0.56),
+                   S.mth(nt, "MULTIPLY", far, S.mth(nt, "SUBTRACT", 1.0, veg_f)))
+    field_col = S.ramp(nt, cells.outputs["Color"], [(0.0, (0.30, 0.27, 0.15)), (0.5, (0.20, 0.23, 0.10)), (1.0, (0.36, 0.31, 0.19))])
+    mixf = nt.nodes.new("ShaderNodeMix"); mixf.data_type = "RGBA"
+    nt.links.new(farmed, mixf.inputs["Factor"]); nt.links.new(land_col, mixf.inputs["A"]); nt.links.new(field_col, mixf.inputs["B"])
+    land_col = mixf.outputs["Result"]
     mixc = nt.nodes.new("ShaderNodeMix"); mixc.data_type = "RGBA"
     nt.links.new(sand, mixc.inputs["Factor"]); nt.links.new(land_col, mixc.inputs["A"])
     mixc.inputs["B"].default_value = (0.36, 0.31, 0.22, 1)
@@ -138,8 +164,61 @@ def mat_ground(S, img):
     nt.links.new(S.bump(nt, ripple, 0.08, 0.2), sea.inputs["Normal"])
     mix = nt.nodes.new("ShaderNodeMixShader")
     nt.links.new(water, mix.inputs[0]); nt.links.new(land.outputs[0], mix.inputs[1]); nt.links.new(sea.outputs[0], mix.inputs[2])
-    nt.links.new(hazed(S, nt, mix.outputs[0]), out.inputs[0])
+    # a few distant towns: clusters of warm lights, which show through the haze more than the land
+    dots = nt.nodes.new("ShaderNodeTexVoronoi"); dots.inputs["Scale"].default_value = 0.035
+    nt.links.new(pos, dots.inputs["Vector"])
+    town = S.mth(nt, "MULTIPLY", S.map_range(nt, S.noise(nt, pos, 0.00011, 3, 0.5).outputs[0], 0.665, 0.69),
+                 S.mth(nt, "MULTIPLY", far, S.mth(nt, "SUBTRACT", 1.0, water_f)))
+    lit = S.mth(nt, "MULTIPLY", S.map_range(nt, dots.outputs["Distance"], 0.12, 0.06),
+                S.map_range(nt, S.mth(nt, "FRACT", S.mth(nt, "MULTIPLY", dots.outputs["Position"], 1.0)), 0.0, 1.0))
+    lights = nt.nodes.new("ShaderNodeEmission"); lights.inputs["Color"].default_value = (1.0, 0.72, 0.42, 1)
+    cd = nt.nodes.new("ShaderNodeCameraData")
+    through = S.mth(nt, "EXPONENT", S.mth(nt, "MULTIPLY", cd.outputs["View Distance"], -0.35 / HAZE_DIST))
+    nt.links.new(S.mth(nt, "MULTIPLY", S.mth(nt, "MULTIPLY", town, lit), S.mth(nt, "MULTIPLY", through, 30.0)), lights.inputs["Strength"])
+    add = nt.nodes.new("ShaderNodeAddShader")
+    nt.links.new(hazed(S, nt, mix.outputs[0]), add.inputs[0]); nt.links.new(lights.outputs[0], add.inputs[1])
+    nt.links.new(add.outputs[0], out.inputs[0])
     return m
+
+
+def horizon_clouds(S, radius=70000.0, height=3200.0):
+    """A ring of low cloud far out along the horizon, so the land fades into cloud and haze
+    instead of ending. Only the camera sees it. Puffy tops from noise round the ring."""
+    m, nt, out = S.node_mat("HorizonCloud")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(tc.outputs["Object"], sep.inputs[0])
+    x, y, z = sep.outputs["X"], sep.outputs["Y"], sep.outputs["Z"]
+    ang = S.mth(nt, "ARCTAN2", y, x)
+    v = nt.nodes.new("ShaderNodeCombineXYZ")
+    nt.links.new(S.mth(nt, "MULTIPLY", S.mth(nt, "COSINE", ang), 9.0), v.inputs[0])
+    nt.links.new(S.mth(nt, "MULTIPLY", S.mth(nt, "SINE", ang), 9.0), v.inputs[1])
+    nt.links.new(S.mth(nt, "MULTIPLY", z, 3.0), v.inputs[2])           # z runs 0..1 on the ring
+    n = S.noise(nt, v.outputs[0], 1.0, 6, 0.6).outputs[0]
+    top = S.mth(nt, "ADD", 0.35, S.mth(nt, "MULTIPLY", n, 0.6))      # height of the cloud tops round the ring
+    cover = S.mth(nt, "MULTIPLY", S.map_range(nt, S.mth(nt, "SUBTRACT", top, z), 0.0, 0.12),
+                  S.map_range(nt, n, 0.30, 0.45))
+    col = S.ramp(nt, z, [(0.0, (0.46, 0.27, 0.25)), (0.6, (0.62, 0.40, 0.38)), (1.0, (0.72, 0.52, 0.50))])
+    em = nt.nodes.new("ShaderNodeEmission"); nt.links.new(col, em.inputs["Color"])
+    em.inputs["Strength"].default_value = HAZE_LEVEL * 1.05
+    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(cover, mix.inputs[0]); nt.links.new(tr.outputs[0], mix.inputs[1]); nt.links.new(em.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs[0])
+    bm = bmesh.new()
+    na = 256
+    # built at unit size and scaled by the object, so its own coordinates run 0..1 up the ring
+    rows = [[bm.verts.new((math.cos(math.tau * i / na), math.sin(math.tau * i / na), h))
+             for i in range(na)] for h in (0.0, 1.0)]
+    for i in range(na):
+        j = (i + 1) % na
+        bm.faces.new((rows[0][i], rows[0][j], rows[1][j], rows[1][i]))
+    me = bpy.data.meshes.new("HorizonCloud"); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new("HorizonCloud", me); bpy.context.scene.collection.objects.link(o)
+    o.location = (0.0, 0.0, GROUND_Z); o.scale = (radius, radius, height)
+    me.materials.append(m)
+    for k in ("visible_diffuse", "visible_glossy", "visible_shadow", "visible_transmission", "visible_volume_scatter"):
+        setattr(o, k, False)
+    return o
 
 
 def trees(S, count=46000, reach=3000.0):
@@ -377,10 +456,12 @@ def build_mound(S, ground):
 def build(S):
     img = terrain()
     ground = mat_ground(S, img)
+    bpy.context.scene["haze_dist"] = float(os.environ.get("SLS_HAZE_DIST", HAZE_DIST))
     bpy.ops.mesh.primitive_plane_add(size=400000, location=(0, 0, GROUND_Z - 0.05))
     g = bpy.context.object; g.name = "Ground"; g.data.materials.append(ground)
     build_mound(S, ground)
     remote_cameras(S)
+    horizon_clouds(S)
     trees(S)
     cam = S.CAM_LOC; aim = S.CAM_AIM
     buildings(S, (cam[0], cam[1]), math.degrees(math.atan2(aim[1] - cam[1], aim[0] - cam[0])))

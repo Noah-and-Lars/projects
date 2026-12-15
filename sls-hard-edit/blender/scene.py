@@ -62,7 +62,7 @@ FIRE_GLOW = 8.0           # brightness of the simulated fire (per metre of flame
 SRB_START = 18            # frame at which the boosters light (core engines light at 1)
 LIFTOFF = 20              # frame at which the rocket starts to rise
 LIFT_ACC = 5.5            # m/s2, about what the real rocket manages off the pad
-RAINBIRDS = ((-15.0, -9.0), (15.0, -9.0), (-15.0, 9.0), (15.0, 9.0), (-9.5, -11.5), (9.5, -11.5),
+RAINBIRDS = ((-15.0, -9.0), (15.0, -9.0), (-15.0, 9.0), (15.0, 9.0), (-12.0, -11.5), (12.0, -11.5),
              (-18.0, 0.0), (18.0, 0.0))        # water nozzles on the deck (none straight in front of the engines)
 CAM_LOC, CAM_AIM, CAM_LENS = (-128.0, -222.0, 4.2), (3.0, 2.0, 56.0), 56.0   # the wide pad shot
 CUT = SRB_START           # launch test: frames before this are the engine close-up, the rest the wide shot
