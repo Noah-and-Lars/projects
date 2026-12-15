@@ -129,6 +129,14 @@ Adding `--python-expr "..."` before `--` runs a line of Python on the built scen
   variety is still subtle: revisit for shot 11 and part 2, and frame shot 11 low with a long lens so
   the rocket and its cloud fill the frame.
 
+- Measured with the full-detail bake (full size, 32 samples, 3 smoke bounces, nothing else running):
+  shot 7 44 s and shot 8 66 s per frame; graphics memory peaked at 4.2 GB. Frames 30 / 86 / 180
+  took 31 / 28 / 69 s; without the worked-out effects (ice, spray, mist, vapour, vents, sparks,
+  birds; environment variable `SLS_PLAIN=1`) 26 / 23 / 56 s; without smoke (`--nosim`) 10 / 4 / 5 s.
+  So the smoke is nearly all the cost and the effects add about 20%. The full-detail bake took
+  1 h 56 min (355 frames, 20 GB of cache). Part 1 at these settings: about 2.25 hours.
+- Crawlerway (done): pebbles, soot streaks toward the pad, wet patches and shiny puddles, debris.
+
 ## Known issues
 - Before the drop, the medium simulation shows a lot of steam at both sides; the full-detail one
   should be tighter. If the pad is hidden before the boosters light, cut `FlowSteamB` in `edit.sources`.
@@ -155,8 +163,7 @@ Adding `--python-expr "..."` before `--` runs a line of Python on the built scen
   Blender may be open.
 
 ## Next steps (the to-do list, in order)
-1. Check the full-detail bake finished: its cache folder should hold 355 noise files. If it
-   stopped early, run the bake command again (it starts over).
+1. (Done: the full-detail bake finished, 355 frames.)
 2. (Done: sparks, scrub, far buildings, vent puffs; preview `previews/part1-sparks-vents-ground.jpg`.)
 3. (Done.)
 4. Render full-detail frames of shots 7-8 (`--pick 104,120,136,144,152,166,180,192`). Check: rocket

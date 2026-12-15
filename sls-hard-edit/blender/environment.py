@@ -373,6 +373,50 @@ def strip(name, left, right, mat, lift=0.07):
     return o
 
 
+def mat_gravel(S):
+    """The crawlerway: packed river rock, pale grey to tan pebbles a few centimetres across, with
+    soot streaks blown along it from the pad, wet dark patches and puddles from the deluge water
+    near the launcher (shiny, so they mirror the fire and the rocket), and scattered debris."""
+    m, nt, out = S.node_mat("Crawlerway")
+    b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    geo = nt.nodes.new("ShaderNodeNewGeometry"); pos = geo.outputs["Position"]
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(pos, sep.inputs[0])
+    y = sep.outputs["Y"]
+    peb = nt.nodes.new("ShaderNodeTexVoronoi"); peb.inputs["Scale"].default_value = 14.0
+    nt.links.new(pos, peb.inputs["Vector"])
+    rock = S.ramp(nt, peb.outputs["Color"], [(0.0, (0.22, 0.21, 0.20)), (0.45, (0.38, 0.36, 0.33)),
+                                               (0.8, (0.48, 0.45, 0.39)), (1.0, (0.30, 0.27, 0.23))])
+    round_ = S.mth(nt, "POWER", S.map_range(nt, peb.outputs["Distance"], 0.55, 0.0), 0.6)
+    near = S.map_range(nt, y, -110.0, -30.0)                                     # closer to the launcher
+    mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.0, 0.06, 1.0)
+    nt.links.new(pos, mp.inputs["Vector"])
+    streak = S.map_range(nt, S.noise(nt, mp.outputs[0], 0.6, 5, 0.6).outputs[0], 0.45, 0.7)
+    soot = S.mth(nt, "MULTIPLY", streak, S.mth(nt, "ADD", 0.25, S.mth(nt, "MULTIPLY", near, 0.75)))
+    wet = S.mth(nt, "MULTIPLY", S.map_range(nt, S.noise(nt, pos, 0.07, 5, 0.6).outputs[0], 0.46, 0.58), near)
+    puddle = S.map_range(nt, S.mth(nt, "MULTIPLY", wet, S.noise(nt, pos, 0.15, 3, 0.5).outputs[0]), 0.26, 0.36)
+    junk = nt.nodes.new("ShaderNodeTexVoronoi"); junk.inputs["Scale"].default_value = 0.9
+    nt.links.new(pos, junk.inputs["Vector"])
+    debris = S.mth(nt, "MULTIPLY", S.map_range(nt, junk.outputs["Distance"], 0.07, 0.04),
+                   S.mth(nt, "GREATER_THAN", S.mth(nt, "FRACT", S.mth(nt, "MULTIPLY", junk.outputs["Position"], 7.31)), 0.6))
+    shade = S.mth(nt, "MULTIPLY", S.map_range(nt, round_, 0.0, 1.0, 0.6, 1.0), S.map_range(nt, soot, 0.0, 1.0, 1.0, 0.3))
+    shade = S.mth(nt, "MULTIPLY", shade, S.map_range(nt, wet, 0.0, 1.0, 1.0, 0.55))
+    shade = S.mth(nt, "MULTIPLY", shade, S.map_range(nt, puddle, 0.0, 1.0, 1.0, 0.25))
+    shade = S.mth(nt, "MULTIPLY", shade, S.map_range(nt, debris, 0.0, 1.0, 1.0, 0.2))
+    grey = nt.nodes.new("ShaderNodeCombineColor")
+    for i in range(3):
+        nt.links.new(shade, grey.inputs[i])
+    mix = nt.nodes.new("ShaderNodeMix"); mix.data_type = "RGBA"; mix.blend_type = "MULTIPLY"
+    mix.inputs["Factor"].default_value = 1.0
+    nt.links.new(rock, mix.inputs["A"]); nt.links.new(grey.outputs[0], mix.inputs["B"])
+    nt.links.new(mix.outputs["Result"], b.inputs["Base Color"])
+    nt.links.new(S.map_range(nt, S.mth(nt, "MAXIMUM", S.mth(nt, "MULTIPLY", wet, 0.5), puddle), 0.0, 1.0, 0.9, 0.04),
+                 b.inputs["Roughness"])
+    h = S.mth(nt, "SUBTRACT", round_, S.mth(nt, "MULTIPLY", puddle, 1.0))       # puddles fill the gaps flat
+    nt.links.new(S.bump(nt, h, 0.6, 0.02), b.inputs["Normal"])
+    nt.links.new(b.outputs[0], out.inputs[0])
+    return m
+
+
 def build_mound(S, ground):
     """The pad's surroundings, as at a real launch site: the launcher stands on a modest concrete
     hardstand on top of a low grassy mound; the exhaust leaves along concrete aprons at the two
@@ -408,7 +452,7 @@ def build_mound(S, ground):
             K.box((min(sx * 20.5, sx * 62.0), sy * 11.0 - 0.4, 0.0), (max(sx * 20.5, sx * 62.0), sy * 11.0 + 0.4, 1.7))
     K.finish("TrenchAprons", scorched)
     # the crawlerway: two light grey gravel tracks with grass between, up the ramp from the south
-    gravel = S.mat_concrete("Crawlerway", (0.55, 0.53, 0.48), 1.5)
+    gravel = mat_gravel(S)
     ys_ = np.arange(-640.0, -29.0, 8.0)
     for cx in (-9.5, 9.5):
         strip("CrawlerTrack", [(cx - 3.6, y) for y in ys_], [(cx + 3.6, y) for y in ys_], gravel)

@@ -778,6 +778,12 @@ def setup(S, c):
     c["vents"] = build_vents(S)
     c["sparks"] = Sparks(S, c["rocket"].location.z)
     c["birds"] = Birds(S)
+    if os.environ.get("SLS_PLAIN"):
+        # for measuring render cost only: leave out the effects worked out in this file
+        for o in bpy.data.objects:
+            if o.name.startswith(("Ice", "Spray", "DelugeMist", "Vent", "Vapour", "Sparks", "Birds")):
+                o.hide_render = True
+        print("PLAIN: effects left out")
     c["tag"] = build_tag(S)
     c["line"] = timeline()
     animate(S, c, story_frames())
