@@ -42,7 +42,7 @@ which never goes in the repo). Sound effects only (rumble, ignition, whooshes), 
 ### Checkpoints (wait for the person's OK at each)
 1. One full-size still: the SLS on the pad at sunset with engines igniting. **Approved** in its
    second version, with the Cycles fast look.
-2. A launch test: 3 to 5 s of ignition and liftoff in motion. **Second version rendered, waiting for
+2. A launch test: 3 to 5 s of ignition and liftoff in motion. **Third version rendered, waiting for
    OK.** The liftoff frames were liked. Fixes asked for and made: a darker engine close-up so the
    bells and plumes stay visible, fire light that builds gradually, a background that is no longer
    empty, and a check of the smoke for shimmer (see "Render speed"). Asked for with it, and done: big smoke clouds to both sides, white-hot booster
@@ -234,9 +234,8 @@ The model is plain up close, so detail is added without changing its shape, most
   light, the smoke material's "FireLevel" shows it only faintly, because hydrogen burns almost clear.
 - **Gradual light**: the fire lights ramp up over 12 frames, and the trench fire's brightness stays
   low until its sources switch on (frame 22) and then builds over 18 frames. In the first version
-  the trench fire came on within one frame, a visible jump in the scene's brightness. **The
-  rendered second version still has a smaller pop at frame 22**: frames 22 to 40 need re-rendering
-  with the current script (`--only 22,40`), which was refused because the card was in use.
+  the trench fire came on within one frame, a visible jump in the scene's brightness. Frames 22 to
+  40 were re-rendered with `--only 22,40` for the third version of the clip, where it grows in.
 
 ## The land (`environment.py`)
 - One map made with numpy says where there is water, sand and thick scrub. The ground material reads
