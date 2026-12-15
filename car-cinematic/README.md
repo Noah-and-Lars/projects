@@ -33,21 +33,25 @@ on three consecutive full-size frames against the same frames at still quality:
 | --- | --- | --- |
 | `shoot.DRAFT` (96 samples), half size | 3 s | about 2.3 |
 | `shoot.ANIMATION` (176 samples, at least 96 per pixel) | aim 30 s, not timed yet | 1.3-1.4 |
-| `shoot.ANIMATION_STEADIER` (256 samples, at least 128) | 45 s | 1.2 |
+| `shoot.ANIMATION_STEADIER` (256 samples, at least 128) | 42 s | 1.2 |
 | `shoot.STILL` (600 samples) | 100 s | 1 |
 
 Building the haze from evenly thick nested pieces was tried and dropped: several times slower
-and the pieces' edges showed in the beams. The full-size clip of shot 1 has not been rendered.
+and the pieces' edges showed in the beams.
+
+Shot 1 is rendered full size with `shoot.ANIMATION_STEADIER`: 135 frames, 42 s per frame
+(about 95 minutes). A small preview sheet is in `previews/shot1-full-size-test.jpg`. Whether
+the lighting now looks steady in motion still has to be judged by eye.
 
 The render helpers refuse to start while the graphics card is busy or another Blender is open.
 
 Shot 1 is set up (camera move, headlights, drifting dust) and rendered as a half-size test clip
 (135 frames in 7 minutes, 3 s per frame). Measured against three clean reference frames, the
 fast settings jump about 2.3 times as much from frame to frame, mostly on the window wall, in
-the beams and on the paint. Whether that shows as flicker still has to be judged by eye. The
-full-size shot has not been rendered.
+the beams and on the paint. In motion it looked wavy, so the full-size clip uses the steadier
+setting.
 
-    shoot.quality(**shoot.ANIMATION)
+    shoot.quality(**shoot.ANIMATION_STEADIER)
     shoot.clip("<render folder>/clips/s1", 0, 134)                      # numbered pictures
     shoot.video("<render folder>/clips/s1", "<render folder>/clips/shot1.mp4")
 
