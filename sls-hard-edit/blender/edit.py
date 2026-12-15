@@ -110,13 +110,15 @@ SHOTS = [
     {"name": "pause: vapour", "beats": 2, "speed": lambda u: 1.0, "cam": cam_vapour},
     {"name": "pause: deluge", "beats": 2, "speed": lambda u: 1.0, "cam": cam_deluge},
     # "view": the smoke is kept out of a tunnel from the camera to a point ("to", radius "r", soft
-    # edge "soft") and out of a bubble round the camera ("bubble": gone nearer than the first
-    # distance, full from the second), see mat_smoke in scene.py
+    # edge "soft"), out of a bubble round the camera ("bubble": gone nearer than the first
+    # distance, full from the second) and thinned away above a height ("ceiling": full below the
+    # first height, gone above the second), see mat_smoke in scene.py
     {"name": "the drop", "beats": 4, "speed": lambda u: 0.5, "cam": cam_drop,
      "view": lambda S, t: {"to": (0.0, -6.0, S.DECK_Z + 3.0), "r": 10.0, "soft": 30.0}},
     # the cut skips half a second of story, and the speed ramps up to real time, so the climb shows
     {"name": "liftoff from below", "beats": 4, "t0": SRB_T + 1.3, "speed": lambda u: 0.6 + 0.4 * ease(u / 0.6), "cam": cam_liftoff_low,
-     "view": lambda S, t: {"to": (0.0, 0.0, 24.0 + rise(t)), "r": 26.0, "soft": 24.0, "bubble": (55.0, 100.0)}},
+     "view": lambda S, t: {"to": (0.0, 0.0, 24.0 + rise(t)), "r": 26.0, "soft": 24.0, "bubble": (55.0, 100.0),
+                               "ceiling": (40.0, 72.0)}},        # no smoke overhead: clear dusk sky above the steam
 ]
 
 
@@ -261,16 +263,16 @@ class Ice:
     BRACKETS = np.arange(11.0, 50.0, 4.4)                     # heights of the feedline brackets
     JOINTS = ((8.9, 4.3), (43.9, 4.35), (48.7, 4.35), (60.6, 4.3), (63.2, 4.3), (70.4, 2.85), (73.9, 2.95), (81.2, 2.95))
 
-    def __init__(self, S, rocket_z0, count=7000):
+    def __init__(self, S, rocket_z0, count=2600):
         rng = np.random.default_rng(17)
         groups = [(ENGINE_T[i], 0.25, 0.08) for i in range(4)] + [(SRB_T, 0.5, 0.42), (LIFTOFF_T + 0.4, 1.8, 0.26)]
         born = np.concatenate([t0 + span * rng.uniform(0, 1, int(count * share)) ** 1.6 for t0, span, share in groups])
         n = born.size
         # where on the rocket: feedlines and brackets, intertank, stage joints, a little elsewhere
-        where = rng.choice(4, n, p=(0.38, 0.24, 0.28, 0.10))
+        where = rng.choice(4, n, p=(0.28, 0.27, 0.33, 0.12))
         ang = rng.uniform(0, math.tau, n); zl = rng.uniform(6.0, 62.0, n); rad = np.full(n, 4.25)
         feed = where == 0
-        side = np.where(rng.uniform(0, 1, n) < 0.7, -1.0, 1.0)            # mostly the feedline the camera sees
+        side = np.where(rng.uniform(0, 1, n) < 0.55, -1.0, 1.0)           # both feedlines
         ang[feed] = (side * math.pi / 2 + rng.normal(0, 0.09, n))[feed]
         at_bracket = rng.uniform(0, 1, n) < 0.6
         zl[feed] = np.where(at_bracket, rng.choice(self.BRACKETS, n) + rng.normal(0, 0.25, n), rng.uniform(10.0, 50.0, n))[feed]
@@ -282,8 +284,8 @@ class Ice:
         zl[joint] = (np.array(self.JOINTS)[j, 0] + rng.normal(0, 0.12, n))[joint]
         rad[joint] = np.array(self.JOINTS)[j, 1][joint]
         # what kind of piece: 0 = sheet, 1 = chunk, 2 = frost powder
-        kind = rng.choice(3, n, p=(0.07, 0.30, 0.63))
-        size = np.select([kind == 0, kind == 1], [rng.uniform(0.22, 0.75, n), rng.uniform(0.06, 0.22, n)], rng.uniform(0.012, 0.045, n))
+        kind = rng.choice(3, n, p=(0.025, 0.25, 0.725))      # only a few big sheets
+        size = np.select([kind == 0, kind == 1], [rng.uniform(0.18, 0.5, n), rng.uniform(0.04, 0.14, n)], rng.uniform(0.008, 0.03, n))
         thin = np.select([kind == 0, kind == 1], [rng.uniform(0.04, 0.10, n), rng.uniform(0.2, 0.6, n)], rng.uniform(0.3, 1.0, n))
         vt = np.select([kind == 0, kind == 1], [rng.uniform(14.0, 26.0, n), rng.uniform(20.0, 38.0, n)], rng.uniform(2.5, 7.0, n))
         up = LIFT_ACC * np.maximum(0, born - LIFTOFF_T)                   # the rocket's own speed when it lets go
@@ -322,10 +324,18 @@ class Ice:
         b.inputs["Base Color"].default_value = (0.86, 0.93, 1.0, 1)       # icy, a little blue, not paper white
         b.inputs["Roughness"].default_value = 0.16                        # flat faces glint as they tumble
         b.inputs["IOR"].default_value = 1.31
-        b.inputs["Transmission Weight"].default_value = 0.5               # light passes through
-        nt.links.new(b.outputs[0], o.inputs[0])
+        b.inputs["Transmission Weight"].default_value = 0.75              # light passes through
+        # "fade" is set for every piece on every frame: a fast piece is drawn stretched along its
+        # path and proportionally more see-through, which is what motion blur would show
+        fade = nt.nodes.new("ShaderNodeAttribute"); fade.attribute_name = "fade"
+        tr = nt.nodes.new("ShaderNodeBsdfTransparent"); mix = nt.nodes.new("ShaderNodeMixShader")
+        nt.links.new(fade.outputs["Fac"], mix.inputs[0])
+        nt.links.new(tr.outputs[0], mix.inputs[1]); nt.links.new(b.outputs[0], mix.inputs[2])
+        nt.links.new(mix.outputs[0], o.inputs[0])
         self.obj = blob_mesh("Ice", n, base, tri, m)
         self.obj.visible_shadow = False
+        self.fade = self.obj.data.attributes.new("fade", "FLOAT", "POINT")
+        self.per = len(base); self.extent = size
         print(f"ICE {n} pieces: {int((kind == 0).sum())} sheets ({breaks.size} of them break up), "
               f"{int((kind == 1).sum()) + 4 * breaks.size} chunks, {int((kind == 2).sum())} frost")
 
@@ -340,16 +350,24 @@ class Ice:
         pos[:, 2] -= vt * tau - (vt - w0) * (vt / G) * (1 - e)
         return pos, vh * np.exp(-tau / slow)[:, None], vt - (vt - w0) * e
 
-    def update(self, t):
+    def update(self, t, rate=1.0):
+        """rate = story seconds per video second (0.5 in half-speed slow motion): the streaks are as
+        long as the piece travels while the shutter is open (half of one video frame)."""
         tau = t - self.born
         live = (tau > 0) & (t < self.die)
         tau = np.maximum(tau, 0)
-        pos, _, _ = self._state(tau, self.p0, self.vh, self.w0, self.vt)
+        pos, hv, w = self._state(tau, self.p0, self.vh, self.w0, self.vt)
         live &= pos[:, 2] > -3.0
         a = (self.spin * tau)[:, None, None]
         k = self.axis[:, None, :]
         v = self.shape
         v = v * np.cos(a) + np.cross(k, v) * np.sin(a) + k * (k * v).sum(axis=2, keepdims=True) * (1 - np.cos(a))
+        vel = np.concatenate([hv, -w[:, None]], axis=1)
+        speed = np.linalg.norm(vel, axis=1)
+        streak = speed * rate * 0.5 / FPS_OUT
+        along = vel / np.maximum(speed, 1e-6)[:, None]
+        v = v + np.sign((v * along[:, None, :]).sum(axis=2, keepdims=True)) * along[:, None, :] * (streak / 2)[:, None, None]
+        self.fade.data.foreach_set("value", np.repeat(np.clip(self.extent / (self.extent + streak), 0.12, 1.0) * 0.92, self.per))
         v = v + pos[:, None, :]
         v[~live] = (0.0, 0.0, -400.0)
         self.obj.data.vertices.foreach_set("co", v.reshape(-1))
@@ -448,7 +466,8 @@ def animate(S, c, frames):
         for i, m in enumerate(fire["cores"]):
             t0 = engine_time(i)
             key(m.node_tree.nodes["Ignite"].outputs[0], ((t0 - 0.02, 0.0), (t0 + 0.03, 3.2), (t0 + 0.3, 1.7)))
-        key(fire["srb"].node_tree.nodes["Ignite"].outputs[0], ((SRB_T - 0.02, 0.0), (SRB_T + 0.2, 1.0)))
+        # the boosters come up to full thrust in a fraction of a second: blinding white-hot pillars
+        key(fire["srb"].node_tree.nodes["Ignite"].outputs[0], ((SRB_T - 0.02, 0.0), (SRB_T + 0.2, 1.8), (LIFTOFF_T + 0.5, 5.0)))
         for m in fire["cores"] + [fire["srb"]]:
             w = m.node_tree.nodes["Flicker"].inputs["W"]
             for f in range(1, frames + 12, 10):
@@ -459,8 +478,19 @@ def animate(S, c, frames):
                 L.energy = 0.0                       # replaced by one flash light per engine
                 continue
             t0 = SRB_T + (0.12 if "Exit" in L.name else 0.0)
-            for t, v in ((t0 - 0.02, 0.0), (t0 + 0.4, full)):
+            peak = full * (6.0 if "SRB" in L.name else 1.0)       # the flames' own light, strong once it has left
+            for t, v in ((t0 - 0.02, 0.0), (t0 + 0.4, full), (LIFTOFF_T + 0.8, peak)):
                 L.energy = v; L.keyframe_insert("energy", frame=story_frame(t))
+        # two more lights down each booster flame, so the pillar lights the steam, the launcher and
+        # the rocket's base along its whole length
+        for sx in (-1, 1):
+            for dz, power in ((-9.0, 2.2e5), (-20.0, 1.6e5)):
+                L = bpy.data.lights.new(f"FirePillar{sx}{int(-dz)}", "POINT"); L.color = (1.0, 0.80, 0.55); L.shadow_soft_size = 2.5
+                lo = bpy.data.objects.new(L.name, L)
+                lo.location = (sx * c["info"]["booster_x"], c["info"]["booster_y"] - 2.5, dz); lo.parent = rocket
+                sc.collection.objects.link(lo)
+                for t, v in ((SRB_T - 0.02, 0.0), (SRB_T + 0.3, power * 0.25), (LIFTOFF_T + 0.8, power)):
+                    L.energy = v; L.keyframe_insert("energy", frame=story_frame(t))
         for i, (x, y) in enumerate(c["info"]["engines"]):
             L = bpy.data.lights.new(f"EngineFlash{i}", "POINT"); L.color = (0.6, 0.78, 1.0); L.shadow_soft_size = 1.2
             lo = bpy.data.objects.new(L.name, L); lo.location = (x * 1.25, y * 1.25 - 0.4, -1.2); lo.parent = rocket
@@ -513,7 +543,7 @@ def goto(frame):
     cam.rotation_euler = (aim - loc).to_track_quat("-Z", "Y").to_euler()
     cam.data.lens = lens
     sc.cycles.film_exposure = exposure
-    c["ice"].update(t); c["deluge"].update(t)
+    c["ice"].update(t, SHOTS[k]["speed"](u)); c["deluge"].update(t)
     smoke = bpy.data.materials.get("SmokeAndFire")
     if smoke:
         v = SHOTS[k]["view"](S, t) if "view" in SHOTS[k] else {}
@@ -525,6 +555,8 @@ def goto(frame):
         nodes["ClearSoft"].outputs[0].default_value = v.get("soft", 0.001)
         nodes["Bubble0"].outputs[0].default_value = v.get("bubble", (0.0, 0.001))[0]
         nodes["Bubble1"].outputs[0].default_value = v.get("bubble", (0.0, 0.001))[1]
+        nodes["Ceil0"].outputs[0].default_value = v.get("ceiling", (9000.0, 9001.0))[0]
+        nodes["Ceil1"].outputs[0].default_value = v.get("ceiling", (9000.0, 9001.0))[1]
     bpy.context.view_layer.update()
     place_tag(c["tag"], cam, lens, exposure, frame)
     return k, t

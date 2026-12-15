@@ -494,6 +494,41 @@ def mat_concrete(name, tint=(0.42, 0.41, 0.39), scale=0.3, slabs=0.0):
     return m
 
 
+def mat_launcher(name, color, rough=0.6):
+    """Painted steel plate for the launcher and tower: panel seams on a grid, grime that has run
+    down the sides, darker blotches, and wet, shiny patches on top from the deluge water."""
+    m, nt, out = node_mat(name)
+    b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    pos = geo.outputs["Position"]
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(pos, sep.inputs[0])
+    nrm = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(geo.outputs["Normal"], nrm.inputs[0])
+    seam = None
+    for ax, pitch in (("X", 2.05), ("Y", 2.085), ("Z", 1.9)):
+        f = mth(nt, "ABSOLUTE", mth(nt, "SUBTRACT", mth(nt, "FRACT", mth(nt, "DIVIDE", sep.outputs[ax], pitch)), 0.5))
+        line = mth(nt, "GREATER_THAN", f, 0.5 - 0.018 / pitch)
+        line = mth(nt, "MULTIPLY", line, mth(nt, "LESS_THAN", mth(nt, "ABSOLUTE", nrm.outputs[ax]), 0.5))   # not on faces square to this axis
+        seam = line if seam is None else mth(nt, "MAXIMUM", seam, line)
+    mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.4, 1.4, 0.10)
+    nt.links.new(pos, mp.inputs["Vector"])
+    run = noise(nt, mp.outputs[0], 1.0, 6, 0.65).outputs[0]              # streaks that run downward
+    blot = noise(nt, pos, 0.25, 5, 0.6).outputs[0]
+    dirt = mth(nt, "MULTIPLY", map_range(nt, run, 0.35, 0.75, 1.0, 0.55), map_range(nt, blot, 0.3, 0.7, 0.8, 1.05))
+    up = map_range(nt, nrm.outputs["Z"], 0.6, 0.9)
+    wet = mth(nt, "MULTIPLY", up, map_range(nt, noise(nt, pos, 0.18, 4, 0.6).outputs[0], 0.42, 0.56))
+    shade = mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", dirt, map_range(nt, seam, 0.0, 1.0, 1.0, 0.35)),
+                map_range(nt, wet, 0.0, 1.0, 1.0, 0.5))
+    base = nt.nodes.new("ShaderNodeRGB"); base.outputs[0].default_value = (*color, 1)
+    sc_n = nt.nodes.new("ShaderNodeVectorMath"); sc_n.operation = "SCALE"
+    nt.links.new(base.outputs[0], sc_n.inputs[0]); nt.links.new(shade, sc_n.inputs["Scale"])
+    nt.links.new(sc_n.outputs[0], b.inputs["Base Color"])
+    nt.links.new(map_range(nt, wet, 0.0, 1.0, rough, 0.08), b.inputs["Roughness"])
+    b.inputs["Metallic"].default_value = 0.2
+    nt.links.new(bump(nt, mth(nt, "SUBTRACT", blot, mth(nt, "MULTIPLY", seam, 2.0)), 0.5, 0.02), b.inputs["Normal"])
+    nt.links.new(b.outputs[0], out.inputs[0])
+    return m
+
+
 def skin_radius(z):
     """Rocket radius at height z above the nozzle exits (measured from the model)."""
     if z < 63.2:
@@ -505,11 +540,16 @@ def skin_radius(z):
     return 2.5
 
 
+def sorted_box(p, q):
+    """Two opposite corners in any order -> (low corner, high corner) for Kit.box."""
+    return tuple(min(a, b) for a, b in zip(p, q)), tuple(max(a, b) for a, b in zip(p, q))
+
+
 def build_pad():
     """Mobile launcher: deck with the exhaust hole, a tall grey tower behind the rocket with
     umbilical arms, service masts, the flame deflector below, and three lightning towers."""
     rng = random.Random(7)
-    steel = mat_paint("LauncherGrey", (0.36, 0.37, 0.38), rough=0.6, coat=0.0, dirt=0.3)
+    steel = mat_launcher("LauncherGrey", (0.36, 0.37, 0.38))
     dark = mat_paint("LauncherDark", (0.10, 0.10, 0.105), rough=0.7, coat=0.0, dirt=0.3)
     light = mat_paint("TowerLight", (0.62, 0.63, 0.64), rough=0.55, coat=0.0, dirt=0.25)
     white = mat_paint("PadWhite", (0.8, 0.8, 0.8), rough=0.5, coat=0.1, dirt=0.15)
@@ -703,7 +743,7 @@ def build_pad():
     for (x, y) in RAINBIRDS:
         K["light"].beam((x, y, z1), (x, y, z1 + 3.4), 0.8)                                  # water nozzles
         K["light"].box((x - 1.2, y - 1.2, z1 + 3.4), (x + 1.2, y + 1.2, z1 + 3.9))
-    for (x, y) in ((-ML_X + 1, 4.0), (ML_X - 1, ML_Y0 + 1), (-ML_X + 1, ML_Y1 - 1), (ML_X - 1, ML_Y1 - 1)):
+    for (x, y) in ((ML_X - 1, ML_Y0 + 1), (-ML_X + 1, ML_Y1 - 1), (ML_X - 1, ML_Y1 - 1)):
         K["steel"].beam((x, y, z1), (x, y, z1 + 15), 0.32)                                  # light masts
         K["steel"].box((x - 1.5, y - 0.3, z1 + 13.6), (x + 1.5, y + 0.3, z1 + 15.4))
         K["lamp"].box((x - 1.35, y - 0.4, z1 + 13.75), (x + 1.35, y - 0.3, z1 + 15.25))
@@ -720,6 +760,52 @@ def build_pad():
         K["light"].beam((x, ML_Y0 - 0.75, z0 + 5.6), (x, ML_Y0 - 0.75, 0.0), 0.3)
     for y in (-6.0, 12.0, 24.0):
         K["light"].beam((-ML_X - 0.75, y, z0 + 5.6), (-ML_X - 0.75, y, 0.0), 0.3)
+    # ---- the two sides of the launcher that cameras look at (south, west): a catwalk with a rail
+    # and brackets, cable trays, pipes of several sizes with flanges, risers, junction boxes,
+    # ladders, a row of work lights under the deck edge
+    def side_points(face, a):
+        """A point on a side face at distance `a` along it, `out` metres proud of it."""
+        if face == "south":
+            return lambda out, zz: (-ML_X + a, ML_Y0 - out, zz)
+        return lambda out, zz: (-ML_X - out, ML_Y0 + a, zz)
+
+    for face, length in (("south", 2 * ML_X), ("west", ML_Y1 - ML_Y0)):
+        P = lambda a, out, zz: side_points(face, a)(out, zz)
+        zc = z0 + 3.4
+        K["dark"].box(*sorted_box(P(0, 0.35, zc - 0.12), P(length, 1.7, zc)))                # catwalk floor
+        for h in (0.55, 1.1):
+            K["light"].beam(P(0, 1.65, zc + h), P(length, 1.65, zc + h), 0.06)
+        for a in np.arange(0, length + 0.1, 2.05):
+            K["light"].beam(P(a, 1.65, zc), P(a, 1.65, zc + 1.1), 0.06)
+            if int(round(a / 2.05)) % 2 == 0:
+                K["steel"].beam(P(a, 0.3, zc - 1.6), P(a, 1.6, zc - 0.12), 0.14)              # bracket
+        for zz, w_, t_ in ((z1 - 1.0, 0.55, 0.12), (z1 - 1.55, 0.4, 0.1)):                   # cable trays
+            K["dark"].box(*sorted_box(P(0.5, 0.3, zz), P(length - 0.5, 0.3 + w_, zz + t_)))
+        for zz, r in ((z0 + 0.9, 0.42), (z0 + 1.7, 0.2), (z0 + 2.3, 0.14), (z1 - 2.4, 0.3)):  # pipes
+            K["light" if r > 0.25 else "dark"].beam(P(0.3, 0.55 + r, zz), P(length - 0.3, 0.55 + r, zz), 2 * r)
+            for a in np.arange(1.5, length, 3.4):
+                K["steel"].beam(P(a, 0.55 + r, zz), P(a + 0.16, 0.55 + r, zz), 2 * r + 0.16)  # flanges
+        for a in np.arange(3.0, length, 6.15):                                                # risers, lights
+            K["dark"].beam(P(a, 0.5, z0 + 0.9), P(a, 0.5, z1 - 1.0), 0.18)
+            K["lamp"].box(*sorted_box(P(a + 1.0, 0.1, z1 - 0.55), P(a + 1.6, 0.3, z1 - 0.4)))
+        for _ in range(9):                                                                    # junction boxes
+            a = rng.uniform(1.0, length - 2.0); zz = rng.uniform(z0 + 3.9, z1 - 2.9)
+            K[rng.choice(("light", "steel"))].box(*sorted_box(P(a, 0.0, zz), P(a + rng.uniform(0.5, 1.2), rng.uniform(0.2, 0.45), zz + rng.uniform(0.5, 1.1))))
+        for a in (length * 0.31, length * 0.78):                                              # ladders
+            for off in (0.0, 0.5):
+                K["light"].beam(P(a + off, 0.25, 0.0), P(a + off, 0.25, zc), 0.06)
+            for zz in np.arange(0.4, zc, 0.4):
+                K["light"].beam(P(a, 0.25, zz), P(a + 0.5, 0.25, zz), 0.04)
+    # girders under the deck, seen from a low camera: long ones along the launcher, cross ones over them
+    for y in (ML_Y0 + 1.2, ML_Y0 + 4.0, 13.5, 20.0, 26.5, ML_Y1 - 1.2):
+        K["steel"].box((-ML_X, y - 0.35, z0 - 1.3), (ML_X, y + 0.35, z0))
+    for x in np.arange(-ML_X + 2.05, ML_X, 4.1):
+        for ya, yb in ((ML_Y0, -10.4), (10.4, ML_Y1)):
+            K["dark"].box((x - 0.2, ya, z0 - 0.8), (x + 0.2, yb, z0))
+    for x in (-16.5, 16.5):                                                                   # pedestal braces
+        for y in (-13.5, 8.0, 29.5):
+            for sx_, sy_ in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                K["steel"].beam((x + sx_ * 2.2, y + sy_ * 2.2, z0 - 3.2), (x + sx_ * 4.6, y + sy_ * 4.6, z0 - 0.7), 0.3)
     # stairs from the ground to the deck at the near corner
     sxo, flights = -ML_X - 2.6, 4
     for i in range(flights):
@@ -921,12 +1007,14 @@ def mat_smoke(dens_name="density", flame_name="flame"):
     # - a clear bubble round the camera (smoke nearer than Bubble0 is gone, full from Bubble1 on),
     #   so a camera standing where the cloud has rolled over it still sees out;
     # - a clear tunnel from the camera to a point (radius ClearR, soft edge ClearSoft), so the
-    #   rocket's base and its flames are never walled off by the cloud in front of them.
+    #   rocket's base and its flames are never walled off by the cloud in front of them;
+    # - a ceiling (full below Ceil0, gone above Ceil1), for a shot that should have clear sky overhead.
     # Only the smoke is cleared; the fire still shows.
     cam_pos = nt.nodes.new("ShaderNodeCombineXYZ"); cam_pos.name = "CamPos"
     clear_to = nt.nodes.new("ShaderNodeCombineXYZ"); clear_to.name = "ClearTo"
     vals = {}
-    for nm, v in (("ClearR", 0.0), ("ClearSoft", 0.001), ("Bubble0", 0.0), ("Bubble1", 0.001)):
+    for nm, v in (("ClearR", 0.0), ("ClearSoft", 0.001), ("Bubble0", 0.0), ("Bubble1", 0.001),
+                  ("Ceil0", 9000.0), ("Ceil1", 9001.0)):
         vn = nt.nodes.new("ShaderNodeValue"); vn.name = nm; vn.outputs[0].default_value = v; vals[nm] = vn.outputs[0]
 
     def vec(op, a, b=None):
@@ -950,7 +1038,11 @@ def mat_smoke(dens_name="density", flame_name="flame"):
     bubble = nt.nodes.new("ShaderNodeMapRange"); bubble.interpolation_type = "SMOOTHSTEP"
     nt.links.new(vec("LENGTH", ap).outputs["Value"], bubble.inputs["Value"])
     nt.links.new(vals["Bubble0"], bubble.inputs["From Min"]); nt.links.new(vals["Bubble1"], bubble.inputs["From Max"])
-    view = mth(nt, "MULTIPLY", tunnel.outputs[0], bubble.outputs[0])
+    ceil = nt.nodes.new("ShaderNodeMapRange"); ceil.interpolation_type = "SMOOTHSTEP"       # thinned away overhead
+    nt.links.new(z, ceil.inputs["Value"]); nt.links.new(vals["Ceil0"], ceil.inputs["From Min"])
+    nt.links.new(vals["Ceil1"], ceil.inputs["From Max"])
+    ceil.inputs["To Min"].default_value = 1.0; ceil.inputs["To Max"].default_value = 0.0
+    view = mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", tunnel.outputs[0], bubble.outputs[0]), ceil.outputs[0])
     nt.links.new(mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", total, thin), keep), view), vol.inputs["Density"])
     thick = nt.nodes.new("ShaderNodeMapRange"); thick.interpolation_type = "SMOOTHSTEP"
     thick.inputs["From Min"].default_value = 0.12; thick.inputs["From Max"].default_value = 0.65
@@ -1008,9 +1100,9 @@ def mat_plume(name, kind, strength):
     if kind == "srb":
         edge = mth(nt, "ADD", rr, mth(nt, "MULTIPLY", wob, map_range(nt, t, 0.0, 1.0, 0.25, 1.3)))
         core = map_range(nt, edge, 1.0, 0.05, 0.0, 1.0)
-        fade = map_range(nt, t, 0.5, 1.0, 1.0, 0.0)
+        fade = map_range(nt, t, 0.6, 1.0, 1.0, 0.0)
         fade.node.interpolation_type = "SMOOTHSTEP"
-        e = mth(nt, "MULTIPLY", mth(nt, "POWER", core, 1.3), fade)
+        e = mth(nt, "MULTIPLY", mth(nt, "POWER", core, 1.15), fade)
         hot = mth(nt, "MULTIPLY", core, map_range(nt, t, 0.0, 0.9, 1.0, 0.3))
         bb = nt.nodes.new("ShaderNodeBlackbody")
         nt.links.new(map_range(nt, hot, 0.0, 1.0, 1300, 3700), bb.inputs[0])
