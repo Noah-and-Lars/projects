@@ -181,7 +181,9 @@ The optional launch-site model from the library is not used.
 **The graphics card is shared with another project.** Before any render (`--still` or `--frames`)
 the script checks the card's load and whether another Blender is open, and refuses to start if
 so (it prints `RENDER not started: ...` and exits with code 3). It is the same check as in
-`../car-cinematic/blender/shoot.py`. `--force` overrides it. Baking the simulation and joining
+`../car-cinematic/blender/shoot.py`, with one exception the person allowed: another Blender that is
+this project's own simulation bake (processor only) does not block a render, as long as the card
+itself is idle. `--force` overrides the check altogether and is not to be used without asking. Baking the simulation and joining
 frames into a video use the processor only and are not checked.
 
 Options (all optional except `--models`):

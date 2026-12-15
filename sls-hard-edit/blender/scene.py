@@ -1326,6 +1326,9 @@ def cloud_layer(name, height, scale, stretch, lo, hi, stops, strength, rot):
     dist = mth(mt, "SQRT", mth(mt, "ADD", mth(mt, "MULTIPLY", sep.outputs["X"], sep.outputs["X"]),
                                mth(mt, "MULTIPLY", sep.outputs["Y"], sep.outputs["Y"])))
     mask = mth(mt, "MULTIPLY", mask, map_range(mt, dist, height * 4, height * 13, 0.9, 0.0))
+    # none straight overhead: seen from below the sheets read as a brown smoke ceiling. They are
+    # for the sky toward the horizon; a camera looking steeply up gets clear dusk sky.
+    mask = mth(mt, "MULTIPLY", mask, map_range(mt, dist, height * 0.7, height * 2.2, 0.0, 1.0))
     em = mt.nodes.new("ShaderNodeEmission")
     mt.links.new(ramp(mt, big, stops), em.inputs["Color"])
     em.inputs["Strength"].default_value = strength
@@ -1588,7 +1591,8 @@ def setup_glow():
 def card_in_use():
     """The graphics card is shared with another project. Returns a short reason if something else
     is working it right now, else None. (Looks at the card's load and at other Blender windows.)
-    The same check as car-cinematic/blender/shoot.py, so the two projects never render at once."""
+    The same check as car-cinematic/blender/shoot.py, so the two projects never render at once,
+    with one exception the person allowed: this project's own processor-only bake may be running."""
     import subprocess
     quiet = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
@@ -1602,13 +1606,31 @@ def card_in_use():
             return "the graphics card is already %d %% busy" % min(loads)
     except Exception:
         pass
+    # Another Blender is allowed in one case only (the person's standing rule): it is this
+    # project's own simulation bake, which uses the processor and not the graphics card. A bake is
+    # known by its command line: this scene.py with --bake and without --still or --frames.
     try:
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq blender.exe", "/NH"],
-                             capture_output=True, text=True, timeout=10, creationflags=quiet).stdout
-        if sum(1 for line in out.splitlines() if line.lower().startswith("blender.exe")) > 1:
-            return "another Blender is open"
+        ps = ("Get-CimInstance Win32_Process -Filter \"Name='blender.exe'\" | "
+              "ForEach-Object { \"$($_.ProcessId)|$($_.CommandLine)\" }")
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
+                             capture_output=True, text=True, timeout=30, creationflags=quiet).stdout
+        mine = os.path.abspath(__file__).lower().replace("\\", "/")
+        for line in out.splitlines():
+            pid, _, cmd = line.partition("|")
+            if not pid.strip().isdigit() or int(pid) == os.getpid():
+                continue
+            c = cmd.lower().replace("\\", "/")
+            own_bake = mine in c and "--bake" in c and "--still" not in c and "--frames" not in c
+            if not own_bake:
+                return "another Blender is open"
     except Exception:
-        pass
+        try:
+            out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq blender.exe", "/NH"],
+                                 capture_output=True, text=True, timeout=10, creationflags=quiet).stdout
+            if sum(1 for line in out.splitlines() if line.lower().startswith("blender.exe")) > 1:
+                return "another Blender is open"
+        except Exception:
+            pass
     return None
 
 
@@ -1648,6 +1670,11 @@ def build(o):
     if o["edit"]:
         edit.setup(sys.modules[__name__], {"rocket": rocket, "info": info, "arms": arms, "fire": fire, "cam": cam})
         edit.goto(max(1, min(o["frame"], max(edit.CTX["line"]))))
+        if o["camloc"] and o["camaim"]:            # a test camera on the edit's world at that frame
+            cam.location = [float(v) for v in o["camloc"].split(",")]
+            aim = Vector([float(v) for v in o["camaim"].split(",")])
+            cam.rotation_euler = (aim - cam.location).to_track_quat("-Z", "Y").to_euler()
+            cam.data.lens = float(o["lens"] or cam.data.lens)
     else:
         bpy.context.scene.frame_set(o["frame"])
     return rocket, dom

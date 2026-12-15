@@ -473,7 +473,7 @@ def animate(S, c, frames):
             t0 = engine_time(i)
             key(m.node_tree.nodes["Ignite"].outputs[0], ((t0 - 0.02, 0.0), (t0 + 0.03, 3.2), (t0 + 0.3, 1.7)))
         # the boosters come up to full thrust in a fraction of a second: blinding white-hot pillars
-        key(fire["srb"].node_tree.nodes["Ignite"].outputs[0], ((SRB_T - 0.02, 0.0), (SRB_T + 0.2, 1.8), (LIFTOFF_T + 0.5, 5.0)))
+        key(fire["srb"].node_tree.nodes["Ignite"].outputs[0], ((SRB_T - 0.02, 0.0), (SRB_T + 0.2, 1.8), (LIFTOFF_T + 0.5, 4.2)))
         for m in fire["cores"] + [fire["srb"]]:
             w = m.node_tree.nodes["Flicker"].inputs["W"]
             for f in range(1, frames + 12, 10):
@@ -490,7 +490,7 @@ def animate(S, c, frames):
         # two more lights down each booster flame, so the pillar lights the steam, the launcher and
         # the rocket's base along its whole length
         for sx in (-1, 1):
-            for dz, power in ((-9.0, 2.2e5), (-20.0, 1.6e5)):
+            for dz, power in ((-9.0, 1.3e5), (-20.0, 1.0e5)):
                 L = bpy.data.lights.new(f"FirePillar{sx}{int(-dz)}", "POINT"); L.color = (1.0, 0.80, 0.55); L.shadow_soft_size = 2.5
                 lo = bpy.data.objects.new(L.name, L)
                 lo.location = (sx * c["info"]["booster_x"], c["info"]["booster_y"] - 2.5, dz); lo.parent = rocket
