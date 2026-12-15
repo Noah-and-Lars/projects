@@ -13,10 +13,10 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   42 s a frame on average, shot 8 the slowest at 65 s). `check_frames.py`: no smoke-only frames;
   the only 6 jumps are the cuts (13, 25, 37, 49, 73, 145). Clip encoded and sent to the person;
   preview `previews/part1-full.jpg`. Parts 2 and 3 are not started.
-- **Exactly next**: wait for the person's OK on the part 1 clip. Do not start part 2 before it.
-  One thing to ask about: in shots 1-4 the blue hydrogen plumes (`mat_plume` "rs25") read as
-  pale glass boxes with straight edges. It looked the same in the approved previews, so it was
-  left as is; a softer, fainter edge would need shots 1-4 re-rendered (48 frames, about 21 min).
+- The person OK'd part 1 and asked for a softer engine glow in shots 1-4: the hydrogen plumes
+  are now fainter and narrower (see "Lessons learned"), and shots 1-4 (frames 1-48) were
+  re-rendered; shots 5-8 did not change (measured), so their frames were kept.
+- **Exactly next**: part 2 (shots 9-15), see "Next steps".
 - **Last test looked at once** (`--pick 16,30,112,136` at medium detail, and an aerial view), after
   the igniter sparks, birds, remote cameras, lightning wires and plant-shaped scrub were added.
   What it showed is under "Open notes" below; nothing was fixed afterwards. See "Next steps" at the end.
@@ -161,6 +161,12 @@ Adding `--python-expr "..."` before `--` runs a line of Python on the built scen
   with many shadow-casting lights.
 - Stop a background bake by its task id, never by killing every Blender: the car project's
   Blender may be open.
+- The "glass box" under the core engines in shots 1-4 was the hydrogen plume glowing so brightly
+  that its whole width washed out to one flat pale blue, on top of a pale steel frame behind the
+  engines lit by the engine lights. Not the denoiser and not the bounding box (both tested). Fixed
+  by a much fainter, narrower plume body in metres (`mat_plume` "rs25"); later shots unchanged.
+- To find which object makes something in a frame, hide objects by name prefix with the
+  environment variable `SLS_HIDE=PlumeCore,Vent` (debugging only) and render that one frame.
 
 ## Next steps (the to-do list, in order)
 1. (Done: the full-detail bake finished, 355 frames.)
@@ -168,7 +174,8 @@ Adding `--python-expr "..."` before `--` runs a line of Python on the built scen
 3. (Done.)
 4. (Done: full-detail frames of shots 7-8, approved by the commander.)
 5. (Done: cost measured, see above.)
-6. (Done: part 1 rendered, checked, encoded, sent. **Waiting for the person's OK.**)
+6. (Done: part 1 rendered, checked, encoded, sent; OK'd by the person; shots 1-4 re-rendered
+   with the softer engine glow.)
 7. Update `README.md` for part 1 (the `--edit` and `--pick` options, the view clearing, the mound,
    ice, vapour, deluge, sparks).
 8. Part 2 (shots 9-15): a second, coarser simulation that follows the rocket for the climb, the

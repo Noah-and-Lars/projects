@@ -784,6 +784,13 @@ def setup(S, c):
             if o.name.startswith(("Ice", "Spray", "DelugeMist", "Vent", "Vapour", "Sparks", "Birds")):
                 o.hide_render = True
         print("PLAIN: effects left out")
+    if os.environ.get("SLS_HIDE"):
+        # for finding things only: hide every object whose name starts with one of these (comma list)
+        hide = tuple(os.environ["SLS_HIDE"].split(","))
+        for o in bpy.data.objects:
+            if o.name.startswith(hide):
+                o.hide_render = True
+        print("HIDDEN:", hide)
     c["tag"] = build_tag(S)
     c["line"] = timeline()
     animate(S, c, story_frames())

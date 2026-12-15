@@ -1290,9 +1290,25 @@ def mat_plume(name, kind, strength):
         nt.links.new(map_range(nt, hot, 0.0, 1.0, 1300, 3700), bb.inputs[0])
         nt.links.new(bb.outputs[0], vol.inputs["Emission Color"])
     else:
-        edge = mth(nt, "ADD", rr, mth(nt, "MULTIPLY", wob, 0.25))
-        body = mth(nt, "MULTIPLY", mth(nt, "POWER", map_range(nt, edge, 1.0, 0.0, 0.0, 1.0), 1.6),
-                   mth(nt, "POWER", map_range(nt, t, 0.0, 1.0, 1.0, 0.0), 1.3))
+        # Worked out in the cone's own metres (Object coordinates), not its bounding box, so the
+        # glow is round and fades to nothing well inside the cone: no straight edge can show.
+        # The cone: 17 m long, radius 1.15 at the nozzle (z +8.5) to 1.75 at the far end (z -8.5).
+        so = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(tc.outputs["Object"], so.inputs[0])
+        t = map_range(nt, so.outputs["Z"], 8.5, -8.5, 0.0, 1.0)
+        ro = mth(nt, "SQRT", mth(nt, "ADD", mth(nt, "MULTIPLY", so.outputs["X"], so.outputs["X"]),
+                                 mth(nt, "MULTIPLY", so.outputs["Y"], so.outputs["Y"])))
+        rr = mth(nt, "DIVIDE", ro, map_range(nt, t, 0.0, 1.0, 0.95, 1.45))   # 1 = 83% of the wall
+        mp2 = nt.nodes.new("ShaderNodeMapping"); mp2.inputs["Scale"].default_value = (1.4, 1.4, 0.35)
+        nt.links.new(tc.outputs["Object"], mp2.inputs["Vector"])
+        nt.links.new(mp2.outputs[0], n.inputs["Vector"])
+        edge = mth(nt, "ADD", rr, mth(nt, "MULTIPLY", wob, 0.18))
+        soft = map_range(nt, mth(nt, "MULTIPLY", edge, edge), 1.0, 0.0, 0.0, 1.0)  # 1 - r², clamped
+        soft.node.interpolation_type = "SMOOTHSTEP"
+        body = mth(nt, "MULTIPLY", mth(nt, "POWER", soft, 4.0),         # a narrow core, not a full column
+                   mth(nt, "POWER", map_range(nt, t, 0.0, 1.0, 1.0, 0.0), 1.6))
+        # Much fainter: hydrogen burns nearly clear. At the old brightness the whole width washed out
+        # to one flat pale blue and the fade was squeezed into the rim, so it read as a glass box.
+        body = mth(nt, "MULTIPLY", body, 0.22)
         # shock diamonds: bright discs on the axis, fainter and wider apart down the plume
         phase = mth(nt, "MULTIPLY", mth(nt, "POWER", t, 0.8), 7.0)
         disc = mth(nt, "POWER", mth(nt, "MAXIMUM", mth(nt, "COSINE", mth(nt, "MULTIPLY", phase, 2 * math.pi)), 0.0), 8.0)
