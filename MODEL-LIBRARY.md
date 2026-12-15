@@ -15,6 +15,7 @@ Licences were checked on 15 December 2026; check again before use.
 | NASA SLS Block 1 Crew V4 | https://sketchfab.com/models/2d521014700b44dbbc7662f648974e98 | CC BY | Rocket model: "NASA SLS Block 1 Crew V4" by clarence365 (CC BY 4.0) | ~132k triangles. Backup SLS. | |
 | Artemis II (Rocket) | https://sketchfab.com/models/93623035a99249c0bc3f2381c3c5489c | CC BY | Rocket model: "Artemis II (Rocket)" by Prakash.G (CC BY 4.0) | ~187k triangles. Backup SLS. | |
 | Orbiter Space Shuttle OV-103 Discovery | https://sketchfab.com/models/5f7176a2ae284d6b99fc970c9d265c04 | CC0 (public domain, no credit needed) | none needed (optional: "Space Shuttle Discovery scan: Smithsonian, CC0") | ~150k triangles, a scan of the real orbiter. | A future shuttle cinematic |
+| Wormhole | https://sketchfab.com/models/32313543adcb486d88a74056fcade142 | CC BY (commercial use OK, credit needed, edits allowed) | Wormhole model: "Wormhole" by miguelangelo2k (CC BY 4.0) | ~14k triangles, 1 texture, 1 animation; described by its author as "a little test". Best used as the inside-the-tunnel part; the lensing sphere from outside needs to be built in Blender. | POV: you fall into a wormhole |
 
 Rules that apply to every model: no company or agency logos in the video (paint them out; check the
 textures), and every CC BY model gets its credit line in the caption.

@@ -124,3 +124,10 @@ redone as POV #2. A soft-lit low-poly "What if…" style (reference they liked) 
   person pastes prompts. Models live in a folder outside the repo; licences and credits are in `MODEL-LIBRARY.md`.
   The cloud scene work is in `saturn-v-hard-edit/`. Song still to be chosen.
 - Pinned first comments are now part of every post (written with the caption).
+
+### Idea saved: POV #3 "you fall into a wormhole" (realistic, Blender, on the person's PC)
+Wormholes are theory only (allowed by general relativity, never found; a natural one would likely collapse without
+"exotic matter"): say "if". Spacesuit POV, gloves only, no face. 0-2 s a sphere showing a different sky + title;
+2-8 s drifting closer, stars bend round it, gloved hand reaches out; 8-15 s falling in, the stars behind shrink to a
+ring, tunnel walls stream past; 15-21 s tunnel shakes, "IT SHOULD COLLAPSE..."; 21-25 s out under an alien sky,
+"...OR YOU END UP HERE?" -> "WHERE WOULD YOU GO? 👇". Start after the SLS still proves the Blender set-up.
