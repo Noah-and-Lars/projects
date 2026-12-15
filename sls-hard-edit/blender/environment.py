@@ -384,23 +384,40 @@ def mat_gravel(S):
     y = sep.outputs["Y"]
     peb = nt.nodes.new("ShaderNodeTexVoronoi"); peb.inputs["Scale"].default_value = 14.0
     nt.links.new(pos, peb.inputs["Vector"])
-    rock = S.ramp(nt, peb.outputs["Color"], [(0.0, (0.22, 0.21, 0.20)), (0.45, (0.38, 0.36, 0.33)),
-                                               (0.8, (0.48, 0.45, 0.39)), (1.0, (0.30, 0.27, 0.23))])
+    # pale river rock (lighter than before: from the low camera it read as one dark flat floor)
+    rock = S.ramp(nt, peb.outputs["Color"], [(0.0, (0.33, 0.32, 0.30)), (0.45, (0.52, 0.50, 0.46)),
+                                               (0.8, (0.64, 0.60, 0.53)), (1.0, (0.42, 0.38, 0.33))])
     round_ = S.mth(nt, "POWER", S.map_range(nt, peb.outputs["Distance"], 0.55, 0.0), 0.6)
+    # bigger stones and clusters a hand to a foot across, so the gravel still reads a few metres off
+    big = nt.nodes.new("ShaderNodeTexVoronoi"); big.inputs["Scale"].default_value = 3.2
+    nt.links.new(pos, big.inputs["Vector"])
+    clump = S.map_range(nt, S.noise(nt, pos, 1.3, 4, 0.6).outputs[0], 0.35, 0.65, 0.78, 1.15)
+    stones = S.mth(nt, "MULTIPLY", S.map_range(nt, big.outputs["Distance"], 0.5, 0.05, 0.85, 1.12), clump)
     near = S.map_range(nt, y, -110.0, -30.0)                                     # closer to the launcher
+    # the crawler's tracks: on each gravel strip (centres at x = +-9.5) two tread paths 2.3 m wide,
+    # packed flatter and a little darker, with the cleats' cross marks every 0.6 m, and water lying in them
+    lx = S.mth(nt, "SUBTRACT", S.mth(nt, "ABSOLUTE", sep.outputs["X"]), 9.5)
+    tread = S.map_range(nt, S.mth(nt, "ABSOLUTE", S.mth(nt, "SUBTRACT", S.mth(nt, "ABSOLUTE", lx), 2.0)), 1.25, 0.95)
+    cleat = S.mth(nt, "MULTIPLY", tread, S.mth(nt, "POWER", S.mth(nt, "ABSOLUTE",
+                  S.mth(nt, "SINE", S.mth(nt, "MULTIPLY", y, 2 * math.pi / 0.6))), 6.0))
     mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.0, 0.06, 1.0)
     nt.links.new(pos, mp.inputs["Vector"])
     streak = S.map_range(nt, S.noise(nt, mp.outputs[0], 0.6, 5, 0.6).outputs[0], 0.45, 0.7)
-    soot = S.mth(nt, "MULTIPLY", streak, S.mth(nt, "ADD", 0.25, S.mth(nt, "MULTIPLY", near, 0.75)))
-    wet = S.mth(nt, "MULTIPLY", S.map_range(nt, S.noise(nt, pos, 0.07, 5, 0.6).outputs[0], 0.46, 0.58), near)
-    puddle = S.map_range(nt, S.mth(nt, "MULTIPLY", wet, S.noise(nt, pos, 0.15, 3, 0.5).outputs[0]), 0.26, 0.36)
+    soot = S.mth(nt, "MULTIPLY", streak, S.mth(nt, "ADD", 0.2, S.mth(nt, "MULTIPLY", near, 0.5)))
+    wet = S.mth(nt, "MULTIPLY", S.map_range(nt, S.noise(nt, pos, 0.07, 5, 0.6).outputs[0], 0.44, 0.58), near)
+    wet = S.mth(nt, "MAXIMUM", wet, S.mth(nt, "MULTIPLY", tread, S.mth(nt, "MULTIPLY", near, 0.55)))   # damp ruts
+    pool = S.noise(nt, pos, 0.35, 3, 0.5).outputs[0]
+    puddle = S.map_range(nt, S.mth(nt, "MULTIPLY", S.mth(nt, "ADD", wet, S.mth(nt, "MULTIPLY", tread, 0.25)), pool), 0.24, 0.32)
     junk = nt.nodes.new("ShaderNodeTexVoronoi"); junk.inputs["Scale"].default_value = 0.9
     nt.links.new(pos, junk.inputs["Vector"])
     debris = S.mth(nt, "MULTIPLY", S.map_range(nt, junk.outputs["Distance"], 0.07, 0.04),
                    S.mth(nt, "GREATER_THAN", S.mth(nt, "FRACT", S.mth(nt, "MULTIPLY", junk.outputs["Position"], 7.31)), 0.6))
-    shade = S.mth(nt, "MULTIPLY", S.map_range(nt, round_, 0.0, 1.0, 0.6, 1.0), S.map_range(nt, soot, 0.0, 1.0, 1.0, 0.3))
-    shade = S.mth(nt, "MULTIPLY", shade, S.map_range(nt, wet, 0.0, 1.0, 1.0, 0.55))
-    shade = S.mth(nt, "MULTIPLY", shade, S.map_range(nt, puddle, 0.0, 1.0, 1.0, 0.25))
+    shade = S.mth(nt, "MULTIPLY", S.map_range(nt, round_, 0.0, 1.0, 0.65, 1.0), S.map_range(nt, soot, 0.0, 1.0, 1.0, 0.45))
+    shade = S.mth(nt, "MULTIPLY", shade, stones)
+    shade = S.mth(nt, "MULTIPLY", shade, S.map_range(nt, tread, 0.0, 1.0, 1.0, 0.86))
+    shade = S.mth(nt, "MULTIPLY", shade, S.map_range(nt, cleat, 0.0, 1.0, 1.0, 0.7))
+    shade = S.mth(nt, "MULTIPLY", shade, S.map_range(nt, wet, 0.0, 1.0, 1.0, 0.72))
+    shade = S.mth(nt, "MULTIPLY", shade, S.map_range(nt, puddle, 0.0, 1.0, 1.0, 0.35))
     shade = S.mth(nt, "MULTIPLY", shade, S.map_range(nt, debris, 0.0, 1.0, 1.0, 0.2))
     grey = nt.nodes.new("ShaderNodeCombineColor")
     for i in range(3):
@@ -409,9 +426,12 @@ def mat_gravel(S):
     mix.inputs["Factor"].default_value = 1.0
     nt.links.new(rock, mix.inputs["A"]); nt.links.new(grey.outputs[0], mix.inputs["B"])
     nt.links.new(mix.outputs["Result"], b.inputs["Base Color"])
-    nt.links.new(S.map_range(nt, S.mth(nt, "MAXIMUM", S.mth(nt, "MULTIPLY", wet, 0.5), puddle), 0.0, 1.0, 0.9, 0.04),
+    # wet stone is glossy and catches the fire; standing water is a mirror
+    nt.links.new(S.map_range(nt, S.mth(nt, "MAXIMUM", S.mth(nt, "MULTIPLY", wet, 0.8), puddle), 0.0, 1.0, 0.9, 0.03),
                  b.inputs["Roughness"])
-    h = S.mth(nt, "SUBTRACT", round_, S.mth(nt, "MULTIPLY", puddle, 1.0))       # puddles fill the gaps flat
+    b.inputs["Specular IOR Level"].default_value = 0.6
+    h = S.mth(nt, "SUBTRACT", S.mth(nt, "ADD", round_, S.mth(nt, "MULTIPLY", stones, 0.8)),
+              S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", puddle, 1.6), S.mth(nt, "MULTIPLY", cleat, 0.5)))   # puddles fill the gaps flat
     nt.links.new(S.bump(nt, h, 0.6, 0.02), b.inputs["Normal"])
     nt.links.new(b.outputs[0], out.inputs[0])
     return m

@@ -21,11 +21,17 @@ STORY_FPS = 60
 BEAT = 60.0 / BPM
 G = 9.81
 
-ENGINE_T = [0.0, BEAT, 2 * BEAT, 3 * BEAT]     # the four RS-25s light on four beats
-ENGINE_ORDER = (0, 2, 3, 1)                    # which engine lights on each beat: front left, front
+# The person's ask: "way slower ... each engine gets its own cold start ... poof, poof, poof, boom".
+# The four RS-25s light one at a time, 7 beats (2.8 s) apart, each a cold start (sparks, a flash,
+# a burst of white vapour, the flame catching orange, then the blue plume settling). Then the
+# boosters BOOM 7 beats after the last. (Cinematic licence: the real stagger is a fraction of a second.)
+ENGINE_GAP = 7                                 # beats between engines
+ENGINE_T = [(2 + ENGINE_GAP * i) * BEAT for i in range(4)]   # 0.8, 3.6, 6.4, 9.2 s: the first inside 1 s
+ENGINE_ORDER = (0, 2, 3, 1)                    # which engine lights each time: front left, front
                                                # right, back right, back left (as the shots show them)
-DELUGE_T = 4 * BEAT                            # the water comes on in the pause
-SRB_T = 8 * BEAT                               # both boosters light on the drop
+POOF_LEN = 0.35                                # seconds the cold-start burst of vapour pours out
+DELUGE_T = 17.5 * BEAT                         # the water comes on between the third and fourth engine
+SRB_T = (2 + 4 * ENGINE_GAP) * BEAT            # both boosters light on the drop (beat 30, 12.0 s)
 LIFTOFF_T = SRB_T + 0.07
 LIFT_ACC = 5.5                                 # m/s2
 DOM_LO, DOM_HI = (-125.0, -85.0, 0.0), (125.0, 85.0, 96.0)   # the bigger box the smoke is simulated in
@@ -60,21 +66,38 @@ def ease(u):
 # Each camera function gets u (0 at the shot's first frame, towards 1 at its end) and the story
 # time t, and returns (where the camera is, what it looks at, lens in mm, exposure multiplier).
 def cam_boom1(S, u, t):
+    # engine 1 (front left), from the deck corner; pushing in all through the shot
     loc, aim = Vector((-34.0, -46.0, 16.4)), Vector((-2.3, -1.9, 17.9))
-    return loc + (aim - loc).normalized() * 6.0 * u, aim, 105.0, 0.5
+    return loc + (aim - loc).normalized() * 9.0 * u, aim, 105.0, 0.5
 
 
 def cam_boom2(S, u, t):
+    # engine 2 (front right), same line of sight, closer and longer lens
     loc, aim = Vector((-34.0, -46.0, 16.4)), Vector((2.3, -1.9, 17.9))
-    return loc + (Vector((-2.3, -1.9, 17.9)) - loc).normalized() * (6.0 + 4.0 * u), aim, 150.0, 0.5
+    return loc + (Vector((-2.3, -1.9, 17.9)) - loc).normalized() * (6.0 + 6.0 * u), aim, 150.0, 0.5
 
 
 def cam_boom3(S, u, t):
-    return Vector((5.5, -12.5, 15.0 + 0.5 * u)), Vector((1.0, 0.6, 18.5)), 60.0, 0.45
+    # under the bells, looking up at the first engine's plume settling
+    return Vector((5.5, -12.5, 15.0 + 0.8 * u)), Vector((1.0, 0.6, 18.5)), 60.0, 0.45
 
 
 def cam_boom4(S, u, t):
-    return Vector((0.0, -36.0 - 3.0 * ease(u), 17.6)), Vector((0.0, 0.0, 17.9)), 85.0, 0.5
+    # the wait: front-on, all four burning, easing back
+    return Vector((0.0, -36.0 - 4.0 * ease(u), 17.6)), Vector((0.0, 0.0, 17.9)), 85.0, 0.5
+
+
+def cam_e3(S, u, t):
+    # engine 3 (back right), seen in the gap between the front right bell and the right booster,
+    # from low on the deck; pushing in slowly. (From the deck corner the booster's posts hid it.)
+    loc, aim = Vector((4.2, -15.0, 15.1)), Vector((3.0, 1.9, 17.4))
+    return loc + (aim - loc).normalized() * 3.0 * u, aim, 45.0, 0.5
+
+
+def cam_e4(S, u, t):
+    # engine 4 (back left), past the front left bell, low on the deck, trucking slowly right
+    loc = Vector((-24.0 + 2.5 * u, -30.0, 15.6))
+    return loc, Vector((-2.3 + 0.6 * u, 1.9, 18.2)), 70.0, 0.5
 
 
 def cam_vapour(S, u, t):
@@ -104,12 +127,19 @@ def cam_liftoff_low(S, u, t):
 
 SHOTS = [
     # beats, speed (story seconds per video second), camera
-    {"name": "boom 1", "beats": 1, "speed": lambda u: 1.0, "cam": cam_boom1},
-    {"name": "boom 2", "beats": 1, "speed": lambda u: 1.0, "cam": cam_boom2},
-    {"name": "boom 3", "beats": 1, "speed": lambda u: 1.0, "cam": cam_boom3},
-    {"name": "boom 4", "beats": 1, "speed": lambda u: 1.0, "cam": cam_boom4},
-    {"name": "pause: vapour", "beats": 2, "speed": lambda u: 1.0, "cam": cam_vapour},
-    {"name": "pause: deluge", "beats": 2, "speed": lambda u: 1.0, "cam": cam_deluge},
+    # real time from the first frame to the drop; each engine's poof lands 2 beats into its own shot
+    {"name": "poof 1", "beats": 4, "speed": lambda u: 1.0, "cam": cam_boom1},
+    {"name": "settle 1", "beats": 3, "speed": lambda u: 1.0, "cam": cam_boom3},
+    {"name": "poof 2", "beats": 4, "speed": lambda u: 1.0, "cam": cam_boom2},
+    {"name": "vapour", "beats": 3, "speed": lambda u: 1.0, "cam": cam_vapour},
+    {"name": "poof 3", "beats": 4, "speed": lambda u: 1.0, "cam": cam_e3},
+    {"name": "deluge", "beats": 3, "speed": lambda u: 1.0, "cam": cam_deluge},
+    # "mist": how thick the deluge mist looks in this shot, "spray": the share of the water drops
+    # drawn (close-ups at deck level look through all of it, which whited them out)
+    {"name": "poof 4", "beats": 4, "speed": lambda u: 1.0, "cam": cam_e4, "mist": 0.12, "spray": 0.04,
+     "view": lambda S, t: {"bubble": (8.0, 22.0)}},
+    {"name": "the wait", "beats": 5, "speed": lambda u: 1.0, "cam": cam_boom4, "mist": 0.12, "spray": 0.05,
+     "view": lambda S, t: {"bubble": (8.0, 24.0)}},
     # "view": the smoke is kept out of a tunnel from the camera to a point ("to", radius "r", soft
     # edge "soft"), out of a bubble round the camera ("bubble": gone nearer than the first
     # distance, full from the second) and thinned away above a height ("ceiling": full below the
@@ -154,13 +184,22 @@ def sources(S, dom, info, ez):
     srb = f(SRB_T)
     # Before the drop there is very little: hydrogen exhaust is thin, and the pad must stay in view.
     for i, (x, y) in enumerate(info["engines"]):
-        S.emitter(f"FlowEngine{i}", (1.4, 2.2), (x, y, ez), "BOTH", 0.12, 0.3, 1.0, (0, 0, -65), start=f(engine_time(i)))
+        t0 = engine_time(i)
+        # the steady exhaust is thinner than when the engines ran 3 s before the boosters: over
+        # 11 s it piled up until the deck-level close-ups were solid grey
+        S.emitter(f"FlowEngine{i}", (1.4, 2.2), (x, y, ez), "BOTH", 0.045, 0.3, 1.0, (0, 0, -65), start=f(t0))
+        # the cold start: one thick burst of white vapour out of the bell, pushed outward all round
+        # as well as down, so it blooms round the nozzle before the exhaust settles
+        o = S.emitter(f"FlowPoof{i}", (1.9, 2.6), (x, y, ez + 0.5), "SMOKE", 0.7, 0.0, 0.6, (0, 0, -18), start=f(t0))
+        fs = o.modifiers["Fluid"].flow_settings
+        fs.velocity_normal = 9.0
+        fs.use_inflow = False; fs.keyframe_insert("use_inflow", frame=f(t0 + POOF_LEN))
     bx, by = info["booster_x"], info["booster_y"]
     for sx in (-1, 1):
         S.emitter(f"FlowSRB{sx}", (1.9, 2.4), (sx * bx, by, ez), "BOTH", 0.7, 1.0, 2.5, (0, 0, -85), start=srb)
         # the deluge water flashing to steam: low, white, hugging the ground at the trench ends
         S.emitter(f"FlowSteamB{sx}", (4, 8, 3.5), (sx * 24, 1.0, 2.4), "SMOKE", 0.5, 0.0, 0.35, (sx * 12, 4, 1),
-                  start=f(DELUGE_T + 0.5), box=True)
+                  start=f(max(DELUGE_T + 0.5, SRB_T - 1.1)), box=True)   # as long before the drop as it always was
         # from the drop: burning exhaust on the near half of each trench end...
         S.emitter(f"FlowFire{sx}", (4, 9, 4.5), (sx * 19, -3.0, 2.6), "BOTH", 0.3, 1.0, 2.5, (sx * 50, -3, 5),
                   start=srb + 6, box=True)
@@ -279,6 +318,66 @@ def build_vents(S):
     return m
 
 
+def build_poofs(S, rocket, info):
+    """The close-up half of each engine's cold start: a ring of thick white vapour that blooms out
+    of the bell's mouth, lit orange for a moment as the flame catches, then thins, frays and sinks.
+    (The simulation carries the big, slow part of the same burst; this gives the crisp first second
+    that a 1 m simulation grid cannot.) One fog ball per engine, in its own material:
+    "Puff" is its age (0 to 1), "Amount" its thickness, "Glow" the orange light of the flame in it."""
+    made = []
+    z_exit = rocket.location.z + 0.1
+    for i, (x, y) in enumerate(info["engines"]):
+        m, nt, out = S.node_mat(f"Poof{i}")
+        tc = nt.nodes.new("ShaderNodeTexCoord")
+        sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(tc.outputs["Object"], sep.inputs[0])
+        px, py, pz = sep.outputs["X"], sep.outputs["Y"], sep.outputs["Z"]
+        age = nt.nodes.new("ShaderNodeValue"); age.name = "Puff"
+        amount = nt.nodes.new("ShaderNodeValue"); amount.name = "Amount"
+        glow = nt.nodes.new("ShaderNodeValue"); glow.name = "Glow"
+        rxy = S.mth(nt, "SQRT", S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", px, px), S.mth(nt, "MULTIPLY", py, py)))
+        # a fat smoke ring (the vortex a burst leaves a nozzle as) round a thinner filled middle
+        dr = S.mth(nt, "SUBTRACT", rxy, 0.55)
+        d2 = S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", dr, dr), S.mth(nt, "MULTIPLY", S.mth(nt, "MULTIPLY", pz, pz), 1.6))
+        ring = S.mth(nt, "POWER", S.map_range(nt, d2, 0.22, 0.0), 1.4)
+        r3 = S.mth(nt, "SQRT", S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", rxy, rxy), S.mth(nt, "MULTIPLY", pz, pz)))
+        fill = S.mth(nt, "MULTIPLY", S.map_range(nt, r3, 0.95, 0.25), 0.45)
+        shape = S.mth(nt, "MAXIMUM", ring, fill)
+        mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (2.4, 2.4, 2.4)
+        nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+        n = S.noise(nt, mp.outputs[0], 1.0, 6, 0.62, "4D")
+        nt.links.new(S.mth(nt, "MULTIPLY", age.outputs[0], 1.8), n.inputs["W"])
+        # frays more as it ages: the threshold climbs, so only the thick knots are left at the end
+        lo = S.mth(nt, "ADD", 0.30, S.mth(nt, "MULTIPLY", age.outputs[0], 0.22))
+        wisp = S.mth(nt, "DIVIDE", S.mth(nt, "MAXIMUM", S.mth(nt, "SUBTRACT", n.outputs[0], lo), 0.0), 0.3)
+        dens = S.mth(nt, "MULTIPLY", S.mth(nt, "MINIMUM", wisp, 1.0), shape)
+        vol = nt.nodes.new("ShaderNodeVolumePrincipled")
+        for nm in ("Density Attribute", "Temperature Attribute"):
+            if nm in vol.inputs:
+                vol.inputs[nm].default_value = ""
+        nt.links.new(S.mth(nt, "MULTIPLY", S.mth(nt, "MULTIPLY", dens, amount.outputs[0]), 1.4), vol.inputs["Density"])
+        vol.inputs["Color"].default_value = (0.95, 0.96, 1.0, 1)
+        vol.inputs["Anisotropy"].default_value = 0.3
+        vol.inputs["Emission Color"].default_value = (1.0, 0.48, 0.16, 1)
+        nt.links.new(S.mth(nt, "MULTIPLY", S.mth(nt, "MULTIPLY", dens, glow.outputs[0]), amount.outputs[0]),
+                     vol.inputs["Emission Strength"])
+        nt.links.new(vol.outputs[0], out.inputs["Volume"])
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1.0, location=(x, y, z_exit - 0.6))
+        o = bpy.context.object; o.name = f"Poof{i}"; o.data.materials.append(m)
+        o.visible_shadow = False
+        t0 = engine_time(i)
+        for t, s, dz in ((t0 - 0.02, 0.4, -0.6), (t0 + 0.08, 1.9, -0.9), (t0 + 0.5, 4.2, -1.6), (t0 + 1.8, 6.5, -3.0)):
+            o.scale = (s, s, s * 0.75); o.location.z = z_exit + dz
+            o.keyframe_insert("scale", frame=story_frame(t)); o.keyframe_insert("location", index=2, frame=story_frame(t))
+        for t, hide in ((t0 - 0.05, True), (t0 - 0.02, False), (t0 + 2.0, False), (t0 + 2.05, True)):
+            o.hide_render = hide; o.keyframe_insert("hide_render", frame=story_frame(t))
+        key(age.outputs[0], ((t0, 0.0), (t0 + 2.0, 1.0)))
+        key(amount.outputs[0], ((t0 - 0.02, 0.0), (t0 + 0.05, 1.0), (t0 + 0.6, 0.75), (t0 + 2.0, 0.0)))
+        key(glow.outputs[0], ((t0 - 0.02, 0.0), (t0 + 0.04, 3.5), (t0 + 0.25, 1.2), (t0 + 0.7, 0.0)))
+        made.append(o)
+    print(f"POOFS {len(made)}")
+    return made
+
+
 def build_mist(S):
     """The deluge as most of it is seen: rolling white mist and spray lying low over the deck,
     thickest where the jets land round the exhaust hole, and spilling down the launcher's sides.
@@ -304,8 +403,11 @@ def build_mist(S):
     n = S.noise(nt, mp.outputs[0], 1.0, 5, 0.6, "4D")
     nt.links.new(flow.outputs[0], n.inputs["W"])
     wisp = S.map_range(nt, n.outputs[0], 0.36, 0.68)
+    # "MistShot" is set per shot (not keyed): deck-level close-ups look through the whole mist box,
+    # which whited them out, so they see it thinner
+    per_shot = nt.nodes.new("ShaderNodeValue"); per_shot.name = "MistShot"; per_shot.outputs[0].default_value = 1.0
     dens = S.mth(nt, "MULTIPLY", S.mth(nt, "MULTIPLY", S.mth(nt, "ADD", over, spill), landing),
-                 S.mth(nt, "MULTIPLY", wisp, level.outputs[0]))
+                 S.mth(nt, "MULTIPLY", wisp, S.mth(nt, "MULTIPLY", level.outputs[0], per_shot.outputs[0])))
     vol = nt.nodes.new("ShaderNodeVolumePrincipled")
     for nm in ("Density Attribute", "Temperature Attribute"):
         if nm in vol.inputs:
@@ -399,7 +501,9 @@ class Ice:
         w0 = rng.uniform(-0.6, 1.2, n) - up                               # downward speed at the start
         # some sheets break up on the way down: each becomes four chunks at the place and speed it had
         breaks = np.where((kind == 0) & (rng.uniform(0, 1, n) < 0.45))[0]
-        self.die = np.full(n, 1e9)
+        # fine frost falls so slowly it would hang in the air for many seconds; with the engines now
+        # seconds apart it piled up into a snowstorm, so the powder melts away after a couple of seconds
+        self.die = np.where(kind == 2, born + rng.uniform(1.4, 2.8, n), 1e9)
         kids = {k: [] for k in ("born", "p0", "vh", "w0", "vt", "size", "thin")}
         for i in breaks:
             tb = rng.uniform(0.35, 1.6)
@@ -506,10 +610,13 @@ class Deluge:
         self.obj.visible_shadow = False
         self.fade = self.obj.data.attributes.new("fade", "FLOAT", "POINT")
 
-    def update(self, t, rate=1.0):
+    def update(self, t, rate=1.0, keep=1.0):
         """Each drop is drawn as a streak as long as it travels while the shutter is open, and
-        fainter the longer the streak: heavy water in motion, not bright points."""
+        fainter the longer the streak: heavy water in motion, not bright points.
+        keep: the share of drops drawn (close-ups with a long lens show only some, or the arcs in
+        front of the engines read as a snowstorm)."""
         on = t - DELUGE_T - self.phase * 0.6
+        on = np.where(np.arange(self.n) % 1000 < keep * 1000, on, -1.0)
         tau = np.mod(np.maximum(on, 0), self.life)
         pos = self.p0 + self.v0 * tau[:, None]
         pos[:, 2] -= 0.5 * G * tau ** 2
@@ -700,10 +807,13 @@ def animate(S, c, frames):
                 o.keyframe_insert("rotation_euler", index=0, frame=story_frame(t))
     fire = c["fire"]
     if fire:
-        # each engine bursts on brighter than it settles: the BOOM
+        # each engine's cold start: a flash, the flame stuttering as it catches (orange at first,
+        # "Warm"), then the clear blue plume settling over about a second and a half
         for i, m in enumerate(fire["cores"]):
             t0 = engine_time(i)
-            key(m.node_tree.nodes["Ignite"].outputs[0], ((t0 - 0.02, 0.0), (t0 + 0.03, 3.2), (t0 + 0.3, 1.7)))
+            key(m.node_tree.nodes["Ignite"].outputs[0], ((t0 - 0.02, 0.0), (t0 + 0.04, 2.6), (t0 + 0.16, 0.5), (t0 + 0.3, 1.5),
+                                                       (t0 + 0.45, 0.8), (t0 + 0.8, 2.0), (t0 + 1.5, 1.7)))
+            key(m.node_tree.nodes["Warm"].outputs[0], ((t0 - 0.02, 1.0), (t0 + 0.4, 0.75), (t0 + 1.1, 0.0)))
         # the boosters come up to full thrust in a fraction of a second: blinding white-hot pillars
         key(fire["srb"].node_tree.nodes["Ignite"].outputs[0], ((SRB_T - 0.02, 0.0), (SRB_T + 0.2, 1.8), (LIFTOFF_T + 0.5, 3.8)))
         for m in fire["cores"] + [fire["srb"]]:
@@ -735,6 +845,12 @@ def animate(S, c, frames):
             sc.collection.objects.link(lo)
             t0 = engine_time(i)
             for t, v in ((t0 - 0.02, 0.0), (t0 + 0.03, 3.0e4), (t0 + 0.12, 9.0e3), (t0 + 0.35, 1.6e3)):
+                L.energy = v; L.keyframe_insert("energy", frame=story_frame(t))
+            # the flame catching: a warm light under the bell for the first second, lighting the poof
+            L = bpy.data.lights.new(f"EngineCatch{i}", "POINT"); L.color = (1.0, 0.55, 0.25); L.shadow_soft_size = 1.5
+            lo = bpy.data.objects.new(L.name, L); lo.location = (x, y, -2.0); lo.parent = rocket
+            sc.collection.objects.link(lo)
+            for t, v in ((t0 - 0.02, 0.0), (t0 + 0.05, 6.0e3), (t0 + 0.3, 2.0e3), (t0 + 1.0, 0.0)):
                 L.energy = v; L.keyframe_insert("energy", frame=story_frame(t))
     smoke = bpy.data.materials.get("SmokeAndFire")
     if smoke:
@@ -778,10 +894,11 @@ def setup(S, c):
     c["vents"] = build_vents(S)
     c["sparks"] = Sparks(S, c["rocket"].location.z)
     c["birds"] = Birds(S)
+    c["poofs"] = build_poofs(S, c["rocket"], c["info"])
     if os.environ.get("SLS_PLAIN"):
         # for measuring render cost only: leave out the effects worked out in this file
         for o in bpy.data.objects:
-            if o.name.startswith(("Ice", "Spray", "DelugeMist", "Vent", "Vapour", "Sparks", "Birds")):
+            if o.name.startswith(("Ice", "Spray", "DelugeMist", "Vent", "Vapour", "Sparks", "Birds", "Poof")):
                 o.hide_render = True
         print("PLAIN: effects left out")
     if os.environ.get("SLS_HIDE"):
@@ -805,12 +922,16 @@ def goto(frame):
     k, u, t = c["line"][frame]
     sc.frame_set(story_frame(t))
     loc, aim, lens, exposure = SHOTS[k]["cam"](S, u, t)
+    if os.environ.get("SLS_TESTCAM"):
+        # for trying camera places only: "x,y,z;ax,ay,az;lens" replaces the shot's camera
+        p = os.environ["SLS_TESTCAM"].split(";")
+        loc, aim, lens = Vector([float(v) for v in p[0].split(",")]), Vector([float(v) for v in p[1].split(",")]), float(p[2])
     cam = c["cam"]
     cam.location = loc
     cam.rotation_euler = (aim - loc).to_track_quat("-Z", "Y").to_euler()
     cam.data.lens = lens
     sc.cycles.film_exposure = exposure
-    c["ice"].update(t, SHOTS[k]["speed"](u)); c["deluge"].update(t, SHOTS[k]["speed"](u))
+    c["ice"].update(t, SHOTS[k]["speed"](u)); c["deluge"].update(t, SHOTS[k]["speed"](u), SHOTS[k].get("spray", 1.0))
     c["sparks"].update(t, SHOTS[k]["speed"](u)); c["birds"].update(t)
     smoke = bpy.data.materials.get("SmokeAndFire")
     if smoke:
@@ -825,6 +946,8 @@ def goto(frame):
         nodes["Bubble1"].outputs[0].default_value = v.get("bubble", (0.0, 0.001))[1]
         nodes["Ceil0"].outputs[0].default_value = v.get("ceiling", (9000.0, 9001.0))[0]
         nodes["Ceil1"].outputs[0].default_value = v.get("ceiling", (9000.0, 9001.0))[1]
+    if c.get("mist"):
+        c["mist"].node_tree.nodes["MistShot"].outputs[0].default_value = SHOTS[k].get("mist", 1.0)
     bpy.context.view_layer.update()
     place_tag(c["tag"], cam, lens, exposure, frame)
     return k, t

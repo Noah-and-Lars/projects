@@ -20,14 +20,15 @@ The scene is built and rendered locally on an NVIDIA graphics card; nothing is r
 - Renders go to a folder outside the repo. Models are never copied into the repo or committed.
   Nothing about the person's PC goes in the repo.
 
-### Shot plan (~25 s)
+### Shot plan (~29 s; changed 16 Dec: slower ignition, see "Part 1, slower" below)
 | Time | Shot |
 | --- | --- |
-| 0–1 s | RS-25 engine close-up igniting, already moving at frame 0. Small series tag. |
-| 1–6 s | All engines and both boosters lighting, smoke exploding out from the pad, slow motion |
-| 6–14 s | Liftoff: low angles, fly-bys, speed ramps on the beat |
-| 14–20 s | Climbing through clouds, sky darkening |
-| 20–25 s | The two side boosters separating and falling away in space, then cut back to ignition so it loops |
+| 0–1 s | RS-25 engine close-up, already moving at frame 0. Small series tag. The first engine "poofs" at 0.8 s. |
+| 1–12 s | The four engines cold-start one at a time, 2.8 s apart: poof, poof, poof, poof. |
+| 12–15 s | BOOM: both boosters light (slow motion), then liftoff from below. |
+| 15–20 s | Liftoff and climb: onboard, tower fly-by, the long view. |
+| 20–23 s | Climbing through clouds, sky darkening. |
+| 23–29 s | The two side boosters separating and falling away in space, then cut back to the first shot so it loops. |
 
 **Onboard cameras** (asked for the full edit): mix the outside cameras with cameras "strapped to the
 rocket", like real launch footage. They ride with the rocket; a slight vibration is fine there, but
@@ -39,7 +40,62 @@ no random shake.
 Cuts follow **one BPM constant** (stand-in about 150 BPM; the person is choosing an Instagram song,
 which never goes in the repo). Sound effects only (rumble, ignition, whooshes), at about -21 LUFS.
 
-### Shot list for the full edit (approved)
+### Part 1, slower (proposed 16 Dec, waiting for the person's OK)
+The person asked: "i need the launch clip to be way slower so like each engine gets its own cold
+start, each engine should take like 3 secs to start and should be like poof, poof, poof, boom."
+So the four RS-25s now light one at a time, **7 beats (2.8 s) apart** (0.8, 3.6, 6.4, 9.2 s), and the
+boosters BOOM 7 beats after the last (12.0 s). (Cinematic licence: the real stagger is a fraction of
+a second.) Each engine gets its own shot, and its poof lands 2 beats into it; a quieter shot sits
+between poofs so they do not run together. Everything before the drop runs in real time.
+
+**Each poof (cold start):** igniter sparks under the bells; a blue-white flash; a thick ring of white
+vapour bursting out of the bell (a fog ball for the crisp close-up first second, plus a burst in
+the simulation that billows and sinks); the flame stuttering as it catches, orange at first; then the
+clear blue plume with its shock diamonds settling over about 1.5 s; a burst of ice off the tank.
+
+38 beats = 15.2 s = 456 video frames (was 16 beats, 6.4 s):
+
+| # | Time (s) | Beats | What the camera sees | Camera | Lens |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 0.0-1.6 | 4 | POOF 1: frost venting, igniter sparks; the front left engine poofs at 0.8 s. Series tag. Moving from frame 1. | Deck corner, 50 m out, level with the bells, pushing in. | 105 mm |
+| 2 | 1.6-2.8 | 3 | Engine 1's plume settling to blue, frost falling past the lit bell. | Low under the deck edge, looking up, slow rise. | 60 mm |
+| 3 | 2.8-4.4 | 4 | POOF 2: the front right engine, at 3.6 s. | Same line as shot 1, closer, pushing in. | 150 mm |
+| 4 | 4.4-5.6 | 3 | Breather: cold vapour streaming down the middle of the rocket. | Beside the rocket at half height, drifting down. | 85 mm |
+| 5 | 5.6-7.2 | 4 | POOF 3: the back right engine, at 6.4 s, in the gap between the front bell and the booster. | Low on the deck, pushing in slowly. | 45 mm |
+| 6 | 7.2-8.4 | 3 | Breather: the whole pad; the water deluge comes on (7.0 s), steam from three engines rolling out. | The wide pad shot, slow push-in. | 56 mm |
+| 7 | 8.4-10.0 | 4 | POOF 4: the back left engine, at 9.2 s. | Low on the deck, front left, trucking right. | 70 mm |
+| 8 | 10.0-12.0 | 5 | THE WAIT: all four plumes burning, shock diamonds, steam building; the dark booster nozzles waiting. | Front-on to the engines, easing back. | 85 mm |
+| 9 | 12.0-13.6 | 4 | BOOM: both boosters ignite (half speed). | The wide pad shot. | 56 mm |
+| 10 | 13.6-15.2 | 4 | Liftoff from below, out of the steam; the crawlerway in the foreground. | On the ground 70 m out, tilting up. | 24 mm |
+
+Hook kept: a moving, full-colour frame 1 with the tag, and the first poof inside a second.
+
+**Parts 2-3 trimmed** to pay for it: 48 beats become 34, so the whole video is **72 beats = 28.8 s**
+(864 frames), under the 30 s ceiling. Proposed: drop old 12 (onboard b: two other onboard shots
+stay) and old 13 (air fly-by: the tower fly-by does the same job closer); trim old 14 and 15 from 6
+beats to 4, and old 16 and 17 from 4 beats to 3. New numbering: 11 onboard (a) 4 beats, 12 tower
+fly-by 4, 13 long view 4, 14 through the clouds 4, 15 darkening sky 4, 16 onboard (c) 3,
+17 separation onboard 3, 18 separation from outside 4 (still the EEVEE side-by-side), 19 a booster's
+view 4, then the loop cut. Alternative if the person wants more of the climb: keep old 13 at 3 beats
+and take shot 19 down to 3 (also 72).
+
+**Method:** a new simulation with the new timings (one continuous 60-a-second bake, 0 to about
+14.7 s of story, about 885 frames). Slowing the old bake down instead would show each simulation
+frame 4 to 7 times, so the steam would stutter and crawl. Close-ups at deck level after the deluge
+comes on see the deluge mist and spray thinner (per shot), or the water arcs in front of the bells
+read as a snowstorm. Fine frost now melts away after a couple of seconds (it used to hang in the air,
+and with the engines seconds apart it piled up).
+
+**Time estimates** (measured on the person's PC):
+- Medium-detail bake (for tests): about 30 min, processor only.
+- Full-detail bake: about 4 to 4.5 hours, processor only (12-20 s a frame before the boosters,
+  22-24 s after), about 50 GB on disk. Can run in the day, or while the car project renders.
+- Part 1 render, full size, fast settings: about 4.4 hours (456 frames; close-ups 14-37 s a frame,
+  the drop 42 s, liftoff 65 s).
+- Parts 2-3 (408 frames, not built yet, little smoke, some EEVEE): roughly 2-3 hours.
+- So the whole video renders in about 7 hours: one night, with the bake done beforehand.
+
+### Shot list for the full edit (approved; part 1 replaced by the slower one above if OK'd)
 64 beats at the stand-in 150 BPM: one beat is 0.4 s (12 frames), so 25.6 s and 768 frames. Every cut
 is on a beat, and all times come from the one beat constant, so they move together when the real
 song's tempo is known. Lenses are for this scene's camera (a 36 mm tall, 20 mm wide upright frame).

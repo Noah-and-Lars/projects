@@ -16,10 +16,27 @@ has the brief, the shot list, the credits and how the scene works. This file is 
 - The person OK'd part 1 and asked for a softer engine glow in shots 1-4: the hydrogen plumes
   are now fainter and narrower (see "Lessons learned"), and shots 1-4 (frames 1-48) were
   re-rendered; shots 5-8 did not change (measured), so their frames were kept.
-- **Exactly next**: part 2 (shots 9-15), see "Next steps".
+- **16 Dec: part 1 is being remade slower** (the person: "each engine gets its own cold start ...
+  poof, poof, poof, boom"). The plan is in `README.md` ("Part 1, slower"): 38 beats, 10 shots, four
+  poofs 2.8 s apart, BOOM at 12.0 s; whole video 72 beats / 28.8 s with parts 2-3 trimmed as
+  proposed there. **Approved by High Command** (16 Dec), which now makes the project decisions.
+  Also asked for and done: a lighter crawlerway foreground in the liftoff shot (bigger stones,
+  the crawler's tread paths, wet ruts and puddles that mirror the fire).
+- **Exactly next**: medium-detail test stills of the poofs (cache `poof128b`), push them; then the
+  full-detail bake (`--simres 250 --noise 2 --edit 1,456`, about 4-4.5 h, processor only); tonight
+  render part 1 (`--edit 1,456`, about 4.4 h), check, encode, send to the person, push a preview.
 - **Last test looked at once** (`--pick 16,30,112,136` at medium detail, and an aerial view), after
   the igniter sparks, birds, remote cameras, lightning wires and plant-shaped scrub were added.
   What it showed is under "Open notes" below; nothing was fixed afterwards. See "Next steps" at the end.
+
+## Who decides (from 16 Dec)
+- The person told High Command (relayed in its words): "Since you are the commander you make all the
+  decisions", and: "I also want you to check the photos sent by chats and if something looks low
+  detail or out of place I allow you to send a message to the chat ordering it around".
+- So High Command reviews every pushed preview. Its fixes for low-detail or out-of-place things are
+  done, not asked about again. Its decisions on plans and next steps stand.
+- Still the person's own call: the OK on each finished clip, and anything public.
+- The graphics-card safety check and the rules below still apply to every render.
 
 ## Rules (the person's; they do not change without the person saying so in the chat)
 - No labels, callouts or descriptions. Only text: a small "MACHINES AT FULL POWER #3" tag in the

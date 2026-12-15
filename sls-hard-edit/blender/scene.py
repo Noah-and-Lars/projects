@@ -1318,7 +1318,13 @@ def mat_plume(name, kind, strength):
         mixc = nt.nodes.new("ShaderNodeMix"); mixc.data_type = "RGBA"
         nt.links.new(mth(nt, "MINIMUM", disc, 1.0), mixc.inputs["Factor"])
         mixc.inputs["A"].default_value = (0.16, 0.40, 1.0, 1); mixc.inputs["B"].default_value = (0.75, 0.88, 1.0, 1)
-        nt.links.new(mixc.outputs["Result"], vol.inputs["Emission Color"])
+        # "Warm" (0 to 1): an engine catching on a cold start burns orange for a moment before
+        # the clean blue hydrogen flame settles; the edit keys it
+        warm = nt.nodes.new("ShaderNodeValue"); warm.name = "Warm"; warm.outputs[0].default_value = 0.0
+        mixw = nt.nodes.new("ShaderNodeMix"); mixw.data_type = "RGBA"
+        nt.links.new(warm.outputs[0], mixw.inputs["Factor"])
+        nt.links.new(mixc.outputs["Result"], mixw.inputs["A"]); mixw.inputs["B"].default_value = (1.0, 0.45, 0.14, 1)
+        nt.links.new(mixw.outputs["Result"], vol.inputs["Emission Color"])
     nt.links.new(mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", e, ign.outputs[0]), strength), vol.inputs["Emission Strength"])
     nt.links.new(vol.outputs[0], out.inputs["Volume"])
     return m
