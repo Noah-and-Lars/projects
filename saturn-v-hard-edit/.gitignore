@@ -1,0 +1,4 @@
+out/
+assets/model/*.glb
+assets/model/*.png
+*.blend1
