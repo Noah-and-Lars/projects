@@ -1,0 +1,974 @@
+"""Builds the SLS launch scene in Blender (run headless) and renders stills from it.
+
+    blender -b -P blender\\scene.py -- --models DIR --cache DIR --bake --still FILE
+        --models DIR     folder that holds nasa_sls_rocket_block_1\\ and rs-25_engine\\ (or set ROCKET_MODELS)
+        --cache DIR      where the fire and smoke simulation is kept (or set SLS_CACHE); big, keep it out of the repo
+        --bake           run the simulation first (needed once, and again after changing it)
+        --still FILE     render one frame to FILE
+        --frame 75       which simulation frame the still shows (30 frames = 1 second)
+        --simframes 90   how many frames --bake simulates
+        --res 0.5        scales the 1080x1920 frame          --samples 96   Cycles samples
+        --vbounces 6     light bounces inside the smoke (fewer = faster but darker, greyer smoke)
+        --simres 224     simulation detail (voxels on the long side)
+        --device GPU     OptiX, else CUDA; CPU to force the processor
+        --nosim          no simulated smoke (quick look at rocket, pad and light)
+        --nofire         no engine jets or fire light either (to check models and paint)
+        --blend FILE     save the built scene to open in Blender
+        --camloc x,y,z --camaim x,y,z --lens 64   another camera position, target and lens (mm)
+
+Units are metres, z is up, the rocket stands on the origin with its two boosters along x.
+Everything except the two downloaded models is made here in code. The models are never copied
+into the repo: the script reads them from the folder given with --models.
+"""
+import bpy, bmesh, math, os, sys, time, random
+import numpy as np
+from mathutils import Vector, Matrix
+
+SLS_FILE = os.path.join("nasa_sls_rocket_block_1", "scene.gltf")
+RS25_FILE = os.path.join("rs-25_engine", "scene.gltf")
+
+MODEL_HEIGHT = 98.1       # m, real SLS Block 1; the model (with its display stand) is scaled to this
+DECK_Z = 14.3             # top of the mobile launcher deck above the pad surface
+LIFT = 2.6                # nozzle exits above the deck
+ML_X = 20.5               # mobile launcher half width (x)
+ML_Y0, ML_Y1 = -17.0, 33.0
+HOLE_X, HOLE_Y = 11.6, 5.6  # half size of the exhaust hole in the deck
+TOWER_Y = 21.0            # tower centre, behind the rocket (+y)
+TOWER_W = 12.0
+TOWER_H = 106.0
+SUN_ROT = 255.0           # degrees; sky convention: direction to sun = (sin r, cos r)
+SUN_ELEV = 1.2
+FPS = 30
+SRB_START = 18            # simulation frame at which the boosters light (core engines light at 1)
+DOM_LO, DOM_HI = (-112.0, -62.0, 0.0), (112.0, 62.0, 68.0)   # box the smoke is simulated in
+
+
+def args():
+    a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    out = {"still": None, "res": 1.0, "samples": 96, "blend": None, "device": "GPU",
+           "models": os.environ.get("ROCKET_MODELS"), "cache": os.environ.get("SLS_CACHE"),
+           "frame": 75, "simframes": 90, "simres": 224, "bake": False, "nosim": False, "nofire": False, "exposure": 0.0,
+           "camloc": None, "camaim": None, "lens": None, "vbounces": 6}
+    i = 0
+    while i < len(a):
+        k = a[i].lstrip("-")
+        if "=" in k:
+            k, v = k.split("=", 1)
+            out[k] = v; i += 1
+        elif k in ("bake", "nosim", "nofire"):
+            out[k] = True; i += 1
+        else:
+            out[k] = a[i + 1]; i += 2
+    for k in ("res", "exposure"):
+        out[k] = float(out[k])
+    for k in ("samples", "frame", "simframes", "simres", "vbounces"):
+        out[k] = int(out[k])
+    return out
+
+
+# ---------------------------------------------------------------- node helpers
+def node_mat(name):
+    m = bpy.data.materials.new(name)
+    if not m.node_tree:
+        m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    return m, nt, out
+
+
+def mth(nt, op, a, b=None, clamp=False):
+    n = nt.nodes.new("ShaderNodeMath"); n.operation = op; n.use_clamp = clamp
+    for i, v in enumerate((a, b)):
+        if v is None:
+            continue
+        if isinstance(v, (int, float)):
+            n.inputs[i].default_value = v
+        else:
+            nt.links.new(v, n.inputs[i])
+    return n.outputs[0]
+
+
+def noise(nt, vec, scale, detail=4.0, rough=0.5, dims="3D"):
+    n = nt.nodes.new("ShaderNodeTexNoise"); n.noise_dimensions = dims
+    n.inputs["Scale"].default_value = scale
+    n.inputs["Detail"].default_value = detail
+    n.inputs["Roughness"].default_value = rough
+    if vec is not None:
+        nt.links.new(vec, n.inputs["Vector"])
+    return n
+
+
+def map_range(nt, val, a, b, c=0.0, d=1.0, clamp=True):
+    n = nt.nodes.new("ShaderNodeMapRange"); n.clamp = clamp
+    n.inputs["From Min"].default_value = a; n.inputs["From Max"].default_value = b
+    n.inputs["To Min"].default_value = c; n.inputs["To Max"].default_value = d
+    nt.links.new(val, n.inputs["Value"])
+    return n.outputs[0]
+
+
+def ramp(nt, fac, stops):
+    n = nt.nodes.new("ShaderNodeValToRGB")
+    el = n.color_ramp.elements
+    while len(el) < len(stops):
+        el.new(0.5)
+    for e, (pos, col) in zip(el, stops):
+        e.position = pos; e.color = (*col, 1)
+    nt.links.new(fac, n.inputs[0])
+    return n.outputs[0]
+
+
+def bump(nt, height, strength, distance, normal=None):
+    n = nt.nodes.new("ShaderNodeBump")
+    n.inputs["Strength"].default_value = strength; n.inputs["Distance"].default_value = distance
+    nt.links.new(height, n.inputs["Height"])
+    if normal is not None:
+        nt.links.new(normal, n.inputs["Normal"])
+    return n.outputs[0]
+
+
+def principled(name, color, metal=0.0, rough=0.5, coat=0.0):
+    m, nt, out = node_mat(name)
+    b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    b.inputs["Base Color"].default_value = (*color, 1)
+    b.inputs["Metallic"].default_value = metal
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Coat Weight"].default_value = coat
+    nt.links.new(b.outputs[0], out.inputs[0])
+    return m
+
+
+# ---------------------------------------------------------------- rocket materials
+def mat_foam():
+    """Orange spray-on foam of the core stage: blotchy, streaked, sprayed in bands, a bit rough."""
+    m, nt, out = node_mat("Foam")
+    b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    obj = tc.outputs["Object"]
+    blot = noise(nt, obj, 0.13, 5, 0.55).outputs[0]
+    mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.7, 1.7, 0.045)
+    nt.links.new(obj, mp.inputs["Vector"])
+    streak = noise(nt, mp.outputs[0], 1.0, 4, 0.6).outputs[0]
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(obj, sep.inputs[0])
+    # spray passes: soft horizontal bands about every 0.6 m, wobbling a little
+    phase = mth(nt, "ADD", mth(nt, "MULTIPLY", sep.outputs["Z"], 2 * math.pi / 0.6), mth(nt, "MULTIPLY", blot, 5.0))
+    band = mth(nt, "ADD", mth(nt, "MULTIPLY", mth(nt, "SINE", phase), 0.5), 0.5)
+    fac = mth(nt, "ADD", mth(nt, "ADD", mth(nt, "MULTIPLY", blot, 0.62), mth(nt, "MULTIPLY", streak, 0.26)),
+              mth(nt, "MULTIPLY", band, 0.07))
+    col = ramp(nt, fac, [(0.30, (0.33, 0.085, 0.016)), (0.50, (0.56, 0.165, 0.030)), (0.72, (0.72, 0.27, 0.055))])
+    nt.links.new(col, b.inputs["Base Color"])
+    fine = noise(nt, obj, 9.0, 6, 0.65).outputs[0]
+    height = mth(nt, "ADD", fine, mth(nt, "MULTIPLY", band, 0.35))
+    nt.links.new(bump(nt, height, 0.45, 0.03), b.inputs["Normal"])
+    nt.links.new(map_range(nt, fine, 0.3, 0.7, 0.74, 0.9), b.inputs["Roughness"])
+    nt.links.new(b.outputs[0], out.inputs[0])
+    return m
+
+
+def mat_paint(name, color, rough=0.4, coat=0.25, dirt=0.18):
+    """Painted metal with faint grime so it is not a flat colour."""
+    m, nt, out = node_mat(name)
+    b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.2, 1.2, 0.12)
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+    n = noise(nt, mp.outputs[0], 0.8, 6, 0.6).outputs[0]
+    dark = tuple(c * (1 - dirt) for c in color)
+    nt.links.new(ramp(nt, n, [(0.3, dark), (0.65, color)]), b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Coat Weight"].default_value = coat
+    nt.links.new(b.outputs[0], out.inputs[0])
+    return m
+
+
+def mat_metal(name, color, rough=0.45, vary=0.25):
+    m, nt, out = node_mat(name)
+    b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    n = noise(nt, tc.outputs["Object"], 1.6, 6, 0.6).outputs[0]
+    nt.links.new(ramp(nt, n, [(0.3, tuple(c * (1 - vary) for c in color)), (0.7, color)]), b.inputs["Base Color"])
+    b.inputs["Metallic"].default_value = 1.0
+    nt.links.new(map_range(nt, n, 0.3, 0.7, rough - 0.08, rough + 0.12), b.inputs["Roughness"])
+    nt.links.new(b.outputs[0], out.inputs[0])
+    return m
+
+
+def mat_rs25_nozzle():
+    """Dull, slightly burnt silvery-bronze bell made of fine vertical cooling tubes."""
+    m, nt, out = node_mat("RS25Nozzle")
+    b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    obj = tc.outputs["Object"]
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(obj, sep.inputs[0])
+    ang = mth(nt, "ARCTAN2", sep.outputs["Y"], sep.outputs["X"])
+    tubes = mth(nt, "ADD", mth(nt, "MULTIPLY", mth(nt, "SINE", mth(nt, "MULTIPLY", ang, 270.0)), 0.5), 0.5)
+    n = noise(nt, obj, 2.2, 6, 0.6).outputs[0]
+    # heat tint: darker and bluer toward the exit, cleaner bronze higher up
+    heat = mth(nt, "ADD", map_range(nt, sep.outputs["Z"], 0.0, 2.3, 0.0, 0.7), mth(nt, "MULTIPLY", n, 0.5))
+    col = ramp(nt, heat, [(0.15, (0.13, 0.12, 0.13)), (0.45, (0.33, 0.25, 0.17)), (0.85, (0.52, 0.43, 0.32))])
+    mix = nt.nodes.new("ShaderNodeMix"); mix.data_type = "RGBA"; mix.blend_type = "MULTIPLY"
+    nt.links.new(map_range(nt, tubes, 0.0, 1.0, 0.35, 0.0), mix.inputs["Factor"])
+    nt.links.new(col, mix.inputs["A"]); mix.inputs["B"].default_value = (0.35, 0.33, 0.3, 1)
+    nt.links.new(mix.outputs["Result"], b.inputs["Base Color"])
+    b.inputs["Metallic"].default_value = 1.0
+    nt.links.new(map_range(nt, n, 0.3, 0.7, 0.36, 0.55), b.inputs["Roughness"])
+    nt.links.new(bump(nt, tubes, 0.6, 0.012), b.inputs["Normal"])
+    nt.links.new(b.outputs[0], out.inputs[0])
+    return m
+
+
+# ---------------------------------------------------------------- import
+def import_joined(path, name):
+    """Imports a glTF, bakes its transforms into the mesh and joins everything into one object."""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    meshes = [o for o in new if o.type == "MESH"]
+    bpy.context.view_layer.update()
+    for o in meshes:
+        mw = o.matrix_world.copy(); o.parent = None; o.matrix_world = mw
+    for o in new:
+        if o.type != "MESH":
+            bpy.data.objects.remove(o)
+    return join(meshes, name)
+
+
+def join(objs, name):
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    if len(objs) > 1:
+        bpy.ops.object.join()
+    o = bpy.context.object
+    o.name = name
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    return o
+
+
+def bounds(o):
+    n = len(o.data.vertices)
+    c = np.empty(n * 3); o.data.vertices.foreach_get("co", c); c = c.reshape(-1, 3)
+    return c.min(0), c.max(0)
+
+
+def faces(me):
+    n = len(me.polygons)
+    c = np.empty(n * 3); me.polygons.foreach_get("center", c)
+    nr = np.empty(n * 3); me.polygons.foreach_get("normal", nr)
+    return c.reshape(-1, 3), nr.reshape(-1, 3)
+
+
+def set_slots(o, mats, idx):
+    o.data.materials.clear()
+    for m in mats:
+        o.data.materials.append(m)
+    o.data.polygons.foreach_set("material_index", np.asarray(idx, dtype=np.int32))
+    o.data.update()
+
+
+def smooth(o, angle=35.0):
+    me = o.data
+    me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+    try:
+        me.set_sharp_from_angle(angle=math.radians(angle))
+    except Exception as e:
+        print("NOTE no sharp-from-angle:", e)
+    me.update()
+
+
+# ---------------------------------------------------------------- rocket
+def build_rocket(models):
+    """SLS from the grey model: drop its display stand, split it into core / upper / two boosters,
+    paint each, and swap its plain engine cones for four detailed RS-25s."""
+    sls = import_joined(os.path.join(models, SLS_FILE), "SLS")
+    lo, hi = bounds(sls)
+    s = MODEL_HEIGHT / (hi[2] - lo[2])
+    sls.data.transform(Matrix.Translation((0, 0, -lo[2] * s)) @ Matrix.Scale(s, 4))
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.remove_doubles(threshold=0.0005)
+    bpy.ops.mesh.separate(type="LOOSE")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    groups = {"core": [], "upper": [], "bl": [], "br": []}
+    nozzles = []
+    for o in list(bpy.context.selected_objects):
+        lo, hi = bounds(o)
+        cx = (lo[0] + hi[0]) / 2
+        if hi[0] - lo[0] > 18 and hi[2] < 3.5:          # the display stand
+            bpy.data.objects.remove(o)
+        elif hi[2] < 6.6 and abs(cx) < 4.5:             # plain engine cone
+            nozzles.append(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]))
+            bpy.data.objects.remove(o)
+        elif abs(cx) > 4.6:
+            groups["bl" if cx < 0 else "br"].append(o)
+        elif lo[2] > 65.0:
+            groups["upper"].append(o)
+        else:
+            groups["core"].append(o)
+    base = min(n[2] for n in nozzles)                   # nozzle exit height in the model
+    print(f"ROCKET scale {s:.4f}, nozzle exits at {base:.2f} m, engines {len(nozzles)}")
+
+    foam = mat_foam()
+    white = mat_paint("BoosterWhite", (0.80, 0.80, 0.78), rough=0.42, coat=0.2)
+    upper_white = mat_paint("UpperWhite", (0.84, 0.84, 0.83), rough=0.32, coat=0.35, dirt=0.08)
+    dark = mat_metal("BaseMetal", (0.07, 0.065, 0.06), rough=0.5)
+    noz = mat_metal("BoosterNozzle", (0.10, 0.085, 0.07), rough=0.55)
+
+    rocket = bpy.data.objects.new("Rocket", None)
+    bpy.context.scene.collection.objects.link(rocket)
+    parts = {}
+    for key, name in (("core", "Core"), ("upper", "Upper"), ("bl", "BoosterL"), ("br", "BoosterR")):
+        o = join(groups[key], name)
+        o.data.transform(Matrix.Translation((0, 0, -base)))
+        c, nr = faces(o.data)
+        z = c[:, 2]
+        if key == "core":        # orange foam; the underside of the engine section is bare dark metal
+            set_slots(o, [foam, dark], ((z < 4.6) & (nr[:, 2] < -0.4)).astype(int))
+        elif key == "upper":     # the cone under the upper stage is foam too; everything above is white
+            set_slots(o, [foam, upper_white], (z > 72.8 - base).astype(int))
+        else:                    # white booster, dark nozzle below the aft skirt
+            set_slots(o, [white, noz], (z < 4.35 - base).astype(int))
+        smooth(o)
+        o.parent = rocket
+        parts[key] = o
+
+    # Four RS-25s where the model's cones were.
+    eng = import_joined(os.path.join(models, RS25_FILE), "RS25")
+    restyle_rs25(eng)
+    smooth(eng, 40)
+    engines = []
+    for i, (x, y, _) in enumerate(sorted(nozzles)):
+        e = eng if i == 0 else eng.copy()               # linked copies share one mesh
+        if i:
+            bpy.context.scene.collection.objects.link(e)
+        e.name = f"RS25_{i}"
+        e.location = (x, y, 0)
+        e.rotation_euler = (0, 0, math.atan2(y, x) + math.radians(35))
+        e.parent = rocket
+        engines.append(e)
+    rocket.location = (0, 0, DECK_Z + LIFT)
+    lo, hi = bounds(parts["br"])
+    info = {"engines": [(x, y) for x, y, _ in sorted(nozzles)], "booster_x": 7.2,
+            "parts": parts, "engine_objs": engines}
+    return rocket, info
+
+
+def restyle_rs25(o):
+    """The model's black and red are not real: bronze tube-wall bell, dark grey machinery above."""
+    me = o.data
+    old = [s.material.name.split(".")[0] if s.material else "" for s in o.material_slots]
+    n = len(me.polygons)
+    mi = np.empty(n, dtype=np.int32); me.polygons.foreach_get("material_index", mi)
+    c, _ = faces(me)
+    low = c[:, 2] < 2.28                                  # the bell, below the throat ring
+    names = np.array(old)[mi]
+    new = [mat_rs25_nozzle(),                                                       # 0 bell
+           mat_metal("RS25Band", (0.20, 0.17, 0.14), rough=0.5),                    # 1 stiffening bands
+           mat_metal("RS25Dark", (0.035, 0.035, 0.038), rough=0.5),                 # 2 machinery
+           mat_metal("RS25Pipe", (0.11, 0.11, 0.115), rough=0.42),                  # 3 pipes
+           mat_metal("RS25Bolt", (0.30, 0.24, 0.15), rough=0.45),                   # 4 bolts
+           principled("RS25Wrap", (0.02, 0.02, 0.022), metal=0.0, rough=0.8)]       # 5 clips, insulation
+    idx = np.full(n, 2)
+    idx[names == "metal_1"] = 3
+    idx[names == "miedz"] = 4
+    idx[names == "ciemny"] = 5
+    idx[(names == "metal_2") & low] = 0
+    idx[(names == "czerwone") & low] = 1
+    idx[(names == "czerwone") & ~low] = 3
+    set_slots(o, new, idx)
+
+
+# ---------------------------------------------------------------- pad geometry kit
+class Kit:
+    """Collects boxes and beams into one mesh (far quicker than one object per part)."""
+    def __init__(self):
+        self.bm = bmesh.new()
+
+    def _box(self, pts):
+        v = [self.bm.verts.new(p) for p in pts]
+        for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+            self.bm.faces.new([v[i] for i in f])
+
+    def box(self, lo, hi):
+        self._box([(x, y, z) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
+
+    def beam(self, p0, p1, w, w2=None):
+        p0, p1 = Vector(p0), Vector(p1)
+        d = (p1 - p0)
+        ax = d.normalized()
+        side = ax.cross(Vector((0, 0, 1)))
+        if side.length < 1e-4:
+            side = Vector((1, 0, 0))
+        side.normalize()
+        up = side.cross(ax).normalized()
+        a, b = side * w / 2, up * (w2 or w) / 2
+        self._box([p + sa * a + sb * b for p in (p0, p1) for sa in (-1, 1) for sb in (-1, 1)])
+
+    def finish(self, name, mat):
+        bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
+        me = bpy.data.meshes.new(name)
+        self.bm.to_mesh(me); self.bm.free()
+        o = bpy.data.objects.new(name, me)
+        bpy.context.scene.collection.objects.link(o)
+        me.materials.append(mat)
+        return o
+
+
+def mat_concrete(name, tint=(0.42, 0.41, 0.39), scale=0.3):
+    m, nt, out = node_mat(name)
+    b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    n = noise(nt, tc.outputs["Object"], scale, 10, 0.6).outputs[0]
+    nt.links.new(ramp(nt, n, [(0.3, tuple(c * 0.55 for c in tint)), (0.7, tint)]), b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = 0.85
+    fine = noise(nt, tc.outputs["Object"], scale * 30, 4, 0.6).outputs[0]
+    nt.links.new(bump(nt, fine, 0.3, 0.02), b.inputs["Normal"])
+    nt.links.new(b.outputs[0], out.inputs[0])
+    return m
+
+
+def skin_radius(z):
+    """Rocket radius at height z above the nozzle exits (measured from the model)."""
+    if z < 63.2:
+        return 4.25
+    if z < 70.4:
+        return 4.2 + (2.7 - 4.2) * (z - 63.2) / 7.2
+    if z < 81.5:
+        return 2.9
+    return 2.5
+
+
+def build_pad():
+    """Mobile launcher: deck with the exhaust hole, a tall grey tower behind the rocket with
+    umbilical arms, service masts, the flame deflector below, and three lightning towers."""
+    rng = random.Random(7)
+    steel = mat_paint("LauncherGrey", (0.36, 0.37, 0.38), rough=0.6, coat=0.0, dirt=0.3)
+    dark = mat_paint("LauncherDark", (0.10, 0.10, 0.105), rough=0.7, coat=0.0, dirt=0.3)
+    light = mat_paint("TowerLight", (0.62, 0.63, 0.64), rough=0.55, coat=0.0, dirt=0.25)
+    white = mat_paint("PadWhite", (0.8, 0.8, 0.8), rough=0.5, coat=0.1, dirt=0.15)
+    conc = mat_concrete("PadConcrete", (0.30, 0.29, 0.275), 0.08)
+    K = {k: Kit() for k in ("steel", "dark", "light", "white", "conc")}
+    t = 7.6
+    z0, z1 = DECK_Z - t, DECK_Z
+    # deck: four blocks around the hole (also used, as a copy, to stop the smoke)
+    blocks = [((-ML_X, ML_Y0, z0), (ML_X, -HOLE_Y, z1)), ((-ML_X, HOLE_Y, z0), (ML_X, ML_Y1, z1)),
+              ((-ML_X, -HOLE_Y, z0), (-HOLE_X, HOLE_Y, z1)), ((HOLE_X, -HOLE_Y, z0), (ML_X, HOLE_Y, z1))]
+    for lo, hi in blocks:
+        K["steel"].box(lo, hi)
+    # girders along the sides of the launcher, so it is not a plain box
+    for x in np.arange(-ML_X, ML_X + 0.1, 4.1):
+        for y in (ML_Y0 - 0.25, ML_Y1 + 0.25):
+            K["steel"].box((x - 0.25, y - 0.25, z0), (x + 0.25, y + 0.25, z1))
+    for y in np.arange(ML_Y0, ML_Y1 + 0.1, 4.17):
+        for x in (-ML_X - 0.25, ML_X + 0.25):
+            K["steel"].box((x - 0.25, y - 0.25, z0), (x + 0.25, y + 0.25, z1))
+    for zz in (z0, (z0 + z1) / 2, z1 - 0.35):
+        K["dark"].box((-ML_X - 0.35, ML_Y0 - 0.35, zz), (ML_X + 0.35, ML_Y0 - 0.2, zz + 0.35))
+        K["dark"].box((-ML_X - 0.35, ML_Y0, zz), (-ML_X - 0.2, ML_Y1, zz + 0.35))
+        K["dark"].box((ML_X + 0.2, ML_Y0, zz), (ML_X + 0.35, ML_Y1, zz + 0.35))
+    # handrail round the deck
+    for (a, b) in (((-ML_X, ML_Y0), (ML_X, ML_Y0)), ((-ML_X, ML_Y0), (-ML_X, ML_Y1)),
+                   ((ML_X, ML_Y0), (ML_X, ML_Y1)), ((-ML_X, ML_Y1), (ML_X, ML_Y1))):
+        for h in (0.55, 1.1):
+            K["light"].beam((*a, z1 + h), (*b, z1 + h), 0.07)
+        n = int((Vector(b) - Vector(a)).length / 2.5)
+        for i in range(n + 1):
+            p = Vector(a).lerp(Vector(b), i / n)
+            K["light"].beam((p.x, p.y, z1), (p.x, p.y, z1 + 1.1), 0.07)
+    # pedestals the launcher rests on
+    for x in (-16.5, 16.5):
+        for y in (-13.5, 8.0, 29.5):
+            K["conc"].box((x - 2.2, y - 2.2, 0), (x + 2.2, y + 2.2, z0))
+    # beams across the hole carrying the booster support posts
+    for sx in (-1, 1):
+        for bx in (5.3, 9.3):
+            K["dark"].box((sx * bx - 0.5, -HOLE_Y, z1 - 2.2), (sx * bx + 0.5, HOLE_Y, z1))
+            for py in (-2.1, 2.1):
+                K["steel"].box((sx * bx - 0.45, py - 0.45, z1), (sx * bx + 0.45, py + 0.45, z1 + LIFT + 1.85))
+    # tail service masts beside the core's base
+    for sx in (-1, 1):
+        K["light"].box((sx * 3.4 - 1.4, 7.0, z1), (sx * 3.4 + 1.4, 9.8, z1 + 9.0))
+        K["steel"].box((sx * 3.4 - 1.0, 5.2, z1 + 6.0), (sx * 3.4 + 1.0, 7.0, z1 + 9.6))
+        K["dark"].beam((sx * 3.4, 5.2, z1 + 8.2), (sx * 2.6, 4.3, z1 + LIFT + 6.0), 0.5)
+    # deck clutter: cabinets, pipe runs
+    for _ in range(46):
+        x = rng.uniform(-ML_X + 1.5, ML_X - 1.5); y = rng.uniform(ML_Y0 + 1.2, ML_Y1 - 1.2)
+        if abs(x) < HOLE_X + 2 and abs(y) < HOLE_Y + 5 or (abs(x) < 7.5 and 14 < y < 28):
+            continue
+        w, d, h = rng.uniform(0.8, 3.0), rng.uniform(0.8, 2.4), rng.uniform(0.7, 2.6)
+        K[rng.choice(("steel", "light", "dark"))].box((x - w / 2, y - d / 2, z1), (x + w / 2, y + d / 2, z1 + h))
+    for y in (ML_Y0 + 2.0, ML_Y0 + 2.6, -HOLE_Y - 2.5):
+        K["dark"].beam((-ML_X + 1, y, z1 + 0.35), (ML_X - 1, y, z1 + 0.35), 0.3)
+
+    # ---- tower
+    w = TOWER_W / 2
+    ty0, ty1 = TOWER_Y - w, TOWER_Y + w
+    top = z1 + TOWER_H
+    corners = [(-w, ty0), (w, ty0), (w, ty1), (-w, ty1)]
+    for (x, y) in corners:
+        K["steel"].beam((x, y, z1), (x, y, top), 0.95)
+    step = TOWER_H / 17
+    for i in range(17):
+        a, b = z1 + i * step, z1 + (i + 1) * step
+        for k in range(4):
+            (xa, ya), (xb, yb) = corners[k], corners[(k + 1) % 4]
+            K["steel"].beam((xa, ya, b), (xb, yb, b), 0.5)
+            K["steel"].beam((xa, ya, a), (xb, yb, b), 0.28)
+            K["steel"].beam((xb, yb, a), (xa, ya, b), 0.28)
+        K["dark"].box((-w + 0.3, ty0 + 0.3, b - 0.15), (w - 0.3, ty1 - 0.3, b + 0.1))       # floor
+        for (a2, b2) in ((corners[0], corners[1]), (corners[1], corners[2]), (corners[3], corners[0])):
+            K["light"].beam((*a2, b + 1.1), (*b2, b + 1.1), 0.07)                              # rail
+        # equipment on some floors
+        for _ in range(3):
+            x = rng.uniform(-w + 1.2, w - 1.2); y = rng.uniform(ty0 + 1.2, ty1 - 1.2)
+            if abs(x) < 3.4 and abs(y - TOWER_Y) < 3.4:
+                continue
+            K[rng.choice(("light", "steel"))].box((x - 0.8, y - 0.6, b + 0.1), (x + 0.8, y + 0.6, b + rng.uniform(1.0, 2.6)))
+    K["light"].box((-2.8, TOWER_Y - 2.8, z1), (2.8, TOWER_Y + 2.8, top + 3.5))                # lift shaft
+    for x in (-5.2, -4.6, 4.3, 5.0):
+        K["dark"].beam((x, ty0 - 0.3, z1), (x, ty0 - 0.3, top - 4), 0.32)                     # pipes
+    K["steel"].box((-w - 0.5, ty0 - 0.5, top), (w + 0.5, ty1 + 0.5, top + 0.6))
+    K["white"].beam((0, TOWER_Y, top), (0, TOWER_Y, top + 17), 0.5)                           # mast
+    # ---- arms from the tower to the rocket (heights above the nozzle exits)
+    rz = z1 + LIFT
+    for zl, half, room in ((33.0, 1.0, False), (46.0, 1.3, False), (59.5, 1.3, False), (66.5, 1.1, False),
+                           (74.5, 1.1, False), (80.6, 1.3, True)):
+        z = rz + zl
+        y_end = skin_radius(zl) + (2.6 if room else 0.35)
+        for xx in (-half, half):
+            for zz in (0, 2 * half):
+                K["steel"].beam((xx, ty0, z + zz), (xx, y_end, z + zz), 0.26)
+        n = max(2, int((ty0 - y_end) / (2 * half)))
+        for i in range(n):
+            ya = ty0 + (y_end - ty0) * i / n; yb = ty0 + (y_end - ty0) * (i + 1) / n
+            for xx in (-half, half):
+                K["steel"].beam((xx, ya, z), (xx, yb, z + 2 * half), 0.16)
+                K["steel"].beam((xx, yb, z), (xx, yb, z + 2 * half), 0.16)
+            K["steel"].beam((-half, yb, z + 2 * half), (half, yb, z + 2 * half), 0.16)
+        K["dark"].box((-half, y_end, z - 0.1), (half, ty0, z + 0.05))
+        if room:   # crew access arm ends in the white room at the capsule hatch
+            K["white"].box((-1.9, skin_radius(zl) + 0.3, z - 0.3), (1.9, y_end + 0.4, z + 3.0))
+        else:
+            K["light"].box((-half - 0.2, y_end - 0.1, z - 0.2), (half + 0.2, y_end + 0.9, z + 2 * half + 0.2))
+    # ---- pad surface, flame deflector, lightning towers
+    K["conc"].box((-130, -130, -2.0), (130, 130, 0.0))
+    for kx, ky in ((119, 241), (147, 98), (-130, -75)):
+        h, a0, a1, lev = 150.0, 7.0, 1.6, 15
+        for i in range(lev):
+            za, zb = i * h / lev, (i + 1) * h / lev
+            ra = a0 + (a1 - a0) * i / lev; rb = a0 + (a1 - a0) * (i + 1) / lev
+            for k in range(4):
+                sx, sy = ((-1, -1), (1, -1), (1, 1), (-1, 1))[k]
+                tx, ty = ((-1, -1), (1, -1), (1, 1), (-1, 1))[(k + 1) % 4]
+                K["steel"].beam((kx + sx * ra, ky + sy * ra, za), (kx + sx * rb, ky + sy * rb, zb), 0.55)
+                K["steel"].beam((kx + sx * rb, ky + sy * rb, zb), (kx + tx * rb, ky + ty * rb, zb), 0.3)
+                K["steel"].beam((kx + sx * ra, ky + sy * ra, za), (kx + tx * rb, ky + ty * rb, zb), 0.26)
+        K["white"].beam((kx, ky, h), (kx, ky, h + 30), 1.0)
+    objs = [K["steel"].finish("LauncherSteel", steel), K["dark"].finish("LauncherDark", dark),
+            K["light"].finish("LauncherLight", light), K["white"].finish("LauncherWhite", white),
+            K["conc"].finish("PadConcrete", conc)]
+    # flame deflector: a wedge under the hole that splits the exhaust to the two booster sides (-x, +x)
+    bm = bmesh.new()
+    v = [bm.verts.new(p) for p in ((-14, -8.5, 0), (14, -8.5, 0), (0, -8.5, 6.2), (-14, 8.5, 0), (14, 8.5, 0), (0, 8.5, 6.2))]
+    for f in ((0, 1, 2), (3, 5, 4), (0, 2, 5, 3), (1, 4, 5, 2), (0, 3, 4, 1)):
+        bm.faces.new([v[i] for i in f])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new("Deflector"); bm.to_mesh(me); bm.free()
+    defl = bpy.data.objects.new("Deflector", me); bpy.context.scene.collection.objects.link(defl)
+    me.materials.append(mat_concrete("DeflectorConcrete", (0.2, 0.19, 0.18), 0.2))
+    # simple solid copy of the deck for the simulation
+    ck = Kit()
+    for lo, hi in blocks:
+        ck.box(lo, hi)
+    coll = ck.finish("DeckCollider", steel)
+    coll.hide_render = True; coll.display_type = "WIRE"
+    return objs, [coll, defl]
+
+
+def build_ground():
+    m, nt, out = node_mat("Ground")
+    b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    n = noise(nt, tc.outputs["Object"], 0.012, 12, 0.6).outputs[0]
+    n2 = noise(nt, tc.outputs["Object"], 0.35, 6, 0.7).outputs[0]
+    fac = mth(nt, "ADD", mth(nt, "MULTIPLY", n, 0.7), mth(nt, "MULTIPLY", n2, 0.3))
+    nt.links.new(ramp(nt, fac, [(0.3, (0.03, 0.036, 0.018)), (0.7, (0.11, 0.10, 0.06))]), b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = 0.95
+    nt.links.new(b.outputs[0], out.inputs[0])
+    bpy.ops.mesh.primitive_plane_add(size=8000, location=(0, 0, -0.6))
+    g = bpy.context.object; g.name = "Ground"; g.data.materials.append(m)
+    sea = principled("Sea", (0.01, 0.02, 0.03), metal=0.0, rough=0.08)
+    bpy.ops.mesh.primitive_plane_add(size=60000, location=(18000, 26000, -0.9))
+    s = bpy.context.object; s.name = "Sea"; s.data.materials.append(sea)
+
+
+# ---------------------------------------------------------------- fire and smoke
+def fluid(o, kind):
+    md = o.modifiers.new("Fluid", "FLUID")
+    md.fluid_type = kind
+    return md
+
+
+def emitter(name, size, loc, kind, density, fuel, temp, vel, start=1, box=False):
+    """A hidden shape that pours smoke (and fuel for fire) into the simulation at a set speed."""
+    if box:
+        bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+        bpy.context.object.scale = size
+        bpy.ops.object.transform_apply(scale=True)
+    else:
+        bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=size[0], depth=size[1], location=loc)
+    o = bpy.context.object; o.name = name
+    o.hide_render = True; o.display_type = "WIRE"
+    f = fluid(o, "FLOW").flow_settings
+    f.flow_type = kind; f.flow_behavior = "INFLOW"; f.flow_source = "MESH"
+    f.density = density; f.fuel_amount = fuel; f.temperature = temp
+    f.surface_distance = 1.0; f.volume_density = 1.0
+    f.use_initial_velocity = True
+    f.velocity_coord = vel; f.velocity_normal = 0.0; f.velocity_factor = 0.0
+    f.subframes = 2
+    if start > 1:
+        f.use_inflow = False; f.keyframe_insert("use_inflow", frame=start - 1)
+        f.use_inflow = True; f.keyframe_insert("use_inflow", frame=start)
+    return o
+
+
+def build_sim(cache, res, frames, info, colliders):
+    """Mantaflow gas simulation round the pad. Exhaust from the four core engines and the two
+    boosters goes down through the deck hole, hits the deflector and rolls out along the ground."""
+    sc = bpy.context.scene
+    lo = Vector(DOM_LO); hi = Vector(DOM_HI)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(lo + hi) / 2)
+    dom = bpy.context.object; dom.name = "SmokeDomain"
+    dom.scale = hi - lo
+    bpy.ops.object.transform_apply(scale=True)
+    d = fluid(dom, "DOMAIN").domain_settings
+    d.domain_type = "GAS"
+    d.resolution_max = res
+    d.use_adaptive_domain = False
+    d.use_adaptive_timesteps = True; d.cfl_condition = 3.0; d.timesteps_max = 6; d.timesteps_min = 1
+    d.alpha = 0.6            # weight of dense smoke (keeps it rolling along the ground first)
+    d.beta = 1.6             # hot gas rises
+    d.vorticity = 0.35       # curls and billows
+    d.use_dissolve_smoke = False
+    d.burning_rate = 0.55; d.flame_smoke = 1.6; d.flame_vorticity = 0.6
+    d.flame_ignition = 1.5; d.flame_max_temp = 3.0
+    for side in ("front", "back", "left", "right", "top"):
+        setattr(d, "use_collision_border_" + side, False)
+    d.use_collision_border_bottom = True
+    d.cache_type = "ALL"
+    d.cache_directory = cache
+    d.cache_frame_start = 1; d.cache_frame_end = frames
+    d.cache_data_format = "OPENVDB"
+    try:
+        d.openvdb_cache_compress_type = "BLOSC"
+    except Exception:
+        pass
+    sc.frame_start = 1; sc.frame_end = frames
+    for c in colliders:
+        e = fluid(c, "EFFECTOR").effector_settings
+        e.effector_type = "COLLISION"; e.surface_distance = 0.3
+    ez = DECK_Z + LIFT - 1.6
+    bx = info["booster_x"]
+    # boosters: thick smoke and long fire, very fast
+    for sx in (-1, 1):
+        emitter(f"FlowSRB{sx}", (1.9, 2.4), (sx * bx, 0, ez), "BOTH", 1.0, 1.0, 2.5, (0, 0, -85), start=SRB_START)
+    # four hydrogen engines: mostly steam, less fire
+    emitter("FlowCore", (3.6, 2.2), (0, 0, ez), "BOTH", 0.7, 0.55, 2.0, (0, 0, -65))
+    # water under the launcher flashing to steam, blown out of both sides
+    for sx in (-1, 1):
+        emitter(f"FlowSteam{sx}", (5, 13, 4.6), (sx * 17, 0, 3.0), "SMOKE", 1.0, 0.0, 1.1, (sx * 26, 0, 3), start=4, box=True)
+    return dom
+
+
+def load_smoke(cache, frame):
+    """Shows one baked simulation frame. The baked files are read as a plain volume, because
+    Blender empties the simulation folder whenever a new simulation object is set up on it."""
+    f = os.path.join(cache, "data", f"fluid_data_{frame:04d}.vdb")
+    if not os.path.isfile(f):
+        print("NOTE no simulation frame", frame, "in the cache folder: run once with --bake")
+        return None
+    v = bpy.data.volumes.new("Smoke"); v.filepath = f
+    o = bpy.data.objects.new("Smoke", v); bpy.context.scene.collection.objects.link(o)
+    v.grids.load()
+    dx = v.grids[0].matrix_object[0][0]            # voxel size; the grid starts at the box corner
+    o.location = Vector(DOM_LO) + Vector((dx / 2,) * 3)
+    v.materials.append(mat_smoke())
+    print(f"SMOKE frame {frame}, voxel {dx:.2f} m")
+    return o
+
+
+def mat_smoke():
+    """Thick pale smoke and steam, lit by the sun and from inside by the fire."""
+    m, nt, out = node_mat("SmokeAndFire")
+    vol = nt.nodes.new("ShaderNodeVolumePrincipled")
+    for name in ("Density Attribute", "Temperature Attribute"):
+        if name in vol.inputs:
+            vol.inputs[name].default_value = ""
+    dens = nt.nodes.new("ShaderNodeAttribute"); dens.attribute_name = "density"
+    flame = nt.nodes.new("ShaderNodeAttribute"); flame.attribute_name = "flame"
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    n = noise(nt, geo.outputs["Position"], 0.8, 5, 0.6).outputs[0]
+    # A firm edge: thin wisps fade out, anything thicker turns solid, and noise breaks the edge
+    # into finer lumps than the simulation grid has.
+    d = mth(nt, "ADD", dens.outputs["Fac"], mth(nt, "MULTIPLY", mth(nt, "SUBTRACT", n, 0.5), 0.10))
+    solid = nt.nodes.new("ShaderNodeMapRange"); solid.interpolation_type = "SMOOTHSTEP"
+    solid.inputs["From Min"].default_value = 0.035; solid.inputs["From Max"].default_value = 0.16
+    nt.links.new(d, solid.inputs["Value"])
+    total = mth(nt, "ADD", mth(nt, "MULTIPLY", solid.outputs[0], 1.1), mth(nt, "MULTIPLY", dens.outputs["Fac"], 0.8))
+    # where it is burning the smoke is thin, so the fire shows through
+    thin = map_range(nt, flame.outputs["Fac"], 0.05, 0.6, 1.0, 0.12)
+    nt.links.new(mth(nt, "MULTIPLY", total, thin), vol.inputs["Density"])
+    vol.inputs["Color"].default_value = (0.975, 0.965, 0.95, 1)
+    vol.inputs["Anisotropy"].default_value = 0.35
+    fl = flame.outputs["Fac"]
+    nt.links.new(mth(nt, "MULTIPLY", mth(nt, "POWER", fl, 1.3), 45.0), vol.inputs["Emission Strength"])
+    bb = nt.nodes.new("ShaderNodeBlackbody")
+    nt.links.new(map_range(nt, fl, 0.0, 1.0, 1200, 2700), bb.inputs[0])
+    nt.links.new(bb.outputs[0], vol.inputs["Emission Color"])
+    nt.links.new(vol.outputs[0], out.inputs["Volume"])
+    return m
+
+
+def mat_plume(name, kelvin, strength, diamonds=False):
+    """The bright jet right at a nozzle: a glowing cone, hottest in the middle."""
+    m, nt, out = node_mat(name)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+    dx = mth(nt, "SUBTRACT", sep.outputs["X"], 0.5); dy = mth(nt, "SUBTRACT", sep.outputs["Y"], 0.5)
+    r = mth(nt, "MULTIPLY", mth(nt, "SQRT", mth(nt, "ADD", mth(nt, "MULTIPLY", dx, dx), mth(nt, "MULTIPLY", dy, dy))), 2.0)
+    mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (6, 6, 2.5); mp.name = "Flow"
+    nt.links.new(tc.outputs["Generated"], mp.inputs["Vector"])
+    n = noise(nt, mp.outputs[0], 1.0, 5, 0.6, "4D"); n.name = "Flicker"
+    edge = mth(nt, "ADD", r, mth(nt, "MULTIPLY", mth(nt, "SUBTRACT", n.outputs[0], 0.5), 0.5))
+    core = map_range(nt, edge, 1.0, 0.15, 0.0, 1.0)
+    fade = map_range(nt, sep.outputs["Z"], 0.0, 0.35, 0.25, 1.0)     # z=1 at the nozzle
+    e = mth(nt, "MULTIPLY", mth(nt, "POWER", core, 1.6), fade)
+    if diamonds:
+        dm = mth(nt, "ADD", mth(nt, "MULTIPLY", mth(nt, "SINE", mth(nt, "MULTIPLY", sep.outputs["Z"], 26.0)), 0.5), 0.6)
+        e = mth(nt, "MULTIPLY", e, dm)
+    vol = nt.nodes.new("ShaderNodeVolumePrincipled")
+    vol.inputs["Density"].default_value = 0.0
+    for name in ("Density Attribute", "Temperature Attribute"):
+        if name in vol.inputs:
+            vol.inputs[name].default_value = ""
+    nt.links.new(mth(nt, "MULTIPLY", e, strength), vol.inputs["Emission Strength"])
+    if kelvin:
+        bb = nt.nodes.new("ShaderNodeBlackbody")
+        nt.links.new(map_range(nt, core, 0.0, 1.0, kelvin * 0.6, kelvin), bb.inputs[0])
+        nt.links.new(bb.outputs[0], vol.inputs["Emission Color"])
+    else:
+        vol.inputs["Emission Color"].default_value = (0.55, 0.75, 1.0, 1)
+    nt.links.new(vol.outputs[0], out.inputs["Volume"])
+    return m
+
+
+def build_plumes(rocket, info):
+    """Bright jets under each nozzle (parented to the rocket), and lights so the fire shines on things."""
+    srb = mat_plume("PlumeSRB", 3300, 90.0)
+    core = mat_plume("PlumeCore", 0, 14.0, diamonds=True)
+    length = DECK_Z + LIFT - 0.5
+    for sx in (-1, 1):
+        bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=3.0, radius2=1.75, depth=length,
+                                        location=(sx * info["booster_x"], 0, -length / 2))
+        o = bpy.context.object; o.name = f"PlumeSRB{sx}"; o.data.materials.append(srb); o.parent = rocket
+        o.visible_shadow = False
+    for i, (x, y) in enumerate(info["engines"]):
+        bpy.ops.mesh.primitive_cone_add(vertices=20, radius1=1.9, radius2=1.15, depth=length,
+                                        location=(x, y, -length / 2))
+        o = bpy.context.object; o.name = f"PlumeCore{i}"; o.data.materials.append(core); o.parent = rocket
+        o.visible_shadow = False
+    for name, loc, power, col, size in (
+            ("FireUnder", (0, 0, 3.6), 2.2e5, (1.0, 0.55, 0.22), 5.0),
+            ("FireSRB-1", (-info["booster_x"], -3.2, DECK_Z + 0.5), 7.0e4, (1.0, 0.72, 0.42), 2.0),
+            ("FireSRB1", (info["booster_x"], -3.2, DECK_Z + 0.5), 7.0e4, (1.0, 0.72, 0.42), 2.0),
+            ("FireBack", (0, 4.0, DECK_Z + 0.4), 5.0e4, (1.0, 0.66, 0.36), 2.0)):
+        L = bpy.data.lights.new(name, "POINT"); L.energy = power; L.color = col; L.shadow_soft_size = size
+        lo = bpy.data.objects.new(name, L); lo.location = loc
+        bpy.context.scene.collection.objects.link(lo)
+
+
+def bake(dom, frames, cache):
+    sc = bpy.context.scene
+    bpy.ops.object.select_all(action="DESELECT")
+    dom.select_set(True); bpy.context.view_layer.objects.active = dom
+    sc.frame_set(1)
+    t0 = time.time()
+    r = bpy.ops.fluid.bake_all()
+    n = len([f for f in os.listdir(os.path.join(cache, "data"))]) if os.path.isdir(os.path.join(cache, "data")) else 0
+    print(f"BAKE {r} {frames} frames, {n} files, {time.time() - t0:.0f} s")
+
+
+# ---------------------------------------------------------------- world, camera, render
+def build_world():
+    sc = bpy.context.scene
+    w = bpy.data.worlds.new("Sunset"); sc.world = w
+    if not w.node_tree:
+        w.use_nodes = True
+    nt = w.node_tree; nt.nodes.clear()
+    sky = nt.nodes.new("ShaderNodeTexSky")
+    for kind in ("MULTIPLE_SCATTERING", "NISHITA"):
+        try:
+            sky.sky_type = kind; break
+        except TypeError:
+            pass
+    for k, v in (("sun_disc", False), ("sun_elevation", math.radians(SUN_ELEV)), ("sun_rotation", math.radians(SUN_ROT)),
+                 ("altitude", 10.0), ("air_density", 1.2), ("aerosol_density", 3.0), ("dust_density", 3.0),
+                 ("ozone_density", 2.5)):
+        try:
+            setattr(sky, k, v)
+        except Exception:
+            pass
+    bg = nt.nodes.new("ShaderNodeBackground"); bg.inputs["Strength"].default_value = 0.26
+    out = nt.nodes.new("ShaderNodeOutputWorld")
+    nt.links.new(sky.outputs[0], bg.inputs[0]); nt.links.new(bg.outputs[0], out.inputs[0])
+    sun = bpy.data.lights.new("Sun", "SUN"); sun.energy = 3.2; sun.color = (1.0, 0.56, 0.28); sun.angle = math.radians(1.2)
+    so = bpy.data.objects.new("Sun", sun); sc.collection.objects.link(so)
+    r, e = math.radians(SUN_ROT), math.radians(SUN_ELEV)
+    to_sun = Vector((math.sin(r) * math.cos(e), math.cos(r) * math.cos(e), math.sin(e)))
+    so.rotation_euler = (-to_sun).to_track_quat("-Z", "Y").to_euler()
+    # high thin cloud catching the last pink light (seen by the camera only)
+    m, mt, mo = node_mat("HighCloud")
+    tc = mt.nodes.new("ShaderNodeTexCoord")
+    mp = mt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.0, 2.0, 1.0)
+    mp.inputs["Rotation"].default_value = (0, 0, math.radians(28))
+    mt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+    big = noise(mt, mp.outputs[0], 0.00005, 9, 0.62).outputs[0]
+    wisp = noise(mt, mp.outputs[0], 0.0004, 7, 0.7).outputs[0]
+    mask = mth(mt, "MULTIPLY", map_range(mt, big, 0.5, 0.74), map_range(mt, wisp, 0.25, 0.75, 0.35, 1.0))
+    sep = mt.nodes.new("ShaderNodeSeparateXYZ"); mt.links.new(tc.outputs["Object"], sep.inputs[0])
+    dist = mth(mt, "SQRT", mth(mt, "ADD", mth(mt, "MULTIPLY", sep.outputs["X"], sep.outputs["X"]),
+                               mth(mt, "MULTIPLY", sep.outputs["Y"], sep.outputs["Y"])))
+    mask = mth(mt, "MULTIPLY", mask, map_range(mt, dist, 30000, 110000, 0.85, 0.0))
+    em = mt.nodes.new("ShaderNodeEmission")
+    mt.links.new(ramp(mt, big, [(0.45, (1.0, 0.36, 0.26)), (0.75, (1.0, 0.62, 0.42))]), em.inputs["Color"])
+    em.inputs["Strength"].default_value = 1.3
+    tr = mt.nodes.new("ShaderNodeBsdfTransparent")
+    mx = mt.nodes.new("ShaderNodeMixShader")
+    mt.links.new(mask, mx.inputs[0]); mt.links.new(tr.outputs[0], mx.inputs[1]); mt.links.new(em.outputs[0], mx.inputs[2])
+    mt.links.new(mx.outputs[0], mo.inputs[0])
+    bpy.ops.mesh.primitive_plane_add(size=240000, location=(0, 0, 8500))
+    c = bpy.context.object; c.name = "HighCloud"; c.data.materials.append(m)
+    for k in ("visible_diffuse", "visible_glossy", "visible_shadow", "visible_transmission", "visible_volume_scatter"):
+        setattr(c, k, False)
+
+
+def build_camera(loc=None, aim=None, lens=None):
+    """Default: the wide pad shot, from low down and far away with a long lens."""
+    sc = bpy.context.scene
+    cam = bpy.data.cameras.new("Cam"); cam.lens = float(lens or 64); cam.sensor_fit = "VERTICAL"; cam.sensor_height = 36
+    cam.clip_start = 0.5; cam.clip_end = 400000
+    co = bpy.data.objects.new("Cam", cam); sc.collection.objects.link(co)
+    sc.camera = co
+    co.location = [float(v) for v in loc.split(",")] if loc else (-172, -190, 4.2)
+    target = Vector([float(v) for v in aim.split(",")]) if aim else Vector((-4, 6, 58))
+    co.rotation_euler = (target - co.location).to_track_quat("-Z", "Y").to_euler()
+    return co
+
+
+def setup_render(res, samples, device, exposure, vbounces=6):
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.device = "CPU"
+    if device.upper() == "GPU":
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        for kind in ("OPTIX", "CUDA", "HIP", "METAL"):
+            try:
+                prefs.compute_device_type = kind
+                prefs.get_devices()
+                if any(d.type == kind for d in prefs.devices):
+                    for d in prefs.devices:
+                        d.use = d.type == kind
+                    sc.cycles.device = "GPU"
+                    print("DEVICE", kind)
+                    break
+            except TypeError:
+                pass
+        else:
+            print("DEVICE none found, rendering on CPU")
+    sc.cycles.samples = samples
+    sc.cycles.use_adaptive_sampling = True
+    sc.cycles.adaptive_threshold = 0.02
+    sc.cycles.use_denoising = True
+    sc.cycles.denoiser = "OPENIMAGEDENOISE"
+    for k, v in (("volume_step_rate", 1.0), ("volume_max_steps", 512), ("denoising_use_gpu", True)):
+        try:
+            setattr(sc.cycles, k, v)
+        except Exception:
+            pass
+    sc.cycles.max_bounces = 10; sc.cycles.volume_bounces = vbounces; sc.cycles.transparent_max_bounces = 8
+    sc.render.resolution_x = int(1080 * res); sc.render.resolution_y = int(1920 * res)
+    sc.render.resolution_percentage = 100
+    sc.render.fps = FPS
+    sc.view_settings.view_transform = "AgX"
+    try:
+        sc.view_settings.look = "AgX - Medium High Contrast"
+    except TypeError:
+        print("NOTE look not found, using the default")
+    sc.view_settings.exposure = exposure
+    sc.render.image_settings.file_format = "PNG"
+
+
+def setup_glow():
+    """Soft glow round the very brightest parts (the fire), as a camera lens would give."""
+    sc = bpy.context.scene
+    try:
+        tree = bpy.data.node_groups.new("Glow", "CompositorNodeTree")
+        sc.compositing_node_group = tree
+        tree.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+        rl = tree.nodes.new("CompositorNodeRLayers")
+        g = tree.nodes.new("CompositorNodeGlare")
+        out = tree.nodes.new("NodeGroupOutput")
+        print("GLOW inputs", [(i.name, i.type) for i in g.inputs])
+        try:
+            g.inputs["Type"].default_value = "Bloom"
+        except Exception:
+            g.glare_type = "BLOOM"
+        for k, v in (("Threshold", 3.0), ("Strength", 0.35), ("Size", 0.45), ("Saturation", 0.9)):
+            if k in g.inputs:
+                g.inputs[k].default_value = v
+        tree.links.new(rl.outputs["Image"], g.inputs["Image"])
+        tree.links.new(g.outputs["Image"], out.inputs[0])
+        sc.render.use_compositing = True
+    except Exception as e:
+        print("NOTE no glow:", e)
+
+
+def build(o):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    if not o["models"]:
+        sys.exit("Give the folder with the two downloaded models: --models DIR")
+    rocket, info = build_rocket(os.path.abspath(o["models"]))
+    _, colliders = build_pad()
+    build_ground()
+    build_world()
+    build_camera(o["camloc"], o["camaim"], o["lens"])
+    if not o["nofire"]:
+        build_plumes(rocket, info)
+    setup_render(o["res"], o["samples"], o["device"], o["exposure"], o["vbounces"])
+    setup_glow()
+    dom = None
+    if not o["nosim"]:
+        if not o["cache"]:
+            sys.exit("Give a folder for the simulation: --cache DIR (or use --nosim)")
+        cache = os.path.abspath(o["cache"])
+        os.makedirs(cache, exist_ok=True)
+        if o["bake"]:
+            dom = build_sim(cache, o["simres"], o["simframes"], info, colliders)
+            bake(dom, o["simframes"], cache)
+            dom.hide_render = True
+        load_smoke(cache, o["frame"])
+    bpy.context.scene.frame_set(o["frame"])
+    return rocket, dom
+
+
+if __name__ == "__main__":
+    o = args()
+    build(o)
+    if o["blend"]:
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(o["blend"]))
+    if o["still"]:
+        bpy.context.scene.render.filepath = os.path.abspath(o["still"])
+        t0 = time.time()
+        bpy.ops.render.render(write_still=True)
+        print(f"RENDER_SECONDS {time.time() - t0:.1f}")
