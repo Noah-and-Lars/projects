@@ -21,22 +21,23 @@ CAR_HEADING = 90.0            # degrees: the nose points along +X, towards the d
 
 MOON_ELEVATION = 37.0         # degrees above the horizon
 MOON_AZIMUTH = 20.0           # its light travels north, turned this far towards the doors
-MOON_STRENGTH = 60.0
+MOON_STRENGTH = 75.0
 MOON_COLOR = (0.55, 0.72, 1.0)
 SKY_COLOR = (0.010, 0.016, 0.030)
 SKY_STRENGTH = 0.35
+SKY_SEEN = (0.085, 0.13, 0.22)   # the night sky as the camera sees it through the broken panes (gives no light)
 
 HAZE_DENSITY = 0.014          # per metre; higher = thicker air, brighter beams, less depth
 HAZE_ANISOTROPY = 0.75
-HAZE_NEAR_CAR = 0.22          # share of the haze left right around the car, so it stays crisp
+HAZE_NEAR_CAR = 0.15          # share of the haze left right around the car, so it stays crisp
 HAZE_CLEAR_ZONE = (2.7, 2.0, 1.5)   # half-sizes of that clearer bubble: along, across, up
 HAZE_CLEAR_AHEAD = 0.9        # the bubble sits this far in front of the car's middle, so the nose stays clear
 
-HEADLIGHT_POWER = 7000.0      # watts per lamp
+HEADLIGHT_POWER = 2200.0      # watts per lamp
 HEADLIGHT_COLOR = (0.82, 0.90, 1.0)
 HEADLIGHT_CONE = 16.0         # degrees: narrow, so each lamp throws a clear beam
-HEADLIGHT_DIP = 8.0           # degrees below level: the beam meets the floor a few metres ahead
-HEADLIGHT_TURN = 12.0         # degrees towards the car's left (the camera side), away from the nose as the camera sees it
+HEADLIGHT_DIP = 10.0          # degrees below level: the beam meets the floor a few metres ahead
+HEADLIGHT_TURN = 7.0          # degrees towards the car's left (the camera side), away from the nose as the camera sees it
 HEADLIGHT_GLOW = 45.0         # brightness of the lamp glass itself
 TAILLIGHT_GLOW = 6.0
 
@@ -52,15 +53,15 @@ PUDDLE_SCALE = 0.42           # size of the random puddles (smaller number = big
 PUDDLE_AMOUNT = 0.47          # 0.4 = floor mostly wet, 0.6 = only a few puddles
 BIG_PUDDLE = (12.6, 5.4, 2.6, 1.7)   # x, y, half-length, half-width: in front of the car
 
-DUST_IN_BEAMS = 2600          # specks floating inside the light beams
+DUST_IN_BEAMS = 3600          # specks floating inside the light beams
 DUST_ELSEWHERE = 250          # a few in the dark, so the air is not empty there
-DUST_SIZE = 0.0012            # typical radius of a speck in metres
+DUST_SIZE = 0.0017            # typical radius of a speck in metres
 DUST_BOX = ((4.0, 0.3, 0.05), (16.0, 9.0, 4.8))
 
 GLASS_CLEAR = 0.04            # share of light that goes straight through what is left of the dirty glass
-GLASS_GLOW = 0.12             # share of the rest that the glass scatters as a faint glow
-GLASS_TINT = (0.20, 0.21, 0.22)     # the glass itself: dark and grimy
-GLASS_HOLE_COUNT = 26         # broken-out pieces in the south windows (the holes make the beams)
+GLASS_GLOW = 0.006            # share of the rest that the glass scatters as a faint glow
+GLASS_TINT = (0.09, 0.10, 0.11)     # the glass itself: dark and grimy
+GLASS_HOLE_COUNT = 40         # broken-out pieces in the south windows (the holes make the beams)
 GLASS_HOLE_SIZE = 0.40        # typical radius of a hole in metres
 GLASS_SEED = 4                # another number = the holes in other places
 WINDOW_WALL = ((-2.6, 1.5), (16.7, 5.2), 0.05)   # south windows: (x, z) of two opposite corners, and their y
@@ -364,8 +365,15 @@ def moonlight():
     bpy.context.scene.world = world
     world.use_nodes = True
     bg = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
-    bg.inputs["Color"].default_value = SKY_COLOR + (1.0,)
     bg.inputs["Strength"].default_value = SKY_STRENGTH
+    # the camera sees a brighter, moonlit sky than the one that lights the hall
+    nt = world.node_tree
+    path = nt.nodes.new("ShaderNodeLightPath")
+    sky = nt.nodes.new("ShaderNodeMix"); sky.data_type = "RGBA"
+    sky.inputs[6].default_value = SKY_COLOR + (1.0,)
+    sky.inputs[7].default_value = tuple(c / SKY_STRENGTH for c in SKY_SEEN) + (1.0,)
+    nt.links.new(path.outputs["Is Camera Ray"], sky.inputs[0])
+    nt.links.new(sky.outputs[2], bg.inputs["Color"])
     return ob
 
 

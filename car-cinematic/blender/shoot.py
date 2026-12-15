@@ -68,4 +68,9 @@ def quality(samples, noise, fast_denoise=False, keep_scene=False):
 
 
 STILL = {"samples": 600, "noise": 0.01}
-ANIMATION = {"samples": 96, "noise": 0.05, "fast_denoise": True, "keep_scene": True}   # to be confirmed by timing tests
+# Timed on the first still's view at 1080x1920 (RTX 3060 Ti, OptiX), scene kept on the card:
+#   48 samples, noise 0.10:  7 s     64 samples, noise 0.08:  8 s
+#   96 samples, noise 0.05: 12 s    160 samples, noise 0.03: 21 s    (still quality: 100 s)
+# Dark walls and dark paint come out slightly blotchy at all four and may flicker from frame to
+# frame; check with a short test clip before rendering the whole video.
+ANIMATION = {"samples": 96, "noise": 0.05, "fast_denoise": True, "keep_scene": True}
