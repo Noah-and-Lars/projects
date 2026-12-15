@@ -146,3 +146,10 @@ only they can physically do (approvals on their devices, downloads, listening to
 own safety permissions, and the final "approved" for posting.
 Local PC chats are reachable via send_message (Remote Control on, trust approved); they cannot message back,
 so read their transcripts (list_events) and the small preview JPGs they push to `<project>/previews/`.
+
+### Context-size rule (the person's request)
+Every time a build chat is checked (get_session -> context_usage), report its context: at 75% warn the
+person and have the chat write/refresh its HANDOVER.md; at 80% push firmly for a fresh chat started from
+that hand-over. The commander chat itself auto-compacts at ~78%, so for the commander: warn at ~70%,
+switch at ~75% (refresh this file first, then give the person a ready prompt for the new commander; the
+new commander must have the trust card approved again to message the PC chats).
