@@ -4,8 +4,8 @@ The series' first video made with **Blender and a realistic look** (earlier ones
 The rocket is NASA's **SLS** (the orange Artemis Moon rocket). It began as a Saturn V video
 (this folder used to be `saturn-v-hard-edit/`); the notes from that first cloud build are kept at the bottom.
 
-Status: **checkpoint 1 is approved (Cycles, fast settings). Checkpoint 2, the launch test, is set
-up and its simulation is baked; the frames are not rendered yet.**
+Status: **checkpoint 1 is approved (Cycles, fast settings). Checkpoint 2, the launch test, is
+rendered (110 frames, Cycles fast) and waiting for the person's OK.**
 The scene is built and rendered locally on an NVIDIA graphics card; nothing is rendered in the cloud.
 
 ## What the person wants
@@ -35,8 +35,7 @@ which never goes in the repo). Sound effects only (rumble, ignition, whooshes), 
 ### Checkpoints (wait for the person's OK at each)
 1. One full-size still: the SLS on the pad at sunset with engines igniting. **Approved** in its
    second version, with the Cycles fast look.
-2. A launch test: 3 to 5 s of ignition and liftoff in motion. **Set up, simulation baked, not yet
-   rendered.** Asked for with it, and done: big smoke clouds to both sides, white-hot booster
+2. A launch test: 3 to 5 s of ignition and liftoff in motion. **Rendered, waiting for OK.** Asked for with it, and done: big smoke clouds to both sides, white-hot booster
    flames, see-through blue RS-25 plumes with shock diamonds, subtle foam weathering, a small US
    flag, and close-up detail on the rocket (close-up stills of its middle and top were shown first).
 3. The full edit on the beat grid, then polish from feedback. Engines per shot, as the person
@@ -238,7 +237,7 @@ The same scene renders in both; the stills for checkpoint 1 were made in both to
 
 Render times depend on the PC and are not kept here; measure with `--repeat 2`.
 
-## What still looks plain (before the launch test render)
+## What still looks plain (after the launch test)
 1. The launcher and tower are still boxes and beams: the detail is repeated shapes, with no cables,
    hoses, signs or weathering, and the booster support posts are plain pillars.
 2. Beyond the concrete there is only flat scrub: no roads, fences, buildings or trees.
