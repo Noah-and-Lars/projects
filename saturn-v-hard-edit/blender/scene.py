@@ -459,7 +459,7 @@ def setup_render(res, samples, device="CPU"):
     sc.cycles.device = "CPU"
     if device.upper() == "GPU":
         prefs = bpy.context.preferences.addons["cycles"].preferences
-        for kind in ("OPTIX", "CUDA"):
+        for kind in ("OPTIX", "CUDA", "HIP", "METAL"):
             try:
                 prefs.compute_device_type = kind
                 prefs.get_devices()
@@ -471,6 +471,8 @@ def setup_render(res, samples, device="CPU"):
                     break
             except TypeError:
                 pass
+        else:
+            print("DEVICE none found, rendering on CPU")
     sc.cycles.samples = samples
     sc.cycles.use_denoising = True
     sc.cycles.denoiser = "OPENIMAGEDENOISE"

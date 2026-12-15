@@ -48,12 +48,43 @@ real song from a screen recording. Deliver three copies, as on the race car
    has at most 5 hashtags, including #machinesatfullpower, and the line "Made with AI.".
 
 ## Files
-- `tools/fetch_model.sh`: downloads NASA's Saturn V model into `assets/model/` (git-ignored).
+- `tools/fetch_model.py` (any system) and `tools/fetch_model.sh` (Linux/macOS): download NASA's Saturn V
+  model into `assets/model/` (git-ignored).
 - `blender/scene.py`: builds the whole scene in code. It covers the rocket at real height (110.6 m),
   the launch platform, a red umbilical tower with 7 swing arms (each its own object, hinged at the
   tower so it can swing away), the ground and sea, a sunset sky, fire and smoke volumes, the fire
   lights, the camera and the render settings.
 - `stills/cpu-test-dusk-ignition.png`: the last cloud test (432x768, 32 samples).
+
+## Render on your own PC (Windows)
+1. Install **Blender 4.2 LTS** from blender.org (Download, "Windows Installer"). Tick the option to add it
+   to the Start menu. It must be 4.2 or newer.
+2. Install **Git for Windows** from git-scm.com (the default options are fine).
+3. Open **PowerShell** (Start menu, type "PowerShell") and get the project (first time only):
+   ```
+   cd $HOME\Documents
+   git clone https://github.com/noah-and-lars/projects.git
+   cd projects
+   git checkout claude/modest-wright-xuvmkd
+   ```
+   Later, to get the newest version: `cd $HOME\Documents\projects` then `git pull`.
+4. Let PowerShell find Blender (do this in each new PowerShell window; change the version if yours differs):
+   ```
+   $env:Path += ";C:\Program Files\Blender Foundation\Blender 4.2"
+   ```
+5. Download the model once, then render a test still on the graphics card:
+   ```
+   cd saturn-v-hard-edit
+   blender -b -P tools\fetch_model.py
+   blender -b -P blender\scene.py -- --still out\still.png --device GPU --res 0.5 --samples 64
+   ```
+   The picture appears in `saturn-v-hard-edit\out\still.png`. The log line `DEVICE OPTIX` (or `CUDA`)
+   confirms that the graphics card was used. If neither appears, it fell back to the CPU.
+6. To open the scene in Blender's window and look around, add `--blend out\scene.blend` and double-click
+   that file afterwards.
+
+Graphics card memory is about 8 GB on a mid-range card. Keep the volumes' detail and texture sizes moderate,
+and drop `--res` or the samples if Blender reports running out of memory.
 
 ## Running it
 ```
@@ -73,7 +104,7 @@ Options (all optional):
 | `--blend FILE` | Saves the built scene, to open and tweak in the Blender window. |
 | `--res 0.5` | Scales the 1080x1920 frame (0.5 = half size, for quick tests). |
 | `--samples 48` | Sets the Cycles samples. Denoising is always on. |
-| `--device GPU` | Uses the NVIDIA card: OptiX, else CUDA, else falls back to the CPU and says so. |
+| `--device GPU` | Uses the graphics card: OptiX first, then CUDA, HIP or Metal. If none is found, it renders on the CPU. |
 | `--rocket FILE` | Uses another Saturn V model instead of NASA's. It is scaled to 110.6 m with the engine exits on the deck. NASA's repaint is skipped. |
 | `--assets DIR` | Imports every .glb/.gltf/.fbx/.obj/.blend in DIR into an "Extra" collection (one sub-collection per file) and leaves each where its file put it. |
 
