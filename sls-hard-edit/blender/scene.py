@@ -516,15 +516,41 @@ def mat_launcher(name, color, rough=0.6):
     dirt = mth(nt, "MULTIPLY", map_range(nt, run, 0.35, 0.75, 1.0, 0.55), map_range(nt, blot, 0.3, 0.7, 0.8, 1.05))
     up = map_range(nt, nrm.outputs["Z"], 0.6, 0.9)
     wet = mth(nt, "MULTIPLY", up, map_range(nt, noise(nt, pos, 0.18, 4, 0.6).outputs[0], 0.42, 0.56))
+    # scorch: blackened deck and edges within a few metres of the exhaust hole
+    hx = mth(nt, "DIVIDE", mth(nt, "ABSOLUTE", sep.outputs["X"]), HOLE_X + 4.5)
+    hy = mth(nt, "DIVIDE", mth(nt, "ABSOLUTE", sep.outputs["Y"]), HOLE_Y + 4.5)
+    scorch = mth(nt, "MULTIPLY", map_range(nt, mth(nt, "MAXIMUM", hx, hy), 1.0, 0.72),
+                 map_range(nt, sep.outputs["Z"], DECK_Z - 9.0, DECK_Z - 2.0))
+    scorch = mth(nt, "MULTIPLY", scorch, map_range(nt, blot, 0.2, 0.8, 0.55, 1.0))
     shade = mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", dirt, map_range(nt, seam, 0.0, 1.0, 1.0, 0.35)),
                 map_range(nt, wet, 0.0, 1.0, 1.0, 0.5))
+    shade = mth(nt, "MULTIPLY", shade, map_range(nt, scorch, 0.0, 1.0, 1.0, 0.22))
+    # soot from many launches: everything is darker for the first twenty metres above the deck
+    shade = mth(nt, "MULTIPLY", shade, map_range(nt, sep.outputs["Z"], DECK_Z + 1.0, DECK_Z + 22.0, 0.62, 1.0))
     base = nt.nodes.new("ShaderNodeRGB"); base.outputs[0].default_value = (*color, 1)
     sc_n = nt.nodes.new("ShaderNodeVectorMath"); sc_n.operation = "SCALE"
     nt.links.new(base.outputs[0], sc_n.inputs[0]); nt.links.new(shade, sc_n.inputs["Scale"])
-    nt.links.new(sc_n.outputs[0], b.inputs["Base Color"])
+    # rust where the grime has run, strongest below the seams
+    rust = nt.nodes.new("ShaderNodeMix"); rust.data_type = "RGBA"
+    nt.links.new(mth(nt, "MULTIPLY", map_range(nt, run, 0.52, 0.8, 0.0, 0.55), map_range(nt, nrm.outputs["Z"], 0.5, 0.2)),
+                 rust.inputs["Factor"])
+    nt.links.new(sc_n.outputs[0], rust.inputs["A"]); rust.inputs["B"].default_value = (0.20, 0.09, 0.04, 1)
+    nt.links.new(rust.outputs["Result"], b.inputs["Base Color"])
     nt.links.new(map_range(nt, wet, 0.0, 1.0, rough, 0.08), b.inputs["Roughness"])
     b.inputs["Metallic"].default_value = 0.2
-    nt.links.new(bump(nt, mth(nt, "SUBTRACT", blot, mth(nt, "MULTIPLY", seam, 2.0)), 0.5, 0.02), b.inputs["Normal"])
+    # bolt heads: small raised dots in a regular grid, kept only beside the seams
+    vor = nt.nodes.new("ShaderNodeTexVoronoi"); vor.inputs["Scale"].default_value = 3.2
+    vor.inputs["Randomness"].default_value = 0.0
+    nt.links.new(pos, vor.inputs["Vector"])
+    near_seam = None
+    for ax, pitch in (("X", 2.05), ("Y", 2.085), ("Z", 1.9)):
+        f = mth(nt, "ABSOLUTE", mth(nt, "SUBTRACT", mth(nt, "FRACT", mth(nt, "DIVIDE", sep.outputs[ax], pitch)), 0.5))
+        band = mth(nt, "MULTIPLY", mth(nt, "GREATER_THAN", f, 0.5 - 0.16 / pitch),
+                   mth(nt, "LESS_THAN", mth(nt, "ABSOLUTE", nrm.outputs[ax]), 0.5))
+        near_seam = band if near_seam is None else mth(nt, "MAXIMUM", near_seam, band)
+    bolt = mth(nt, "MULTIPLY", map_range(nt, vor.outputs["Distance"], 0.09, 0.05), near_seam)
+    height = mth(nt, "ADD", mth(nt, "SUBTRACT", blot, mth(nt, "MULTIPLY", seam, 2.0)), mth(nt, "MULTIPLY", bolt, 1.5))
+    nt.links.new(bump(nt, height, 0.5, 0.02), b.inputs["Normal"])
     nt.links.new(b.outputs[0], out.inputs[0])
     return m
 
@@ -657,7 +683,7 @@ def build_pad():
                            (74.5, 1.1, False), (80.6, 1.3, True)):
         z = rz + zl
         A = {k: Kit() for k in ("steel", "dark", "end")}
-        y_end = skin_radius(zl) + (2.6 if room else 0.35)
+        y_end = skin_radius(zl) + (2.6 if room else 1.7)
         for xx in (-half, half):
             for zz in (0, 2 * half):
                 A["steel"].beam((xx, ty0, z + zz), (xx, y_end, z + zz), 0.26)
@@ -686,6 +712,20 @@ def build_pad():
                 root = ob; ob.location = hinge
             else:
                 ob.parent = root
+        if not room:
+            # the umbilical: hoses and cables from the arm's end plate across to the rocket, sagging a
+            # little. A separate object hinged at the plate, so it can drop away when the arm lets go.
+            hk = Kit()
+            skin = skin_radius(zl) + 0.04
+            for off, dz in ((-0.55, 0.9), (-0.2, 1.5), (0.15, 0.6), (0.5, 1.2)):
+                mid = ((y_end + skin) / 2, z + dz - 0.22)
+                hk.beam((off, y_end, z + dz), (off * 0.8, mid[0], mid[1]), 0.16)
+                hk.beam((off * 0.8, mid[0], mid[1]), (off * 0.6, skin, z + dz - 0.1), 0.16)
+            hk.box((-half * 0.7, skin, z + 0.3), (half * 0.7, skin + 0.12, z + 1.9))            # plate on the rocket's skin
+            hose = hk.finish(f"Hose{len(arms)}", dark)
+            pivot = Vector((0.0, y_end, z + 1.0))
+            hose.data.transform(Matrix.Translation(-pivot))
+            hose.parent = root; hose.location = pivot - hinge
         arms.append(root)
     # ---- pad surface, flame deflector, lightning towers
     K["conc"].box((-300, -330, -2.0), (300, 300, 0.0))
@@ -735,6 +775,45 @@ def build_pad():
     for x in (-2.0, -1.2, 0.6, 1.5, 2.3):
         K["dark"].beam((x, ty0 - 0.35, z1), (x, ty0 - 0.35, top - 10), 0.22)                # pipes, rocket side
     K["beacon"].box((-0.5, TOWER_Y - 0.5, top + 17), (0.5, TOWER_Y + 0.5, top + 18))
+    for i in range(17):
+        a, b = z1 + i * step, z1 + (i + 1) * step
+        for k in range(4):                                   # K-bracing and a mid post on every face
+            (xa, ya), (xb, yb) = corners[k], corners[(k + 1) % 4]
+            mx, my = (xa + xb) / 2, (ya + yb) / 2
+            K["steel"].beam((mx, my, a), (xa, ya, (a + b) / 2), 0.16)
+            K["steel"].beam((mx, my, a), (xb, yb, (a + b) / 2), 0.16)
+            if k in (1, 2):                                  # the two faces the first pass left plain
+                K["steel"].beam((xa, ya, (a + b) / 2), (xb, yb, (a + b) / 2), 0.2)
+                K["steel"].beam((mx, my, a), (mx, my, b), 0.2)
+            # railing with posts and a kick plate round every floor
+            for h in (0.55, 1.1):
+                K["light"].beam((xa, ya, b + h), (xb, yb, b + h), 0.05)
+            for j in range(1, 6):
+                px, py = xa + (xb - xa) * j / 6, ya + (yb - ya) * j / 6
+                K["light"].beam((px, py, b + 0.1), (px, py, b + 1.1), 0.05)
+            K["dark"].beam((xa, ya, b + 0.18), (xb, yb, b + 0.18), 0.04, 0.16)
+        # lift doors on the shaft, a junction box and a work light on each floor
+        K["dark"].box((-1.0, TOWER_Y - 2.86, b + 0.1), (1.0, TOWER_Y - 2.8, b + 2.3))
+        K["steel"].box((-1.15, TOWER_Y - 2.9, b + 2.3), (1.15, TOWER_Y - 2.8, b + 2.5))
+        jx = -w + 0.9 if i % 2 else w - 0.9
+        K["light"].box((jx - 0.45, ty0 + 0.5, b + 0.8), (jx + 0.45, ty0 + 0.85, b + 1.9))
+        K["lamp"].box((jx - 0.25, ty0 + 0.25, b + 2.6), (jx + 0.25, ty0 + 0.45, b + 2.8))
+    for x in (-3.9, -3.3, 3.2):                              # cable trays climbing the rocket side
+        K["dark"].beam((x, ty0 - 0.3, z1), (x, ty0 - 0.3, top - 6), 0.45, 0.1)
+    for y in (TOWER_Y + 3.6, TOWER_Y + 4.4):                 # and the west side
+        K["dark"].beam((-w - 0.35, y, z1), (-w - 0.35, y, top - 6), 0.1, 0.45)
+    for x in (-2.3, 2.3):                                    # lift guide rails
+        K["steel"].beam((x, TOWER_Y - 2.85, z1), (x, TOWER_Y - 2.85, top + 3), 0.12)
+    # emergency escape: four baskets near the top on slide wires that run down to the ground far to the west
+    for j in range(4):
+        y = ty0 + 1.5 + j * 3.0
+        za = top - 12.5
+        K["dark"].beam((-w - 0.6, y, za + 2.6), (-340.0, y + 6.0 * j - 9.0, 1.0), 0.07)
+        K["light"].box((-w - 2.2, y - 0.7, za), (-w - 0.6, y + 0.7, za + 1.3))
+        K["dark"].beam((-w - 1.4, y, za + 1.3), (-w - 1.4, y, za + 2.55), 0.06)
+        for py in (y - 0.7, y + 0.7):
+            K["light"].beam((-w - 2.2, py, za + 1.3), (-w - 0.6, py, za + 2.0), 0.05)
+    K["dark"].box((-w - 2.6, ty0, top - 12.7), (-w, ty1, top - 12.55))                          # their platform
     K["steel"].box((-4.5, TOWER_Y - 4.5, top + 0.6), (4.5, TOWER_Y + 4.5, top + 4.2))       # machine room
     K["steel"].beam((-w, ty0, top + 0.6), (-4.5, TOWER_Y - 4.5, top + 4.2), 0.3)
     K["steel"].beam((w, ty0, top + 0.6), (4.5, TOWER_Y - 4.5, top + 4.2), 0.3)
@@ -796,6 +875,60 @@ def build_pad():
                 K["light"].beam(P(a + off, 0.25, 0.0), P(a + off, 0.25, zc), 0.06)
             for zz in np.arange(0.4, zc, 0.4):
                 K["light"].beam(P(a, 0.25, zz), P(a + 0.5, 0.25, zz), 0.04)
+        # cross-bracing between the side girders, and vent grilles with slats above the catwalk
+        for i, a in enumerate(np.arange(0.0, length - 4.0, 4.1)):
+            if i % 2 == 0:
+                K["steel"].beam(P(a + 0.3, 0.12, zc + 0.4), P(a + 3.8, 0.12, z1 - 0.5), 0.13)
+                K["steel"].beam(P(a + 3.8, 0.12, zc + 0.4), P(a + 0.3, 0.12, z1 - 0.5), 0.13)
+            elif rng.random() < 0.7:
+                K["dark"].box(*sorted_box(P(a + 0.9, 0.0, zc + 1.6), P(a + 3.2, 0.05, zc + 2.9)))
+                for zz in np.arange(zc + 1.7, zc + 2.85, 0.19):
+                    K["light"].box(*sorted_box(P(a + 0.95, 0.04, zz), P(a + 3.15, 0.13, zz + 0.07)))
+    # ---- on the deck: the sound-suppression water pipes (a ring main round the exhaust hole with a
+    # feed to every nozzle), hatches with raised frames, more cable trays
+    ring = ((-HOLE_X - 2.6, -HOLE_Y - 2.6), (HOLE_X + 2.6, -HOLE_Y - 2.6), (HOLE_X + 2.6, HOLE_Y + 2.6), (-HOLE_X - 2.6, HOLE_Y + 2.6))
+    for i in range(4):
+        (xa, ya), (xb, yb) = ring[i], ring[(i + 1) % 4]
+        K["light"].beam((xa, ya, z1 + 0.55), (xb, yb, z1 + 0.55), 0.9)
+        for k_ in range(1, 6):
+            px, py = xa + (xb - xa) * k_ / 6, ya + (yb - ya) * k_ / 6
+            K["steel"].box((px - 0.6, py - 0.6, z1), (px + 0.6, py + 0.6, z1 + 0.25))             # saddle
+    for (x, y) in RAINBIRDS:
+        rx = max(-HOLE_X - 2.6, min(HOLE_X + 2.6, x)); ry = max(-HOLE_Y - 2.6, min(HOLE_Y + 2.6, y))
+        K["light"].beam((x, y, z1 + 0.5), (rx, ry, z1 + 0.5), 0.6)
+        K["steel"].box((x - 1.0, y - 1.0, z1), (x + 1.0, y + 1.0, z1 + 0.35))                   # nozzle base
+    for _ in range(16):
+        x = rng.uniform(-ML_X + 2, ML_X - 2); y = rng.uniform(11.0, ML_Y1 - 2)
+        if abs(x) < 7.5 and 14 < y < 28:
+            continue
+        w_ = rng.uniform(0.9, 1.6)
+        K["dark"].box((x - w_ / 2 - 0.08, y - w_ / 2 - 0.08, z1), (x + w_ / 2 + 0.08, y + w_ / 2 + 0.08, z1 + 0.06))
+        K["steel"].box((x - w_ / 2, y - w_ / 2, z1), (x + w_ / 2, y + w_ / 2, z1 + 0.1))
+    for x in (-ML_X + 2.2, ML_X - 2.2):
+        K["dark"].box((x - 0.3, ML_Y0 + 1.5, z1 + 0.25), (x + 0.3, ML_Y1 - 1.5, z1 + 0.37))
+    # ---- the two tail service masts: corner posts, bands, a work platform with a rail, the
+    # umbilical plate facing the core with its hoses, pipes up the back, a ladder
+    for sx in (-1, 1):
+        cx = sx * 3.4
+        for dx_, yy in ((-1.45, 6.95), (1.45, 6.95), (-1.45, 9.85), (1.45, 9.85)):
+            K["steel"].beam((cx + dx_, yy, z1), (cx + dx_, yy, z1 + 9.3), 0.22)
+        for zz in (z1 + 2.2, z1 + 4.6, z1 + 7.0):
+            K["steel"].box((cx - 1.52, 6.88, zz), (cx + 1.52, 9.92, zz + 0.18))
+        K["dark"].box((cx - 1.9, 6.4, z1 + 4.6), (cx + 1.9, 10.4, z1 + 4.72))
+        for (xa, ya), (xb, yb) in (((cx - 1.9, 6.4), (cx + 1.9, 6.4)), ((cx - 1.9, 10.4), (cx + 1.9, 10.4)),
+                                   ((cx - 1.9, 6.4), (cx - 1.9, 10.4)), ((cx + 1.9, 6.4), (cx + 1.9, 10.4))):
+            K["light"].beam((xa, ya, z1 + 5.75), (xb, yb, z1 + 5.75), 0.06)
+            K["light"].beam((xa, ya, z1 + 4.72), (xa, ya, z1 + 5.75), 0.06)
+        K["dark"].box((cx - 0.85, 5.02, z1 + 6.5), (cx + 0.85, 5.2, z1 + 9.1))                  # umbilical plate
+        for off in (-0.5, 0.0, 0.5):
+            K["dark"].beam((cx + off, 5.1, z1 + 7.4 + abs(off)), (cx * 0.72 + off * 0.6, 4.2, z1 + LIFT + 5.4 + abs(off)), 0.2)
+        for xx in (cx - 0.9, cx - 0.3, cx + 0.6):
+            K["dark"].beam((xx, 9.98, z1), (xx, 9.98, z1 + 8.6), 0.2)
+        lx = cx + sx * 1.55
+        for off in (0.0, 0.5):
+            K["light"].beam((lx, 7.6 + off, z1), (lx, 7.6 + off, z1 + 9.0), 0.06)
+        for zz in np.arange(z1 + 0.4, z1 + 9.0, 0.4):
+            K["light"].beam((lx, 7.6, zz), (lx, 8.1, zz), 0.04)
     # girders under the deck, seen from a low camera: long ones along the launcher, cross ones over them
     for y in (ML_Y0 + 1.2, ML_Y0 + 4.0, 13.5, 20.0, 26.5, ML_Y1 - 1.2):
         K["steel"].box((-ML_X, y - 0.35, z0 - 1.3), (ML_X, y + 0.35, z0))
@@ -1149,6 +1282,8 @@ def build_plumes(rocket, info):
     bx, by = info["booster_x"], info["booster_y"]
     for name, loc, power, col, size, rides, start in (
             ("FireUnder", (0, 0, 3.6), 6.0e4, (1.0, 0.50, 0.18), 5.0, False, SRB_START),
+            ("FireHole-1", (-bx, by, DECK_Z - 2.0), 1.1e5, (1.0, 0.62, 0.30), 3.0, False, SRB_START),   # the exhaust hole
+            ("FireHole1", (bx, by, DECK_Z - 2.0), 1.1e5, (1.0, 0.62, 0.30), 3.0, False, SRB_START),     # glows from below
             ("FireExit-1", (-27, -2, 3.0), 4.0e4, (1.0, 0.48, 0.16), 4.0, False, SRB_START + 4),
             ("FireExit1", (27, -2, 3.0), 4.0e4, (1.0, 0.48, 0.16), 4.0, False, SRB_START + 4),
             ("FireSRB-1", (-bx, by - 3.4, -3.0), 1.6e4, (1.0, 0.70, 0.40), 2.0, True, SRB_START),

@@ -460,6 +460,12 @@ def animate(S, c, frames):
         for t, ang in ((SRB_T - 0.05, 0.0), (SRB_T + 0.5, 36.0), (SRB_T + 1.2, 72.0)):
             a.rotation_euler.z = math.radians(ang)
             a.keyframe_insert("rotation_euler", index=2, frame=story_frame(t))
+    # as each arm lets go, its hoses drop away from the rocket and hang from the arm's end
+    for o in bpy.data.objects:
+        if o.name.startswith("Hose"):
+            for t, ang in ((SRB_T - 0.06, 0.0), (SRB_T + 0.25, 55.0), (SRB_T + 0.6, 82.0), (SRB_T + 0.9, 74.0)):
+                o.rotation_euler.x = math.radians(ang)
+                o.keyframe_insert("rotation_euler", index=0, frame=story_frame(t))
     fire = c["fire"]
     if fire:
         # each engine bursts on brighter than it settles: the BOOM
