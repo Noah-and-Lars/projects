@@ -159,3 +159,9 @@ Before the BOOMs in a launch edit: a close-up of a hand (no face, sleeve only) s
 in a dim control room lit by screens, then the engines light one at a time. Cinematic licence (real launches
 are run by an automated sequencer, not a button). Hands could come from a free Mixamo/MakeHuman model,
 or a modelled hand and sleeve only. Either a short insert in the SLS edit or saved for the next launch video.
+
+### Planned (on hold until the person says go): debate for the jet video
+For the jet video (fighters shooting down a military cargo plane; no real national markings, clearly CGI,
+crew bail out), run a devil's-advocate debate before planning: the commander pitches, a second cloud chat
+argues the cons (retention, render cost, realism, platform/misinformation risk, done-before), 2-3 rounds max,
+then one final plan plus a short "what changed and why" for the person to judge.
