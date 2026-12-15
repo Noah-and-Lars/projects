@@ -380,6 +380,7 @@ def build_rocket(models):
         e.rotation_euler = (0, 0, math.atan2(y, x) + math.radians(35))
         e.parent = rocket
         engines.append(e)
+    rocket_detail.engine_section(sys.modules[__name__], rocket, parts["core"], [(x, y) for x, y, _ in sorted(nozzles)])
     rocket.location = (0, 0, DECK_Z + LIFT)
     lo, hi = bounds(parts["br"])
     info = {"engines": [(x, y) for x, y, _ in sorted(nozzles)],
@@ -602,7 +603,9 @@ def build_pad():
     beacon, bt, bo_ = node_mat("Beacon")
     em = bt.nodes.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (1.0, 0.05, 0.02, 1)
     em.inputs["Strength"].default_value = 25.0; bt.links.new(em.outputs[0], bo_.inputs[0])
-    K = {k: Kit() for k in ("steel", "dark", "light", "white", "conc", "gravel", "lamp", "beacon")}
+    # darker, grimier plate for the boxes on the deck that the engine close-ups look past
+    grime = mat_launcher("DeckGrime", (0.16, 0.16, 0.165), rough=0.7)
+    K = {k: Kit() for k in ("steel", "dark", "light", "white", "conc", "gravel", "lamp", "beacon", "grime")}
     t = 7.6
     z0, z1 = DECK_Z - t, DECK_Z
     # deck: four blocks around the hole (also used, as a copy, to stop the smoke)
@@ -643,11 +646,20 @@ def build_pad():
         for bx in (5.3, 9.3):
             K["dark"].box((sx * bx - 0.5, -HOLE_Y, z1 - 2.2), (sx * bx + 0.5, HOLE_Y, z1))
             for py in (-2.1, 2.1):
-                K["dark"].box((sx * bx - 0.45, py - 0.45, z1), (sx * bx + 0.45, py + 0.45, z1 + LIFT + 1.85))
+                K["grime"].box((sx * bx - 0.45, py - 0.45, z1), (sx * bx + 0.45, py + 0.45, z1 + LIFT + 1.85))
+                for zz in (z1 + 0.3, z1 + LIFT + 1.55):                                       # bolted flanges
+                    K["dark"].box((sx * bx - 0.56, py - 0.56, zz), (sx * bx + 0.56, py + 0.56, zz + 0.22))
     # tail service masts beside the core's base
     for sx in (-1, 1):
-        K["light"].box((sx * 3.4 - 1.4, 7.0, z1), (sx * 3.4 + 1.4, 9.8, z1 + 9.0))
-        K["steel"].box((sx * 3.4 - 1.0, 5.2, z1 + 6.0), (sx * 3.4 + 1.0, 7.0, z1 + 9.6))
+        K["grime"].box((sx * 3.4 - 1.4, 7.0, z1), (sx * 3.4 + 1.4, 9.8, z1 + 9.0))
+        K["grime"].box((sx * 3.4 - 1.0, 5.2, z1 + 6.0), (sx * 3.4 + 1.0, 7.0, z1 + 9.6))
+        # pipes and cable runs up the faces the close-ups see, held by bands
+        for xx in (-0.95, -0.55, 0.4, 0.9):
+            K["dark"].beam((sx * 3.4 + xx, 6.92, z1), (sx * 3.4 + xx, 6.92, z1 + 5.9), 0.13 if xx < 0 else 0.09)
+        for zz in (z1 + 1.2, z1 + 3.4, z1 + 5.4):
+            K["dark"].box((sx * 3.4 - 1.42, 6.85, zz), (sx * 3.4 + 1.42, 6.98, zz + 0.12))
+        for xx in (-0.5, 0.5):
+            K["dark"].box((sx * 3.4 + xx - 0.32, 6.86, z1 + 1.6), (sx * 3.4 + xx + 0.32, 6.98, z1 + 2.5))   # junction boxes
         K["dark"].beam((sx * 3.4, 5.2, z1 + 8.2), (sx * 2.6, 4.3, z1 + LIFT + 6.0), 0.5)
     # deck clutter: cabinets, pipe runs
     for _ in range(46):
@@ -657,7 +669,7 @@ def build_pad():
         if y < -4.0:               # the south strip stays clear: the engine close-ups look across it
             continue
         w, d, h = rng.uniform(0.8, 3.0), rng.uniform(0.8, 2.4), rng.uniform(0.7, 2.6)
-        K[rng.choice(("steel", "light", "dark"))].box((x - w / 2, y - d / 2, z1), (x + w / 2, y + d / 2, z1 + h))
+        K[rng.choice(("steel", "grime", "dark"))].box((x - w / 2, y - d / 2, z1), (x + w / 2, y + d / 2, z1 + h))
     for y in (ML_Y0 + 2.0, ML_Y0 + 2.6, -HOLE_Y - 2.5):
         K["dark"].beam((-ML_X + 1, y, z1 + 0.35), (ML_X - 1, y, z1 + 0.35), 0.3)
 
@@ -835,8 +847,16 @@ def build_pad():
 
     # ---- more launcher detail
     for (x, y) in RAINBIRDS:
-        K["light"].beam((x, y, z1), (x, y, z1 + 3.4), 0.8)                                  # water nozzles
-        K["light"].box((x - 1.2, y - 1.2, z1 + 3.4), (x + 1.2, y + 1.2, z1 + 3.9))
+        # the deluge water cannons ("rainbirds"): a grimy steel standpipe with bolted flanges,
+        # an elbow and a nozzle barrel aimed over the exhaust hole, fed by a pipe along the deck
+        d = Vector((-x, -y, 0.0)).normalized()
+        K["grime"].beam((x, y, z1), (x, y, z1 + 3.0), 0.62)
+        for zz in (z1 + 0.25, z1 + 1.6, z1 + 2.9):
+            K["dark"].box((x - 0.42, y - 0.42, zz), (x + 0.42, y + 0.42, zz + 0.12))
+        K["grime"].beam((x, y, z1 + 3.0), (x + d.x * 0.6, y + d.y * 0.6, z1 + 3.55), 0.58)
+        K["grime"].beam((x + d.x * 0.6, y + d.y * 0.6, z1 + 3.55), (x + d.x * 2.3, y + d.y * 2.3, z1 + 4.05), 0.42)
+        K["dark"].beam((x + d.x * 2.15, y + d.y * 2.15, z1 + 4.0), (x + d.x * 2.45, y + d.y * 2.45, z1 + 4.09), 0.55)
+        K["dark"].beam((x - d.x * 0.2, y - d.y * 0.2, z1 + 0.3), (x - d.x * 4.0, y - d.y * 4.0, z1 + 0.3), 0.36)
     for (x, y) in ((ML_X - 1, ML_Y0 + 1), (-ML_X + 1, ML_Y1 - 1), (ML_X - 1, ML_Y1 - 1)):
         K["steel"].beam((x, y, z1), (x, y, z1 + 15), 0.32)                                  # light masts
         K["steel"].box((x - 1.5, y - 0.3, z1 + 13.6), (x + 1.5, y + 0.3, z1 + 15.4))
@@ -990,7 +1010,8 @@ def build_pad():
     objs = [K["steel"].finish("LauncherSteel", steel), K["dark"].finish("LauncherDark", dark),
             K["light"].finish("LauncherLight", light), K["white"].finish("LauncherWhite", white),
             K["conc"].finish("PadConcrete", conc), K["gravel"].finish("Crawlerway", gravel),
-            K["lamp"].finish("Floodlights", lamp), K["beacon"].finish("Beacons", beacon)]
+            K["lamp"].finish("Floodlights", lamp), K["beacon"].finish("Beacons", beacon),
+            K["grime"].finish("LauncherGrime", grime)]
     # flame deflector: a wedge under the hole that splits the exhaust to the two booster sides (-x, +x)
     bm = bmesh.new()
     v = [bm.verts.new(p) for p in ((-14, -8.5, 0), (14, -8.5, 0), (0, -8.5, 6.2), (-14, 8.5, 0), (14, 8.5, 0), (0, 8.5, 6.2))]

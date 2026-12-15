@@ -617,7 +617,7 @@ def build_tag(S):
     reads over a bright frame. Blender's own font, thickened (no font files needed). The halo is
     two wider copies of the text that darken what is behind them a little each."""
     made = []
-    for name, offset, dark in (("Tag", 0.028, None), ("TagHalo1", 0.075, 0.30), ("TagHalo2", 0.14, 0.18)):
+    for name, offset, dark in (("Tag", 0.028, None), ("TagHalo1", 0.07, 0.22), ("TagHalo2", 0.13, 0.12)):
         cu = bpy.data.curves.new(name, "FONT"); cu.body = TAG_LINES; cu.align_x = "LEFT"; cu.size = 1.0
         cu.offset = offset; cu.space_line = 1.05
         o = bpy.data.objects.new(name, cu); bpy.context.scene.collection.objects.link(o)
@@ -645,7 +645,7 @@ def build_tag(S):
 
 def place_tag(tags, cam, lens, exposure, frame):
     """Top left, clear of the right 12% and bottom 18% of the frame, for the first second only.
-    Capital letters about 2.7% of the frame's height, fading out over the last few frames."""
+    Capital letters about 2% of the frame's height, fading out over the last few frames."""
     last = FPS_OUT
     for o in tags:
         o.hide_render = frame > last
@@ -653,11 +653,11 @@ def place_tag(tags, cam, lens, exposure, frame):
         return
     d = 1.5
     h = d * 36.0 / lens; w = h * 0.5625
-    size = min(0.038 * h, 0.78 * w / tags[0]["width"])
+    size = min(0.0285 * h, 0.78 * w / tags[0]["width"])
     fade = min(1.0, (last - frame + 1) / 4.0)
     for i, o in enumerate(tags):
         # each halo sits a hair behind the text and a little lower, like a soft drop shadow
-        drop = (0.0, 0.0, 0.0) if i == 0 else (0.004 * h * i, -0.005 * h * i, -0.002 * i)
+        drop = (0.0, 0.0, 0.0) if i == 0 else (0.0025 * h * i, -0.003 * h * i, -0.002 * i)
         o.matrix_world = cam.matrix_world @ Matrix.Translation((-w / 2 + 0.065 * w + drop[0], h / 2 - 0.075 * h + drop[1], -d + drop[2])) @ Matrix.Scale(size, 4)
         m = o.data.materials[0]
         if i == 0:

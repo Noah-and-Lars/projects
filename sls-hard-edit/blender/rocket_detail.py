@@ -541,3 +541,181 @@ def apply(S, rocket, parts):
         add_booster_parts(S, side, parts[key], zs2, rs2, whites[side], steel, dark)
     add_upper_parts(S, upper, uzs, urs, ring_mat, dark)
     add_flag(S, core, czs, crs)
+
+
+# ---------------------------------------------------------------- engine section (seen in the opening close-ups)
+SHIELD_Z = 3.28          # the base heat shield, measured from the model (nozzle exits at 0)
+
+
+def _coords(S, nt):
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(tc.outputs["Object"], sep.inputs[0])
+    return tc.outputs["Object"], sep.outputs["X"], sep.outputs["Y"], sep.outputs["Z"]
+
+
+def _near_engines(S, nt, x, y, engines, r0, r1):
+    """1 within r0 of any engine's axis, fading to 0 at r1."""
+    best = None
+    for ex, ey in engines:
+        dx = S.mth(nt, "SUBTRACT", x, ex); dy = S.mth(nt, "SUBTRACT", y, ey)
+        d = S.mth(nt, "SQRT", S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", dx, dx), S.mth(nt, "MULTIPLY", dy, dy)))
+        best = d if best is None else S.mth(nt, "MINIMUM", best, d)
+    return S.map_range(nt, best, r0, r1)
+
+
+def mat_quilt(S, name, color, pitch, engines, soot=0.75):
+    """Quilted thermal blanket: padded squares with dark stitch lines, a little uneven, scorched
+    dark in rings round the engines."""
+    m, nt, out = S.node_mat(name)
+    b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    obj, x, y, z = _coords(S, nt)
+    k = math.pi / pitch
+    px = S.mth(nt, "ABSOLUTE", S.mth(nt, "SINE", S.mth(nt, "MULTIPLY", x, k)))
+    py = S.mth(nt, "ABSOLUTE", S.mth(nt, "SINE", S.mth(nt, "MULTIPLY", S.mth(nt, "ADD", y, z), k)))
+    pillow = S.mth(nt, "POWER", S.mth(nt, "MULTIPLY", px, py), 0.45)
+    stitch = S.map_range(nt, S.mth(nt, "MINIMUM", px, py), 0.12, 0.0)
+    lumpy = S.noise(nt, obj, 3.0, 4, 0.6).outputs[0]
+    blot = S.noise(nt, obj, 0.9, 5, 0.6).outputs[0]
+    sooty = S.mth(nt, "MULTIPLY", _near_engines(S, nt, x, y, engines, 1.5, 0.75),
+                  S.map_range(nt, blot, 0.3, 0.7, 0.6, 1.0))
+    base = nt.nodes.new("ShaderNodeRGB"); base.outputs[0].default_value = (*color, 1)
+    shade = S.mth(nt, "MULTIPLY", S.map_range(nt, blot, 0.3, 0.7, 0.8, 1.1), S.map_range(nt, stitch, 0.0, 1.0, 1.0, 0.45))
+    shade = S.mth(nt, "MULTIPLY", shade, S.map_range(nt, sooty, 0.0, 1.0, 1.0, 1.0 - soot))
+    col = scaled(S, nt, base.outputs[0], shade)
+    nt.links.new(col, b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = 0.88
+    h = S.mth(nt, "ADD", pillow, S.mth(nt, "MULTIPLY", lumpy, 0.25))
+    nt.links.new(S.bump(nt, h, 0.9, 0.05), b.inputs["Normal"])
+    nt.links.new(b.outputs[0], out.inputs[0])
+    return m
+
+
+def mat_frost_line(S):
+    """Insulated propellant line: pale grey wrap, patches of white frost and darker damp bands."""
+    m, nt, out = S.node_mat("FrostLine")
+    b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    obj, x, y, z = _coords(S, nt)
+    frost = S.map_range(nt, S.noise(nt, obj, 4.0, 5, 0.65).outputs[0], 0.42, 0.62)
+    col = S.ramp(nt, frost, [(0.0, (0.30, 0.30, 0.31)), (1.0, (0.86, 0.88, 0.92))])
+    nt.links.new(col, b.inputs["Base Color"])
+    nt.links.new(S.map_range(nt, frost, 0.0, 1.0, 0.45, 0.9), b.inputs["Roughness"])
+    nt.links.new(S.bump(nt, S.noise(nt, obj, 30.0, 3, 0.6).outputs[0], 0.35, 0.01), b.inputs["Normal"])
+    nt.links.new(b.outputs[0], out.inputs[0])
+    return m
+
+
+def boat_tail(S, core, engines):
+    """The engine section's flared skirt above the heat shield: the core's foam with vertical
+    panel seams, two ring seams and soot creeping up from the base."""
+    foam = core.data.materials[0]
+    m = foam.copy(); m.name = "BoatTail"
+    nt = m.node_tree
+    b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    src = b.inputs["Base Color"].links[0].from_socket
+    obj, x, y, z = _coords(S, nt)
+    ang = S.mth(nt, "DIVIDE", S.mth(nt, "ARCTAN2", y, x), TAU)
+    f = S.mth(nt, "ABSOLUTE", S.mth(nt, "SUBTRACT", S.mth(nt, "FRACT", S.mth(nt, "MULTIPLY", ang, 16.0)), 0.5))
+    seam = S.mth(nt, "GREATER_THAN", f, 0.488)
+    for zr in (4.45, 5.35):
+        seam = S.mth(nt, "MAXIMUM", seam, S.mth(nt, "LESS_THAN", S.mth(nt, "ABSOLUTE", S.mth(nt, "SUBTRACT", z, zr)), 0.022))
+    soot = S.mth(nt, "MULTIPLY", S.map_range(nt, z, 4.3, SHIELD_Z),
+                 S.map_range(nt, S.noise(nt, obj, 0.8, 5, 0.6).outputs[0], 0.3, 0.7, 0.5, 1.0))
+    col = blend(nt, S.mth(nt, "MULTIPLY", seam, 0.7), src, (0.06, 0.025, 0.01))
+    col = blend(nt, S.mth(nt, "MULTIPLY", soot, 0.65), col, (0.03, 0.025, 0.02))
+    nt.links.new(col, b.inputs["Base Color"])
+    me = core.data
+    n = len(me.polygons)
+    cen = np.empty(n * 3); nrm = np.empty(n * 3)
+    me.polygons.foreach_get("center", cen); me.polygons.foreach_get("normal", nrm)
+    cen = cen.reshape(-1, 3); nrm = nrm.reshape(-1, 3)
+    idx = np.empty(n, dtype=np.int32); me.polygons.foreach_get("material_index", idx)
+    me.materials.append(m)
+    pick = (cen[:, 2] < 5.6) & (nrm[:, 2] > -0.4) & (idx == 0)
+    idx[pick] = len(me.materials) - 1
+    me.polygons.foreach_set("material_index", idx)
+    return m
+
+
+def engine_boots(S, rocket, engines, mat):
+    """Flexible heat-shield boots: a wrinkled fabric bag round the top of each engine, hanging
+    from the heat shield, which lets the engine gimbal."""
+    bm = bmesh.new()
+    na, nz = 96, 10
+    for ex, ey in engines:
+        rows = []
+        for j in range(nz + 1):
+            t = j / nz
+            zz = SHIELD_Z + 0.02 - 0.47 * t
+            row = []
+            for i in range(na):
+                a = TAU * i / na
+                r = 1.30 - 0.30 * t + 0.07 * math.sin(math.pi * t)                    # bulging bag
+                r += 0.028 * math.sin(a * 17 + 3.1 * t + ex) * math.sin(math.pi * t) # folds
+                r += 0.015 * math.sin(a * 41 + 7.0 * t + ey) * math.sin(math.pi * t)
+                row.append(bm.verts.new((ex + r * math.cos(a), ey + r * math.sin(a), zz - 0.02 * math.sin(a * 5 + ex))))
+            rows.append(row)
+        for j in range(nz):
+            for i in range(na):
+                i1 = (i + 1) % na
+                bm.faces.new((rows[j][i], rows[j][i1], rows[j + 1][i1], rows[j + 1][i]))
+        bm.faces.new(list(reversed(rows[nz])))          # closed underneath, round the engine
+    me = bpy.data.meshes.new("EngineBoots"); bm.to_mesh(me); bm.free()
+    for p in me.polygons:
+        p.use_smooth = True
+    o = bpy.data.objects.new("EngineBoots", me); bpy.context.scene.collection.objects.link(o)
+    me.materials.append(mat); o.parent = rocket
+    return o
+
+
+def engine_plumbing(S, rocket, engines, line, dark, chrome):
+    """Between and round the engines: two gimbal actuators per engine (a dark cylinder with a
+    shiny rod and end fittings), two insulated feed lines dropping into each engine's powerhead,
+    brackets, and the feed manifold running between the engines."""
+    V = S_Vector
+    K = S.Kit()
+    for i, (ex, ey) in enumerate(engines):
+        c = V((ex, ey, 0.0))
+        out = V((ex, ey, 0.0)).normalized()
+        tan = V((-out.y, out.x, 0.0))
+        for d in (out, tan if i % 2 else -tan):
+            top = c + d * 1.48 + V((0, 0, SHIELD_Z - 0.02))
+            bot = c + d * 0.86 + V((0, 0, 2.38))
+            mid = top.lerp(bot, 0.58)
+            tube(f"Actuator{i}", top, mid, 0.105, 0.105, dark, rocket, 16)
+            tube(f"ActuatorRod{i}", mid, bot, 0.045, 0.045, chrome, rocket, 12)
+            for p in (top, bot):
+                K.box(tuple(p - V((0.11, 0.11, 0.06))), tuple(p + V((0.11, 0.11, 0.06))))
+        inward = -out
+        for side, rad in ((-0.38, 0.13), (0.38, 0.1)):
+            a = c + inward * 1.15 + tan * side + V((0, 0, SHIELD_Z))
+            b = c + inward * 0.95 + tan * (side * 0.6) + V((0, 0, 2.95))
+            e = c + inward * 0.62 + tan * (side * 0.4) + V((0, 0, 2.6))
+            tube(f"FeedLine{i}", a, b, rad, rad, line, rocket, 14)
+            tube(f"FeedLine{i}", b, e, rad, rad, line, rocket, 14)
+            K.box(tuple(b - V((0.16, 0.16, 0.05))), tuple(b + V((0.16, 0.16, 0.05))))   # bracket
+    xs = sorted({round(x, 2) for x, _ in engines}); ys = sorted({round(y, 2) for _, y in engines})
+    for x in xs:                                   # manifold between the engines on each side
+        tube("Manifold", (x * 0.62, ys[0] * 0.45, SHIELD_Z - 0.2), (x * 0.62, ys[-1] * 0.45, SHIELD_Z - 0.2), 0.14, 0.14, line, rocket, 16)
+    for y in ys:
+        tube("Manifold", (xs[0] * 0.45, y * 0.62, SHIELD_Z - 0.32), (xs[-1] * 0.45, y * 0.62, SHIELD_Z - 0.32), 0.12, 0.12, line, rocket, 16)
+    for x in xs:
+        for y in ys:
+            K.box((x * 0.62 - 0.1, y * 0.45 - 0.1, SHIELD_Z - 0.34), (x * 0.62 + 0.1, y * 0.45 + 0.1, SHIELD_Z))
+    o = K.finish("EngineFittings", dark); o.parent = rocket
+    return o
+
+
+def engine_section(S, rocket, core, engines):
+    """Dresses the base of the core stage above the four RS-25s."""
+    global S_Vector
+    from mathutils import Vector
+    S_Vector = Vector
+    shield = mat_quilt(S, "HeatShield", (0.42, 0.41, 0.39), 0.30, engines)
+    core.data.materials[1] = shield
+    boat_tail(S, core, engines)
+    boots = mat_quilt(S, "EngineBoot", (0.62, 0.61, 0.58), 0.16, engines, soot=0.55)
+    engine_boots(S, rocket, engines, boots)
+    line = mat_frost_line(S)
+    dark = S.mat_metal("ActuatorDark", (0.06, 0.06, 0.065), rough=0.45)
+    chrome = S.mat_metal("ActuatorRod", (0.75, 0.75, 0.76), rough=0.15)
+    engine_plumbing(S, rocket, engines, line, dark, chrome)
