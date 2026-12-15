@@ -9,14 +9,14 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   `README.md`, approved by the person). Built in three parts, each shown to the person first:
   part 1 = shots 1-8 (opening to liftoff, video frames 1-192), part 2 = shots 9-15 (climb),
   part 3 = shots 16-19 (space, separation).
-- **Part 1 is built but not rendered.** Everything was judged on a *medium-detail* simulation
-  (`--simres 128`). The **full-detail bake** (`--simres 250 --noise 2`, 355 story frames) was
-  running at hand-over, about 60% done. Parts 2 and 3 are not started.
-- **Exactly next**: (1) when the bake ends, render a few full-detail frames of shots 7-8
-  (`--pick 104,120,136,144,152,166,180,192`), push them as a preview, show the person;
-  (2) render video frames 1-192 with the fast settings; (3) run `tools/check_frames.py` on them
-  and look at its contact sheet: no frame may be only smoke, no jumps except at cuts;
-  (4) encode, send the clip to the person, push a preview; (5) wait for the person's OK.
+- **Part 1 is rendered** (video frames 1-192, full-detail bake, fast settings: 2 h 16 min,
+  42 s a frame on average, shot 8 the slowest at 65 s). `check_frames.py`: no smoke-only frames;
+  the only 6 jumps are the cuts (13, 25, 37, 49, 73, 145). Clip encoded and sent to the person;
+  preview `previews/part1-full.jpg`. Parts 2 and 3 are not started.
+- **Exactly next**: wait for the person's OK on the part 1 clip. Do not start part 2 before it.
+  One thing to ask about: in shots 1-4 the blue hydrogen plumes (`mat_plume` "rs25") read as
+  pale glass boxes with straight edges. It looked the same in the approved previews, so it was
+  left as is; a softer, fainter edge would need shots 1-4 re-rendered (48 frames, about 21 min).
 - **Last test looked at once** (`--pick 16,30,112,136` at medium detail, and an aerial view), after
   the igniter sparks, birds, remote cameras, lightning wires and plant-shaped scrub were added.
   What it showed is under "Open notes" below; nothing was fixed afterwards. See "Next steps" at the end.
@@ -166,14 +166,9 @@ Adding `--python-expr "..."` before `--` runs a line of Python on the built scen
 1. (Done: the full-detail bake finished, 355 frames.)
 2. (Done: sparks, scrub, far buildings, vent puffs; preview `previews/part1-sparks-vents-ground.jpg`.)
 3. (Done.)
-4. Render full-detail frames of shots 7-8 (`--pick 104,120,136,144,152,166,180,192`). Check: rocket
-   clearly visible in every frame, no round dome in the steam, booster flames blinding white-hot.
-   Push a preview and show the person.
-5. Measure what the added detail costs (a frame with and without ice, deluge, sparks, mist) and
-   the peak graphics memory, with the bake finished. Tell the person and the commander.
-6. Render video frames 1-192 with the fast settings, run `tools/check_frames.py`, look at the
-   contact sheet, re-render anything bad, encode, send the clip to the person, push a preview.
-   Wait for the person's OK on part 1.
+4. (Done: full-detail frames of shots 7-8, approved by the commander.)
+5. (Done: cost measured, see above.)
+6. (Done: part 1 rendered, checked, encoded, sent. **Waiting for the person's OK.**)
 7. Update `README.md` for part 1 (the `--edit` and `--pick` options, the view clearing, the mound,
    ice, vapour, deluge, sparks).
 8. Part 2 (shots 9-15): a second, coarser simulation that follows the rocket for the climb, the
