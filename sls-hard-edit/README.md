@@ -130,7 +130,13 @@ The optional launch-site model from the library is not used.
   smoke simulation, the engine jets, the fire lights, a lens glow, the cameras and the render settings.
 - `blender/rocket_detail.py`: the rocket's close-up detail (used by `scene.py`).
 - `blender/environment.py`: the land round the pad (used by `scene.py`).
+- `blender/edit.py`: the full edit: beat grid, shots and cameras, and what happens when.
 - `tools/encode.py`: joins rendered frames into an MP4 with Blender's own encoder.
+- `tools/check_frames.py`: measures every frame of a clip, flags smoke-only frames and jumps.
+- `tools/preview.py`: makes one small preview picture (a JPG under 400 KB, at most 1600 px wide).
+- `previews/`: one small contact sheet per step, so the other chats can see progress by pulling
+  the branch. **These previews are the only renders allowed in the repo** (the person agreed);
+  full-size frames, videos, simulation caches and models still never go in.
 - `tools/fetch_model.py`, `tools/fetch_model.sh`, `stills/cpu-test-dusk-ignition.png`: left over from the
   Saturn V version. They are **not used** by the SLS scene.
 
