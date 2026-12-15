@@ -11,7 +11,9 @@ one old ceiling lamp still glows warm, and the car's own headlights cut through 
 import math
 import random
 
+import bmesh
 import bpy
+import numpy as np
 from mathutils import Vector
 
 CAR_SPOT = (9.4, 4.4, 0.0)
@@ -26,12 +28,15 @@ SKY_STRENGTH = 0.35
 
 HAZE_DENSITY = 0.014          # per metre; higher = thicker air, brighter beams, less depth
 HAZE_ANISOTROPY = 0.75
-HAZE_NEAR_CAR = 0.40          # share of the haze left right around the car, so it stays crisp
-HAZE_CLEAR_ZONE = (2.2, 2.0, 1.5)   # half-sizes of that clearer bubble: along, across, up
+HAZE_NEAR_CAR = 0.22          # share of the haze left right around the car, so it stays crisp
+HAZE_CLEAR_ZONE = (2.7, 2.0, 1.5)   # half-sizes of that clearer bubble: along, across, up
+HAZE_CLEAR_AHEAD = 0.9        # the bubble sits this far in front of the car's middle, so the nose stays clear
 
 HEADLIGHT_POWER = 7000.0      # watts per lamp
 HEADLIGHT_COLOR = (0.82, 0.90, 1.0)
 HEADLIGHT_CONE = 16.0         # degrees: narrow, so each lamp throws a clear beam
+HEADLIGHT_DIP = 8.0           # degrees below level: the beam meets the floor a few metres ahead
+HEADLIGHT_TURN = 12.0         # degrees towards the car's left (the camera side), away from the nose as the camera sees it
 HEADLIGHT_GLOW = 45.0         # brightness of the lamp glass itself
 TAILLIGHT_GLOW = 6.0
 
@@ -47,14 +52,20 @@ PUDDLE_SCALE = 0.42           # size of the random puddles (smaller number = big
 PUDDLE_AMOUNT = 0.47          # 0.4 = floor mostly wet, 0.6 = only a few puddles
 BIG_PUDDLE = (12.6, 5.4, 2.6, 1.7)   # x, y, half-length, half-width: in front of the car
 
-DUST_COUNT = 32000
-DUST_SIZE = 0.0021            # typical radius of a speck in metres (far larger than real dust, to show up)
+DUST_IN_BEAMS = 2600          # specks floating inside the light beams
+DUST_ELSEWHERE = 250          # a few in the dark, so the air is not empty there
+DUST_SIZE = 0.0012            # typical radius of a speck in metres
 DUST_BOX = ((4.0, 0.3, 0.05), (16.0, 9.0, 4.8))
 
-GLASS_CLEAR = 0.07            # share of light that goes straight through the dirty panes
-GLASS_HOLES = 0.60            # 0.5 = half of the glass is broken out, 0.7 = only a few holes (the holes make the beams)
-GLASS_HOLE_SIZE = 1.1         # smaller number = bigger holes
-GLASS_GLOW = 0.10             # share of the rest that the panes scatter as a soft glow
+GLASS_CLEAR = 0.04            # share of light that goes straight through what is left of the dirty glass
+GLASS_GLOW = 0.12             # share of the rest that the glass scatters as a faint glow
+GLASS_TINT = (0.20, 0.21, 0.22)     # the glass itself: dark and grimy
+GLASS_HOLE_COUNT = 26         # broken-out pieces in the south windows (the holes make the beams)
+GLASS_HOLE_SIZE = 0.40        # typical radius of a hole in metres
+GLASS_SEED = 4                # another number = the holes in other places
+WINDOW_WALL = ((-2.6, 1.5), (16.7, 5.2), 0.05)   # south windows: (x, z) of two opposite corners, and their y
+
+PUDDLE_CLEAR = 0.85           # share of the rocks and cardboard in the big puddle that is moved to its edge
 
 EXPOSURE = 0.5                # overall brightness of the picture, in stops
 
@@ -88,6 +99,7 @@ def park_car(car_parts, warehouse):
 def fix_warehouse_materials(warehouse):
     """The file's materials come in as mirrors and the floor glows by itself: make them plain,
     dull surfaces that only show what the lights in this scene put on them."""
+    _HOLES.clear()
     seen = set()
     for o in warehouse["parts"]:
         for m in o.data.materials:
@@ -105,45 +117,115 @@ def fix_warehouse_materials(warehouse):
                 wet_floor(m, b)
 
 
+
+_HOLES = {}
+
+
+def window_holes():
+    """Decides where the glass is broken out: jagged, straight-edged holes scattered over the
+    south windows. Kept as a picture (white = hole) that the glass material reads, and as
+    numbers, so the dust can be put exactly where the light comes through."""
+    (x0, z0), (x1, z1), wall_y = WINDOW_WALL
+    ppm = 160.0                                   # pixels per metre
+    w, h = int((x1 - x0) * ppm), int((z1 - z0) * ppm)
+    mask = np.zeros((h, w), dtype=np.float32)     # row 0 = bottom (z0)
+    rng = np.random.default_rng(GLASS_SEED)
+    for _ in range(GLASS_HOLE_COUNT):
+        cx, cz = rng.uniform(0.3, x1 - x0 - 0.3) * ppm, rng.uniform(0.25, z1 - z0 - 0.25) * ppm
+        size = min(GLASS_HOLE_SIZE * math.exp(rng.normal(0.0, 0.45)), GLASS_HOLE_SIZE * 2.4) * ppm
+        n = int(rng.integers(7, 12))
+        ang = np.sort(rng.uniform(0.0, 2.0 * math.pi, n))
+        rad = size * rng.uniform(0.35, 1.0, n)
+        px, pz = cx + np.cos(ang) * rad, cz + np.sin(ang) * rad
+        c0, c1 = max(int(px.min()), 0), min(int(px.max()) + 2, w)
+        r0, r1 = max(int(pz.min()), 0), min(int(pz.max()) + 2, h)
+        if c1 <= c0 or r1 <= r0:
+            continue
+        yy, xx = np.mgrid[r0:r1, c0:c1]
+        inside = np.zeros(xx.shape, dtype=bool)
+        for i in range(n):                         # a fan of triangles: centre, corner i, corner i+1
+            ax, az, bx, bz = px[i], pz[i], px[(i + 1) % n], pz[(i + 1) % n]
+            d = (az - cz) * (bx - cx) - (ax - cx) * (bz - cz)
+            if abs(d) < 1e-9:
+                continue
+            u = ((xx - cx) * (bz - cz) - (bx - cx) * (yy - cz)) / -d
+            v = ((ax - cx) * (yy - cz) - (xx - cx) * (az - cz)) / -d
+            inside |= (u >= 0) & (v >= 0) & (u + v <= 1)
+        mask[r0:r1, c0:c1][inside] = 1.0
+    img = bpy.data.images.new("WindowHoles", w, h, alpha=False, is_data=True)
+    rgba = np.repeat(mask[:, :, None], 4, axis=2)
+    rgba[:, :, 3] = 1.0
+    img.pixels.foreach_set(rgba.ravel())
+    img.pack()
+    _HOLES.update(mask=mask, ppm=ppm, x0=x0, z0=z0, y=wall_y, image=img, size=(x1 - x0, z1 - z0))
+    return img
+
+
 def frosted_glass(mat, bsdf):
-    """Dirty, broken panes: where glass is missing the moonlight comes through untouched and
-    shows as separate beams in the haze; what is left of the glass only glows faintly."""
+    """Old factory glass: dark and grimy, with pieces broken out. Through the holes the
+    moonlight comes in untouched and shows as separate beams; the glass that is left only lets a
+    little light through. The window bars stay, even where a hole crosses them."""
     nt = mat.node_tree
+    N, L = nt.nodes.new, nt.links.new
     out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
-    tex = bsdf.inputs["Base Color"].links[0].from_socket if bsdf.inputs["Base Color"].is_linked else None
-    glow = nt.nodes.new("ShaderNodeBsdfTranslucent")
-    clear = nt.nodes.new("ShaderNodeBsdfTransparent")
-    if tex:
-        nt.links.new(tex, glow.inputs["Color"])
-        nt.links.new(tex, clear.inputs["Color"])
-    mix1 = nt.nodes.new("ShaderNodeMixShader")
-    mix1.inputs[0].default_value = GLASS_GLOW
-    nt.links.new(bsdf.outputs[0], mix1.inputs[1])
-    nt.links.new(glow.outputs[0], mix1.inputs[2])
-    # broken-out pieces: irregular holes where the light comes through untouched
-    geo = nt.nodes.new("ShaderNodeNewGeometry")
-    noise = nt.nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = GLASS_HOLE_SIZE
-    noise.inputs["Detail"].default_value = 2.5
-    noise.inputs["Distortion"].default_value = 1.2
-    nt.links.new(geo.outputs["Position"], noise.inputs["Vector"])
-    holes = nt.nodes.new("ShaderNodeMapRange")
-    holes.inputs["From Min"].default_value = GLASS_HOLES
-    holes.inputs["From Max"].default_value = GLASS_HOLES + 0.004
-    holes.inputs["To Min"].default_value = GLASS_CLEAR
-    holes.inputs["To Max"].default_value = 1.0
-    nt.links.new(noise.outputs[0], holes.inputs["Value"])
-    hole_colour = nt.nodes.new("ShaderNodeMix"); hole_colour.data_type = "RGBA"
-    hole_colour.inputs[7].default_value = (1.0, 1.0, 1.0, 1.0)
-    nt.links.new(holes.outputs["Result"], hole_colour.inputs[0])
-    if tex:
-        nt.links.new(tex, hole_colour.inputs[6])
-    nt.links.new(hole_colour.outputs[2], clear.inputs["Color"])
-    mix2 = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(holes.outputs["Result"], mix2.inputs[0])
-    nt.links.new(mix1.outputs[0], mix2.inputs[1])
-    nt.links.new(clear.outputs[0], mix2.inputs[2])
-    nt.links.new(mix2.outputs[0], out.inputs["Surface"])
+    if not bsdf.inputs["Base Color"].is_linked:
+        return
+    tex = bsdf.inputs["Base Color"].links[0].from_socket
+    if not _HOLES:
+        window_holes()
+
+    grime = N("ShaderNodeMix"); grime.data_type = "RGBA"; grime.blend_type = "MULTIPLY"
+    grime.inputs[0].default_value = 1.0
+    grime.inputs[7].default_value = GLASS_TINT + (1.0,)
+    L(tex, grime.inputs[6])
+    L(grime.outputs[2], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 0.32
+    glow = N("ShaderNodeBsdfTranslucent")
+    L(tex, glow.inputs["Color"])
+    glass = N("ShaderNodeMixShader")
+    glass.inputs[0].default_value = GLASS_GLOW
+    L(bsdf.outputs[0], glass.inputs[1]); L(glow.outputs[0], glass.inputs[2])
+
+    # where is this point of the pane in the picture of the holes?
+    geo = N("ShaderNodeNewGeometry")
+    sub = N("ShaderNodeVectorMath"); sub.operation = "SUBTRACT"
+    sub.inputs[1].default_value = (_HOLES["x0"], 0.0, _HOLES["z0"])
+    L(geo.outputs["Position"], sub.inputs[0])
+    xyz = N("ShaderNodeSeparateXYZ")
+    L(sub.outputs[0], xyz.inputs[0])
+    uv = N("ShaderNodeCombineXYZ")
+    for axis, slot, length in (("X", "X", _HOLES["size"][0]), ("Z", "Y", _HOLES["size"][1])):
+        div = N("ShaderNodeMath"); div.operation = "DIVIDE"
+        div.inputs[1].default_value = length
+        L(xyz.outputs[axis], div.inputs[0]); L(div.outputs[0], uv.inputs[slot])
+    holes = N("ShaderNodeTexImage")
+    holes.image = _HOLES["image"]
+    holes.extension = "CLIP"
+    L(uv.outputs[0], holes.inputs["Vector"])
+    edge = N("ShaderNodeMapRange")                 # a crisp edge from the slightly soft picture
+    edge.inputs["From Min"].default_value = 0.45
+    edge.inputs["From Max"].default_value = 0.55
+    L(holes.outputs["Color"], edge.inputs["Value"])
+    grey = N("ShaderNodeRGBToBW")
+    L(tex, grey.inputs[0])
+    not_bar = N("ShaderNodeMath"); not_bar.operation = "GREATER_THAN"
+    not_bar.inputs[1].default_value = 0.035
+    L(grey.outputs[0], not_bar.inputs[0])
+    hole = N("ShaderNodeMath"); hole.operation = "MULTIPLY"
+    L(edge.outputs["Result"], hole.inputs[0]); L(not_bar.outputs[0], hole.inputs[1])
+
+    through = N("ShaderNodeMapRange")
+    through.inputs["To Min"].default_value = GLASS_CLEAR
+    through.inputs["To Max"].default_value = 1.0
+    L(hole.outputs[0], through.inputs["Value"])
+    colour = N("ShaderNodeMix"); colour.data_type = "RGBA"
+    colour.inputs[7].default_value = (1.0, 1.0, 1.0, 1.0)
+    L(hole.outputs[0], colour.inputs[0]); L(tex, colour.inputs[6])
+    clear = N("ShaderNodeBsdfTransparent")
+    L(colour.outputs[2], clear.inputs["Color"])
+    final = N("ShaderNodeMixShader")
+    L(through.outputs["Result"], final.inputs[0]); L(glass.outputs[0], final.inputs[1]); L(clear.outputs[0], final.inputs[2])
+    L(final.outputs[0], out.inputs["Surface"])
 
 
 def wet_floor(mat, bsdf):
@@ -342,7 +424,8 @@ def headlights(car_parts):
         ob = bpy.data.objects.new("Headlight_" + side, light)
         ob.parent = root
         ob.location = (x, -2.13, 0.50)                      # car's own coordinates: nose is -Y
-        ob.rotation_euler = (math.radians(-86.0), 0.0, 0.0)  # looks forward, dipped 4 degrees
+        # looks forward, dipped towards the floor and turned a little to the car's left
+        ob.rotation_euler = (math.radians(HEADLIGHT_DIP - 90.0), 0.0, math.radians(HEADLIGHT_TURN))
         bpy.context.scene.collection.objects.link(ob)
         lamps.append(ob)
     return lamps
@@ -378,9 +461,12 @@ def haze():
     turn.inputs["Angle"].default_value = -heading
     L(sub.outputs[0], turn.inputs["Vector"])
     across, along, up = HAZE_CLEAR_ZONE[1], HAZE_CLEAR_ZONE[0], HAZE_CLEAR_ZONE[2]
+    ahead = N("ShaderNodeVectorMath"); ahead.operation = "ADD"
+    ahead.inputs[1].default_value = (0.0, HAZE_CLEAR_AHEAD, 0.0)       # the nose is at -Y
+    L(turn.outputs[0], ahead.inputs[0])
     mul = N("ShaderNodeVectorMath"); mul.operation = "MULTIPLY"
     mul.inputs[1].default_value = (1.0 / across, 1.0 / along, 1.0 / up)   # the car's own axes: X across, Y along
-    L(turn.outputs[0], mul.inputs[0])
+    L(ahead.outputs[0], mul.inputs[0])
     dist = N("ShaderNodeVectorMath"); dist.operation = "LENGTH"
     L(mul.outputs[0], dist.inputs[0])
     fade = N("ShaderNodeMapRange"); fade.interpolation_type = "SMOOTHSTEP"
@@ -395,20 +481,42 @@ def haze():
     return box
 
 
-def dust(seed=7):
-    """Dust floating in the air: thousands of tiny specks that light up where a beam crosses them."""
-    rnd = random.Random(seed)
-    (x0, y0, z0), (x1, y1, z1) = DUST_BOX
-    verts, faces = [], []
-    for _ in range(DUST_COUNT):
-        c = Vector((rnd.uniform(x0, x1), rnd.uniform(y0, y1), rnd.uniform(z0, z1)))
-        r = min(DUST_SIZE * math.exp(rnd.gauss(0.0, 0.5)), DUST_SIZE * 4.0)
-        i = len(verts)
-        verts += [c + Vector(v) * r for v in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))]
-        faces += [(i + a, i + b, i + c2) for a, b, c2 in
-                  ((0, 2, 4), (2, 1, 4), (1, 3, 4), (3, 0, 4), (2, 0, 5), (1, 2, 5), (3, 1, 5), (0, 3, 5))]
+
+def in_a_beam(points):
+    """True for every point that moonlight reaches through a hole in the south windows."""
+    el, az = math.radians(MOON_ELEVATION), math.radians(MOON_AZIMUTH)
+    travel = np.array([math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), -math.sin(el)])
+    t = (points[:, 1] - _HOLES["y"]) / travel[1]            # back along the light to the window wall
+    hit = points - travel[None, :] * t[:, None]
+    col = ((hit[:, 0] - _HOLES["x0"]) * _HOLES["ppm"]).astype(int)
+    row = ((hit[:, 2] - _HOLES["z0"]) * _HOLES["ppm"]).astype(int)
+    h, w = _HOLES["mask"].shape
+    ok = (col >= 0) & (col < w) & (row >= 0) & (row < h)
+    lit = np.zeros(len(points), dtype=bool)
+    lit[ok] = _HOLES["mask"][row[ok], col[ok]] > 0.5
+    return lit
+
+
+def dust(car_parts, seed=7):
+    """Dust floating in the air: fine specks, nearly all of them inside the light beams, where
+    they catch the light. Only a few are left in the dark."""
+    rng = np.random.default_rng(seed)
+    lo, hi = np.array(DUST_BOX[0]), np.array(DUST_BOX[1])
+    cand = rng.uniform(lo, hi, size=(400000, 3))
+    # nothing inside the car
+    to_car = np.array(car_parts["root"].matrix_world.inverted())
+    local = cand @ to_car[:3, :3].T + to_car[:3, 3]
+    cand = cand[~((np.abs(local[:, 0]) < 1.15) & (np.abs(local[:, 1]) < 2.3) & (local[:, 2] < 1.2))]
+    lit = in_a_beam(cand)
+    points = np.concatenate([cand[lit][:DUST_IN_BEAMS], cand[~lit][:DUST_ELSEWHERE]])
+    n = len(points)
+    radius = np.minimum(DUST_SIZE * np.exp(rng.normal(0.0, 0.5, n)), DUST_SIZE * 4.0)
+    corners = np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], dtype=np.float64)
+    tris = np.array([(0, 2, 4), (2, 1, 4), (1, 3, 4), (3, 0, 4), (2, 0, 5), (1, 2, 5), (3, 1, 5), (0, 3, 5)])
+    verts = (points[:, None, :] + corners[None, :, :] * radius[:, None, None]).reshape(-1, 3)
+    faces = (tris[None, :, :] + (np.arange(n) * 6)[:, None, None]).reshape(-1, 3)
     me = bpy.data.meshes.new("Dust")
-    me.from_pydata(verts, [], faces)
+    me.from_pydata(verts.tolist(), [], faces.tolist())
     ob = bpy.data.objects.new("Dust", me)
     ob.hide_select = True
     bpy.context.scene.collection.objects.link(ob)
@@ -418,7 +526,61 @@ def dust(seed=7):
     b.inputs["Base Color"].default_value = (0.9, 0.88, 0.84, 1.0)
     b.inputs["Roughness"].default_value = 0.9
     me.materials.append(mat)
+    print("    dust: %d specks in the beams, %d elsewhere" % (min(int(lit.sum()), DUST_IN_BEAMS), n - min(int(lit.sum()), DUST_IN_BEAMS)), flush=True)
     return ob
+
+
+def clear_puddle(warehouse, seed=3):
+    """Moves most of the rocks and cardboard that lie in the big puddle out to its edge, so the
+    water mirrors the car without clutter. Returns how many pieces were moved."""
+    rnd = random.Random(seed)
+    cx, cy, rx, ry = BIG_PUDDLE
+    moved = 0
+    for o in warehouse["parts"]:
+        name = o.data.materials[0].name if o.data.materials else ""
+        if not ("gravas" in name or "Cardboard" in name):
+            continue
+        mw = o.matrix_world
+        to_local = mw.to_3x3().inverted()
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        # the file stores every face with its own corners: join them, so a rock is one piece again
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0002)
+        bm.verts.index_update()
+        bm.verts.ensure_lookup_table()
+        seen = set()
+        for start in bm.verts:
+            if start.index in seen:
+                continue
+            p = mw @ start.co
+            if ((p.x - cx) / rx) ** 2 + ((p.y - cy) / ry) ** 2 > 1.6:
+                continue
+            piece, todo = [], [start]                 # every vertex of the piece this one belongs to
+            seen.add(start.index)
+            while todo:
+                v = todo.pop()
+                piece.append(v)
+                for e in v.link_edges:
+                    w = e.other_vert(v)
+                    if w.index not in seen:
+                        seen.add(w.index)
+                        todo.append(w)
+            centre = sum((mw @ v.co for v in piece), Vector()) / len(piece)
+            ex, ey = (centre.x - cx) / rx, (centre.y - cy) / ry
+            d = math.hypot(ex, ey)
+            if d > 1.0 or rnd.random() > PUDDLE_CLEAR:
+                continue
+            ang = math.atan2(ey, ex) if d > 1e-6 else rnd.uniform(0.0, 2.0 * math.pi)
+            out_d = rnd.uniform(1.12, 1.55)
+            shift = Vector((cx + math.cos(ang) * out_d * rx - centre.x, cy + math.sin(ang) * out_d * ry - centre.y, 0.0))
+            local = to_local @ shift
+            for v in piece:
+                v.co += local
+            moved += 1
+        bm.to_mesh(o.data)
+        bm.free()
+        o.data.update()
+    return moved
 
 
 def camera_still():

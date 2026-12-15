@@ -62,7 +62,8 @@ def step_stage(o, state, say):
                        "lamp": stage.ceiling_lamp(state["warehouse"]),
                        "head": stage.headlights(state["car"])}
     state["haze"] = stage.haze()
-    state["dust"] = stage.dust()
+    state["dust"] = stage.dust(state["car"])
+    print("    moved out of the big puddle:", stage.clear_puddle(state["warehouse"]), "pieces", flush=True)
     state["camera"] = stage.camera_still()
     stage.render_settings()
     ov = live.view3d_override()

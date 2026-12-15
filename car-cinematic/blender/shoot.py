@@ -49,3 +49,23 @@ def still(path, percent=100, samples=None, noise=None):
     with bpy.context.temp_override(**live.view3d_override()):
         bpy.ops.render.render("INVOKE_DEFAULT", write_still=True)
     print("RENDER started", path, flush=True)
+
+
+def quality(samples, noise, fast_denoise=False, keep_scene=False):
+    """Sets how much work goes into each picture.
+    samples = most light samples per pixel; noise = how clean a pixel must be before the renderer
+    moves on (bigger = faster, grainier before denoising); fast_denoise = quicker clean-up pass;
+    keep_scene = keep the loaded scene in the graphics card between frames (for animations)."""
+    sc = bpy.context.scene
+    sc.cycles.samples = samples
+    sc.cycles.use_adaptive_sampling = True
+    sc.cycles.adaptive_threshold = noise
+    sc.cycles.adaptive_min_samples = 0 if not fast_denoise else 16
+    sc.cycles.use_denoising = True
+    sc.cycles.denoising_input_passes = "RGB_ALBEDO_NORMAL"
+    sc.cycles.denoising_prefilter = "FAST" if fast_denoise else "ACCURATE"
+    sc.render.use_persistent_data = keep_scene
+
+
+STILL = {"samples": 600, "noise": 0.01}
+ANIMATION = {"samples": 96, "noise": 0.05, "fast_denoise": True, "keep_scene": True}   # to be confirmed by timing tests
