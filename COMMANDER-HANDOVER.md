@@ -228,3 +228,12 @@ Pending check-ins the person may expect: Insights for entanglement and race car.
 High Command checks every preview/photo the build chats send or push. Anything low-detail or out of place:
 message that chat directly with the fix (an order, not a suggestion), then tell the person in one line what
 was sent. No need to ask the person first.
+
+### Full authority (the person, 16 Dec 2026): "Since you are the commander you make all the decisions"
+High Command decides everything for the build chats (plans, shot lists, quality settings, fixes, who gets the
+graphics card) without asking. Still the person's: the final OK on a finished video, anything public or
+costing money, things only they can physically do, the local chats' safety permissions.
+Decided 16 Dec: rocket slower part 1 approved (28.8 s total, parts 2-3 trimmed as proposed); full bake once
+its poof stills look right; card tonight = rocket part 1 render, car after. Car: ANIMATION_STEADIER for the whole
+video, shot 1 accepted, shot list approved minus "city lights" (rain, fog, blurred lights only), previews
+committed from now on; shots 2-3 may render on the card today while the rocket bakes on the processor.
