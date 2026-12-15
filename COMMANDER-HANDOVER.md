@@ -153,3 +153,9 @@ person and have the chat write/refresh its HANDOVER.md; at 80% push firmly for a
 that hand-over. The commander chat itself auto-compacts at ~78%, so for the commander: warn at ~70%,
 switch at ~75% (refresh this file first, then give the person a ready prompt for the new commander; the
 new commander must have the trust card approved again to message the PC chats).
+
+### Idea saved (decide later): control-room hand on the button
+Before the BOOMs in a launch edit: a close-up of a hand (no face, sleeve only) slamming a big red button
+in a dim control room lit by screens, then the engines light one at a time. Cinematic licence (real launches
+are run by an automated sequencer, not a button). Hands could come from a free Mixamo/MakeHuman model,
+or a modelled hand and sleeve only. Either a short insert in the SLS edit or saved for the next launch video.
