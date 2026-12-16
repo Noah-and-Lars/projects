@@ -45,6 +45,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `race-car-hard-edit/` | Machines at Full Power #2: the race car | 26 s hard edit timed to an Instagram song ("addiction (Slowed)", 174.8 BPM) that is added in the app; the file itself has sound effects only. A made-up open-wheel car (number 62), detailed engine cutaway, 20-person pit crew, a real-looking circuit. Approved after four drafts. |
 | `pov-launch-day/` | POV: launch day (POV series #1) | 32 s, approved. First-person from a made-up crewed capsule: 3D cockpit, gloved hands flicking switches, a real 3D world outside, a pressure failure, one flash, then black and the two lines. No music: synthesised roar, radio, clicks, alarms. |
 | `pov-1-hour-sleep/` | POV: you only slept 1 hour a night (POV series #2) | 26 s, approved first draft. Soft, warm blocky low-poly 3D, first person through your own eyes in a cosy flat (bedroom, kitchen, bathroom); hoodie sleeves and bare hands, tiredness shown on screen, regular subtitles, two checked fact cards, a bouncy synthesised tune that slows and wobbles. |
+| `pov-fog-horn/` | POV horror: The Fog Horn | ~32.5 s, draft with sound (not yet approved). The person's own brief: Hollow Creek County 1989, a made-up food company on the radio, a thing at the door with Mom's voice. Built from the 1-hour-sleep engine. A farmhouse kitchen, a wall shadow, a peephole, a face in the phone's reflection, one jump scare and a frozen stare. Synthesised voices (offline), sound effects only. |
 | `pov-snooze/` | POV: you hit snooze 3 times every morning (POV series #3) | 25 s, a sequel built from `pov-1-hour-sleep/` (same room, hands, phone, look, subtitles). Lying in bed, the hand slams SNOOZE three times; then a time-lapse of 65 years outside the window (days, seasons, holidays, a growing city) while a corner counter adds up the snoozed time; reveal "8 MONTHS OF YOUR LIFE"; the alarm rings again and loops into frame 0. Effects-only sound (song added in Instagram). |
 | `card-tap-explainer/` | What happens when you tap your card? | 24 s, approved first draft. A made-up contactless card tapped on a made-up reader in a café; the card turns see-through (coil and chip), the reader's field powers it (too far vs close enough, with gauges), a one-time code panel, a model town for the trip to the bank with a real-time stopwatch. Plain blocky faces. |
 | `face-unlock-explainer/` | How does face unlock work? | 24 s, approved first draft. A blocky person in a bedroom at night; a made-up phone (no logo) whose top edge holds dot projector, infrared camera, flood light and front camera; dots that trace the face, the infrared view, a colour depth map, a locked vault in the main chip, a flat photo that fails and an identical twin that gets in. Says "face unlock" on screen, never a brand. |
@@ -387,6 +388,49 @@ A 40-second final render takes about a minute and a half.
   follows a pitch curve (growing wobble, then a tape-stop droop into the pillow). Levelled with a fixed drive and gain
   to -12 LUFS; the effects-only copy to -20 LUFS.
 - Renders fast (about 6 minutes for 26 s at full size): three small rooms, one shadow light at a time.
+
+## Learned on POV: The Fog Horn (horror)
+
+- **The monster's face took nine rounds, and the method had to change.** Painting a face in 2D (shapes and soft
+  blobs on a canvas) was rejected again and again: "moon", "smiley", "cartoonish", "a horrible drawing". What
+  worked: **sculpt the head in 3D and print it.** `src/faceprint.js` ray-marches a distance-field head in a
+  shader (ellipsoids and capsules joined smoothly: skull, brow, nose, lips, cheekbones, ears, neck), lights it
+  with one hard light and real shadows, then prints the result as black-and-white dots with scan lines. Real
+  bone and shadow came for free; every later request (thicker, more human, real eyes, trails from the eyes) was a
+  few lines.
+- **What the person asked for, in order** (so the next horror face starts further along): only a little of it
+  lit; no outline; grain like a bad photocopy; then a long stretched face; then "something that tried to be
+  human and failed" (too deformed: it stopped reading as a face); then "more human features and structure";
+  then real eyes instead of dots; then trails from the eyes. **A human face that is slightly wrong beat every
+  alien one.** Eyes held open too wide and staring into the lens did most of the work.
+- **References are for techniques.** The person sent creepypasta-style images. Each round listed what was taken
+  from each (stipple, 1-bit dither, scan lines, hard side light, low resolution) and copied no character.
+- **Blood**: the brief said none. The person asked for bleeding eyes; both a grey and a red version were shown,
+  with a note that red changes their own rule and may limit reach. They chose grey. Offer the choice, say the cost.
+- **Show experiments four at a time** on one sheet with letters. "I like A" ended a discussion that single
+  pictures had not.
+- **Shadows should be the creature's own shape.** A body of boxes made a boxy shadow ("make sure the shadow isn't
+  blocky"). The body is now rounded bones with knobby joints and the same head as the face, so the profile on
+  the wall has a skull, brow, nose and chin. For a readable shadow: a far, level light, the figure side-on close
+  to the window, a tall window, `PCFShadowMap` with a modest `shadow.radius` (soft but fingers survive).
+- **A flat card in front of a stooped body gets hidden by its own chest**, and a face off-centre in a fish-eye
+  lens gets cut by the rim. Anchor the body by where the face must be (`cardAt`) and keep it near the lens centre.
+- **A mirror in a hand-held phone looks up past your head**, not at what is behind you at eye level. Hold the
+  phone up facing the eyes; the thing behind then shows half hidden beside the hood. Strictly first person: the
+  reflection of "you" is a hood with a pure black opening.
+- **Dark shots go fully black on a phone.** The kitchen had to be "much darker and colder" and yet the door shot
+  rendered as nothing. One named light per shot that explains itself (a candle; cold spill from the yard light)
+  fixed both. Look at stills at phone size.
+- **Voices offline**: Piper (free neural speech, `pip install piper-tts`) with public voice models gives usable
+  radio, phone and through-a-door voices once filtered; a whisper is the same speech with its pitch removed
+  (keep each band's loudness, replace the voice with noise). Pace each line to its window; give lines room
+  (two were rushed until their windows grew).
+- **A signature sound** (a low hum with slow uneven clicks, and bone cracks when it moves) ties every appearance
+  together; real silence (zeros) under a frozen face is stronger than any sting.
+- **Flashes**: a jump scare is one brightness step up and one down. Keep the face mostly dark and count the
+  steps (`tools/check.js` prints each one and fails on any strong red).
+- The face prints are slow (a few seconds each in software rendering): reuse the print while nothing about the
+  face changes (grain at 10 a second, not 30). A 32 s final takes about 16 minutes.
 
 ## Learned on the card tap video
 
