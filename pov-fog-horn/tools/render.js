@@ -48,6 +48,11 @@ if (mode === 'stills') {
     fs.writeFileSync(O(`stills/t_${t.toFixed(2)}.png`), png(await page.evaluate(([tt, o]) => window.renderTime(tt, o), [t, JSON.parse(process.env.OPTS ?? '{}')])));
     console.log('wrote', `out/stills/t_${t.toFixed(2)}.png`);
   }
+} else if (mode === 'face') {
+  // node tools/render.js face  -> out/face.png (the face alone, for design rounds). FACE='{"k":0.6}' to change it
+  fs.mkdirSync(O(''), { recursive: true });
+  fs.writeFileSync(O('face.png'), png(await page.evaluate((f) => window.renderFace(f), JSON.parse(process.env.FACE ?? '{}'))));
+  console.log('wrote out/face.png');
 } else if (mode === 'debug') {
   for (const t of process.argv.slice(3).map(Number)) console.log(t, JSON.stringify(await page.evaluate((tt) => window.debugState(tt), t)));
 } else if (mode === 'sound') {
