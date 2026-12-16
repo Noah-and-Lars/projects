@@ -91,6 +91,34 @@ IGNITION_LIGHTS = [            # (place, looks at, size, watts, colour, share of
     ((0.36, -0.50, 0.50), (0.36, -0.35, 0.20), 0.30, 12.0, (0.62, 0.80, 1.0), 0.0),       # footwell
     ((-0.35, -0.15, 0.98), (0.35, -0.45, 0.70), 0.35, 3.0, (0.62, 0.78, 1.0), 1.0)]     # faint night light from the side: shapes in the dark
 
+# The car stays parked in the whole video: DRIVING = False shows these two shots in beats 19 to 29.
+# (True: shots 4a, 4b and 5 instead, in which it drives. They were set up and tried, but left out.)
+DRIVING = False
+PARKED_AT = (38.0, 7.55)       # the middle of the parked car in both: in the yard, its nose to the east, the hall 19 m behind it
+# The front in the rain (beats 19 to 24): a slow, low arc round the front corner, headlights on.
+FRONT = (19.0, 24.0)
+FRONT_LENS = 35.0
+FRONT_FSTOP = 4.0
+FRONT_ROUND = (38.75, 7.45, 0.66)     # the point the camera circles and looks at
+FRONT_ARC = ((-28.0, 6.0, 0.32), (-44.0, 5.7, 0.46))   # first and last: degrees off the nose (minus = the car's right side), metres away, height
+FRONT_SHARP = (-0.75, -1.75, 0.55)    # what is sharp, in the car's own coordinates: the right headlight
+FRONT_FOG = 0.016
+FRONT_BEAMS = (5.0, 0.0, 0.8, 0.12)
+FRONT_LAMPS = 0.8
+FRONT_SKY = {"at": (-2.6, -3.6, 3.2), "aim": (-0.3, -0.8, 0.6), "size": (4.2, 1.4), "power": 170.0, "color": (0.80, 0.89, 1.0)}   # a soft cool light that only the car sees
+FRONT_SIDE = {"at": (-4.6, 0.6, 1.9), "aim": (-0.9, 0.2, 0.5), "size": (5.0, 0.7), "power": 130.0, "color": (0.80, 0.89, 1.0)}    # a long strip beside it: one clean line of light along the doors
+RAIN_LIGHT = 1100.0            # watts of a lamp behind the car that only the falling rain sees: streaks against the dark
+# The rear in the rain (beats 24 to 29): the tail lights glow, the camera draws back and rises.
+REAR = (24.0, 29.0)
+REAR_LENS = 46.0
+REAR_FSTOP = 4.0
+REAR_WAY = ((6.3, 0.10, 0.28), (9.6, 0.45, 1.25))      # first and last: metres behind the tail, to the car's left, height
+REAR_TILT = 3.0                # degrees the camera looks up, all the time: the horizon stays where it is
+REAR_GLOW = {"ahead": (107.0, 3.0, 14.0), "power": 13000.0, "size": 0.5, "color": (0.55, 0.72, 1.0)}   # the one distant light, only a glow in the fog, seen from the camera
+REAR_FOG = 0.028
+REAR_LAMPS = 0.22
+REAR_RED = 7.0                 # watts of red light each rear lamp throws on the road and the rain
+
 # Shots 4a and 4b (beats 19 to 21.5 and 21.5 to 24): the car drives away from the hall over the wet
 # yard in rain and fog.
 # 4a: a wide lens low beside the front left wheel, looking back along the car. The camera rides
@@ -220,7 +248,7 @@ def timeline():
     sc.render.motion_blur_shutter = MOTION_BLUR
     sc.render.motion_blur_position = "START"   # the shutter opens on the frame: nothing smears across a cut
     if MOTION_BLUR > 0.0:                      # shot 1 and the loop: next to none
-        for beat, share in ((0.0, 0.01), (SHOT2[0], MOTION_BLUR), (SHOT4A[0], SHOT4A_BLUR),
+        for beat, share in ((0.0, 0.01), (SHOT2[0], MOTION_BLUR), (SHOT4A[0], SHOT4A_BLUR if DRIVING else MOTION_BLUR),
                             (SHOT4B[0], MOTION_BLUR), (LOOP[0], 0.01)):
             key(sc.render, "motion_blur_shutter", frame(beat), share)
         for fc in fcurves(sc):
@@ -522,21 +550,40 @@ def sky_light(state, tag, f0, f1, spec):
     return ob
 
 
+def rain_light(state, tag, f0, f1, at, aim, power):
+    """A lamp that lights nothing but the falling rain (world coordinates), for frames f0 .. f1 - 1."""
+    light = bpy.data.lights.new(tag + "_Rain", "SPOT")
+    light.spot_size, light.spot_blend, light.shadow_soft_size, light.color = math.radians(95.0), 0.8, 0.3, (0.80, 0.90, 1.0)
+    ob = bpy.data.objects.new(tag + "_Rain", light)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.location = at
+    ob.rotation_euler = (Vector(aim) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
+    ob.visible_camera = ob.visible_volume_scatter = ob.visible_glossy = False
+    lit = bpy.data.collections.new(tag + "_RainOnly")
+    for name in ("rain", "crowns"):
+        lit.objects.link(state["outside"][name])
+    ob.light_linking.receiver_collection = lit
+    for f, v in ((0, 0.0), (f0, power), (f1, 0.0)):
+        key(light, "energy", f, v)
+    jumps(light, 0)
+
+
 def sheen(state, tag, f0, eyes, towards, power):
     """A wide, weak light high up ahead of the camera that only the road sees: the puddles mirror it,
     so the wet road does not sink into black. eyes: where the camera is on every frame from f0 on;
-    towards: 1 = it looks east, -1 = west."""
+    towards: 1 = it looks east, -1 = west, or the point it looks at."""
+    towards = Vector((towards, 0.0)) if isinstance(towards, float) else (Vector(towards) - Vector(eyes[len(eyes) // 2])).to_2d().normalized()
     light = bpy.data.lights.new(tag + "_Sheen", "AREA")
     light.shape, light.size, light.size_y, light.color = "RECTANGLE", 46.0, 9.0, (0.62, 0.76, 1.0)
     ob = bpy.data.objects.new(tag + "_Sheen", light)
     bpy.context.scene.collection.objects.link(ob)
-    ob.rotation_euler = Vector((-towards, 0.0, -0.22)).to_track_quat("-Z", "Y").to_euler()
+    ob.rotation_euler = Vector((-towards.x, -towards.y, -0.22)).to_track_quat("-Z", "Y").to_euler()
     ob.visible_camera = ob.visible_volume_scatter = False
     lit = bpy.data.collections.new(tag + "_RoadOnly")
     lit.objects.link(state["outside"]["ground"])
     lit.objects.link(state["outside"]["lines"])
     ob.light_linking.receiver_collection = lit
-    steps(ob, f0, [(eye[0] + towards * 60.0, eye[1], 13.0) for eye in eyes])
+    steps(ob, f0, [(eye[0] + towards.x * 60.0, eye[1] + towards.y * 60.0, 13.0) for eye in eyes])
     for f, v in ((0, 0.0), (f0, power), (f0 + len(eyes) - 1, 0.0)):
         key(light, "energy", f, v)
     jumps(light, 0)
@@ -860,6 +907,91 @@ def badge(state):
     aim.location = BADGE_SWEEP["aim"]
     look = strip.constraints.new("TRACK_TO")
     look.target, look.track_axis, look.up_axis = aim, "TRACK_NEGATIVE_Z", "UP_Y"
+    return {"camera": cam, "frames": (f0, f1 - 1)}
+
+
+def park_in_rain(state, f0):
+    """The car stands on the wet road in the yard, with still drops on it, rain bursting on it and around it."""
+    drive(state, [(f0, PARKED_AT, 90.0, 0.0, "HOLD")])
+    yard(state, [(f0, True)])
+    rain_drops(state, [(f0, True)])
+    for name in ("splashes", "crowns"):
+        switch(state, name, [(0, False), (f0, True)])
+    brake_lights(state, [(f0 - 0.01, 1.0), (f0, 0.0)])
+
+
+def front(state):
+    """Parked in the rain, headlights on: a slow arc round the front corner."""
+    f0, f1 = frame(FRONT[0]), frame(FRONT[1])
+    here = {"camera": (0.0, 0.0, 1.0)}
+    cam = glide("Front", f0, f1, FRONT_LENS, FRONT_FSTOP, here, here)
+    exposure(f0, ROAD_EXPOSURE)
+    park_in_rain(state, f0)
+    (a0, r0, z0), (a1, r1, z1) = FRONT_ARC
+    middle, eyes = Vector(FRONT_ROUND), []
+    for i in range(f1 - f0 + 1):                             # even speed all the way
+        s = i / (f1 - f0)
+        a, r = math.radians(a0 + (a1 - a0) * s), r0 + (r1 - r0) * s
+        eyes.append(Vector((middle.x + r * math.cos(a), middle.y + r * math.sin(a), z0 + (z1 - z0) * s)))
+    steps(cam, f0, eyes)
+    bpy.data.objects["Front_Aim"].location = middle
+    sharp = bpy.data.objects["Front_Focus"]
+    sharp.parent, sharp.location = state["car"]["root"], FRONT_SHARP
+    beams(state, "Front", f0, f1, FRONT_BEAMS)
+    sky_light(state, "Front", f0, f1, FRONT_SKY)
+    fog(state, [(0, None), (f0, FRONT_FOG), (f1, None)])
+    lamp_level(state, f0, FRONT_LAMPS)
+    sky_light(state, "FrontSide", f0, f1, FRONT_SIDE)
+    sheen(state, "Front", f0, eyes, FRONT_ROUND, ROAD_SHEEN * 1.6)
+    rain_light(state, "Front", f0, f1, (33.0, 11.5, 4.5), (41.0, 5.5, 1.2), RAIN_LIGHT)
+    return {"camera": cam, "frames": (f0, f1 - 1)}
+
+
+def rear(state):
+    """Parked in the rain, seen from behind: the tail lights, their mirror image in the wet road and
+    one light in the fog. The camera draws back and rises."""
+    f0, f1 = frame(REAR[0]), frame(REAR[1])
+    here = {"camera": (0.0, 0.0, 1.0)}
+    cam = glide("Rear", f0, f1, REAR_LENS, REAR_FSTOP, here, here)
+    exposure(f0, ROAD_EXPOSURE)
+    park_in_rain(state, f0)
+    tail = Vector((PARKED_AT[0] - 2.2, PARKED_AT[1], 0.0))
+    first, last = Vector(REAR_WAY[0]), Vector(REAR_WAY[1])
+    eyes, aims = [], []
+    for i in range(f1 - f0 + 1):
+        back, side, high = first.lerp(last, i / (f1 - f0))
+        eye = tail + Vector((-back, side, high))
+        eyes.append(eye)
+        aims.append(Vector((tail.x, tail.y, high + (tail - eye).to_2d().length * math.tan(math.radians(REAR_TILT)))))
+    steps(cam, f0, eyes)
+    steps(bpy.data.objects["Rear_Aim"], f0, aims)
+    sharp = bpy.data.objects["Rear_Focus"]
+    sharp.parent, sharp.location = state["car"]["root"], (0.0, 2.2, 0.70)
+    beams(state, "Rear", f0, f1, FRONT_BEAMS)
+    fog(state, [(f0, REAR_FOG), (f1, None)])
+    lamp_level(state, f0, REAR_LAMPS)
+    sheen(state, "Rear", f0, eyes, 1.0, ROAD_SHEEN)
+    rain_light(state, "Rear", f0, f1, (41.5, 9.0, 5.0), (32.0, 7.5, 1.2), RAIN_LIGHT * 0.6)
+    spec = REAR_GLOW
+    glow = bpy.data.lights.new("Rear_Glow", "POINT")
+    glow.color, glow.shadow_soft_size = spec["color"], spec["size"]
+    ob = bpy.data.objects.new("Rear_Glow", glow)
+    bpy.context.scene.collection.objects.link(ob)
+    far, left, up = spec["ahead"]
+    steps(ob, f0, [(eye.x + far, eye.y + left, up) for eye in eyes])
+    lamps = [(glow, spec["power"])]
+    for side, x in (("L", 0.72), ("R", -0.72)):
+        red = bpy.data.lights.new("Rear_Red_" + side, "POINT")
+        red.color, red.shadow_soft_size = (1.0, 0.03, 0.01), 0.10
+        at = bpy.data.objects.new("Rear_Red_" + side, red)
+        bpy.context.scene.collection.objects.link(at)
+        at.parent, at.location = state["car"]["root"], (x, 2.32, 0.70)
+        at.visible_glossy = False                            # the lamp glass itself is what mirrors in the road
+        lamps.append((red, REAR_RED))
+    for lamp, power in lamps:
+        for f, v in ((0, 0.0), (f0, power), (f1, 0.0)):
+            key(lamp, "energy", f, v)
+        jumps(lamp, 0)
     return {"camera": cam, "frames": (f0, f1 - 1)}
 
 

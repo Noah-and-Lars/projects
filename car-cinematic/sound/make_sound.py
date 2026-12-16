@@ -1,4 +1,4 @@
-"""Makes the sound-effects bed of the video: rain, engine start, engine, tyres on the wet road.
+"""Makes the sound-effects bed of the video: rain, engine start, the engine idling.
 
 Everything is calculated here, no recordings are used, so there is nothing to credit. The song is
 not in it (it is added on Instagram), so the bed is kept quiet: about -21 LUFS. It loops: the
@@ -152,27 +152,18 @@ def build():
     tone = np.sin(2 * np.pi * np.cumsum(line((0, 420), (18.0, 420), (18.45, 980), (18.55, 980), (19.0, 520), (32, 520))) / RATE)
     middle = middle + 0.007 * tone * line((0, 0), (18.0, 0), (18.06, 1), (18.6, 1), (18.95, 0), (32, 0))
 
-    # engine: starter right after the dash comes on, fires at 18.5, flares; pulls away at the cut on 19
+    # engine: starter right after the dash comes on, fires at 18.5, flares, then idles (the car stays parked)
     spin = np.sin(2 * np.pi * np.cumsum(line((0, 150), (18.08, 150), (18.2, 235), (18.5, 270), (18.6, 90), (32, 90))) / RATE)
     starter = unit(shaped(np.sign(spin) * (1 + 0.6 * np.sin(2 * np.pi * 9.5 * T)), band(150, 2600, 1)))
     starter *= line((0, 0), (18.08, 0), (18.14, 1), (18.5, 1), (18.6, 0), (32, 0))
-    rpm = line((0, 700), (18.45, 350), (18.72, 2500), (18.98, 1700), (19, 2900), (21.48, 5000), (21.5, 4750), (23.5, 4800), (23.85, 4250),
-               (23.97, 4200), (24, 3700), (25.2, 3800), (28.9, 6400), (29, 6400), (29.03, 820), (30.5, 820), (30.9, 250), (32, 250)) * (1.0 + 0.012 * shaped(noise(), low(3)) * np.sqrt(RATE / 6.0))
-    load = line((0, 0.15), (18.45, 0.9), (18.98, 0.5), (19, 0.8), (28.9, 1.0), (29.05, 0.1), (32, 0.1))
+    rpm = line((0, 700), (18.45, 350), (18.72, 2500), (18.98, 1900), (19.7, 1000), (20.4, 860), (29, 860), (30.5, 820), (30.9, 250),
+               (32, 250)) * (1.0 + 0.012 * shaped(noise(), low(3)) * np.sqrt(RATE / 6.0))
+    load = line((0, 0.15), (18.45, 0.9), (18.98, 0.5), (20.0, 0.15), (32, 0.1))
     motor = engine(np.maximum(rpm, 200.0), load)
-    motor = motor * line((0, 0), (18.45, 0), (18.55, 0.9), (18.75, 1.1), (18.98, 0.8), (19.02, 0.9), (21.48, 1.0),
-                         (21.52, 0.20), (22.6, 0.35), (23.3, 0.70), (23.65, 1.35), (23.85, 1.0), (23.98, 0.60),      # comes closer, roars past (its tone drops), is gone
-                         (24.02, 0.95), (25.3, 1.0), (26.5, 0.60), (28.0, 0.25), (28.97, 0.12), (29.02, 0.42),
-                         (30.5, 0.42), (30.75, 0.0), (32, 0.0))
-    far = line((0, 0), (21.49, 0), (21.5, 0.8), (23.4, 0.2), (23.6, 0), (25.3, 0), (27.0, 0.7), (29.0, 1.0), (29.02, 0), (32, 0))      # driving away: the treble goes first
-    motor = motor * (1 - far) + shaped(motor, low(420)) * far
+    motor = motor * line((0, 0), (18.45, 0), (18.55, 0.9), (18.75, 1.1), (18.98, 0.8), (19.02, 0.85), (20.4, 0.55), (23.98, 0.50),
+                         (24.02, 0.80), (28.97, 0.50), (29.02, 0.42), (30.5, 0.42), (30.75, 0.0), (32, 0.0))      # idles; louder behind the exhausts
     middle = middle + 0.050 * echo(motor * hall, 0.45, 0.7, 1800) + 0.060 * motor * outside
     middle = middle + 0.062 * shaped(motor * cabin, low(650, 1)) + 0.060 * shaped(starter, low(1900, 1))          # heard from inside: duller
-
-    # tyres on the wet road: a broad hiss while driving, loudest as the car passes and right behind the tyre (in shot 3 the car is parked: no tyre sound)
-    driving = line((0, 0), (18.98, 0), (19.02, 1.0), (21.48, 1.0), (21.52, 0.15), (23.0, 0.5), (23.65, 1.7), (23.98, 0.8),
-                   (24.02, 1.5), (25.2, 1.4), (26.5, 0.5), (28, 0.15), (28.97, 0.06), (29.02, 0), (32, 0))
-    sides = [x + 0.085 * driving * unit(shaped(noise(), band(900, 7500, 1)) + 0.7 * shaped(noise(), band(150, 600, 1))) for x in sides]
 
     # the engine ticks as it cools in the dark, right up to the loop
     for beat in (30.95, 31.25, 31.72):
@@ -209,6 +200,6 @@ if __name__ == "__main__":
         w.writeframes(data.tobytes())
     print("%.2f s, %.1f LUFS, peak %.1f dB" % (N / RATE, loudness(mix), 20 * np.log10(np.abs(mix).max())))
     for a, b, name in ((0, 2, "dark hall"), (6, 12, "shot 2"), (12, 15, "shot 3"), (15, 17, "badge"), (17, 18, "cabin, dark"), (18, 18.5, "dash, starter"),
-                       (18.5, 19, "engine fires"), (19, 21.5, "shot 4a"), (21.5, 24, "shot 4b"), (24, 26, "shot 5 start"), (27, 29, "shot 5 end"), (29, 30.5, "shot 6"), (31, 32, "loop")):
+                       (18.5, 19, "engine fires"), (19, 21.5, "front, start"), (21.5, 24, "front, end"), (24, 26, "rear, start"), (27, 29, "rear, end"), (29, 30.5, "shot 6"), (31, 32, "loop")):
         part = mix[:, int(at(a) * RATE):int(at(b) * RATE)]
         print("  %-13s %6.1f dB" % (name, 20 * np.log10(np.sqrt(np.mean(part ** 2)))))

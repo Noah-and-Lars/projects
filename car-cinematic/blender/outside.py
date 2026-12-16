@@ -54,8 +54,9 @@ RAIN_WIDTH = 0.0020
 RAIN_WIND = (0.03, -0.06)     # sideways drift per metre of fall (x, y)
 RAIN_SEEN = 0.45              # share of the light a streak catches (the rest passes through)
 RAIN_FREE = [((17.6, 9.3), (20.6, 13.1)), ((24.3, 7.0), (25.6, 8.2)), ((21.1, 6.55), (23.9, 8.55)),
-             ((26.0, 3.6), (66.0, 12.2)),    # no rain right in front of a lens that stands still (x, y corners):
-             ((66.0, 7.4), (68.5, 10.2)), ((105.2, 4.0), (110.2, 6.6))]      # there it is only big blurred bars. Shot 3, shot 5, shot 4b.
+             ((35.6, 6.5), (40.4, 8.6)),     # no rain through a parked car (x, y corners), nor right in front
+             ((41.6, 2.0), (45.6, 6.0)), ((24.6, 6.6), (31.6, 8.9))]         # of a lens, where it is only big blurred bars: shot 3, the front and the rear in the rain
+# (for the driving shots 4a, 4b and 5 instead: ((26, 3.6), (66, 12.2)), ((66, 7.4), (68.5, 10.2)), ((105.2, 4), (110.2, 6.6)))
 
 DOOR_LAMP = {"at": (17.15, 9.7, 3.3), "color": (1.0, 0.80, 0.55), "power": 60.0, "size": 0.07}
 YARD_LAMPS = [{"at": (29.0, -3.0, 4.6), "color": (1.0, 0.56, 0.22), "power": 320.0, "size": 0.16},    # warm, in the south-east
@@ -74,7 +75,8 @@ RUN_KINDS = [(900, 0.0020, 0.07, 0.10, 0.25), (330, 0.0028, 0.50, 0.32, 0.40)]
 RUN_KNOTS = 9                 # places traced along each drop's way
 TREAD_DROPS = 4000            # water peeling off the left rear tyre (shot 5)
 SIDE_DROPS = 2600             # water pushed out sideways by each right-hand tyre (shot 4b)
-CROWN_AREAS = [((62.0, 6.0), (74.0, 11.5), 45.0), ((105.0, 4.6), (111.0, 8.5), 45.0)]    # where a camera stands: shots 5 and 4b; hits per m2 at any moment
+CROWN_AREAS = [((37.0, 2.6), (45.0, 10.0), 40.0), ((27.5, 5.0), (35.8, 10.0), 40.0)]     # (x, y) corners of the road close to the cameras of the front and the rear shot; hits per m2 at any moment
+SPLASH_WIND = (0.0, 0.3)      # metres per second the splashes are blown towards the tail (driving: 0.8 to 3.5)
 SPLASHES = 420                # rain drops bursting on the car's upper side, at any moment
 
 
@@ -887,13 +889,13 @@ def crowns(seed=61):
     for (x0, y0), (x1, y1), per_m2 in CROWN_AREAS:
         for _ in range(int((x1 - x0) * (y1 - y0) * per_m2)):
             at = (rng.uniform(x0, x1), rng.uniform(y0, y1), 0.012)
-            when, long_, big = rng.uniform(), rng.uniform(0.10, 0.24), math.exp(rng.normal(0.0, 0.3))
+            when, long_, big = rng.uniform(), rng.uniform(0.07, 0.15), math.exp(rng.normal(0.0, 0.3))
             k = int(rng.integers(6, 10))
             for a in np.linspace(0, 2 * math.pi, k, endpoint=False) + rng.uniform(0, 6.3):
                 out = rng.uniform(0.25, 0.5) * big
-                start.append(at); speed.append((math.cos(a) * out, math.sin(a) * out, rng.uniform(0.7, 1.2) * big))
-                phase.append(when); life.append(long_); size.append(0.0013 * big)
-    return _thrown("Crowns", None, start, speed, np.array(phase), np.array(life), np.array(size), seen=0.7, blur=1.0 / 100.0)
+                start.append(at); speed.append((math.cos(a) * out, math.sin(a) * out, rng.uniform(0.45, 0.8) * big))
+                phase.append(when); life.append(long_); size.append(0.0009 * big)
+    return _thrown("Crowns", None, start, speed, np.array(phase), np.array(life), np.array(size), seen=0.6, blur=1.0 / 160.0)
 
 
 def _skin(car_parts, part):
@@ -1103,7 +1105,7 @@ def splashes(car_parts, seed=59):
         for h in hits:
             when, long_ = rng.uniform(), rng.uniform(0.06, 0.15)
             for _ in range(5):
-                v = n[h] * rng.uniform(0.5, 1.5) + rng.normal(0, 0.45, 3) + np.array([0.0, rng.uniform(0.8, 3.5), 0.0])
+                v = n[h] * rng.uniform(0.5, 1.5) + rng.normal(0, 0.45, 3) + np.array([0.0, rng.uniform(*SPLASH_WIND), 0.0])
                 start.append(mid[h]); speed.append(v); phase.append(when); life.append(long_)
     count = len(start)
     return _thrown("Splashes", car_parts, start, speed, np.array(phase), np.array(life), 0.0013 * np.exp(rng.normal(0, 0.35, count)), seen=0.6, blur=1.0 / 150.0)

@@ -15,14 +15,13 @@ The list that the computer uses stands at the top of `finish/join.py`; this page
 | 3 parked wheel in the rain | 12-15 | 270-337 | 68 | 9.00-11.27 | `s3_v2` |
 | Badge | 15-17 | 338-381 | 44 | 11.27-12.73 | `badge_ignition` |
 | Ignition | 17-19 | 382-427 | 46 | 12.73-14.27 | `badge_ignition` |
-| 4a beside the front wheel | 19-21.5 | 428-483 | 56 | 14.27-16.13 | `s4_5_v2` |
-| 4b drives past the camera | 21.5-24 | 484-539 | 56 | 16.13-18.00 | `s4_5_v2` |
-| 5 rear tyre, then away | 24-29 | 540-651 | 112 | 18.00-21.73 | `s4_5_v2` |
+| Front in the rain | 19-24 | 428-539 | 112 | 14.27-18.00 | `front_rain` |
+| Rear in the rain | 24-29 | 540-651 | 112 | 18.00-21.73 | `rear_rain` |
 | 6 hall, lights out | 29-31 | 652-697 | 46 | 21.73-23.27 | `s4_6` |
 | Loop, shot 1's camera | 31-32 | 698-719 | 22 | 23.27-24.00 | `s4_6` |
 
-Do not use: `s1_full` (old badge and paint, jumps at the loop) `s3_full` (the car slides) and
-pictures 428-651 in `s4_6` (wiggling tyres, drops that stand still, old cameras, plain road).
+Left out: the driving shots (pictures 428-651 in `s4_6`). The car stays parked in the whole video.
+Do not use either: `s1_full` (old badge and paint, jumps at the loop) and `s3_full` (the car slides).
 
 ## Where the sounds land
 
@@ -40,11 +39,8 @@ The picture can only change on a whole picture, so it may be up to 0.02 s away f
 | 18 | 13.50 | 405 | Loudest click: the instruments light up; the needle's hum |
 | 18.1-18.5 | 13.56-13.88 | 407-416 | Starter |
 | **18.5** | **13.88** | **416** | **The engine starts**, revs up until beat 18.7 |
-| 19 | 14.25 | 428 | Cut to the road: engine pulls away, tyres hiss, rain outside |
-| 21.5 | 16.13 | 484 | Cut to 4b: the car is far away, quiet and dull, and comes closer |
-| 23.65 | 17.74 | 532 | It roars past: loudest here, then its tone drops |
-| 24 | 18.00 | 540 | Cut to 5, right behind the tyre: loud water and engine |
-| 25.3 | 18.98 | 569 | The car revs up and pulls away; everything fades into the distance |
+| 19 | 14.25 | 428 | Cut to the yard: rain outside, the engine settles down to idling by beat 20.4 |
+| 24 | 18.00 | 540 | Cut to the rear: the idling engine is louder, close to the exhausts |
 | 29 | 21.75 | 652 | Hall: engine idling, rain on the roof again |
 | 30.5 | 22.88 | 686 | Click: all lights out, the engine stops |
 | 31-31.7 | 23.21-23.79 | 696-714 | Three small ticks of cooling metal, then back to the start |

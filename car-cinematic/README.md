@@ -13,25 +13,24 @@ turns beats into frames; the stand-in is 80. The video is 32 beats (8 bars) = 24
 | 12-15 | Outside in the rain: the parked car's rear wheel close up, the camera creeps straight in, the brake lights come on | rendered full size |
 | 15-17 | Macro of the badge on the nose, round rain drops, a strip of light glides over it on beat 16 | test still approved, to render |
 | 17-19 | Ignition, inside the car: dark, then on beat 18 the dash lights up, the needle sweeps, soft cabin light | test still approved, to render |
-| 19-21.5 | On the road in the rain, low beside the front wheel, road markings flying past, water drops running back over the paint | test still, to render again |
-| 21.5-24 | A camera low at the edge of the road: the car comes out of the fog, shoots past close by and is gone to the right | test still, to render |
-| 24-29 | Right behind the left rear tyre, in its spray; then the car speeds up and pulls away into the fog, the camera stays behind | test still, to render |
+| 19-24 | Parked in the rainy yard, headlights on: a slow, low arc round the front corner, rain in the light, the wet road mirrors the lamps | test stills, to render |
+| 24-29 | The same place from behind: tail lights glowing, mirrored in the wet road, one light in the fog; the camera draws back and rises | test stills, to render |
 | 29-31 | Back in the warehouse behind the car; all its lights go out on beat 30.5 | test still approved, to render |
 | 31-32 | Shot 1's own camera on the stretch just before frame 0: the video runs on into its own start (loop) | test still approved, to render |
 
-In shots 1 to 3, the badge and the ignition the car is parked and does not move at all. The first
+The car is parked and does not move at all. The first
 version of shot 3 let it roll and stop while the camera glided sideways in front of plain fog; that
 looked like the car sliding forwards and then backwards.
 
 ## Status
 
-**16 December 2026, evening: the three driving shots were set up again** (see below). Still to do,
-in this order:
+**16 December 2026, evening: the car now stands still in the whole video**; only the camera and the
+weather move. The driving shots were tried twice and left out. Still to do, in this order, each shot
+as a clip of its own (`shoot.clips`: Cycles keeps the motion blur a clip starts with):
 
-1. Render pictures 676-719 into `clips/s4_6` (rest of shot 6, loop) and 428-651 into
-   `clips/s4_5_v2` (the new shots 4a, 4b and 5).
-2. Render pictures 338-427 into `clips/badge_ignition` (badge and ignition).
-3. Render pictures 0-134 into `clips/s1_v2` (shot 1 with the new badge and paint).
+1. Render pictures 428-539 into `clips/front_rain` and 540-651 into `clips/rear_rain`.
+2. Render pictures 678-697 and 698-719 into `clips/s4_6` (rest of shot 6, loop).
+3. Render pictures 338-381 and 382-427 into `clips/badge_ignition`, and 0-134 into `clips/s1_v2`.
 4. Join everything with one command, see [EDIT.md](EDIT.md): `finish/join.py --out <render folder>`.
 5. Final OK on the video, then post it with [CAPTION.md](CAPTION.md).
 
@@ -73,7 +72,8 @@ so nothing smears across a cut). During shots 1 and 2 the barn door is shut and 
 outside are off, so the yard changes nothing inside the hall; it all switches on at the cut
 to shot 3.
 
-Second version of the road shots (4a, 4b, 5), after watching the first one at real speed:
+The driving shots (4a, 4b, 5) are still in `blender/shots.py`, switched off with `DRIVING = False`.
+What was learnt and built for them; the road and the splashes are used in the parked shots too:
 
 - **Wheels:** the model's wheels lean in (camber, 1 degree in front, 2 degrees at the back) but turned
   round a level axle, so the tyres' sides swung in and out by 10 and 22 mm per turn: they wiggled.

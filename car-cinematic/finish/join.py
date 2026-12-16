@@ -35,9 +35,8 @@ EDIT = [
     ("3 parked wheel in the rain", 12.0, 15.0, "s3_v2"),
     ("badge", 15.0, 17.0, "badge_ignition"),
     ("ignition", 17.0, 19.0, "badge_ignition"),
-    ("4a beside the front wheel", 19.0, 21.5, "s4_5_v2"),
-    ("4b drives past the camera", 21.5, 24.0, "s4_5_v2"),
-    ("5 rear tyre, then away", 24.0, 29.0, "s4_5_v2"),
+    ("front in the rain", 19.0, 24.0, "front_rain"),
+    ("rear in the rain", 24.0, 29.0, "rear_rain"),
     ("6 hall, lights out", 29.0, 31.0, "s4_6"),
     ("loop, runs into frame 0", 31.0, 32.0, "s4_6"),
 ]

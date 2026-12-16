@@ -164,24 +164,51 @@ def steadiness(folder, first, last):
     return float(np.abs(stack[:-2] - 2.0 * stack[1:-1] + stack[2:]).mean())
 
 
-def clip(folder, first, last, percent=100, force=False):
+_WAITING = []
+
+
+def clips(jobs, percent=100):
+    """Renders several clips one after the other. jobs: [(folder, first, last), ...]. Use it for
+    every range that covers more than one shot: Cycles keeps the motion blur it starts a clip with,
+    so each shot needs a clip of its own. The last clip of each folder leaves the note done.txt."""
+    _WAITING[:] = [(folder, first, last, percent, "done.txt" if folder not in [j[0] for j in jobs[i + 1:]] else "part_%04d.txt" % first)
+                   for i, (folder, first, last) in enumerate(jobs)]
+    _next()
+
+
+def _next():
+    if _WAITING:
+        folder, first, last, percent, note = _WAITING.pop(0)
+        clip(folder, first, last, percent, note=note)
+
+
+def clip(folder, first, last, percent=100, force=False, note="done.txt"):
     """Renders frames `first`..`last` as numbered pictures into `folder`, with the render window
-    open. Returns at once; when the last frame is done, <folder>/done.txt says how long it took."""
+    open. Returns at once; when the last frame is done, the note in the folder says how long it
+    took. One shot at a time (see clips)."""
     sc = bpy.context.scene
     os.makedirs(folder, exist_ok=True)
-    note = os.path.join(folder, "done.txt")
+    note = os.path.join(folder, note)
     if os.path.exists(note):
         os.remove(note)
     if not force and _refuse(note):
+        _WAITING.clear()
         return
     old = (sc.frame_start, sc.frame_end)
+    sc.frame_set(first)                                # the keyed motion blur: what it is now counts for the whole clip
+    print("CLIP frames %d to %d, shutter %.2f" % (first, last, sc.render.motion_blur_shutter), flush=True)
+
+    def stopped(*_args):
+        _WAITING.clear()
+        restore()
 
     def restore(*_args):
         sc.frame_start, sc.frame_end = old
         for handlers in (bpy.app.handlers.render_complete, bpy.app.handlers.render_cancel):
-            if restore in handlers:
-                handlers.remove(restore)
-        bpy.app.timers.register(release_card, first_interval=3.0)
+            for fn in (restore, stopped):
+                if fn in handlers:
+                    handlers.remove(fn)
+        bpy.app.timers.register(_next if _WAITING else release_card, first_interval=4.0)
 
     sc.frame_start, sc.frame_end = first, last
     sc.render.filepath = os.path.join(folder, "f_")
@@ -189,7 +216,8 @@ def clip(folder, first, last, percent=100, force=False):
     for handlers, fn in ((bpy.app.handlers.render_complete, _DONE), (bpy.app.handlers.render_cancel, _STOPPED)):
         if fn not in handlers:
             handlers.append(fn)
-        handlers.append(restore)
+    bpy.app.handlers.render_complete.append(restore)
+    bpy.app.handlers.render_cancel.append(stopped)
     _RUN.update(t0=time.time(), note=note, path=folder)
     with bpy.context.temp_override(**live.view3d_override()):
         bpy.ops.render.render("INVOKE_DEFAULT", animation=True)

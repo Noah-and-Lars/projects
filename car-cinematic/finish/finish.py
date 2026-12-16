@@ -27,9 +27,8 @@ SHOTS = [                       # first beat, exposure, gain, saturation
     (6.0, 0.0, (1.00, 1.00, 1.00), 1.00),       # shot 2
     (12.0, 0.0, (0.95, 1.00, 1.10), 0.80),      # shot 3: the yard lamps are very orange
     (15.0, 0.0, (1.00, 1.00, 1.00), 1.00),      # badge and ignition
-    (19.0, 0.0, (0.97, 1.00, 1.05), 0.90),      # shot 4a
-    (21.5, 0.0, (0.97, 1.00, 1.05), 0.90),      # shot 4b
-    (24.0, 0.0, (1.00, 1.00, 1.00), 1.00),      # shot 5
+    (19.0, 0.0, (0.97, 1.00, 1.05), 0.90),      # the front in the rain
+    (24.0, 0.0, (1.00, 1.00, 1.00), 1.00),      # the rear in the rain
     (29.0, 0.0, (1.00, 1.00, 1.00), 1.00),      # shot 6 and the loop: the same hall as shot 1
 ]
 

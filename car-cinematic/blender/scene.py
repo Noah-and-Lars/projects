@@ -99,9 +99,9 @@ def step_shots(o, state, say):
     print("    badge: frames %d to %d" % state["badge"]["frames"], flush=True)
     state["ignition"] = shots.ignition(state)
     print("    ignition: frames %d to %d, instruments on at frame %d" % (state["ignition"]["frames"] + (state["ignition"]["on"],)), flush=True)
-    for tag in ("4a", "4b", "5", "6"):
-        state["shot" + tag] = getattr(shots, "shot" + tag)(state)
-        print("    shot %s: frames %d to %d" % ((tag,) + state["shot" + tag]["frames"]), flush=True)
+    for tag in (("shot4a", "shot4b", "shot5") if shots.DRIVING else ("front", "rear")) + ("shot6",):
+        state[tag] = getattr(shots, tag)(state)
+        print("    %s: frames %d to %d" % ((tag,) + state[tag]["frames"]), flush=True)
     state["loop"] = shots.loop(state)
     print("    loop: frames %d to %d, runs on into frame 0" % state["loop"]["frames"], flush=True)
     bpy.context.scene.frame_set(0)
