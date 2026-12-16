@@ -32,12 +32,11 @@ window.debugState = (t) => {
   const v = (o) => { const p = new THREE.Vector3(); o.getWorldPosition(p); return p.toArray().map((x) => +x.toFixed(3)); };
   return { cam: S.cam && S.cam.pos.toArray().map((x) => +x.toFixed(3)), card: v(stage.mon.card.mesh), head: v(stage.mon.head), phone: v(stage.hands.phone.scr) };
 };
-// the face on its own (for the face design rounds): window.renderFace(F) -> a 1080x1920 picture on black
-import { bigFace } from './monster.js';
-window.renderFace = (F = {}) => {
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = 'none'; ctx.globalAlpha = 1;
+// the face on its own (for the face design rounds): window.renderFace(F, view) -> a 1080x1920 picture on black
+window.renderFace = (F = {}, view = {}) => {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = 'none'; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  stage.face.toScreen({ seed: 7, ...F }, view);
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 1080, 1920);
-  const cv = bigFace({ smile: 0.3, open: 0.8, k: 1, pins: [1, 1], pinSize: 1.3, pinGlow: 1.8, mouthSpan: 0.3, hand: 0, seed: 7, ...F });
-  ctx.save(); ctx.translate(540, 960); ctx.scale(1.4, 1.4); ctx.drawImage(cv, -cv.width / 2, -cv.height / 2); ctx.restore();
+  ctx.imageSmoothingEnabled = false; ctx.drawImage(gl, 0, 0); ctx.imageSmoothingEnabled = true;
   return shot();
 };

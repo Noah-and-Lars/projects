@@ -107,7 +107,7 @@ function dinner(t, S) {
   S.R = onTable(1); S.L = onTable(-1);
   // for rewatches: the pinpricks and the smile, faint, high in the dark corner (the face only, no body)
   S.monster = { cardOnly: true, cardAt: V(-0.98, 2.02, -2.05), pos: V(-1, 0, -2), rotY: 0.15, stoop: 0, neck: 0, turn: 0, tilt: -0.12, nod: 0, jaw: 0 };
-  S.face = { k: 0.22, cheek: 0.4, jaw: 0.5, mouth: 1, mouthSpan: 0.6, smile: 0.15, pins: [0.5, 0.5], pinSize: 1.3, seed: Math.floor(t * 30), blackK: 0.6 };
+  S.face = { k: 0.16, amb: 0.03, open: 0.4, smile: 0.6, pins: [0.5, 0.5], pinSize: 1.3, seed: Math.floor(t * 30) };
   S.phonePose = baseCradle();
   S.lcd = { lit: 0, lines: null };
   kitchenLight(S, t, 0);
@@ -162,8 +162,8 @@ function peep(t, S) {
   const st = easeIO(seg(t, MONSTER.smile[0], MONSTER.smile[1])) * (1 - easeIO(seg(t, MONSTER.smileClose[0], MONSTER.smileClose[1])));
   const first = t < MONSTER.peepGone[1];
   const vis = first ? 1 - easeIO(seg(t, MONSTER.peepGone[0], MONSTER.peepGone[1])) : easeIO(seg(t, MONSTER.peepGone[1] + 0.1, MONSTER.peepGone[1] + 0.6));
-  S.face = first ? { smile: 0, k: 0.55 * vis, cheek: 0, mouth: 0.3, brow: 0.8, pins: [vis, 0], pinSize: 1.6, pinGlow: 2, seed: Math.floor(t * 30) }
-    : { smile: st, k: 0.9 * vis, pins: [vis, 0.7 * vis], pinSize: 1.5, pinGlow: 2, seed: Math.floor(t * 30) };
+  S.face = first ? { smile: 0.5, open: 0.4, k: 0.4 * vis, amb: 0, light: [-1, 0.25, 0.15], pins: [vis, 0], pinSize: 1.7, seed: Math.floor(t * 30) }
+    : { smile: 0.25 + 0.75 * st, open: 0.45 + 0.3 * st, k: 0.9 * vis, amb: 0.03, light: [-0.9, 0.5, 0.35], pins: [vis, 0.8 * vis], pinSize: 1.5, seed: Math.floor(t * 30) };
   S.mono = true;
   S.fog = { col: '#000000', d: 0.42 };
   S.light = { kitchen: { hemi: 0.02, candle: 0, yard: 0.5, porch: 0.35, radio: 0, phone: 0 } };
@@ -211,7 +211,7 @@ function reflect(t, S) {
   const creep = easeIO(seg(t, 25.6, 27.2));
   const face = pos.clone().addScaledVector(back, 0.42).addScaledVector(side, lerp(0.5, 0.44, creep)).add(V(0, 0.06, 0));   // only a sliver shows past your hood   // half hidden behind your hood
   S.monster = { cardAt: face, pos: face.clone(), rotY: cam.yaw + Math.PI + 0.25, stoop: 0.2, neck: 0.1, turn: 0.05, tilt: -0.12, nod: 0.15, jaw: 0, knee: 0.05 };
-  S.face = { smile: 0.1, k: 0.85, pins: [1, 0.4], pinSize: 1.4, seed: Math.floor(t * 30) };
+  S.face = { smile: 0.6, open: 0.6, k: 0.9, amb: 0.04, light: [-0.4, -0.8, 0.5], pins: [1, 0.6], pinSize: 1.5, seed: Math.floor(t * 30) };
   S.refl = { k: 1.0 * easeIO(seg(t, 25.5, 26.5)) };          // fades in over a second
   S.light = { kitchen: { hemi: 0.03, candle: 0.0, yard: 0, porch: 0, radio: 0.25, phone: 0.05 * lit } };
   S.fog = { col: '#000000', d: 0.25 };

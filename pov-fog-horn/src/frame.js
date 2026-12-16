@@ -4,7 +4,6 @@
 import { clamp, lerp, seg, ease, easeOut, hash, text, textW, rr, wrap } from './kit.js';
 import { LINES, END, END_OUT, JUMP, FREEZE, EYES, sceneAt, DURATION } from './timeline.js';
 import { shotAt } from './shots.js';
-import { bigFace } from './monster.js';
 
 const W = 1080, H = 1920, MIDX = 475;          // words centred on the part of the screen clear of Instagram's buttons
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -45,12 +44,12 @@ function subtitle(ctx, t) {
   ctx.restore();
 }
 
-function endCard(ctx, t) {
+function endCard(ctx, t, world) {
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
   const size = 66, lh = 86;
   const blocks = END.map((e) => ({ ...e, lines: wrap(ctx, e.text, size, 700, 800) }));
   const out = 1 - ease(seg(t, END_OUT[0], END_OUT[1]));
-  if (t >= EYES[0]) { eyes(ctx, t); return; }
+  if (t >= EYES[0]) { eyes(ctx, t, world); return; }
   const total = blocks.reduce((n, b) => n + b.lines.length, 0) * lh + 60;
   let y = 900 - total / 2;
   for (const b of blocks) {
@@ -76,30 +75,23 @@ function glitch(ctx, k, t) {
 
 // the jump scare: the face fills the screen, off-centre and tilted, creeping closer (about half a second);
 // then it FREEZES: centred, straight at you, completely still (even the grain stops), silent, until the cut.
-function closeUp(ctx, t) {
-  const f = Math.floor(t * 30);
-  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+function closeUp(ctx, t, world) {
+  const f = Math.floor(t * 30), face = world.stage.face;
   if (t < JUMP[1]) {
     const x = (t - JUMP[0]) / (JUMP[1] - JUMP[0]);
-    const cv = bigFace({ smile: 0.35, open: 0.7, k: 0.95, pins: [1, 0.8], mouthSpan: 0.4, seed: f });
-    const s = lerp(1.6, 1.85, x);
-    const jx = (hash(f) - 0.5) * 8, jy = (hash(f + 3) - 0.5) * 8;          // a small tremble
-    ctx.save(); ctx.filter = 'blur(0.8px)';
-    ctx.translate(W * 0.58 + jx, H * 0.47 + jy); ctx.rotate(-0.17); ctx.scale(s, s); ctx.drawImage(cv, -cv.width / 2, -cv.height / 2);
-    ctx.restore();
-  } else {
-    const cv = bigFace({ smile: 0.35, open: 0.7, k: 0.95, pins: [1, 1], mouthSpan: 0.4, pinSize: 1.2, seed: 4242 });
-    ctx.save(); ctx.filter = 'blur(0.8px)';
-    ctx.translate(W * 0.47, H * 0.5); ctx.scale(1.55, 1.55); ctx.drawImage(cv, -cv.width / 2, -cv.height / 2);
-    ctx.restore();
-  }
+    const jx = (hash(f) - 0.5) * 0.012, jy = (hash(f + 3) - 0.5) * 0.012;      // a small tremble
+    face.toScreen({ open: 0.85, smile: 0.7, k: 1, pins: [1, 0.9], pinSize: 1.2, yaw: 0.22, pitch: -0.08, roll: 0.05, seed: f },
+      { dist: lerp(0.6, 0.5, x), tan: 0.5, cx: 0.1 + jx, cy: 0.06 + jy, roll: -0.17, ty: -0.04 });
+  } else face.toScreen({ open: 0.85, smile: 0.7, k: 1, pins: [1, 1], pinSize: 1.2, seed: 424 }, { dist: 0.6, tan: 0.5, cx: -0.03, cy: 0.02, ty: -0.05 });
+  ctx.imageSmoothingEnabled = false; ctx.drawImage(world.renderer.domElement, 0, 0, W, H); ctx.imageSmoothingEnabled = true;
 }
-// after the end card: the two pinpricks (and the smile, faintly) slowly appear in the black, then cut
-function eyes(ctx, t) {
+// after the end card: the two pinpricks (and the grin, faintly) slowly appear in the black, then cut
+function eyes(ctx, t, world) {
   const a = ease(seg(t, EYES[0], EYES[1] - 0.05));
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
   if (a <= 0) return;
-  const cv = bigFace({ smile: 0.35, open: 0.5, k: 0.4, cheek: 0, jaw: 0.25, mouth: 1, mouthSpan: 0.5, pins: [1, 1], pinSize: 1.1, seed: Math.floor(t * 30), blackK: 1 });
-  ctx.save(); ctx.globalAlpha = a; ctx.translate(MIDX, H * 0.47); ctx.scale(1.05, 1.05); ctx.drawImage(cv, -cv.width / 2, -cv.height / 2); ctx.restore();
+  world.stage.face.toScreen({ open: 0.6, smile: 0.7, k: 0.3, amb: 0.02, pins: [1, 1], pinSize: 1.1, light: [-0.9, -0.3, 0.3], seed: Math.floor(t * 30) }, { dist: 1.0, tan: 0.5, cx: -0.03, cy: 0.05, ty: -0.05 });
+  ctx.save(); ctx.globalAlpha = a; ctx.imageSmoothingEnabled = false; ctx.drawImage(world.renderer.domElement, 0, 0, W, H); ctx.restore(); ctx.imageSmoothingEnabled = true;
 }
 
 // the old-tape look over everything: slight blur, a faint sideways wobble, grain, scan lines, dark corners.
@@ -125,8 +117,8 @@ export function drawFrame(ctx, t, opts, world) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.filter = 'none';
   const sc = sceneAt(t);
-  if (sc.id === 'black') { endCard(ctx, t); filmLook(ctx, t, 0.6); return; }
-  if (t >= JUMP[0] && t < FREEZE[1]) { closeUp(ctx, t); filmLook(ctx, t < FREEZE[0] ? t : FREEZE[0], 1.6, true); return; }
+  if (sc.id === 'black') { endCard(ctx, t, world); filmLook(ctx, t, 0.6); return; }
+  if (t >= JUMP[0] && t < FREEZE[1]) { closeUp(ctx, t, world); filmLook(ctx, t < FREEZE[0] ? t : FREEZE[0], 1.6, true); return; }
   const S = shotAt(t);
   if (opts.cam) Object.assign(S.cam, opts.cam(S));
   if (opts.fov) S.fov = opts.fov;

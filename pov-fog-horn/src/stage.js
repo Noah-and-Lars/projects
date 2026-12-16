@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { buildHouse } from './house.js';
 import { buildMonster } from './monster.js';
+import { createFacePrint } from './faceprint.js';
 import { buildHands, drawLCD, SELF_LAYER, HS } from './hands.js';
 import { camQ } from './shots.js';
 
@@ -14,7 +15,8 @@ export function buildStage(renderer) {
   const camera = new THREE.PerspectiveCamera(72, 1080 / 1920, 0.02, 120);
   camera.rotation.order = 'YXZ';
   const house = buildHouse(scene);
-  const mon = buildMonster(scene);
+  const face = createFacePrint(renderer);
+  const mon = buildMonster(scene, face);
   const hands = buildHands(scene);
   const ph = hands.phone;
 
@@ -126,5 +128,5 @@ export function buildStage(renderer) {
       renderer.setRenderTarget(null); renderer.render(post, postCam);
     } else renderer.render(scene, camera);
   }
-  return { scene, camera, apply, render, house, mon, hands };
+  return { scene, camera, apply, render, house, mon, hands, face };
 }
