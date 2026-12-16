@@ -50,3 +50,18 @@ After each Blender cinematic, a "photo shoot": 6-10 stills from the same scene a
 frame on the card), posted as a carousel a few days after the video. 4:5 (1080x1350) for the feed, no text.
 A set: hero three-quarter, side profile, rear with lights, details (badge, wheel and brake, tail light, interior
 dials), and a wide mood shot (light beams, rain, fog). First up: the car (CC850). Later: the SLS on the pad, the jets.
+
+## Relatable POV hooks (16 Dec 2026, after "1 hour sleep" hit a 16% skip rate)
+What worked: an everyday situation everyone has lived, named in the first second, then escalating.
+- POV: your phone is on 1% and you're lost
+- POV: you hit snooze 5 times
+- POV: you're home alone and hear a noise downstairs
+- POV: the Wi-Fi drops in the last second of a game
+- POV: you sent the text to the wrong person
+- POV: you open the fridge at 3 am
+- POV: your mum says "we need to talk"
+- POV: you're the last one awake at a sleepover
+- POV: you said "you too" when the waiter said "enjoy your meal"
+- POV: it's the first day at a new school
+Cinematic (Blender) versions of the same idea: POV: you're the pilot when the engine fails; POV: you're in the
+cockpit as the missile locks on; POV: you're on the launch pad when the countdown hits zero.
