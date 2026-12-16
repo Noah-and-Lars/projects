@@ -22,7 +22,7 @@ The person's idea list. Add new ideas here; details of older ones are in `COMMAN
   in the clouds; jets passing close to the lens and shrinking away; a cockpit insert of a gloved
   hand on the throttle (no face); the underside of a wing sliding over the clouds. The person
   supplies all the models (check each licence and add it to `MODEL-LIBRARY.md`). Still: no real
-  national markings, clearly CGI. No people jumping out (cargo pallets drop on parachutes instead); seated pilots in the cockpits are fine.
+  national markings, clearly CGI. The story: the cargo plane is shot down and crashes. No one jumps out; seated pilots in the cockpits are fine.
 - **Control-room hand** slamming a big red button before a launch (hand and sleeve only).
 - Black hole; galaxy fly-over (model in `MODEL-LIBRARY.md`).
 
