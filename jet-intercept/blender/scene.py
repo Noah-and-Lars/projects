@@ -11,7 +11,7 @@ from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import marks, planes, pilot, timeline, animate, fx    # noqa: E402
+import marks, planes, pilot, timeline, animate, fx, clouds    # noqa: E402
 
 FPS = 30
 FRAMES = 630                    # about 21 s (plan of 16 Dec: everything above the clouds)
@@ -101,17 +101,7 @@ def build_world(sc):
     el, hd = math.radians(SUN_ELEVATION), math.radians(SUN_HEADING)
     d = Vector((math.cos(el) * math.cos(hd), math.cos(el) * math.sin(hd), math.sin(el)))   # toward the sun
     sun.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
-    # stand-in cloud deck far below (the whole video stays above the clouds), until the plates come in
-    bpy.ops.mesh.primitive_plane_add(size=60000, location=(0, 0, timeline.DECK_TOP))
-    deck = bpy.context.active_object
-    deck.name = "CloudDeckStandIn"
-    m = bpy.data.materials.new("CloudDeckStandIn")
-    m.use_nodes = True
-    b = m.node_tree.nodes["Principled BSDF"]
-    b.inputs["Base Color"].default_value = (0.85, 0.87, 0.9, 1)
-    b.inputs["Roughness"].default_value = 1.0
-    deck.data.materials.append(m)
-    return sun
+    return sun      # the cloud deck, slab and towers are built by clouds.py
 
 
 def place_pilot(root, name):
@@ -158,6 +148,7 @@ def build(o):
     if not o.noanim:
         ctx = animate.build(roots)
         fx.build(ctx)
+    clouds.build(models)        # after the shot camera exists: the towers turn to face it
     return roots
 
 

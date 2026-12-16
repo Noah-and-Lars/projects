@@ -24,8 +24,10 @@ It can't be messaged from here: the person relays (give them a paste-ready messa
    (JPG under 400 KB, max 1600 px wide) in `previews/` and push with a two-line status.
 2. Expect to tune by eye: light energies (`fx.build`), puff sizes and alpha, the pilot's position under
    the canopy, the insignia size/place, camera framings (`timeline.camera`), the shot 6 camera.
-3. Cloud plates and HDRI (`CLOUDS.md`): need the person's OK to download CC0 files.
-4. Shot 6 slab volume, shot 7 cloud-card wipe, title text (first 0.5 s, clear of the right 12 % and bottom 18 %).
+3. Clouds (`clouds.py`, `CLOUDS.md`): deck, shot 6 slab and tower plates are built. No HDRI exists
+   above clouds, so none is used. The four CC0 cumulus photos listed in `CLOUDS.md` go in
+   `<models>/clouds/` once the person OKs the download; without them the towers are skipped.
+4. Shot 7 cloud-card wipe, title text (first 0.5 s, clear of the right 12 % and bottom 18 %).
 5. Worst-frame tests per shot, then the night render when High Command books the card.
 
 ## Gotchas

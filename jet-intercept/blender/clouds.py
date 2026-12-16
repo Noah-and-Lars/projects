@@ -1,0 +1,245 @@
+"""Clouds for INTERCEPT (see ../CLOUDS.md): everything happens above a cloud deck.
+
+- deck():   the cloud deck far below, a procedural shaded plane (no download, no volume).
+- slab():   a thin volume on top of the deck where the C-17 goes in (shot 6).
+- towers(): far cumulus towers on the horizon, image-plane plates cut from CC0 photos.
+            The photos sit in <models>/clouds/ (never in the repo); the blue sky is keyed out here
+            and the cut-out is cached next to them as clouds/keyed/<name>.png.
+The one other volume, Cloud3 (shot 3), is in fx.py."""
+import bpy, os, math
+import numpy as np
+from mathutils import Vector
+import timeline as T
+
+RNG = np.random.default_rng(11)
+PLATE_PX = 2048                   # plates are far away: 2K wide is plenty at 1080 x 1920
+HAZE = (0.62, 0.72, 0.86)         # far-distance tint, close to the sky at the horizon
+
+
+def _nodes(mat):
+    mat.use_nodes = True
+    nt = mat.node_tree
+    return nt, nt.nodes, nt.links
+
+
+def deck(size=80000.0):
+    """Lumpy white cloud tops lit by the sun: bump + noise shading, fading into haze with distance."""
+    bpy.ops.mesh.primitive_plane_add(size=size, location=(0, 0, T.DECK_TOP))
+    ob = bpy.context.active_object
+    ob.name = "CloudDeck"
+    m = bpy.data.materials.new("CloudDeck")
+    nt, N, L = _nodes(m)
+    b = N["Principled BSDF"]
+    b.inputs["Roughness"].default_value = 1.0
+    tc = N.new("ShaderNodeTexCoord")
+    big = N.new("ShaderNodeTexNoise"); big.inputs["Scale"].default_value = 0.00045   # ~2 km lumps
+    big.inputs["Detail"].default_value = 6; big.inputs["Roughness"].default_value = 0.6
+    small = N.new("ShaderNodeTexNoise"); small.inputs["Scale"].default_value = 0.006   # ~150 m puffs
+    small.inputs["Detail"].default_value = 8; small.inputs["Roughness"].default_value = 0.55
+    for n in (big, small):
+        L.new(tc.outputs["Object"], n.inputs["Vector"])
+    h = N.new("ShaderNodeMath"); h.operation = "MULTIPLY_ADD"
+    L.new(small.outputs["Fac"], h.inputs[0]); h.inputs[1].default_value = 0.45
+    L.new(big.outputs["Fac"], h.inputs[2])
+    bump = N.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = 0.9
+    bump.inputs["Distance"].default_value = 60.0
+    L.new(h.outputs[0], bump.inputs["Height"]); L.new(bump.outputs[0], b.inputs["Normal"])
+    # hollows a little darker and bluer than the tops
+    ramp = N.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.35; ramp.color_ramp.elements[0].color = (0.55, 0.6, 0.7, 1)
+    ramp.color_ramp.elements[1].position = 0.85; ramp.color_ramp.elements[1].color = (0.93, 0.94, 0.96, 1)
+    L.new(h.outputs[0], ramp.inputs["Fac"])
+    # haze: blend the base colour toward the horizon tint with distance from the camera
+    cam = N.new("ShaderNodeCameraData")
+    far = N.new("ShaderNodeMapRange"); far.inputs["From Min"].default_value = 1500
+    far.inputs["From Max"].default_value = 25000; far.inputs["To Max"].default_value = 0.85
+    L.new(cam.outputs["View Distance"], far.inputs["Value"])
+    mix = N.new("ShaderNodeMix"); mix.data_type = "RGBA"
+    L.new(far.outputs[0], mix.inputs["Factor"])
+    L.new(ramp.outputs["Color"], mix.inputs["A"]); mix.inputs["B"].default_value = (*HAZE, 1)
+    L.new(mix.outputs["Result"], b.inputs["Base Color"])
+    ob.data.materials.append(m)
+    return ob
+
+
+def _entry_point():
+    """Where the C-17 goes through the deck top (shot 6), found by stepping its path."""
+    t = T.T_ROLL
+    while t < T.FRAMES / T.FPS and T.c17(t).translation.z > T.DECK_TOP:
+        t += 1 / 120.0
+    return T.c17(t).translation.copy(), t
+
+
+def slab(size=1600.0, depth=140.0):
+    """A thin soft layer on the deck around the entry point, so the C-17 sinks in instead of clipping
+    through a hard surface. The deck plane sits inside it, so the hard edge is hidden."""
+    p, t = _entry_point()
+    centre = Vector((p.x, p.y, T.DECK_TOP + 0.25 * depth))
+    bpy.ops.mesh.primitive_cube_add(size=1, location=centre)
+    ob = bpy.context.active_object
+    ob.name = "DeckSlab"
+    ob.scale = (size, size, depth)
+    m = bpy.data.materials.new("DeckSlab")
+    nt, N, L = _nodes(m)
+    N.remove(N["Principled BSDF"])
+    vol = N.new("ShaderNodeVolumePrincipled"); vol.inputs["Color"].default_value = (0.93, 0.94, 0.97, 1)
+    tc = N.new("ShaderNodeTexCoord")
+    sep = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Object"], sep.inputs[0])
+    # thicker toward the bottom (object z -0.5 .. 0.5), fading out at the sides
+    up = N.new("ShaderNodeMapRange"); up.inputs["From Min"].default_value = 0.45
+    up.inputs["From Max"].default_value = -0.25
+    L.new(sep.outputs["Z"], up.inputs["Value"])
+    rad = N.new("ShaderNodeVectorMath"); rad.operation = "LENGTH"
+    xy = N.new("ShaderNodeCombineXYZ")
+    L.new(sep.outputs["X"], xy.inputs["X"]); L.new(sep.outputs["Y"], xy.inputs["Y"])
+    L.new(xy.outputs[0], rad.inputs[0])
+    side = N.new("ShaderNodeMapRange"); side.inputs["From Min"].default_value = 0.5
+    side.inputs["From Max"].default_value = 0.3
+    L.new(rad.outputs["Value"], side.inputs["Value"])
+    nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 9.0; nz.inputs["Detail"].default_value = 6
+    L.new(tc.outputs["Object"], nz.inputs["Vector"])
+    a = N.new("ShaderNodeMath"); a.operation = "MULTIPLY"
+    L.new(up.outputs[0], a.inputs[0]); L.new(side.outputs[0], a.inputs[1])
+    b = N.new("ShaderNodeMath"); b.operation = "MULTIPLY"
+    L.new(a.outputs[0], b.inputs[0]); L.new(nz.outputs["Fac"], b.inputs[1])
+    d = N.new("ShaderNodeMapRange"); d.inputs["From Min"].default_value = 0.12
+    d.inputs["From Max"].default_value = 0.45; d.inputs["To Max"].default_value = 0.08
+    L.new(b.outputs[0], d.inputs["Value"]); L.new(d.outputs[0], vol.inputs["Density"])
+    L.new(vol.outputs[0], N["Material Output"].inputs["Volume"])
+    ob.data.materials.append(m)
+    print("Deck slab at (%.0f, %.0f), the C-17 reaches the deck top at %.2f s" % (p.x, p.y, t))
+    return ob
+
+
+# ---------- cumulus plates ----------
+
+def _smooth(x, a, b):
+    s = np.clip((x - a) / (b - a), 0.0, 1.0)
+    return s * s * (3 - 2 * s)
+
+
+def key_sky(px):
+    """px: H x W x 4 floats, bottom row first (Blender order). Keys the clear blue sky out by
+    saturation, removes the blue fringe, and fades the frame's sides and bottom."""
+    rgb = px[..., :3]
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    sat = (mx - mn) / np.maximum(mx, 1e-4)
+    blue = (rgb[..., 2] > rgb[..., 0] + 0.08)
+    skymask = (sat > 0.42) & blue
+    sky = np.median(rgb[skymask], axis=0) if skymask.sum() > 500 else np.array([0.35, 0.55, 0.85])
+    a = 1.0 - _smooth(sat, 0.2, 0.4) * blue
+    # un-mix the sky from soft edges: pix = a*cloud + (1-a)*sky
+    am = np.maximum(a, 0.05)[..., None]
+    unmixed = np.clip((rgb - (1 - am) * sky) / am, 0, 1)
+    # thin edges: un-mixing overshoots there (yellow fringe), so use a neutral grey of the brightness
+    grey = np.repeat(rgb.max(-1, keepdims=True) * 0.97, 3, -1)
+    k = _smooth(a, 0.08, 0.45)[..., None]
+    rgb = grey * (1 - k) + unmixed * k
+    h, w = a.shape
+    yy = np.linspace(0, 1, h)[:, None]            # 0 = bottom row
+    xx = np.linspace(0, 1, w)[None, :]
+    a = a * _smooth(yy, 0.0, 0.18) * _smooth(xx, 0.0, 0.05) * _smooth(1 - xx, 0.0, 0.05)
+    out = np.empty_like(px)
+    out[..., :3] = rgb
+    out[..., 3] = a
+    return out, sky
+
+
+def _keyed(path):
+    folder, fn = os.path.split(path)
+    cache = os.path.join(folder, "keyed", os.path.splitext(fn)[0] + ".png")
+    if os.path.exists(cache) and os.path.getmtime(cache) >= os.path.getmtime(path):
+        img = bpy.data.images.load(cache)
+        img.alpha_mode = "STRAIGHT"
+        return img
+    src = bpy.data.images.load(path)
+    w, h = src.size
+    if w > PLATE_PX:
+        src.scale(PLATE_PX, max(1, round(h * PLATE_PX / w)))
+        w, h = src.size
+    px = np.empty(w * h * 4, np.float32)
+    src.pixels.foreach_get(px)
+    out, sky = key_sky(px.reshape(h, w, 4))
+    img = bpy.data.images.new(os.path.splitext(fn)[0] + "_keyed", w, h, alpha=True)
+    img.pixels.foreach_set(out.ravel())
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
+    img.filepath_raw = cache
+    img.file_format = "PNG"
+    img.save()
+    img.alpha_mode = "STRAIGHT"
+    bpy.data.images.remove(src)
+    print("Keyed %s (%dx%d, sky %s, %.0f%% cloud)" % (fn, w, h, np.round(sky, 2), 100 * out[..., 3].mean()))
+    return img
+
+
+def _plate_material(img, haze):
+    m = bpy.data.materials.new("Plate_" + img.name)
+    nt, N, L = _nodes(m)
+    N.remove(N["Principled BSDF"])
+    tex = N.new("ShaderNodeTexImage"); tex.image = img; tex.extension = "CLIP"
+    mix = N.new("ShaderNodeMix"); mix.data_type = "RGBA"
+    mix.inputs["Factor"].default_value = haze
+    L.new(tex.outputs["Color"], mix.inputs["A"]); mix.inputs["B"].default_value = (*HAZE, 1)
+    em = N.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = 1.0
+    L.new(mix.outputs["Result"], em.inputs["Color"])
+    tr = N.new("ShaderNodeBsdfTransparent")
+    sh = N.new("ShaderNodeMixShader")
+    L.new(tex.outputs["Alpha"], sh.inputs["Fac"])
+    L.new(tr.outputs[0], sh.inputs[1]); L.new(em.outputs[0], sh.inputs[2])
+    L.new(sh.outputs[0], N["Material Output"].inputs["Surface"])
+    return m
+
+
+def towers(models, camera_name="ShotCam", count=14):
+    """Far cumulus towers rising out of the deck all round the action, always turned to the camera."""
+    folder = os.path.join(models, "clouds")
+    files = sorted(os.path.join(folder, f) for f in os.listdir(folder)
+                   if f.lower().endswith((".jpg", ".jpeg", ".png"))) if os.path.isdir(folder) else []
+    if not files:
+        print("NOTE: no cloud photos in <models>/clouds, towers skipped")
+        return []
+    imgs = [_keyed(f) for f in files]
+    cam = bpy.data.objects.get(camera_name)
+    centre = T.c17(T.T_HIT).translation
+    obs = []
+    for i in range(count):
+        img = imgs[i % len(imgs)]
+        ang = 2 * math.pi * (i + 0.5 * RNG.random()) / count
+        dist = 9000 + 7000 * RNG.random()
+        height = 1300 + 1400 * RNG.random()
+        w_px, h_px = img.size
+        width = height * w_px / h_px
+        base = Vector((centre.x + dist * math.cos(ang), centre.y + dist * math.sin(ang),
+                       T.DECK_TOP - 0.15 * height))
+        me = bpy.data.meshes.new("Tower%02d" % i)
+        # a plane standing up (X across, Z up), its bottom edge at the origin; faces -Y
+        me.from_pydata([(-width / 2, 0, 0), (width / 2, 0, 0), (width / 2, 0, height), (-width / 2, 0, height)],
+                       [], [(0, 1, 2, 3)])
+        uv = me.uv_layers.new()
+        flip = RNG.random() < 0.5
+        for li, (u, v) in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))):
+            uv.data[li].uv = ((1 - u) if flip else u, v)
+        ob = bpy.data.objects.new("Tower%02d" % i, me)
+        bpy.context.scene.collection.objects.link(ob)
+        ob.location = base
+        haze = min(0.75, 0.25 + (dist - 9000) / 7000 * 0.4)
+        me.materials.append(_plate_material(img, haze))
+        for v in ("visible_shadow", "visible_diffuse", "visible_glossy", "visible_transmission",
+                  "visible_volume_scatter"):
+            if hasattr(ob, v):
+                setattr(ob, v, False)
+        if cam:
+            c = ob.constraints.new("LOCKED_TRACK")
+            c.target = cam
+            c.track_axis = "TRACK_NEGATIVE_Y"
+            c.lock_axis = "LOCK_Z"
+        obs.append(ob)
+    print("Cloud towers: %d plates from %d photos, %.0f-%.0f km out" % (len(obs), len(imgs), 9, 16))
+    return obs
+
+
+def build(models):
+    d = deck()
+    s = slab()
+    tw = towers(models)
+    return d, s, tw

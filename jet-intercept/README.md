@@ -24,6 +24,7 @@ keeps the built scene to look at in the Blender window. Test views: `c17_side`, 
 | `blender/timeline.py` | Story times, the 4-frame hold at the hit, flight paths (C-17 rolls and dives into the deck, fighters bank away), the missile's path, the shot cameras. |
 | `blender/animate.py` | Keys all of it on every frame: plane rigs, missile, the torn engine, bay open/close, pilot head, `ShotCam` (with a motion-blur key just past each cut). |
 | `blender/fx.py` | Fire and smoke as camera-facing puffs rebuilt each frame (missile flame and trail, fireball, engine fire and black smoke, burning debris), the flash lights, the shot-3 cloud volume. |
+| `blender/clouds.py` | The procedural cloud deck, the shot-6 slab volume, and the far cumulus plates (CC0 photos from `<models>/clouds/`, blue sky keyed out in code, turned to the shot camera). See `CLOUDS.md`. |
 | `blender/pilot.py` | Seated pilot from simple shapes: helmet, dark visor down, oxygen mask and hose, flight suit, headrest. No face. The head turns on `<jet>_PilotHead`. |
 
 World axes: +X is the flight direction, +Z up; a camera on the -Y side sees the planes go left to right.
