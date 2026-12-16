@@ -73,9 +73,21 @@ All first person. "You" = the camera.
 
 ## Props and models (shopping list)
 
-The person is finding these on Sketchfab and will send links. Each model needs checking before use:
-**downloadable, licence CC BY or CC0, not a game rip, no logos/markings, low poly in a blocky style**.
-Each CC BY model gets a credit line in the caption. Record each one in `MODEL-LIBRARY.md`.
+The person has **already downloaded these as files on the PC** (no links). The **local chat on the PC checks
+them** before anything is imported. For each model:
+
+1. **Licence**: read the `license.txt` (or similar) that came in the download. Only **CC0** or **CC BY** may be
+   used. Reject CC BY-NC, "NonCommercial", "personal use only", "editorial", or no licence file at all
+   (ask the person if unsure). CC BY-SA only if there is no other option.
+2. **Credit**: note the model name, author and licence from the licence file for the caption (CC BY) and
+   for `MODEL-LIBRARY.md` (no personal details).
+3. **Markings**: look at the textures for logos, flags, roundels, serials, real air force or company
+   names; paint them out or reject the model.
+4. **Real designs**: reject recognisable real jets and named real guns; generic/made-up only.
+5. **Game rips**: reject anything whose name or description says it was taken from another game.
+6. **Triangles**: count per mesh; split anything over 20,000 into parts under 20K before import. Keep the
+   whole scene light (shared PC).
+7. Tell the person which models passed and which need swapping, with the reason.
 
 | # | Item | Source | Notes |
 | --- | --- | --- | --- |
@@ -92,7 +104,7 @@ Each CC BY model gets a credit line in the caption. Record each one in `MODEL-LI
 
 **The 20,000-triangle limit**: Roblox caps each imported mesh at 20K triangles and quietly simplifies
 anything bigger. Any model over that is split into parts under 20K each (e.g. body, wings, cockpit, gear)
-before import, by the cloud build chat, which sends back one ready file (FBX) to import. Keep the whole
+before import, by the local chat on the PC. Keep the whole
 scene light: the PC is shared with Blender renders.
 
 ## Effects (built in Roblox)
@@ -122,8 +134,8 @@ Quiet enough for a song on top (about -21 LUFS, like the hard edits).
 ## How it gets made
 
 1. **Set-up on the PC** (the person, once): Roblox Studio + the Studio connector (steps below).
-2. **Models**: the person sends Sketchfab links; the cloud build chat checks licence/markings, downloads,
-   paints out markings, splits anything over 20K triangles, and pushes ready FBX files to the branch.
+2. **Models**: already downloaded on the PC. The local chat checks licence/markings (checklist above),
+   paints out markings and splits anything over 20K triangles before importing.
 3. **Building the scene**: a local Claude chat on the PC, connected to Studio, imports the models and
    builds the base, rooms, lights, rain and effects, and scripts the whole 30 s as **one timeline** (the
    camera, the hands, every character, every explosion on a fixed time) so it plays the same each run.
@@ -159,5 +171,5 @@ for CC BY models, at most 5 hashtags (1 series, 2 topic, 2 broad). Written by th
 | --- | --- |
 | Pilot suit colour | Grey flight suits, white helmets (green camo was the other option) |
 | Sandbags, barrels, barbed wire | Include them |
-| Which jet / enemy plane / AA vehicle models | Wait for the person's links; if none, the build chat proposes 2-3 Sketchfab options |
+| Which models | The person's downloaded files, after the local chat's checks |
 | Lightning | A few rare flashes, within the flash limit |
