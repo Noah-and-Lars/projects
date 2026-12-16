@@ -16,6 +16,15 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   flat glow, the deck-level view with the long plumes is final** (`WAIT_VIEW = "deck"` in
   `edit.py`); no more rounds on it either way.
 - Meanwhile processor-only work: the full-detail bake `poof250`, then part 2 prep.
+- **Tonight (High Command, 16 Dec, ~17:50): the card is ours once the car finishes, about midnight to
+  1 am.** Plan, all automatic: (1) a loop polls the card every 5 min and, when it passes, renders the
+  wait's stills from `poof250` (hole view `wait-fix4`, smoke-hidden check `wait-diag4`, deck view
+  `wait-deck`); the render chat judges them by High Command's rule and sets `WAIT_VIEW`. (2) Then a
+  second loop (starts no earlier than 23:30, so a short evening gap cannot start a 4-hour render)
+  renders all of part 1 (456 frames, fast settings, into `C:\renders\sls-part1-v3\frames`; frames
+  already there are skipped) and runs `check_frames`. Then: re-render bad frames, encode, send the
+  clip to the person, push a preview with timings. Part 2 stills come after, if the card is still
+  free; other chats' test stills wait for tomorrow.
 - **16:49: `poof250` is done** (883 of 883 frames, 5 h 18 min, 73 GB, 320 GB free). Part 1 can render
   from it as soon as the card is ours. The medium coarse climb bake (`climb100`, processor only)
   started right after and finished at 17:15 (901 of 901 frames, 25 min, 7.6 GB). Part 2's first test
