@@ -39,10 +39,10 @@ function sketchPath(c, pts, seed, amp = 1.6) {
 // Drawn as a grainy, high-contrast black-and-white photocopy (a dither of dots).
 // F: { smile 0..1 (stretched past the face), open 0..1 (jaw gap), k: brightness, pins: [l, r], pinSize, pinGlow,
 //      seed: grain frame, cheek / jaw / mouth: 0..1 (which parts catch light), mouthSpan: how far across the lip is lit }
-const FACE = { w: 0.26, h: 0.64 };                             // metres: long and narrow
+const FACE = { w: 0.36, h: 0.64 };                             // metres: long and narrow
 const NOISE = (() => { const a = new Float32Array(65536); let s = 99; for (let i = 0; i < a.length; i++) { s = (s * 16807) % 2147483647; a[i] = s / 2147483647; } return a; })();
 // half width of the skull down its length (v: -0.5 top .. 0.5 chin, in face heights; width in face widths)
-const KEYS = [[-0.52, 0], [-0.45, 0.3], [-0.36, 0.43], [-0.22, 0.47], [-0.06, 0.47], [0.06, 0.37], [0.2, 0.31], [0.33, 0.26], [0.43, 0.17], [0.5, 0.08], [0.53, 0]];
+const KEYS = [[-0.52, 0], [-0.46, 0.3], [-0.37, 0.43], [-0.22, 0.47], [-0.06, 0.48], [0.06, 0.42], [0.2, 0.38], [0.33, 0.33], [0.43, 0.24], [0.5, 0.12], [0.53, 0]];   // a fuller, heavier jaw
 function halfW(v) {
   if (v <= KEYS[0][0] || v >= KEYS[KEYS.length - 1][0]) return 0;
   let i = 0; while (KEYS[i + 1][0] < v) i++;
@@ -117,8 +117,8 @@ export function paintFace(cardObj, F) {
     const v0 = (y - cy) / fh;
     for (let x = 0; x < Wp; x++) {
       const xs = x + shift[y], u = (xs - cx) / fw;
-      const right = u > 0, v = right ? v0 - 0.02 : v0;      // lopsided: the right side sits lower and narrower
-      const hw = halfW(v) * (right ? 0.92 : 1);
+      const rs = sstep(-0.2, 0.2, u), v = v0 - 0.02 * rs;     // lopsided: the right side sits lower and narrower (blended, no seam)
+      const hw = halfW(v) * (1 - 0.08 * rs);
       const inside = sstep(hw, hw - 0.08, Math.abs(u));
       let L = 0;
       if (inside > 0) {
