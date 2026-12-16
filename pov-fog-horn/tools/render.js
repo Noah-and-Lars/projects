@@ -2,7 +2,7 @@
 //   node tools/render.js stills            -> out/stills/*.png   (the fixed checkpoint moments in frame.js)
 //   node tools/render.js at 1.5 20         -> out/stills/t_1.50.png ... (any moments)
 //   node tools/render.js preview           -> out/preview.mp4    (half size, no sound, quick)
-//   node tools/render.js final             -> out/final.mp4 (with out/music.wav) and out/final-no-music.mp4 (with out/sfx.wav)
+//   node tools/render.js final             -> out/final.mp4 (picture + out/sound.wav)
 //   node tools/render.js sound             -> puts fresh sound on the picture already rendered
 import http from 'node:http';
 import fs from 'node:fs';
@@ -56,9 +56,8 @@ if (mode === 'stills') {
 } else if (mode === 'debug') {
   for (const t of process.argv.slice(3).map(Number)) console.log(t, JSON.stringify(await page.evaluate((tt) => window.debugState(tt), t)));
 } else if (mode === 'sound') {
-  await mux(O('picture.mp4'), O('music.wav'), O('final.mp4'));
-  await mux(O('picture.mp4'), O('sfx.wav'), O('final-no-music.mp4'));
-  console.log('new sound on out/final.mp4 and out/final-no-music.mp4');
+  await mux(O('picture.mp4'), O('sound.wav'), O('final.mp4'));
+  console.log('new sound on out/final.mp4');
 } else if (mode === 'preview' || mode === 'final') {
   const preview = mode === 'preview';
   const outFile = preview ? O('preview.mp4') : O('picture.mp4');
@@ -77,8 +76,7 @@ if (mode === 'stills') {
   await new Promise((r) => ff.on('close', r));
   console.log(`\nwrote ${path.relative(root, outFile)}`);
   if (!preview) {
-    if (fs.existsSync(O('music.wav'))) { await mux(outFile, O('music.wav'), O('final.mp4')); console.log('wrote out/final.mp4'); }
-    if (fs.existsSync(O('sfx.wav'))) { await mux(outFile, O('sfx.wav'), O('final-no-music.mp4')); console.log('wrote out/final-no-music.mp4'); }
+    if (fs.existsSync(O('sound.wav'))) { await mux(outFile, O('sound.wav'), O('final.mp4')); console.log('wrote out/final.mp4'); }
   }
 }
 await browser.close();

@@ -216,6 +216,8 @@ function kitchen(root) {
   L.porch = new THREE.PointLight('#c4cdda', 0, 4, 1.6); L.porch.position.set(2.4, 0.7, 3.3); g.add(L.porch);
   L.radio = new THREE.PointLight('#ffb54a', 0, 1.6, 1.8); L.radio.position.set(X0 + 0.5, 1.1, 0.55); g.add(L.radio);
   L.phone = new THREE.PointLight('#bfffd0', 0, 1.8, 1.8); g.add(L.phone);
+  // the yard light's cold spill into the room, just inside the window (used once you are up and by the door)
+  L.spill = new THREE.PointLight('#b4c4dc', 0, 7, 1.1); L.spill.position.set(-0.5, 1.7, 0.9); g.add(L.spill);
   return { g, L, clock: { hHour, hMin, hSec }, flame, dial, bulb, halo, baseLed, base };
 }
 

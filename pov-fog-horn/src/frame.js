@@ -102,7 +102,7 @@ function tape(ctx, src, t, grade) {
   t1.filter = grade === 'mono' ? 'grayscale(1) contrast(1.25) brightness(1.05) blur(0.9px)' : grade === 'cold' ? 'saturate(0.62) contrast(1.06) blur(1px)' : 'saturate(0.85) blur(1px)';
   t1.drawImage(src, 0, 0, W, H); t1.restore();
   if (grade === 'cold') {
-    t1.save(); t1.globalCompositeOperation = 'soft-light'; t1.fillStyle = 'rgba(70,96,140,0.55)'; t1.fillRect(0, 0, W, H); t1.restore();
+    t1.save(); t1.globalCompositeOperation = 'soft-light'; t1.fillStyle = 'rgba(60,92,150,0.7)'; t1.fillRect(0, 0, W, H); t1.restore();
   }
   // faint wobble: thin strips shifted sideways by a slow wave (a couple of pixels)
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);

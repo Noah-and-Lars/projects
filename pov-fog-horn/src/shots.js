@@ -215,7 +215,8 @@ function reflect(t, S) {
   S.monster = { cardAt: face, pos: face.clone(), rotY: cam.yaw + Math.PI + 0.25, stoop: 0.2, neck: 0.1, turn: 0.05, tilt: -0.12, nod: 0.15, jaw: 0, knee: 0.05 };
   S.face = { smile: 0.7, open: 0.6, k: 0.95, amb: 0.04, light: [-0.4, -0.75, 0.55], seed: Math.floor(t * 10) };      // lit from below by the phone
   S.refl = { k: 1.0 * easeIO(seg(t, 25.5, 26.5)) };          // fades in over a second
-  S.light = { kitchen: { hemi: 0.03, candle: 0.0, yard: 0, porch: 0, radio: 0.25, phone: 0.05 * lit } };
+  S.light = { kitchen: { hemi: 0.12, candle: 0.22, yard: 0, porch: 0, radio: 0.25, phone: 0.05 * lit, spill: 0.9 * (1 - easeIO(seg(t, 25.0, 25.6))) } };
+  S.flame = true;
   S.fog = { col: '#000000', d: 0.25 };
   S.jump = t >= JUMP[0] && t < JUMP[1] ? (t - JUMP[0]) / (JUMP[1] - JUMP[0]) : -1;
 }
@@ -225,8 +226,9 @@ function kitchenLight(S, t, phase) {
   const flick = 1 + 0.06 * vnoise(t * 7) + 0.03 * vnoise(t * 19);
   const yard = phase === 1 ? easeIO(seg(t, 10.15, 10.65)) : phase === 2 ? 0.25 : 0;
   const radio = phase === 2 ? easeOut(seg(t, 21.25, 21.6)) : 0;
-  S.light = { kitchen: { hemi: phase === 2 ? 0.16 : 0.07, candle: phase === 2 ? 0 : 0.4 * flick, yard: 2.4 * yard, porch: 0, radio: 0.35 * radio, phone: (S.lcd?.lit ?? 0) * 0.12 } };
-  S.flame = phase !== 2;
+  // cold blue-grey night in the room; the candle is the only warm light (it stays lit all the way through)
+  S.light = { kitchen: { hemi: phase === 2 ? 0.55 : 0.2, candle: 0.3 * flick, yard: 2.4 * yard, porch: 0, radio: 0.35 * radio, phone: (S.lcd?.lit ?? 0) * 0.12, spill: phase === 2 ? 0.9 : 0 } };
+  S.flame = true;
   S.fog = { col: '#050506', d: 0.05 };
 }
 

@@ -69,7 +69,7 @@ export function buildStage(renderer) {
     if (Lk) {
       const L = K.L;
       L.hemi.intensity = Lk.hemi; L.candle.intensity = Lk.candle * Math.PI; L.yard.intensity = Lk.yard * Math.PI;
-      L.porch.intensity = Lk.porch * Math.PI; L.radio.intensity = Lk.radio * Math.PI; L.phone.intensity = Lk.phone * Math.PI;
+      L.porch.intensity = Lk.porch * Math.PI; L.spill.intensity = (Lk.spill ?? 0) * Math.PI; L.radio.intensity = Lk.radio * Math.PI; L.phone.intensity = Lk.phone * Math.PI;
       L.yard.castShadow = Lk.yard > 0.001; L.candle.castShadow = Lk.candle > 0.001;
       K.flame.visible = !!S.flame;
       const on = Lk.yard > 0.001 || Lk.porch > 0;
