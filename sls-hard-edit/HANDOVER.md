@@ -11,10 +11,15 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   **No part 1 render until High Command says the card is ours.**
 - Part 1 = the slower version (4 poofs 2.8 s apart, BOOM at 12 s, 38 beats); the whole video is
   72 beats / 28.8 s, parts 2-3 trimmed as in `README.md`.
-- Open item: "the wait" (frame 330). Its stills (hole view with the fire cleared, plus the
-  deck-level fallback) render at the next gap and are pushed. **If the hole view still reads as a
-  flat glow, the deck-level view with the long plumes is final** (`WAIT_VIEW = "deck"` in
-  `edit.py`); no more rounds on it either way.
+- **"The wait" is settled (17 Dec, 04:18): the hole view stays (`WAIT_VIEW = "hole"`), final.**
+  The car's Blender closed at 04:12 and the stills rendered at about 25 s each. Looking down into the
+  hole, the four plumes now read as separate columns with clear shock diamonds, not a flat glow, so
+  High Command's fallback did not apply. Smoke made no difference (`wait-diag4` matches). The deck
+  view's plumes came out as short stubs, weaker than the hole view. Sheet:
+  `previews/part1-wait-hole-vs-deck.jpg` (hole 306/330/354, then deck 330). No more rounds on it.
+- **Part 1 full render started 04:19** (all 456 frames, frozen code copy, `C:\renders\sls-part1-v3`).
+  At ~25 s a frame it ends around 7:30-8 am, later than planned because the car held the card until
+  04:12. Frames already rendered are skipped, so it can be stopped and resumed later.
 - Meanwhile processor-only work: the full-detail bake `poof250`, then part 2 prep.
 - **Paused 19:15-19:20 (the person gaming), resumed at 19:20 ("rocket: resume"; the car renders
   first again).** The card-poll loop was stopped before it rendered anything, then restarted. Tonight's
