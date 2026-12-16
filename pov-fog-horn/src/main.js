@@ -40,5 +40,19 @@ window.renderFace = (F = {}, view = {}) => {
   // F.blur: a soft, smeary camcorder picture (pixels blurred, then contrast pushed back up)
   if (F.blur) { ctx.filter = `blur(${F.blur}px) contrast(${F.contrast ?? 1.5}) brightness(${F.bright ?? 1})`; ctx.drawImage(gl, 0, 0); ctx.filter = 'none'; }
   else { ctx.imageSmoothingEnabled = false; ctx.drawImage(gl, 0, 0); ctx.imageSmoothingEnabled = true; }
+  // F.spot: a round pool of light (everything outside it black), and old-film dust and scratches
+  if (F.spot) {
+    const [sx, sy, sr] = F.spot;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const g1 = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr); g1.addColorStop(0, 'rgba(150,146,132,0.55)'); g1.addColorStop(0.8, 'rgba(120,116,104,0.4)'); g1.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g1; ctx.fillRect(0, 0, 1080, 1920); ctx.restore();
+    ctx.save(); ctx.globalCompositeOperation = 'destination-in';
+    const g2 = ctx.createRadialGradient(sx, sy, sr * 0.82, sx, sy, sr * 1.05); g2.addColorStop(0, 'rgba(0,0,0,1)'); g2.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g2; ctx.fillRect(0, 0, 1080, 1920); ctx.restore();
+    ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = '#050606'; ctx.fillRect(0, 0, 1080, 1920); ctx.restore();
+    let sd = 11; const rn = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    ctx.fillStyle = 'rgba(230,228,215,0.7)'; for (let i = 0; i < 90; i++) ctx.fillRect(rn() * 1080, rn() * 1920, 1 + rn() * 3, 1 + rn() * 3);
+    ctx.strokeStyle = 'rgba(230,228,215,0.3)'; ctx.lineWidth = 1.5; for (let i = 0; i < 9; i++) { const x = rn() * 1080, y = rn() * 1920; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + rn() * 60 - 30, y + rn() * 80, x + rn() * 90 - 45, y + 60 + rn() * 160); ctx.stroke(); }
+  }
   return shot();
 };

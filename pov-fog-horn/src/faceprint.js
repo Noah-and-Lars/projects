@@ -15,7 +15,7 @@ precision highp float;
 varying vec2 vUv;
 uniform vec2 uRes; uniform float uSeed, uK, uAmb, uOpen, uSmile, uPinSize, uVhs, uDist, uTan, uVRoll, uTy;
 uniform vec2 uPins, uShift; uniform vec3 uRot, uLight;
-uniform float uCrack, uSoft, uMelt, uGhost, uStretch, uSwirl, uDeform, uErase, uPinStretch;
+uniform float uCrack, uSoft, uMelt, uGhost, uStretch, uSwirl, uDeform, uErase, uPinStretch, uPixel, uStip;
 
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float h31(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
@@ -38,12 +38,12 @@ const float WIDE = 1.62;                                        // a thick, heav
 vec3 warp(vec3 p){
   vec3 w = vec3(n3(p * 8. + 1.7), n3(p * 8. + 5.3), n3(p * 8. + 9.1)) - 0.5;
   w = (w * 0.03 + (vec3(n3(p * 19. + 2.), n3(p * 19. + 7.), n3(p * 19. + 4.)) - 0.5) * 0.008) * uDeform;
-  w.y += 0.014 * smoothstep(-0.05, 0.05, p.x);                 // its left side sits lower
-  w.x += 0.016 * sin(p.y * 10. + 0.6) - 0.03 * smoothstep(-0.07, -0.26, p.y);   // the face snakes; the jaw has slid sideways
+  w.y += 0.014 * uDeform * smoothstep(-0.05, 0.05, p.x);       // its left side sits lower
+  w.x += (0.016 * sin(p.y * 10. + 0.6) - 0.03 * smoothstep(-0.07, -0.26, p.y)) * uDeform;   // the face snakes; the jaw has slid sideways
   return w;
 }
 // where the two pinpricks sit (the sockets are different sizes and heights)
-vec3 eyeSculpt(float s){ return s < 0. ? vec3(-0.043 * WIDE, 0.028, 0.058) : vec3(0.031 * WIDE, 0.078, 0.071); }
+vec3 eyeSculpt(float s){ return s < 0. ? vec3(-0.04 * WIDE, 0.036, 0.06) : vec3(0.037 * WIDE, 0.056, 0.066); }
 vec3 eyeAt(float s){ vec3 e = eyeSculpt(s); return e - warp(e); }
 
 // the head: metres, origin between the cheekbones, +z towards the viewer, +y up
@@ -53,7 +53,7 @@ float head(vec3 p){
   vec3 q = vec3(abs(p.x), p.y, p.z);
   float d = sdEll(p - vec3(0., 0.14, -0.008), vec3(0.082, 0.108, 0.108));                  // cranium
   d = smin(d, sdEll(p - vec3(0.045, 0.185, 0.012), vec3(0.05, 0.06, 0.06)), 0.03);         // a swollen lobe on one side
-  d = smin(d, sdEll(p - vec3(-0.03, 0.115, 0.07), vec3(0.03, 0.022, 0.03)), 0.025);         // a heavy lump of brow over the big socket
+  d = smin(d, sdEll(p - vec3(-0.03, 0.105, 0.07), vec3(0.024, 0.014, 0.024)), 0.025);       // a lump of brow over the bigger socket
   d = smin(d, sdEll(p - vec3(0., -0.03, 0.012), vec3(0.074, 0.15, 0.084)), 0.045);          // long, full face
   // the long jaw and narrow chin; it drops as the mouth opens
   vec3 pj = p - vec3(0., -0.2 - uOpen * 0.055, 0.012);
@@ -68,23 +68,23 @@ float head(vec3 p){
   d = smax(d, -sdEll(p - vec3(0.08, -0.07, 0.074), vec3(0.024, 0.06, 0.03)), 0.03);
   // the sockets: one huge and low, one small and high
   float er = 1. - 0.62 * uErase;
-  d = smax(d, -(length(p - vec3(-0.043, 0.028, 0.086 + 0.012 * uErase)) - 0.039 * er), 0.012);
-  d = smax(d, -(length(p - vec3(0.031, 0.078, 0.09 + 0.008 * uErase)) - 0.022 * er), 0.01);
+  d = smax(d, -(length(p - vec3(-0.04, 0.036, 0.088 + 0.012 * uErase)) - 0.035 * er), 0.012);
+  d = smax(d, -(length(p - vec3(0.037, 0.056, 0.09 + 0.008 * uErase)) - 0.029 * er), 0.01);
   // a third eye that never opened: a shallow sealed dent in the brow; two blind pits on the cheek
   d = smax(d, -(length(p - vec3(0.006, 0.142, 0.103)) - 0.014), 0.014);
   d = smax(d, -(length(p - vec3(0.05, -0.012, 0.083)) - 0.0075), 0.006);
   d = smax(d, -(length(p - vec3(0.036, -0.036, 0.094)) - 0.005), 0.005);
   // the nose: a bent sliver of bone and one crooked slit
   d = smin(d, sdCap(p, vec3(0.006, 0.06, 0.086), vec3(-0.006, 0.0, 0.097), 0.008), 0.012);
-  d = smax(d, -sdCap(p, vec3(-0.002, -0.012, 0.108), vec3(0.008, -0.04, 0.102), 0.0042 * (1. - 0.8 * uErase)), 0.004);
+  d = smax(d, -sdCap(p, vec3(-0.002, -0.014, 0.106), vec3(0.006, -0.04, 0.1), 0.0085 * (1. - 0.8 * uErase)), 0.005);
   // the mouth: a tall dark hole (no teeth), off-centre and tilted, longer as the jaw drops
   vec3 pm = p - vec3(-0.006, -0.135 - uOpen * 0.045, 0.07); pm.y += pm.x * 0.45;
-  d = smax(d, -sdEll(pm, vec3(0.031 + 0.004 * uOpen, 0.016 + uOpen * 0.06, 0.07)), 0.008);
+  d = smax(d, -sdEll(pm, vec3(0.04 + 0.004 * uOpen, 0.014 + uOpen * 0.06, 0.07)), 0.008);
   // the grin: on one side cut far up the cheek, almost to the socket; on the other it sags and gives up
   float s = uSmile;
-  d = smax(d, -min(sdCap(p, vec3(-0.026, -0.116, 0.08), vec3(-0.055, -0.092 + 0.03 * s, 0.064), 0.0068),
-                   sdCap(p, vec3(-0.055, -0.092 + 0.03 * s, 0.064), vec3(-0.07, -0.05 + 0.085 * s, 0.045), 0.0052)), 0.004);
-  d = smax(d, -sdCap(p, vec3(0.024, -0.128, 0.08), vec3(0.05 + 0.006 * s, -0.142 - 0.012 * s, 0.062), 0.0056), 0.004);
+  d = smax(d, -min(sdCap(p, vec3(-0.036, -0.118, 0.078), vec3(-0.06, -0.092 + 0.03 * s, 0.062), 0.0068),
+                   sdCap(p, vec3(-0.06, -0.092 + 0.03 * s, 0.062), vec3(-0.072, -0.05 + 0.085 * s, 0.045), 0.0052)), 0.004);
+  d = smax(d, -sdCap(p, vec3(0.034, -0.128, 0.078), vec3(0.058 + 0.006 * s, -0.138 - 0.012 * s, 0.06), 0.0056), 0.004);
   // a blind seam on the cheek, like a mouth that started in the wrong place
   d = smax(d, -sdCap(p, vec3(0.03, -0.062, 0.088), vec3(0.058, -0.082, 0.066), 0.0032), 0.003);
   // a fold of skin sagging under the big socket
@@ -138,7 +138,7 @@ vec2 shade(vec2 uv){
     lum = dif * sh * (0.4 + 0.6 * ao) * 1.25 + uAmb * ao * (0.5 + 0.5 * n.z) + 0.09 * ao * max(dot(n, normalize(R * vec3(0.8, -0.1, 0.45))), 0.);
     for (int e = 0; e < 2; e++){ float s = e == 0 ? -1. : 1.; vec3 ep = eyeAt(s); vec3 to = ep - p; float dd = dot(to, to); lum += (e == 0 ? uPins.x : uPins.y) * 0.00006 / (dd + 0.00012) * max(dot(n, normalize(to)), 0.) * step(dd, 0.0022); }
     // the sockets stay black: no light reaches in
-    for (int e = 0; e < 2; e++){ float s = e == 0 ? -1. : 1.; vec3 ec = eyeAt(s) + vec3(0., 0., 0.014); float rs = (e == 0 ? 1.35 : 0.75) * (1. - 0.5 * uErase); lum *= smoothstep(0.017 * rs, 0.042 * rs, length(p - ec)); }
+    for (int e = 0; e < 2; e++){ float s = e == 0 ? -1. : 1.; vec3 ec = eyeAt(s) + vec3(0., 0., 0.014); float rs = (e == 0 ? 1.2 : 1.0) * (1. - 0.5 * uErase); lum *= smoothstep(0.017 * rs, 0.042 * rs, length(p - ec)); }
     // cracks and blotches (uCrack 0 = smooth, waxy skin)
     float ck = cracks(p.xy * 24. + 3.) * smoothstep(-0.34, -0.2, p.y);
     lum *= mix(1., mix(0.25, 1., smoothstep(0.0, 0.035, ck)), uCrack);
@@ -157,11 +157,14 @@ vec2 shade(vec2 uv){
 
 void main(){
   vec2 px = vUv * uRes;
+  // uPixel: a brutally low-resolution capture (big square pixels)
+  if (uPixel > 1.) px = (floor(px / uPixel) + 0.5) * uPixel;
+  vec2 vq = px / uRes;
   // tape tearing: a few bands of rows slide sideways; thin lines drop out
   float row = floor(px.y), band = floor(row / 7.);
   float tear = step(0.955 - 0.03 * max(uVhs - 1., 0.), h21(vec2(band, uSeed))) * (h21(vec2(band + 9., uSeed)) - 0.5) * 0.05 * uVhs;
   float dropLine = step(0.992, h21(vec2(row, uSeed + 3.)));
-  vec2 uv = (vUv * 2. - 1.); uv.x *= uRes.x / uRes.y; uv.x += tear;
+  vec2 uv = (vq * 2. - 1.); uv.x *= uRes.x / uRes.y; uv.x += tear;
   float cr = cos(uVRoll), sr = sin(uVRoll); uv = mat2(cr, sr, -sr, cr) * uv - uShift;
   // how a bad tape alters a face: pulled long, twisted round a point, and dragged down in streaks
   uv.y = uv.y / (1. + uStretch * smoothstep(0.5, -0.6, uv.y));
@@ -172,7 +175,7 @@ void main(){
   float lum = r.x * uK, alpha = r.y;
   // charcoal streaks (dots look only), scan lines, drop-outs
   lum *= mix(0.74 + 0.26 * sin((px.x * 0.8 + px.y * 0.6) * 1.15 + 5. * h21(vec2(floor(px.y / 2.), floor(px.x / 9.)))), 1., uSoft);
-  if (mod(row, 3.) < 1.) lum *= 0.74;
+  if (mod(row, 3.) < 1. && uPixel <= 1.) lum *= 0.74;
   lum = mix(lum, lum * 0.25 + 0.07 * h21(px + uSeed), dropLine * uVhs);
   lum = clamp(lum, 0., 1.);
   // print it. Dots: half ordered, half random, three tones. Soft: a noisy camcorder picture, a few grey levels.
@@ -180,6 +183,13 @@ void main(){
   float dots = th < lum * lum * 1.15 ? 0.93 : (th < lum * 1.35 ? 0.34 : 0.);
   float cam = floor(clamp(pow(lum, 0.85) + (h21(px + uSeed * 3.7) - 0.5) * 0.16, 0., 1.) * 7.) / 7.;
   float v = mix(dots, cam, uSoft);
+  // uStip: hand-stippled, like dots of ink: one round dot per cell, bigger where it is brighter, some missing
+  if (uStip > 0.){
+    vec2 cell = floor(px / uStip), f = fract(px / uStip) - 0.5;
+    vec2 jit = (vec2(h21(cell + 3.1), h21(cell + 8.7)) - 0.5) * 0.5;
+    float r0 = pow(clamp(lum, 0., 1.), 0.85) * 0.66 * (0.6 + 0.6 * h21(cell + 1.3));
+    v = (1. - smoothstep(r0 - 0.08, r0 + 0.08, length(f - jit))) * step(0.02, lum) * (0.75 + 0.25 * h21(cell + 5.));
+  }
   gl_FragColor = vec4(vec3(v), max(alpha, step(0.01, v)));
 }`;
 
@@ -187,13 +197,13 @@ const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(positi
 
 export const CARD_VIEW = { w: 1.2, h: 0.92 };                  // the face card's size in metres (the print covers all of it)
 const DEF = { k: 1, amb: 0.06, open: 0.6, smile: 0.6, pins: [1, 1], pinSize: 1, yaw: 0, pitch: 0, roll: 0, light: [-0.75, 0.75, 0.55], seed: 0, vhs: 1,
-  crack: 1, soft: 0, melt: 0, ghost: 0, stretch: 0, swirl: 0, deform: 1, erase: 0, pinStretch: 1 };
+  crack: 1, soft: 0, melt: 0, ghost: 0, stretch: 0, swirl: 0, deform: 1, erase: 0, pinStretch: 1, pixel: 1, stip: 0 };
 
 export function createFacePrint(renderer) {
   const U = {
     uRes: { value: new THREE.Vector2(1, 1) }, uSeed: { value: 0 }, uK: { value: 1 }, uAmb: { value: 0.1 }, uOpen: { value: 0.5 }, uSmile: { value: 0.3 },
     uPinSize: { value: 1 }, uVhs: { value: 1 }, uDist: { value: 1.6 }, uTan: { value: 0.2875 }, uVRoll: { value: 0 }, uTy: { value: 0 },
-    uCrack: { value: 1 }, uSoft: { value: 0 }, uMelt: { value: 0 }, uGhost: { value: 0 }, uStretch: { value: 0 }, uSwirl: { value: 0 }, uDeform: { value: 1 }, uErase: { value: 0 }, uPinStretch: { value: 1 },
+    uCrack: { value: 1 }, uSoft: { value: 0 }, uMelt: { value: 0 }, uGhost: { value: 0 }, uStretch: { value: 0 }, uSwirl: { value: 0 }, uDeform: { value: 1 }, uErase: { value: 0 }, uPinStretch: { value: 1 }, uPixel: { value: 1 }, uStip: { value: 0 },
     uPins: { value: new THREE.Vector2(1, 1) }, uShift: { value: new THREE.Vector2(0, 0) }, uRot: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3(-0.75, 0.75, 0.55) },
   };
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false });
@@ -213,7 +223,7 @@ export function createFacePrint(renderer) {
     lastKey[which] = key;
     U.uRes.value.set(rt.width, rt.height); U.uSeed.value = F.seed % 977; U.uK.value = F.k; U.uAmb.value = F.amb; U.uOpen.value = F.open; U.uSmile.value = F.smile;
     U.uPins.value.set(F.pins[0], F.pins[1]); U.uPinSize.value = F.pinSize; U.uVhs.value = F.vhs; U.uRot.value.set(F.yaw, F.pitch, F.roll); U.uLight.value.set(...F.light);
-    U.uCrack.value = F.crack; U.uSoft.value = F.soft; U.uMelt.value = F.melt; U.uGhost.value = F.ghost; U.uStretch.value = F.stretch; U.uSwirl.value = F.swirl; U.uDeform.value = F.deform; U.uErase.value = F.erase; U.uPinStretch.value = F.pinStretch;
+    U.uCrack.value = F.crack; U.uSoft.value = F.soft; U.uMelt.value = F.melt; U.uGhost.value = F.ghost; U.uStretch.value = F.stretch; U.uSwirl.value = F.swirl; U.uDeform.value = F.deform; U.uErase.value = F.erase; U.uPinStretch.value = F.pinStretch; U.uPixel.value = F.pixel; U.uStip.value = F.stip;
     U.uDist.value = view.dist; U.uTan.value = view.tan; U.uShift.value.set(view.cx ?? 0, view.cy ?? 0); U.uVRoll.value = view.roll ?? 0; U.uTy.value = view.ty ?? 0;
     const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
     renderer.setClearColor(0x000000, 0);
