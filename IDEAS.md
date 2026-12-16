@@ -4,7 +4,7 @@ The person's idea list. Add new ideas here; details of older ones are in `COMMAN
 
 ## Realistic (Blender, on the person's PC)
 - **Sunrise reveal (new, 16 Dec 2026).** The camera slowly rises over a planet's curved horizon
-  (or a plant: to be confirmed with the person) and the sun creeps into view: first a glow on the
+  in space (confirmed: a planet) and the sun creeps into view: first a glow on the
   edge, then a thin bright line, then the sun flaring into the lens. Calm, wordless, loopable.
   Fits a "cinematic" edit like the car and SLS ones; cheap to render (no smoke simulation).
 - **POV #3: you fall into a wormhole.** Scene plan in `COMMANDER-HANDOVER.md`.
