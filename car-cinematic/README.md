@@ -10,7 +10,7 @@ turns beats into frames; the stand-in is 80. The video is 32 beats (8 bars) = 24
 | --- | --- | --- |
 | 0-6 | Dark warehouse, camera already creeping in; headlights flick on at beat 2 | rendered full size |
 | 6-12 | Long lens gliding along the car's side, windows and beams sliding over the paint | rendered full size |
-| 12-16 | Outside in the rain: rear wheel close-up, the brake lights come on, the car stops | rendering |
+| 12-16 | Outside in the rain: the parked car's rear wheel close up, the camera creeps in, the brake lights come on | being rendered again: the car must stand still |
 | 16-20 | On the road in the rain, low beside the front wheel, road markings flying past | set up, test stills |
 | 20-24 | On the road, ahead of the car, looking back into the headlights (no city, only glows in the fog) | set up, test stills |
 | 24-29 | The car drives away towards one far light, rear lights fade into fog | set up, test stills |

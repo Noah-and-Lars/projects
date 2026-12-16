@@ -134,50 +134,48 @@ def cut_level(*points):
 
 
 def build():
-    # where we are: inside the hall until beat 12, outside until beat 29, inside again
-    inside = cut_level((0, 1.0), (12, 0.0), (29, 1.0))
-    outside = 1.0 - inside
+    # where we are: in the hall (beats 0-12, 15-17, 29-32), outside (12-15, 19-29), in the car (17-19)
+    hall = cut_level((0, 1.0), (12, 0.0), (15, 1.0), (17, 0.0), (29, 1.0))
+    cabin = cut_level((0, 0.0), (17, 1.0), (19, 0.0))
+    outside = cut_level((0, 0.0), (12, 1.0), (15, 0.0), (19, 1.0), (29, 0.0))
     common = unit(shaped(noise(), band(400, 5000, 1)))
-    left = 0.055 * inside * rain_on_roof() + 0.085 * outside * rain_outside(common)
-    right = 0.055 * inside * rain_on_roof() + 0.085 * outside * rain_outside(common)
-    room = 0.030 * unit(shaped(noise(), band(30, 130, 2))) * inside                 # the hall's own hum
-    middle = room
+    sides = [0.055 * (hall + 0.6 * cabin) * rain_on_roof() + 0.085 * outside * rain_outside(common) for _ in "lr"]
+    middle = 0.030 * unit(shaped(noise(), band(30, 130, 2))) * (hall + 0.5 * cabin)              # the hall's own hum
 
-    # lamps: a relay click for the flicker and one for "on", one for "off"
-    for beat, loud in ((1.5, 0.05), (2.0, 0.09), (30.5, 0.06)):
-        middle = middle + echo(place(click(1700, 0.006), at(beat)), 0.35, 0.8, 4000) * loud
+    # relay clicks: the headlights' flicker, on, the brake lights, the dash, all lights off
+    for beat, loud in ((1.5, 0.05), (2.0, 0.09), (14.0, 0.05), (18.0, 0.14), (30.5, 0.06)):
+        middle = middle + echo(place(click(1700, 0.006), at(beat)), 0.35, 0.8 if beat < 12 or beat > 29 else 0.15, 4000) * loud
+    # a soft breath of air under the light that glides over the badge, strongest on beat 16
+    breath = np.exp(-((T - at(16.05)) / 0.28) ** 2)
+    middle = middle + 0.030 * breath * unit(shaped(noise(), band(350, 2600, 1)))
+    # the needle sweeps: a thin rising and falling electric hum
+    tone = np.sin(2 * np.pi * np.cumsum(line((0, 420), (18.0, 420), (18.45, 980), (18.55, 980), (19.0, 520), (32, 520))) / RATE)
+    middle = middle + 0.007 * tone * line((0, 0), (18.0, 0), (18.06, 1), (18.6, 1), (18.95, 0), (32, 0))
 
-    # engine: starter from beat 2.25, fires at 3.1, flares and settles; waits outside; pulls away
-    starter = np.sin(2 * np.pi * np.cumsum(line((0, 150), (2.25, 150), (2.4, 235), (3.1, 265), (3.3, 90), (32, 90))) / RATE)
-    starter = unit(shaped(np.sign(starter) * (1 + 0.6 * np.sin(2 * np.pi * 9.5 * T)), band(150, 2600, 1)))
-    starter *= line((0, 0), (2.25, 0), (2.32, 1), (3.1, 1), (3.22, 0), (32, 0))
-    rpm = line((0, 700), (3.05, 350), (3.45, 2300), (4.1, 1500), (5.2, 900), (11.97, 820), (12, 900), (14, 900), (15, 780),
-               (15.97, 780), (16, 3300), (19.97, 4700), (20, 4000), (23.97, 5400), (24, 4300), (29, 6400), (29.03, 820), (30.5, 820),
-               (30.9, 250), (32, 250)) * (1.0 + 0.012 * shaped(noise(), low(3)) * np.sqrt(RATE / 6.0))
-    load = line((0, 0.15), (3.1, 0.9), (4.2, 0.35), (5.5, 0.12), (15.9, 0.12), (16, 0.8), (28.9, 1.0), (29.05, 0.1), (32, 0.1))
+    # engine: starter right after the dash comes on, fires at 18.5, flares; pulls away at the cut on 19
+    spin = np.sin(2 * np.pi * np.cumsum(line((0, 150), (18.08, 150), (18.2, 235), (18.5, 270), (18.6, 90), (32, 90))) / RATE)
+    starter = unit(shaped(np.sign(spin) * (1 + 0.6 * np.sin(2 * np.pi * 9.5 * T)), band(150, 2600, 1)))
+    starter *= line((0, 0), (18.08, 0), (18.14, 1), (18.5, 1), (18.6, 0), (32, 0))
+    rpm = line((0, 700), (18.45, 350), (18.72, 2500), (18.98, 1700), (19, 2900), (21.48, 5000), (21.5, 4000), (23.97, 5600),
+               (24, 4300), (29, 6400), (29.03, 820), (30.5, 820), (30.9, 250), (32, 250)) * (1.0 + 0.012 * shaped(noise(), low(3)) * np.sqrt(RATE / 6.0))
+    load = line((0, 0.15), (18.45, 0.9), (18.98, 0.5), (19, 0.8), (28.9, 1.0), (29.05, 0.1), (32, 0.1))
     motor = engine(np.maximum(rpm, 200.0), load)
-    heard = line((0, 0), (3.05, 0), (3.2, 0.9), (3.6, 1.0), (5.2, 0.55), (6, 0.45), (11.98, 0.40), (12.02, 0.45), (15.98, 0.42),
-                 (16.02, 0.95), (19.98, 1.0), (20.02, 0.75), (23.98, 0.85), (24.02, 0.95), (25.0, 0.62), (26.5, 0.30), (28.0, 0.15),
-                 (28.97, 0.09), (29.02, 0.42), (30.5, 0.42), (30.75, 0.0), (32, 0.0))
-    motor = motor * heard
+    motor = motor * line((0, 0), (18.45, 0), (18.55, 0.9), (18.75, 1.1), (18.98, 0.8), (19.02, 0.9), (21.48, 1.0), (21.52, 0.75),
+                         (23.98, 0.85), (24.02, 0.95), (25.0, 0.62), (26.5, 0.30), (28.0, 0.15), (28.97, 0.09), (29.02, 0.42),
+                         (30.5, 0.42), (30.75, 0.0), (32, 0.0))
     far = line((0, 0), (24.0, 0), (26.0, 0.7), (29.0, 1.0), (29.02, 0), (32, 0))      # driving away: the treble goes first
     motor = motor * (1 - far) + shaped(motor, low(420)) * far
-    middle = middle + 0.050 * echo(motor * inside, 0.45, 0.7, 1800) + 0.060 * motor * outside
-    middle = middle + 0.035 * echo(starter, 0.35, 0.6, 2500)
+    middle = middle + 0.050 * echo(motor * hall, 0.45, 0.7, 1800) + 0.060 * motor * outside
+    middle = middle + 0.062 * shaped(motor * cabin, low(650, 1)) + 0.060 * shaped(starter, low(1900, 1))          # heard from inside: duller
 
-    # tyres on the wet road: a slow crunch in shot 3, a broad hiss while driving
-    roll = unit(shaped(noise(), band(200, 2400, 1))) * (0.55 + 0.45 * np.clip(unit(shaped(noise(), low(14))), -1, 2))
-    middle = middle + 0.028 * roll * cut_level((0, 0), (12, 1), (15, 0))
-    squeak = np.sin(2 * np.pi * np.cumsum(line((0, 1950), (14, 1950), (15, 1780), (32, 1780))) / RATE)
-    middle = middle + 0.0045 * squeak * line((0, 0), (14.15, 0), (14.45, 1), (14.9, 0.7), (15, 0), (32, 0))
-    driving = line((0, 0), (15.98, 0), (16.02, 1.0), (23.98, 1.0), (24.02, 1.1), (25.2, 0.6), (27, 0.22), (28.97, 0.08), (29.02, 0), (32, 0))
-    hiss_l, hiss_r = (unit(shaped(noise(), band(900, 7500, 1)) + 0.7 * shaped(noise(), band(150, 600, 1))) for _ in "lr")
-    left, right = left + 0.085 * driving * hiss_l, right + 0.085 * driving * hiss_r
+    # tyres on the wet road: a broad hiss while driving (in shot 3 the car is parked: no tyre sound)
+    driving = line((0, 0), (18.98, 0), (19.02, 1.0), (23.98, 1.0), (24.02, 1.1), (25.2, 0.6), (27, 0.22), (28.97, 0.08), (29.02, 0), (32, 0))
+    sides = [x + 0.085 * driving * unit(shaped(noise(), band(900, 7500, 1)) + 0.7 * shaped(noise(), band(150, 600, 1))) for x in sides]
 
     # the engine ticks as it cools in the dark, right up to the loop
     for beat in (30.95, 31.25, 31.72):
         middle = middle + echo(place(click(3100, 0.004), at(beat)), 0.3, 0.6, 5000) * 0.016
-    return np.stack([left + middle, right + middle])
+    return np.stack([x + middle for x in sides])
 
 
 def loudness(x):
@@ -208,7 +206,7 @@ if __name__ == "__main__":
         w.setnchannels(2); w.setsampwidth(2); w.setframerate(RATE)
         w.writeframes(data.tobytes())
     print("%.2f s, %.1f LUFS, peak %.1f dB" % (N / RATE, loudness(mix), 20 * np.log10(np.abs(mix).max())))
-    for a, b, name in ((0, 2, "dark hall"), (2.3, 3, "starter"), (3.2, 4, "engine fires"), (6, 12, "shot 2"), (12, 16, "shot 3"),
-                       (16, 20, "shot 4a"), (20, 24, "shot 4b"), (24, 26, "shot 5 start"), (27, 29, "shot 5 end"), (29, 30.5, "shot 6"), (31, 32, "loop")):
+    for a, b, name in ((0, 2, "dark hall"), (6, 12, "shot 2"), (12, 15, "shot 3"), (15, 17, "badge"), (17, 18, "cabin, dark"), (18, 18.5, "dash, starter"),
+                       (18.5, 19, "engine fires"), (19, 21.5, "shot 4a"), (21.5, 24, "shot 4b"), (24, 26, "shot 5 start"), (27, 29, "shot 5 end"), (29, 30.5, "shot 6"), (31, 32, "loop")):
         part = mix[:, int(at(a) * RATE):int(at(b) * RATE)]
         print("  %-13s %6.1f dB" % (name, 20 * np.log10(np.sqrt(np.mean(part ** 2)))))
