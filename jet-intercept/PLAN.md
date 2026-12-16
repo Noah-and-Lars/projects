@@ -16,7 +16,7 @@ always flies screen left to right; the fighters come from behind-left; no camera
 | 3b | 6.0-7.5 s | Side close-up of the cockpit: the helmeted pilot (dark visor, no face) turns their head toward the C-17. |
 | 4 | 7.5-9.5 s | Under the wing: the bay opens (fallback: wing rail), the missile drops, ignition (flash 1). |
 | 4b | 9.5-10.5 s | A whip along the missile's trail, motion blur on. |
-| 5 | 10.5-13.0 s | The C-17 fills at least half the frame, the trail enters from the left, impact on a wing engine (flash 2, 4-frame hold), black smoke against bright cloud. |
+| 5 | 10.5-13.0 s | The C-17 fills at least half the frame, the trail enters from the left: the missile hits an outer wing engine and **the engine explodes**: a fireball (flash 2, 4-frame hold), burning debris and engine parts flying back, the engine torn half off its pylon, fire streaming off the wing, black smoke against bright cloud. |
 | 6 | 13.0-17.0 s | The burning C-17 rolls onto its wing and drops nose-first into the cloud deck, trailing fire and black smoke, until the clouds swallow it. |
 | 7 | 17.0-21.0 s | The camera follows the lead fighter alongside as its weapons-bay doors close (the model's own animation); the black smoke trail sinks into the clouds behind; it banks away; fade to the cloud plate from frame 1 (loop). |
 
