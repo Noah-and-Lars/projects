@@ -14,12 +14,15 @@ Style reference: a game trailer the person showed (style only, copy no shots). S
 | 5 | 11.0-13.5 s | Wide: the hit on a wing engine (flash 2), fire and black smoke, the wing dips. No gore. |
 | 6a | 13.5-16.5 s | From behind and above: the burning C-17's ramp opens and cargo pallets slide out on drogue lines. |
 | 6b | 16.5-19.5 s | Wide: three cargo parachutes bloom one by one, boxes swaying under them. |
-| 7 | 19.5-25.0 s | The C-17 noses down and sinks into the clouds trailing smoke (fade under fog); the fighters peel away; fade to a plate matching frame 1 (loop). |
+| 7 | 19.5-25.0 s | The C-17 noses down and sinks into the clouds trailing smoke (a white cloud card slides across in front of it; no fade, no smoke simulation); the fighters peel away; fade to a plate matching frame 1 (loop). |
 
 ## Decisions (High Command, judging the open points)
 - No threat text or lock tone in the opening: the calm must-have wins; the hook is the moving close-up and the title.
 - City: a cheap texture plane for scale; drop it if no good CC0 texture is found.
-- Shot 7: fade under fog, not a smoke simulation (render budget).
+- Shot 7: a cloud card wipes across the sinking plane (render budget, no ghostly fade).
+- One baked smoke-trail asset (a curve with a smoke flipbook) reused in shots 5-7: same side, colour and density.
+- Frame 0 is the thumbnail: gear folded, the fictional tail insignia clearly visible.
+- Night render order: shot 3 (cloud) and shot 5 (fire) first, so a failure can fall back the same night.
 - **No people anywhere** (the person, 16 Dec: people are too hard to animate). The crew bail-out is replaced by cargo pallets dropping on parachutes.
 - Cut: the gloved-hand cockpit insert (big asset cost, too close to the reference); flares (time and realism).
 - Two flashes in total, more than 1 s apart. Clouds mostly as plates on image planes. The song is picked first and the cuts follow its beat.
