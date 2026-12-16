@@ -65,3 +65,6 @@ What worked: an everyday situation everyone has lived, named in the first second
 - POV: it's the first day at a new school
 Cinematic (Blender) versions of the same idea: POV: you're the pilot when the engine fails; POV: you're in the
 cockpit as the missile locks on; POV: you're on the launch pad when the countdown hits zero.
+- **POV: you hit snooze 3 times every morning** (the person's idea, 16 Dec): the counter reveal. 3 x 5 min = 15 min a day
+  = about 91 hours a year (nearly 4 days) = about 8 months over 65 years. Shown as a counter racing up while the alarm keeps
+  going off; payoff "8 MONTHS OF YOUR LIFE"; end question "how many times do you snooze? 👇". A sequel to "1 hour sleep".
