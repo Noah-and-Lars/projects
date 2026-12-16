@@ -94,6 +94,17 @@ def cam_boom4(S, u, t):
     return loc + (loc - aim).normalized() * 3.0 * ease(u), aim, 55.0, 0.5
 
 
+def cam_boom4_deck(S, u, t):
+    # the wait, the earlier way: front-on at deck height, all four burning, easing back
+    return Vector((0.0, -36.0 - 4.0 * ease(u), 17.6)), Vector((0.0, 0.0, 17.9)), 85.0, 0.5
+
+
+# Which view the wait uses: "hole" (from above, down into the exhaust hole) or "deck" (front-on
+# at deck height, the fallback High Command set: if the hole view still reads as a flat glow, the
+# deck view with the long plumes is final). SLS_WAIT=hole|deck overrides it, for test stills only.
+WAIT_VIEW = "hole"
+
+
 def cam_e3(S, u, t):
     # engine 3 (back right), seen in the gap between the front right bell and the right booster,
     # from low on the deck; pushing in slowly. (From the deck corner the booster's posts hid it.)
@@ -153,7 +164,14 @@ SHOTS = [
     # cannot streak, and read as pale paper flakes)
     {"name": "the wait", "beats": 5, "speed": lambda u: 1.0, "cam": cam_boom4, "mist": 0.0, "spray": 0.0,
      "plume": 1.0, "soot": 0.9, "ice": {"keep": 0.0},
-     "view": lambda S, t: {"to": (0.0, 0.0, -1.0), "r": 7.0, "soft": 8.0, "bubble": (8.0, 20.0), "fire": 1.0}},
+     "view": lambda S, t: {"to": (0.0, 0.0, -1.0), "r": 7.0, "soft": 8.0, "bubble": (8.0, 20.0), "fire": 1.0}}
+    if os.environ.get("SLS_WAIT", WAIT_VIEW) == "hole" else
+    # the deck view: the deck hides the flames' lower part, so only their top 2-3 m shows, but at
+    # full "Long" strength with the diamonds; ice seen from the side streaks, so it stays, fewer and
+    # smaller, without the big sheets; no deluge drops (they were the paper flakes)
+    {"name": "the wait", "beats": 5, "speed": lambda u: 1.0, "cam": cam_boom4_deck, "mist": 0.0, "spray": 0.0,
+     "plume": 1.0, "ice": {"keep": 0.3, "scale": 0.4, "sheets": False, "blur": 2.0},
+     "view": lambda S, t: {"to": (0.0, 0.0, 15.5), "r": 6.0, "soft": 8.0, "bubble": (8.0, 24.0)}},
     # "view": the smoke is kept out of a tunnel from the camera to a point ("to", radius "r", soft
     # edge "soft"), out of a bubble round the camera ("bubble": gone nearer than the first
     # distance, full from the second) and thinned away above a height ("ceiling": full below the

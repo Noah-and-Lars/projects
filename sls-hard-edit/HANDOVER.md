@@ -3,6 +3,20 @@
 For the next chat that takes over rendering on the person's Windows PC. Read `README.md` too: it
 has the brief, the shot list, the credits and how the scene works. This file is the working state.
 
+## Standing state (High Command's recap, 16 Dec, late afternoon)
+- The person gave High Command full decision authority: its fixes are done, not asked about again.
+  The person gives only the final OK on finished clips and on anything public.
+- The car project has the graphics card until its video is finished. This project uses the card
+  only in short gaps (the card check must pass: a car Blender open or a busy card means wait).
+  **No part 1 render until High Command says the card is ours.**
+- Part 1 = the slower version (4 poofs 2.8 s apart, BOOM at 12 s, 38 beats); the whole video is
+  72 beats / 28.8 s, parts 2-3 trimmed as in `README.md`.
+- Open item: "the wait" (frame 330). Its stills (hole view with the fire cleared, plus the
+  deck-level fallback) render at the next gap and are pushed. **If the hole view still reads as a
+  flat glow, the deck-level view with the long plumes is final** (`WAIT_VIEW = "deck"` in
+  `edit.py`); no more rounds on it either way.
+- Meanwhile processor-only work: the full-detail bake `poof250`, then part 2 prep.
+
 ## Where things stand
 - **Checkpoint 1** (one still) and **checkpoint 2** (launch test, 3.7 s) are approved.
 - **Full edit**: 19 shots, 25.6 s, 768 video frames, on a 150 BPM stand-in grid (shot list in
@@ -50,8 +64,12 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   simulated *fire* in the trench: the clearing tunnel removes only smoke, and below the deck the
   fire is kept, so looking straight down through ~10 m of faint fire adds up to flat peach. Fixed: a
   per-shot "fire" switch in the view clears the fire as well (`ClearFire` in mat_smoke). Third
-  stills wait for the next card gap (with one extra frame, smoke hidden, to settle it at once).
-  After this High Command wants no more rounds: part 1's render when it gives the card.
+  stills wait for the next card gap, in one go: the hole view (`C:\renders\wait-fix4`), one frame
+  of it with the smoke hidden (`wait-diag4`, to settle the cause at once) and the deck-level
+  fallback (`SLS_WAIT=deck`, `wait-deck`). The fallback keeps the long plumes, fewer and smaller
+  ice pieces without sheets (seen from the side they streak) and no deluge drops.
+  High Command's rule: if the hole view still reads as a flat glow, set `WAIT_VIEW = "deck"` and
+  that is final. No more rounds on it; part 1's render when it gives the card.
 - **Card plan (16 Dec, the person: "go all in on the car for now")**: the car project has the card
   first until its video is done. Part 1's full render waits until High Command says the card is
   ours; test stills only in short gaps it arranges. Processor work (bakes) is fine meanwhile.
@@ -59,7 +77,8 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   (pitching east), shots 11-15 and their cameras, a coarse simulation of the whole pad cloud
   (`--climb --bake`, shown with `--climbcache DIR`), the trail, the cloud deck at 4.2 km, the sky
   darkening with height. Builds without errors; nothing rendered yet.
-- **Exactly next**: when `poof250` ends, push a short status; then a medium coarse bake
+- **Exactly next**: the wait's stills at the next card gap (above), choose the view, push the
+  sheet; when `poof250` ends, push a short status; then a medium coarse bake
   (`--edit 1,696 --climb --bake --simres 100 --noise 2 --cache CACHE\climb100`, processor only,
   roughly half an hour) and part 2 test stills in a card gap (`--edit 1,696 --cache CACHE\poof250
   --climbcache CACHE\climb100 --pick ...`). Part 1's render when High Command gives the card.
