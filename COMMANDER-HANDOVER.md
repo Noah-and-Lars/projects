@@ -241,3 +241,4 @@ committed from now on; shots 2-3 may render on the card today while the rocket b
 - (16 Dec) High Command may also start new cloud chats and command them. Mind the usage limit (5-hour windows): start one only when it saves real work; Opus by default.
 - (16 Dec) The idea list now lives in `IDEAS.md`: add new ideas there.
 - (16 Dec) Started cloud chat "Galaxy collision explainer: fixes and posting pack" (`session_01BFsvpUEiZpR3SZ3peXBp7k`, Opus): 4 picture fixes, fact re-check, caption, ready to post after the person approves.
+- (16 Dec) **Posted**: galaxy collision explainer (no tracker bar; compare Insights with entanglement, which has the bar).
