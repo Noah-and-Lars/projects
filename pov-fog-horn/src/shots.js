@@ -57,7 +57,7 @@ function monsterShadow(t) {
   const turn = 0.22 * ease(seg(t, 10.5, 11.6)) - 0.1 * ease(seg(t, 14.9, 15.8));
   const jaw = Math.max(ease(seg(t, MONSTER.jawOpen[0], MONSTER.jawOpen[1])) * (1 - ease(seg(t, MONSTER.bite[0], MONSTER.bite[0] + 0.5))),
     0.22 * bump(t, 12.9, 13.05, 13.15, 13.35) + 0.18 * bump(t, 13.35, 13.5, 13.6, 13.8));
-  const P = { cardAt: V(-1.0, 1.98, 2.9), pos: V(-0.4, 0, 2.9), rotY: -Math.PI / 2, stoop: 0.3, neck: 0.25, turn: 0, nod: -0.55 + 0.1 * ease(seg(t, 11.0, 12.0)) - 0.06 * bump(t, 12.4, 12.9, 13.6, 14.0) + 0.5 * turn, tilt: 0, jaw, knee: 0.12 };   // head held level, so its profile reads
+  const P = { cardAt: V(-1.115, 1.98, 2.9), pos: V(-0.4, 0, 2.9), rotY: -Math.PI / 2, stoop: 0.3, neck: 0.25, turn: 0, nod: -0.55 + 0.1 * ease(seg(t, 11.0, 12.0)) - 0.06 * bump(t, 12.4, 12.9, 13.6, 14.0) + 0.5 * turn, tilt: 0, jaw, knee: 0.12 };   // head held level, so its profile reads
   // the arm: from hanging, up to the mouth, in, a long hold while it bites, then out (shorter)
   const up = easeIO(seg(t, MONSTER.handUp[0], MONSTER.handUp[1]));
   const inn = easeIO(seg(t, 12.0, 12.35));
@@ -81,9 +81,10 @@ function monsterPeep(t) {
   // first: far off to one side, tilted, mostly out of the light (one socket, one pinprick) ... gone ... then
   // back much closer, off-centre the other way, tilted, creeping slowly forward
   const cxD = (DOOR.x0 + DOOR.x1) / 2;
-  if (t < MONSTER.peepGone[1]) return { cardAt: V(cxD - 0.32, DOOR.peepY + 0.12, K.Z1 + 1.05), pos: V(1, 0, 4), rotY: Math.PI + 0.25, stoop: 0.4, neck: 0.1, turn: 0.1, tilt: 0.38, nod: -0.4, jaw: 0, knee: 0.2 };
+  if (t < MONSTER.peepGone[1]) return { cardAt: V(cxD - 0.26, DOOR.peepY + 0.1, K.Z1 + 0.8), pos: V(1, 0, 4), rotY: Math.PI + 0.25, stoop: 0.4, neck: 0.1, turn: 0.1, tilt: 0.38, nod: -0.4, jaw: 0, knee: 0.2 };
   const c = easeOut(seg(t, MONSTER.peepGone[1], 21.0));
-  return { cardAt: V(cxD + 0.03 - 0.02 * c, DOOR.peepY - 0.04 - 0.03 * c, K.Z1 + lerp(0.46, 0.33, c)), pos: V(1.25, 0, 3.5), rotY: Math.PI - 0.12, stoop: 0.5, neck: 0.12, turn: -0.1, tilt: -0.24 - 0.06 * c, nod: -0.45, jaw: 0, knee: 0.2 };
+  // (kept near the middle of the lens, or its rim cuts the face off)
+  return { cardAt: V(cxD + 0.02 - 0.01 * c, DOOR.peepY - 0.015, K.Z1 + lerp(0.68, 0.5, c)), pos: V(1.25, 0, 3.5), rotY: Math.PI - 0.12, stoop: 0.5, neck: 0.12, turn: -0.1, tilt: -0.2 - 0.05 * c, nod: -0.62, jaw: 0, knee: 0.2 };
 }
 
 // ===================== the scenes =====================
@@ -107,7 +108,7 @@ function dinner(t, S) {
   S.R = onTable(1); S.L = onTable(-1);
   // for rewatches: the pinpricks and the smile, faint, high in the dark corner (the face only, no body)
   S.monster = { cardOnly: true, cardAt: V(-0.98, 2.02, -2.05), pos: V(-1, 0, -2), rotY: 0.15, stoop: 0, neck: 0, turn: 0, tilt: -0.12, nod: 0, jaw: 0 };
-  S.face = { k: 0.16, amb: 0.03, open: 0.4, smile: 0.6, pins: [0.5, 0.5], pinSize: 1.3, seed: Math.floor(t * 30) };
+  S.face = { k: 0.8, skin: 0.1, amb: 0.02, open: 0.25, smile: 0.9, vhs: 0, seed: Math.floor(t * 6) };       // two staring eyes, the rest barely there
   S.phonePose = baseCradle();
   S.lcd = { lit: 0, lines: null };
   kitchenLight(S, t, 0);
@@ -162,8 +163,9 @@ function peep(t, S) {
   const st = easeIO(seg(t, MONSTER.smile[0], MONSTER.smile[1])) * (1 - easeIO(seg(t, MONSTER.smileClose[0], MONSTER.smileClose[1])));
   const first = t < MONSTER.peepGone[1];
   const vis = first ? 1 - easeIO(seg(t, MONSTER.peepGone[0], MONSTER.peepGone[1])) : easeIO(seg(t, MONSTER.peepGone[1] + 0.1, MONSTER.peepGone[1] + 0.6));
-  S.face = first ? { smile: 0.5, open: 0.4, k: 0.4 * vis, amb: 0, light: [-1, 0.25, 0.15], pins: [vis, 0], pinSize: 1.7, seed: Math.floor(t * 30) }
-    : { smile: 0.25 + 0.75 * st, open: 0.45 + 0.3 * st, k: 0.9 * vis, amb: 0.03, light: [-0.9, 0.5, 0.35], pins: [vis, 0.8 * vis], pinSize: 1.5, seed: Math.floor(t * 30) };
+  // (the first glimpse is far off and side-lit: one eye and a cheek; the second is close)
+  S.face = first ? { smile: 0.5, open: 0.3, k: 1.0 * vis, skin: 0.75, amb: 0, yaw: 0.45, light: [-0.9, 0.35, 0.4], seed: Math.floor(t * 10) }
+    : { smile: 0.35 + 0.65 * st, open: 0.3 + 0.55 * st, k: 1.0 * vis, seed: Math.floor(t * 10) };       // the approved look, as is
   S.mono = true;
   S.fog = { col: '#000000', d: 0.42 };
   S.light = { kitchen: { hemi: 0.02, candle: 0, yard: 0.5, porch: 0.35, radio: 0, phone: 0 } };
@@ -211,7 +213,7 @@ function reflect(t, S) {
   const creep = easeIO(seg(t, 25.6, 27.2));
   const face = pos.clone().addScaledVector(back, 0.42).addScaledVector(side, lerp(0.5, 0.44, creep)).add(V(0, 0.06, 0));   // only a sliver shows past your hood   // half hidden behind your hood
   S.monster = { cardAt: face, pos: face.clone(), rotY: cam.yaw + Math.PI + 0.25, stoop: 0.2, neck: 0.1, turn: 0.05, tilt: -0.12, nod: 0.15, jaw: 0, knee: 0.05 };
-  S.face = { smile: 0.6, open: 0.6, k: 0.9, amb: 0.04, light: [-0.4, -0.8, 0.5], pins: [1, 0.6], pinSize: 1.5, seed: Math.floor(t * 30) };
+  S.face = { smile: 0.7, open: 0.6, k: 0.95, amb: 0.04, light: [-0.4, -0.75, 0.55], seed: Math.floor(t * 10) };      // lit from below by the phone
   S.refl = { k: 1.0 * easeIO(seg(t, 25.5, 26.5)) };          // fades in over a second
   S.light = { kitchen: { hemi: 0.03, candle: 0.0, yard: 0, porch: 0, radio: 0.25, phone: 0.05 * lit } };
   S.fog = { col: '#000000', d: 0.25 };

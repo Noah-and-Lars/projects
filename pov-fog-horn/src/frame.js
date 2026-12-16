@@ -80,9 +80,9 @@ function closeUp(ctx, t, world) {
   if (t < JUMP[1]) {
     const x = (t - JUMP[0]) / (JUMP[1] - JUMP[0]);
     const jx = (hash(f) - 0.5) * 0.012, jy = (hash(f + 3) - 0.5) * 0.012;      // a small tremble
-    face.toScreen({ open: 0.85, smile: 0.7, k: 1, pins: [1, 0.9], pinSize: 1.2, yaw: 0.22, pitch: -0.08, roll: 0.05, seed: f },
-      { dist: lerp(0.6, 0.5, x), tan: 0.5, cx: 0.1 + jx, cy: 0.06 + jy, roll: -0.17, ty: -0.04 });
-  } else face.toScreen({ open: 0.85, smile: 0.7, k: 1, pins: [1, 1], pinSize: 1.2, seed: 424 }, { dist: 0.6, tan: 0.5, cx: -0.03, cy: 0.02, ty: -0.05 });
+    face.toScreen({ open: 0.9, smile: 0.85, k: 1, yaw: 0.2, pitch: -0.08, roll: 0.05, seed: f },
+      { dist: lerp(0.62, 0.5, x), tan: 0.5, cx: 0.08 + jx, cy: 0.02 + jy, roll: -0.17, ty: -0.07 });
+  } else face.toScreen({ open: 0.9, smile: 0.85, k: 1, seed: 424 }, { dist: 0.56, tan: 0.5, cx: -0.03, cy: 0.0, ty: -0.08 });
   ctx.imageSmoothingEnabled = false; ctx.drawImage(world.renderer.domElement, 0, 0, W, H); ctx.imageSmoothingEnabled = true;
 }
 // after the end card: the two pinpricks (and the grin, faintly) slowly appear in the black, then cut
@@ -90,7 +90,7 @@ function eyes(ctx, t, world) {
   const a = ease(seg(t, EYES[0], EYES[1] - 0.05));
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
   if (a <= 0) return;
-  world.stage.face.toScreen({ open: 0.6, smile: 0.7, k: 0.3, amb: 0.02, pins: [1, 1], pinSize: 1.1, light: [-0.9, -0.3, 0.3], seed: Math.floor(t * 30) }, { dist: 1.0, tan: 0.5, cx: -0.03, cy: 0.05, ty: -0.05 });
+  world.stage.face.toScreen({ open: 0.25, smile: 0.9, k: 0.9, skin: 0.08, amb: 0.02, vhs: 0, seed: Math.floor(t * 10) }, { dist: 1.0, tan: 0.5, cx: -0.03, cy: 0.05, ty: -0.05 });
   ctx.save(); ctx.globalAlpha = a; ctx.imageSmoothingEnabled = false; ctx.drawImage(world.renderer.domElement, 0, 0, W, H); ctx.restore(); ctx.imageSmoothingEnabled = true;
 }
 
@@ -99,7 +99,7 @@ function eyes(ctx, t, world) {
 // photocopy, high contrast, heavy grain), or none.
 function tape(ctx, src, t, grade) {
   t1.save(); t1.clearRect(0, 0, W, H);
-  t1.filter = grade === 'mono' ? 'grayscale(1) contrast(1.85) brightness(1.08) blur(1.1px)' : grade === 'cold' ? 'saturate(0.62) contrast(1.06) blur(1px)' : 'saturate(0.85) blur(1px)';
+  t1.filter = grade === 'mono' ? 'grayscale(1) contrast(1.25) brightness(1.05) blur(0.9px)' : grade === 'cold' ? 'saturate(0.62) contrast(1.06) blur(1px)' : 'saturate(0.85) blur(1px)';
   t1.drawImage(src, 0, 0, W, H); t1.restore();
   if (grade === 'cold') {
     t1.save(); t1.globalCompositeOperation = 'soft-light'; t1.fillStyle = 'rgba(70,96,140,0.55)'; t1.fillRect(0, 0, W, H); t1.restore();

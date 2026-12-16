@@ -15,7 +15,7 @@ precision highp float;
 varying vec2 vUv;
 uniform vec2 uRes; uniform float uSeed, uK, uAmb, uOpen, uSmile, uPinSize, uVhs, uDist, uTan, uVRoll, uTy;
 uniform vec2 uPins, uShift; uniform vec3 uRot, uLight;
-uniform float uCrack, uSoft, uMelt, uGhost, uStretch, uSwirl, uDeform, uErase, uPinStretch, uPixel, uStip, uLong, uEyes, uLid, uIris, uBleed, uRed; uniform vec2 uGaze;
+uniform float uCrack, uSoft, uMelt, uGhost, uStretch, uSwirl, uDeform, uErase, uPinStretch, uPixel, uStip, uLong, uEyes, uLid, uIris, uBleed, uRed, uSkin; uniform vec2 uGaze;
 
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float h31(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
@@ -142,7 +142,7 @@ float head(vec3 p){
   float sh = sdCap(p, vec3(-0.17, -0.33, -0.05), vec3(0.17, -0.33, -0.05), 0.055);
   sh = smin(sh, sdCap(q, vec3(0.01, -0.285, 0.006), vec3(0.15, -0.275, -0.02), 0.009), 0.014);  // collarbones
   d = smin(d, smin(nk, sh, 0.03), 0.02);
-  if (uBleed > 0.) d = smin(d, strings(p), 0.0022);
+  if (uBleed > 0. && p.y < -0.004 && p.z > 0.) d = smin(d, strings(p), 0.0022);
   return d * SC * (uBleed > 0. ? 0.6 : 0.75);
 }
 // fine relief for the lighting only: brow wrinkles, pits like old paint
@@ -192,6 +192,7 @@ vec3 shade(vec2 uv){
     lum *= mix(1., mix(0.25, 1., smoothstep(0.0, 0.035, ck)), uCrack);
     lum *= mix(1., 0.8 + 0.4 * n3(p * 22.), 0.3 + 0.7 * uCrack);
     lum *= smoothstep(-0.62, -0.3, p.y);
+    lum *= uSkin;                                                  // uSkin < 1: the face sinks into the dark, the eyes stay lit
     if (uEyes > 0.5){
       // is this point on an eyeball? (worked out on the normal-size, un-warped head)
       vec3 ps = (p + warp(p)) / SC; vec3 qs = vec3(abs(ps.x), ps.y, ps.z);
@@ -279,14 +280,16 @@ void main(){
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
 export const CARD_VIEW = { w: 1.2, h: 0.92 };                  // the face card's size in metres (the print covers all of it)
-const DEF = { k: 1, amb: 0.06, open: 0.35, smile: 0.6, pins: [1, 1], pinSize: 1, yaw: 0, pitch: 0, roll: 0, light: [-0.75, 0.75, 0.55], seed: 0, vhs: 1,
-  crack: 0, soft: 0, melt: 0, ghost: 0, stretch: 0, swirl: 0, deform: 0.35, erase: 0, pinStretch: 1, pixel: 1, stip: 0, long: 0.3, eyes: 1, lid: 1.25, iris: 0.8, gaze: [0, 0], bleed: 0, red: 0 };
+// The defaults ARE the approved face ("A", 17 Dec): a human head, real eyes held too wide, black-and-white photocopy
+// dots, trails from the eyes and stringy drips (printed grey, never red: red: 0), hard light from the upper left.
+const DEF = { k: 1, amb: 0.05, open: 0.6, smile: 0.7, pins: [1, 1], pinSize: 1, yaw: 0, pitch: 0, roll: 0, light: [-0.5, 0.55, 0.75], seed: 0, vhs: 1, skin: 1,
+  crack: 0, soft: 0, melt: 0, ghost: 0, stretch: 0, swirl: 0, deform: 0.35, erase: 0, pinStretch: 1, pixel: 1, stip: 0, long: 0.3, eyes: 1, lid: 1.25, iris: 0.8, gaze: [0, 0], bleed: 1, red: 0 };
 
 export function createFacePrint(renderer) {
   const U = {
     uRes: { value: new THREE.Vector2(1, 1) }, uSeed: { value: 0 }, uK: { value: 1 }, uAmb: { value: 0.1 }, uOpen: { value: 0.5 }, uSmile: { value: 0.3 },
     uPinSize: { value: 1 }, uVhs: { value: 1 }, uDist: { value: 1.6 }, uTan: { value: 0.2875 }, uVRoll: { value: 0 }, uTy: { value: 0 },
-    uCrack: { value: 1 }, uSoft: { value: 0 }, uMelt: { value: 0 }, uGhost: { value: 0 }, uStretch: { value: 0 }, uSwirl: { value: 0 }, uDeform: { value: 1 }, uErase: { value: 0 }, uPinStretch: { value: 1 }, uPixel: { value: 1 }, uStip: { value: 0 }, uLong: { value: 0.3 }, uEyes: { value: 1 }, uLid: { value: 1.25 }, uIris: { value: 0.8 }, uGaze: { value: new THREE.Vector2(0, 0) }, uBleed: { value: 0 }, uRed: { value: 0 },
+    uCrack: { value: 1 }, uSoft: { value: 0 }, uMelt: { value: 0 }, uGhost: { value: 0 }, uStretch: { value: 0 }, uSwirl: { value: 0 }, uDeform: { value: 1 }, uErase: { value: 0 }, uPinStretch: { value: 1 }, uPixel: { value: 1 }, uStip: { value: 0 }, uLong: { value: 0.3 }, uEyes: { value: 1 }, uLid: { value: 1.25 }, uIris: { value: 0.8 }, uGaze: { value: new THREE.Vector2(0, 0) }, uBleed: { value: 0 }, uRed: { value: 0 }, uSkin: { value: 1 },
     uPins: { value: new THREE.Vector2(1, 1) }, uShift: { value: new THREE.Vector2(0, 0) }, uRot: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3(-0.75, 0.75, 0.55) },
   };
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false });
@@ -306,7 +309,7 @@ export function createFacePrint(renderer) {
     lastKey[which] = key;
     U.uRes.value.set(rt.width, rt.height); U.uSeed.value = F.seed % 977; U.uK.value = F.k; U.uAmb.value = F.amb; U.uOpen.value = F.open; U.uSmile.value = F.smile;
     U.uPins.value.set(F.pins[0], F.pins[1]); U.uPinSize.value = F.pinSize; U.uVhs.value = F.vhs; U.uRot.value.set(F.yaw, F.pitch, F.roll); U.uLight.value.set(...F.light);
-    U.uCrack.value = F.crack; U.uSoft.value = F.soft; U.uMelt.value = F.melt; U.uGhost.value = F.ghost; U.uStretch.value = F.stretch; U.uSwirl.value = F.swirl; U.uDeform.value = F.deform; U.uErase.value = F.erase; U.uPinStretch.value = F.pinStretch; U.uPixel.value = F.pixel; U.uStip.value = F.stip; U.uLong.value = F.long; U.uEyes.value = F.eyes; U.uLid.value = F.lid; U.uIris.value = F.iris; U.uGaze.value.set(F.gaze[0], F.gaze[1]); U.uBleed.value = F.bleed; U.uRed.value = F.red;
+    U.uCrack.value = F.crack; U.uSoft.value = F.soft; U.uMelt.value = F.melt; U.uGhost.value = F.ghost; U.uStretch.value = F.stretch; U.uSwirl.value = F.swirl; U.uDeform.value = F.deform; U.uErase.value = F.erase; U.uPinStretch.value = F.pinStretch; U.uPixel.value = F.pixel; U.uStip.value = F.stip; U.uLong.value = F.long; U.uEyes.value = F.eyes; U.uLid.value = F.lid; U.uIris.value = F.iris; U.uGaze.value.set(F.gaze[0], F.gaze[1]); U.uBleed.value = F.bleed; U.uRed.value = F.red; U.uSkin.value = F.skin;
     U.uDist.value = view.dist; U.uTan.value = view.tan; U.uShift.value.set(view.cx ?? 0, view.cy ?? 0); U.uVRoll.value = view.roll ?? 0; U.uTy.value = view.ty ?? 0;
     const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
     renderer.setClearColor(0x000000, 0);

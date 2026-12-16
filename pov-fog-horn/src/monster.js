@@ -64,7 +64,7 @@ export function buildMonster(scene, print) {
   const jaw = group(head, 0, 0.13, -0.1);                               // hinge near the back of the skull
   rb(0.21, 0.15, 0.26, BODY2, 0, -0.15, 0.1, jaw, 0.03);
   const fc = card(print);
-  fc.mesh.position.set(0, 0.18, 0.245); head.add(fc.mesh);           // in front of the jaw block
+  fc.mesh.position.set(0, 0.18, 0.36); head.add(fc.mesh);            // well in front, so the stooped chest never hides the chin           // in front of the jaw block
   const shoulders = { L: V(0.22, 0.36, 0), R: V(-0.22, 0.36, 0) };       // in chest space (+x is the monster's left)
   const arms = { L: buildArm(scene), R: buildArm(scene) };
   root.traverse((o) => { if (o.isMesh && o !== fc.mesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -110,7 +110,7 @@ export function buildMonster(scene, print) {
       root.updateMatrixWorld(true);
       // cardAt: move the whole body so the face lands exactly there (easier than placing the feet)
       if (P.cardAt) { const cw = new THREE.Vector3(); fc.mesh.getWorldPosition(cw); root.position.add(P.cardAt.clone().sub(cw)); root.updateMatrixWorld(true); }
-      const mouth = fc.mesh.localToWorld(V(0, -0.15, 0.02));
+      const mouth = fc.mesh.localToWorld(V(0, -0.15, 0.02 - 0.115));       // (the shadow's hand target stays where it was approved)
       for (const side of ['L', 'R']) {
         const A = arms[side], a = P.arms?.[side] ?? {};
         const sh = shoulders[side].clone(); chest.localToWorld(sh);

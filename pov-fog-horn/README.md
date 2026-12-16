@@ -26,11 +26,16 @@ own blocky style. No logos or UI from any game. Everything is made by code in th
 ## The monster
 
 - Body: tall (about 2.8 m), thin, near-black blocks; long thin arms, long thin fingers; a hinged jaw (only ever seen as a shadow).
-- Face: a flat card in front of the head (the one deliberate exception to blocky faces). Our own design: a long,
-  stretched, lopsided face (about twice normal length), narrow chin, hollow cheeks, a long jaw hanging slightly
-  open (dark gap, no teeth) whose corners curl up into a too-wide smile, deep sockets with a pinprick of light,
-  fine cracks. Only the jawline and one cheekbone catch light; the rest dissolves into black. Drawn in a grainy,
-  high-contrast black-and-white photocopy look. Never fully revealed.
+- Face: a flat card in front of the head (the one deliberate exception to blocky faces) carrying a PRINTED face.
+  The approved face ("A", after nine design rounds with the person's reference photos; techniques only, nothing
+  copied): a human head sculpted in 3D as a distance field in a shader (`src/faceprint.js`: skull, brow, nose
+  with nostrils, lips, cheekbones, chin, ears, neck), lit by one hard light with real shadows, then printed in
+  black-and-white photocopy dots with scan lines and tape tearing. What is wrong with it: real eyes held open far
+  too wide and staring into the lens, a lower face that is too long, a mouth cut too wide and hanging open (no
+  teeth), dark trails running from the eyes, and thin stringy drips across the mouth and from the chin. The
+  trails print grey, never red (`red: 0`): the person chose the black-and-white version, which keeps the
+  no-blood rule. `node tools/render.js face` draws the face on its own; other looks tried along the way
+  (stipple, big pixels, melt, stretch, ghost) are still switches in `faceprint.js`.
 - Shadow: a shadow-casting light outside the tall kitchen window throws the figure's profile onto the wall.
 - Reflection: a second camera on the phone's dark window looks back at you (a dark hood with a black opening:
   no face, ever) and the face behind your shoulder; shown faint and grainy.
@@ -47,7 +52,8 @@ Sound effects and synthesised voices only, no music (the song is added on Instag
 | --- | --- |
 | `src/timeline.js` | All timing: shots, spoken lines, end card, phone, monster beats, jump scare, freeze, sound cues. |
 | `src/house.js` | The farmhouse kitchen (table, chairs, wall, window, front door with peephole), porch, yard light, the farm from the road. |
-| `src/monster.js` | The body, the jaw, the face card and its drawing (`paintFace`, `bigFace`). |
+| `src/monster.js` | The body, the jaw, the face card. |
+| `src/faceprint.js` | The face: a sculpted 3D head in a shader, lit, then printed in dots; onto the card or straight onto the screen. |
 | `src/hands.js` | Your hoodie arms and hands, the 1989 cordless phone (its screen mixes the LCD and the reflection), your hood (reflection only). |
 | `src/shots.js` | What happens at time t: camera, hands, phone, monster pose, face, lights, fog. |
 | `src/stage.js` | Puts a moment onto the 3D world; renders the phone reflection and the peephole fish-eye. |
