@@ -23,7 +23,7 @@ Style reference: a game trailer the person showed (style only, copy no shots). S
 - One baked smoke-trail asset (a curve with a smoke flipbook) reused in shots 5-7: same side, colour and density.
 - Frame 0 is the thumbnail: gear folded, the fictional tail insignia clearly visible.
 - Night render order: shot 3 (cloud) and shot 5 (fire) first, so a failure can fall back the same night.
-- **No people anywhere** (the person, 16 Dec: people are too hard to animate). The crew bail-out is replaced by cargo pallets dropping on parachutes.
+- **No people moving outside the aircraft** (the person, 16 Dec: people are too hard to animate): the crew bail-out is replaced by cargo pallets dropping on parachutes. **Pilots in the cockpits are allowed** (the person, same day): seated, helmet on, dark visor down so no face shows, at most a small head turn; fighter pilots visible in shots 2-4, the C-17's two pilots seen through its windows in shot 1 if it reads.
 - Cut: the gloved-hand cockpit insert (big asset cost, too close to the reference); flares (time and realism).
 - Two flashes in total, more than 1 s apart. Clouds mostly as plates on image planes. The song is picked first and the cuts follow its beat.
 
