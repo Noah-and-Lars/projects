@@ -14,7 +14,7 @@ sys.path.insert(0, HERE)
 import marks, planes, pilot                     # noqa: E402
 
 FPS = 30
-FRAMES = 690
+FRAMES = 630                    # about 21 s (plan of 16 Dec: everything above the clouds)
 C17_SPEED = 230.0               # m/s
 F22_SPEED = 260.0
 ALTITUDE = 6000.0               # metres, for the sky; the scene itself sits around z = 0
@@ -31,7 +31,8 @@ VIEWS = {
     "c17_tail":  ("C17+-24,0,5",          (-22, -40, 8), 45, None),
     "f22_side":  ("Viper1",               (0, -33, 3), 28, None),
     "f22_above": ("Viper1",               (-9, -15, 27), 28, None),
-    "f22_bay":   ("Viper1",               (5, -13, -8), 30, "bay"),
+    "f22_bay":   ("Viper1",               (5, -13, -8), 30, ("open", 1.0)),
+    "f22_closing": ("Viper1",             (5, -13, -8), 30, ("close", 0.7)),
     "cockpit":   ("Viper1_Pilot",         (1.2, -2.8, 0.6), 35, None),
 }
 
@@ -97,7 +98,7 @@ def build_world(sc):
     el, hd = math.radians(SUN_ELEVATION), math.radians(SUN_HEADING)
     d = Vector((math.cos(el) * math.cos(hd), math.cos(el) * math.sin(hd), math.sin(el)))   # toward the sun
     sun.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
-    # stand-in cloud deck far below, until the cloud plates come in
+    # stand-in cloud deck far below (the whole video stays above the clouds), until the plates come in
     bpy.ops.mesh.primitive_plane_add(size=60000, location=(0, 0, -1800))
     deck = bpy.context.active_object
     deck.name = "CloudDeckStandIn"
@@ -232,7 +233,8 @@ def stills(o, roots):
     print("device:", use_gpu(sc))
     os.makedirs(o.stills, exist_ok=True)
     for v in names:
-        planes.pose_bay(roots["Viper1"], 1.0 if VIEWS[v][3] == "bay" else 0.0)
+        phase, t = VIEWS[v][3] or ("open", 0.0)
+        planes.pose_bay(roots["Viper1"], t, phase)
         camera_for(v)
         sc.render.filepath = os.path.join(os.path.abspath(o.stills), v + ".png")
         t = time.time()

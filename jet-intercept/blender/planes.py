@@ -10,13 +10,17 @@ import marks
 
 F22_SCALE = 6.85                 # the F-22 file is about 1/6.85 of the real 18.9 m
 F22_POSE = 180                   # file frame with the gear up and the bay shut
-F22_BAY = (180, 276)             # file frames: bay doors open (190-226), rail swings out (226-276)
+F22_BAY_OPEN = (180, 276)        # file frames: bay doors open (190-226), rail swings out (226-276)
+F22_BAY_CLOSE = (301, 351)       # file frames: rail swings back in, then the doors shut
 F22_BAY_NODES = ("Cube.064_83", "Cube.058_88", "Cube.061_89", "Cube.062_90")   # 4 bay doors
 F22_RAIL = "Cube.068_76"         # right rail (its missile is the one that drops)
 F22_UNKNOWN = "Circle_47"        # part that starts beside the jet: looks like ground equipment
 F22_MISSILE = ("Object_141", "Object_142", "Object_143")
 F22_SKIN = ("Body", "Body_1", "Body.001", "Body_cabin", "Tail", "Gray_nose")
 C17_GEAR_MAT = "polygon.0"       # nose gear and the four main bogies
+# the outer right engine (the camera side): the one the missile hits. Box in file metres (nose +X,
+# right wing -Y), measured from the nacelle's faces; below the wing so the pylon stays on it.
+C17_ENGINE_BOX = ((-1.0, -16.4, 2.2), (6.6, -12.0, 4.85))
 
 
 def base(name):
@@ -27,7 +31,13 @@ def _import(path, name):
     if not os.path.isfile(path):
         raise SystemExit("Model not found: %s" % path)
     before = set(bpy.data.objects)
+    # the importer turns the file's animation seconds into frames at the scene's frame rate: import
+    # at 24 fps so the F-22's file frames below (measured at 24) stay true, then put 30 back
+    r = bpy.context.scene.render
+    fps, base = r.fps, r.fps_base
+    r.fps, r.fps_base = 24, 1.0
     bpy.ops.import_scene.gltf(filepath=path)
+    r.fps, r.fps_base = fps, base
     new = [o for o in bpy.data.objects if o not in before]
     col = bpy.data.collections.new(name)
     bpy.context.scene.collection.children.link(col)
@@ -71,7 +81,8 @@ def build_c17(models):
                                                          for s in o.material_slots)]
     for o in gear:
         o.hide_render = o.hide_viewport = True
-    size = _centre_on_root(root, objs)
+    engine = _split_box(root, objs, C17_ENGINE_BOX, "C17_Engine4")
+    size = _centre_on_root(root, objs + [engine])
     imgs = {img for o in objs if o.type == "MESH" for s in o.material_slots if s.material and s.material.use_nodes
             for n in s.material.node_tree.nodes if n.type == "TEX_IMAGE" and n.image for img in [n.image]}
     cleaned = marks.clean_c17(sorted(imgs, key=lambda i: i.name))
@@ -79,6 +90,43 @@ def build_c17(models):
           % (size.x, size.y, size.z, len(gear), ", ".join(cleaned)))
     root["kind"] = "C17"
     return root
+
+
+def _split_box(root, objs, box, name):
+    """Moves every face whose centre is inside box (file coordinates, metres) out of the model into
+    one new object (the model is loose triangles, so a box is the only way to cut a part out).
+    Its origin goes to the box's top-rear-middle: the pylon attachment, where it will hinge."""
+    import bmesh
+    lo, hi = Vector(box[0]), Vector(box[1])
+    pivot = Vector((lo.x, (lo.y + hi.y) / 2, hi.z))
+    parts = []
+    for o in [o for o in objs if o.type == "MESH" and o.visible_get()]:
+        mw = o.matrix_world
+        inside = [all(lo[i] < (mw @ p.center)[i] < hi[i] for i in range(3)) for p in o.data.polygons]
+        if not any(inside):
+            continue
+        cut = o.data.copy()
+        for me, keep_inside in ((cut, True), (o.data, False)):
+            bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table()
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if inside[f.index] != keep_inside], context="FACES")
+            bm.to_mesh(me); bm.free()
+        cut.transform(Matrix.Translation(-(mw.inverted() @ pivot)) @ Matrix())   # pivot at the origin
+        part = bpy.data.objects.new(name + "_" + o.name, cut)
+        root.users_collection[0].objects.link(part)
+        part.matrix_world = mw @ Matrix.Translation(mw.inverted() @ pivot)
+        parts.append(part)
+    if not parts:
+        raise SystemExit("Engine box found no faces")
+    with bpy.context.temp_override(active_object=parts[0], selected_editable_objects=parts, selected_objects=parts):
+        bpy.ops.object.join()
+    eng = parts[0]
+    eng.name = eng.data.name = name
+    w = eng.matrix_world.copy()
+    eng.parent = root
+    eng.matrix_parent_inverse = root.matrix_world.inverted()
+    eng.matrix_world = w
+    print("%s: %d faces cut out, hinge at %s" % (name, len(eng.data.polygons), tuple(round(v, 1) for v in pivot)))
+    return eng
 
 
 # ---------------------------------------------------------------- F-22
@@ -100,7 +148,7 @@ def build_f22(models, name, bay=False, insignia=True):
     by = {base(o.name): o for o in objs}
     anim = [o for o in objs if o.animation_data and o.animation_data.action]
     bay_objs = [by[n] for n in F22_BAY_NODES + (F22_RAIL,)]
-    samples = _sample(bay_objs, range(F22_BAY[0], F22_BAY[1] + 1)) if bay else {}
+    samples = _sample(bay_objs, range(F22_BAY_OPEN[0], F22_BAY_CLOSE[1] + 1)) if bay else {}
     pose = _sample(anim, [F22_POSE])
     for o in anim:
         o.animation_data_clear()
@@ -118,7 +166,7 @@ def build_f22(models, name, bay=False, insignia=True):
     root["kind"] = "F22"
     missile = None
     if bay:
-        root["bay_frames"] = list(F22_BAY)
+        root["bay_frames"] = list(F22_BAY_OPEN + F22_BAY_CLOSE)
         bpy.app.driver_namespace.setdefault("jet_bay", {})[name] = {o.name: samples[o] for o in bay_objs}
         missile = _split_missile(by, name)
         objs = list(root.children_recursive)          # the join removed two of the parts
@@ -129,11 +177,13 @@ def build_f22(models, name, bay=False, insignia=True):
     return root
 
 
-def key_bay(root, frame_open, frames_long=30):
-    """Keys the bay opening on the scene timeline: the file's frames F22_BAY are squeezed into
-    `frames_long` scene frames starting at `frame_open` (doors first, then the rail swings out)."""
+def key_bay(root, frame, frames_long=30, phase="open"):
+    """Keys the bay on the scene timeline with the model's own movement: phase "open" plays the
+    file's frames F22_BAY_OPEN (doors open, then the rail swings out), "close" plays
+    F22_BAY_CLOSE (rail in, then the doors shut), squeezed into `frames_long` scene frames from
+    `frame`. Call both, open first, to get the whole cycle."""
     data = bpy.app.driver_namespace["jet_bay"][root.name]
-    f0, f1 = F22_BAY
+    f0, f1 = F22_BAY_OPEN if phase == "open" else F22_BAY_CLOSE
 
     def key(o, m, f):
         o.matrix_basis = m
@@ -141,15 +191,16 @@ def key_bay(root, frame_open, frames_long=30):
         o.keyframe_insert("rotation_quaternion" if o.rotation_mode == "QUATERNION" else "rotation_euler", frame=f)
     for oname, per in data.items():
         o = bpy.data.objects[oname]
-        key(o, per[f0], frame_open - 1)
+        key(o, per[f0], frame - 1)
         for k in range(frames_long + 1):
-            key(o, per[round(f0 + (f1 - f0) * k / frames_long)], frame_open + k)
+            key(o, per[round(f0 + (f1 - f0) * k / frames_long)], frame + k)
 
 
-def pose_bay(root, t):
-    """Static bay pose, t = 0 (shut) to 1 (doors open and rail out). For test stills."""
+def pose_bay(root, t, phase="open"):
+    """Static bay pose for test stills: phase "open", t = 0 (shut) to 1 (doors open, rail out);
+    phase "close", t = 0 (open, rail out) to 1 (shut again)."""
     data = bpy.app.driver_namespace["jet_bay"][root.name]
-    f0, f1 = F22_BAY
+    f0, f1 = F22_BAY_OPEN if phase == "open" else F22_BAY_CLOSE
     for oname, per in data.items():
         bpy.data.objects[oname].matrix_basis = per[round(f0 + (f1 - f0) * t)]
     bpy.context.view_layer.update()
@@ -185,9 +236,11 @@ def _f22_insignia(root, objs, name):
     spots = []
     x = hi.x - 0.43 * L                                   # behind the cockpit, over the intake
     for side in (1, -1):
-        loc, nor, ob = _ray(Vector((x, side * 30, zmid + 0.25)), Vector((0, -side, 0)))
-        if loc:
-            spots.append(("side%+d" % side, loc, Euler((1.5708, 0, 0)), 0.42, 0.5))
+        for dz in (0.0, -0.3, -0.6, 0.3, -0.9, -1.2):       # first height that meets the fuselage side
+            loc, nor, ob = _ray(Vector((x, side * 30, zmid + dz)), Vector((0, -side, 0)))
+            if loc and abs(loc.y) < 2.2:                    # the fuselage, not a wing or tail
+                spots.append(("side%+d" % side, loc, Euler((1.5708, 0, 0)), 0.42, 0.5))
+                break
     x = hi.x - 0.74 * L                                   # outer wing
     for side in (1, -1):
         y = side * 0.33 * (hi.y - lo.y)
