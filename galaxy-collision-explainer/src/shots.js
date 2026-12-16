@@ -44,14 +44,15 @@ function far(t) {
   const ly = 0.116 * d * smooth(ramp(t, T.ch1 + 0.3, T.ch1 + 1.3));
   const k = clamp01(u * 1.15);
   return {
-    sky: { band: 0.5, starFade: 0.5 }, tol: 5,
+    // the wide shot fills up with background stars and the faint band of light, so it is not an empty dark frame
+    sky: { band: lerp(0.5, 1.3, smooth(ramp(k, 0.4, 1))), starFade: lerp(0.5, 1, smooth(ramp(k, 0.4, 1))) }, tol: 5,
     gal: {
       mode: 'calm', A: { rot: [-62, 6 * t, 0] }, B: { pos: M31_AT, rot: [-13, 0, 20] },
-      // far away, each galaxy gets a bigger soft glow so it still reads as a galaxy, not a speck
-      gain: logLerp(0.32, 0.02, k), haze: Math.round(lerp(7, 17, k)), hazeGain: logLerp(0.04, 0.00045, k), dustRatio: lerp(1.1, 0.25, k),
+      // far away, each galaxy gets a bigger, stronger soft glow so it still reads as a galaxy, not a speck
+      gain: logLerp(0.32, 0.04, k), haze: Math.round(lerp(7, 20, k)), hazeGain: logLerp(0.04, 0.0016, k), dustRatio: lerp(1.1, 0.25, k),
     },
     exposure: lerp(1.0, 1.4, k), dust: lerp(1.2, 0, smooth(ramp(k, 0.3, 0.7))),      // dust only shows close up (far away it would pile up into a black hole in the picture)
-    cam: { pos: [0, ly, d - 25 * Math.max(0, t - T.wide)], look: [0, ly, 0], fov: 40, far: 80000 },
+    cam: { pos: [0, ly, d - 110 * Math.max(0, t - T.wide)], look: [0, ly, 0], fov: 40, far: 80000 },      // a slow push in
     anchors: { sun: [8, 0, 0], mw: [0, 0, 0], m31: M31_AT },
   };
 }

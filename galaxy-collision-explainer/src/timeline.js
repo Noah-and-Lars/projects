@@ -82,10 +82,10 @@ export const HITS = [
 // ---- Labels on things. anchor = a named point (see shots.js); at = where the plate sits.
 // Keep x + width under 950 and the plates above y = 1380 (the tracker) ----
 export const LABELS = [
-  { t0: 2.75, t1: 3.9, text: 'YOU ARE HERE', anchor: 'sun', at: [560, 1240], tab: 'yellow', bracket: 18 },
-  { t0: 4.0, t1: T.ch2 - 0.1, text: 'MILKY WAY', anchor: 'mw', at: [620, 1300], tab: 'cyan', bracket: 40 },
+  { t0: 2.75, t1: 3.9, text: 'YOU ARE HERE', anchor: 'sun', at: [500, 1240], tab: 'yellow', bracket: 18 },
+  { t0: 4.0, t1: T.ch2 - 0.1, text: 'MILKY WAY', anchor: 'mw', at: [600, 1300], tab: 'cyan', bracket: 40 },
   { t0: 4.4, t1: T.ch2 - 0.1, text: 'ANDROMEDA', anchor: 'm31', at: [600, 500], tab: 'yellow', bracket: 52 },
-  { t0: T.ch2 + 0.15, t1: T.pass, text: 'MILKY WAY', anchor: 'mw', at: [620, 480], tab: 'cyan' },
+  { t0: T.ch2 + 0.15, t1: T.pass, text: 'MILKY WAY', anchor: 'mw', at: [600, 480], tab: 'cyan' },
   { t0: T.ch2 + 0.3, t1: T.pass, text: 'ANDROMEDA', anchor: 'm31', at: [600, 1270], tab: 'yellow' },
   { t0: T.merged, t1: T.stars, text: 'ONE GIANT GALAXY', anchor: 'mid', at: [250, 1180], tab: 'yellow', bracket: 120 },
   { t0: T.ch3 + 0.25, t1: T.sky2, text: 'ANDROMEDA TODAY', anchor: 'skyM31', at: [380, 560], tab: 'yellow', bracket: 26 },
@@ -96,7 +96,7 @@ export const FACTS = [
   { t0: T.tails, t1: T.merged - 0.05, lines: ['STARS GET FLUNG OUT', 'IN LONG TAILS'] },
   { t0: T.stars + 0.3, t1: T.ch3 - 0.05, lines: ['STARS ARE SO FAR APART', 'THEY ALMOST NEVER HIT'] },
   { t0: T.sky3 + 0.1, t1: T.sky4 - 0.05, lines: ['NEW STARS LIGHT UP', 'THE WHOLE SKY'] },
-  { t0: T.never + 0.35, t1: T.prompt - 0.05, lines: ['NEW 2025 STUDY: ONLY A', '50/50 CHANCE IT HITS IN', 'THE NEXT 10 BILLION YEARS'] },
+  { t0: T.never + 0.35, t1: T.prompt - 0.05, lines: ['CHANCE IT HITS WITHIN', '10 BILLION YEARS:', '2025 STUDY: 50/50', '2026 STUDIES: ABOUT 90%'] },
 ];
 
 // ---- Stamped words ----

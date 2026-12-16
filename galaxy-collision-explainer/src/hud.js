@@ -24,7 +24,7 @@ function title(ctx, t) {
     const hgt = ln.kind === 'plate' ? 8 * base + 84 : ln.kind === 'hook' ? 130 : base * 8 + 26;
     const age = t - ln.t;
     if (age >= 0) {
-      const s = base + (age < 0.034 ? 3 : age < 0.067 ? 1 : 0);
+      const s = Math.min(base + (age < 0.034 ? 3 : age < 0.067 ? 1 : 0), Math.floor(1000 / (ln.text.length * 8)));
       const w = textW(ln.text, s), x = Math.round(CX - w / 2), dy = Math.round((base - s) * 4);
       const first = age < 0.034;
       if (ln.kind === 'plate') {
@@ -116,7 +116,7 @@ function labels(ctx, t, state) {
     const a = state.anchors[l.anchor];
     if (!a || !a[2]) continue;
     const age = t - l.t0, col = C[l.tab];
-    const s = 3, w = textW(l.text, s) + 44, h = 48;
+    const s = 4, w = textW(l.text, s) + 44, h = 56;
     const [x, y] = l.at;
     const ax = Math.round(a[0]), ay = Math.round(a[1]);
     const ex = ax < x + w / 2 ? x : x + w, ey = y + h / 2;
@@ -141,7 +141,7 @@ function labels(ctx, t, state) {
     if (age > 0.1) {
       const open = clamp01((age - 0.1) / 0.1), cw = Math.max(16, Math.round(w * open)), px = ex === x ? x : x + w - cw;
       plate(ctx, px, y, cw, h, age < 0.24 ? col : C.ink, { border: 4, shadow: 5, stroke: col });
-      if (open >= 1) text(ctx, l.text, x + 22, y + 12, s, age < 0.24 ? C.dark : C.white);
+      if (open >= 1) text(ctx, l.text, x + 22, y + 12, s, age < 0.24 ? C.dark : C.white, C.dark);
     }
   }
 }
@@ -150,15 +150,15 @@ function labels(ctx, t, state) {
 function facts(ctx, t) {
   for (const f of FACTS) {
     if (t < f.t0 || t >= f.t1) continue;
-    const s = 3, pad = 22;
+    const pad = 22, s = Math.max(...f.lines.map((ln) => textW(ln, 4))) + pad * 2 + 62 <= 900 ? 4 : 3, lh = 8 * s + 12;
     const tw = Math.max(...f.lines.map((ln) => textW(ln, s)));
-    const w = tw + pad * 2 + 62, h = f.lines.length * 34 + pad * 2 - 10;
+    const w = tw + pad * 2 + 62, h = f.lines.length * lh + pad * 2 - 10;
     const x = Math.round(CX - w / 2), pop = outBack((t - f.t0) / 0.18), out = clamp01((t - (f.t1 - 0.1)) / 0.1);
     const y = Math.round(1540 - h + (1 - pop) * 80 + out * 700);      // just above the caption area (no tracker in this video)
     plate(ctx, x, y, w, h, t - f.t0 < 0.07 ? C.white : C.ink, { shadow: 8, border: 5, stroke: C.yellow });
     plate(ctx, x + pad - 4, y + h / 2 - 22, 44, 44, C.yellow, { border: 4, shadow: 0 });
-    text(ctx, '!', x + pad + 8, y + h / 2 - 12, 3, C.dark);
-    f.lines.forEach((ln, i) => text(ctx, ln, x + pad + 58, y + pad + i * 34, s, C.white, C.dark));
+    text(ctx, '!', x + pad + 10, y + h / 2 - 12, 3, C.dark);
+    f.lines.forEach((ln, i) => text(ctx, ln, x + pad + 58, y + pad + i * lh, s, C.white, C.dark));
   }
 }
 
@@ -191,11 +191,11 @@ const commas = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, 
 // ---- 1: Andromeda's speed towards us ----
 function speed(ctx, t) {
   if (t < SPEED.t0 || t >= SPEED.t1) return;
-  const x = panel(ctx, t, SPEED.t0, 600, 150);
-  text(ctx, 'COMING AT US AT', x + 22, 320, 3, C.grey);
+  const x = panel(ctx, t, SPEED.t0, 640, 160);
+  text(ctx, 'COMING AT US AT', x + 22, 320, 4, C.white, C.dark);
   const u = clamp01((t - SPEED.go) / (SPEED.full - SPEED.go)), v = 400000 * (1 - (1 - u) ** 3);
   const str = commas(Math.round(v / 1000) * 1000) + ' KM/H';
-  text(ctx, str, x + 22, 372, 6, u >= 1 ? C.yellow : C.white, C.dark);
+  text(ctx, str, x + 22, 380, 6, u >= 1 ? C.yellow : C.white, C.dark);
 }
 
 // ---- 1: the dotted ruler between the two galaxies ----
@@ -206,41 +206,74 @@ function ruler(ctx, t, state) {
   const age = t - RULER.t0, u = clamp01(age / 0.5);
   const x = 250, y0 = Math.round(b[1] + 70), y1 = Math.round(a[1] - 60), yu = Math.round(y0 + (y1 - y0) * u);
   // end caps and a dashed line, off to the left of the galaxies
-  for (const [col, wd] of [[C.dark, 14], [C.white, 6]]) {
+  for (const [col, wd, g] of [[C.dark, 22, 4], [C.yellow, 12, 0]]) {
     ctx.fillStyle = col;
-    for (let y = y0; y < yu; y += 36) ctx.fillRect(x - wd / 2, y, wd, Math.min(20, yu - y));
-    ctx.fillRect(x - 30 - (wd - 6) / 2, y0 - wd / 2, 60 + wd - 6, wd);
-    if (u >= 1) ctx.fillRect(x - 30 - (wd - 6) / 2, y1 - wd / 2, 60 + wd - 6, wd);
+    for (let y = y0; y < yu; y += 40) ctx.fillRect(x - wd / 2, y - g, wd, Math.min(24, yu - y) + 2 * g);
+    ctx.fillRect(x - 44 - g, y0 - wd / 2, 88 + 2 * g, wd);
+    if (u >= 1) ctx.fillRect(x - 44 - g, y1 - wd / 2, 88 + 2 * g, wd);
   }
   if (age > 0.45) {
-    const lines = ['2.5 MILLION', 'LIGHT-YEARS'], s = 3, ym = Math.round((y0 + y1) / 2) - 50;
-    const w = Math.max(...lines.map((l) => textW(l, s))) + 40;
-    plate(ctx, x - w / 2, ym, w, 100, age < 0.55 ? C.white : C.ink, { border: 4, shadow: 6, stroke: C.yellow });
-    lines.forEach((l, i) => text(ctx, l, x - textW(l, s) / 2, ym + 20 + i * 36, s, age < 0.55 ? C.dark : C.yellow));
+    const lines = ['2.5 MILLION', 'LIGHT-YEARS'], s = 4, ym = Math.round((y0 + y1) / 2) - 58;
+    const w = Math.max(...lines.map((l) => textW(l, s))) + 44;
+    plate(ctx, x - w / 2, ym, w, 116, age < 0.55 ? C.white : C.ink, { border: 5, shadow: 8, stroke: C.yellow });
+    lines.forEach((l, i) => text(ctx, l, x - textW(l, s) / 2, ym + 20 + i * 44, s, age < 0.55 ? C.dark : C.yellow, age < 0.55 ? null : C.dark));
+  }
+}
+
+// ---- 1: the wide shot: a soft glow round both galaxies, far-off galaxies and arrows showing Andromeda coming ----
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+function dotGlow(ctx, cx, cy, rx, ry, rot, col, amt) {
+  const c = Math.cos(rot), sn = Math.sin(rot), R = Math.max(rx, ry);
+  ctx.fillStyle = col;
+  for (let y = Math.floor((cy - R) / 4) * 4; y < cy + R; y += 4) {
+    for (let x = Math.floor((cx - R) / 4) * 4; x < cx + R; x += 4) {
+      const dx = x + 2 - cx, dy = y + 2 - cy, u = (dx * c + dy * sn) / rx, v = (-dx * sn + dy * c) / ry, d = Math.hypot(u, v);
+      if (d < 1 && amt * (1 - d) ** 2 > BAYER[((y / 4) & 3) * 4 + ((x / 4) & 3)]) ctx.fillRect(x, y, 4, 4);
+    }
+  }
+}
+const FAR_GALAXIES = [[640, 770, 26, 0.5, '#c9b48a'], [905, 1120, 18, -0.9, '#9fb3d9'], [130, 1380, 22, 0.2, '#b9a6c9'], [390, 1520, 16, 1.1, '#c9b48a'], [850, 1660, 24, -0.3, '#9fb3d9'], [760, 960, 12, 0.9, '#b0b8c8']];
+function wide(ctx, t, state) {
+  if (t < T.wide - 0.6 || t >= RULER.t1) return;
+  const a = state.anchors.mw, b = state.anchors.m31;
+  if (!a || !b) return;
+  const f = clamp01((t - (T.wide - 0.6)) / 0.5);
+  for (const [x, y, r, rot, col] of FAR_GALAXIES) { dotGlow(ctx, x, y, r * 2, r * 0.8, rot, col, 0.85 * f); ctx.fillStyle = '#fff5dc'; if (f > 0.5) ctx.fillRect(x - 4, y - 4, 8, 8); }
+  dotGlow(ctx, b[0], b[1], 190, 150, -0.35, '#f2dca0', 0.75 * f);
+  dotGlow(ctx, a[0], a[1], 175, 175, 0, '#9cc0ff', 0.75 * f);
+  // chevrons sliding from Andromeda towards the Milky Way
+  const x = Math.round((a[0] + b[0]) / 2 / 4) * 4, y0 = b[1] + 110, y1 = a[1] - 110;
+  for (let y = y0 + ((t * 90) % 70); y < y1; y += 70) {
+    const k = Math.min(1, (y - y0) / 60, (y1 - y) / 60) * f, yy = Math.round(y / 4) * 4;
+    if (k <= 0.15) continue;
+    for (const [col, g] of [[C.dark, 4], [k > 0.6 ? C.yellow : C.orange, 0]]) {
+      ctx.fillStyle = col;
+      for (let i = -5; i <= 5; i++) ctx.fillRect(x + i * 4 - 2 - g, yy - Math.abs(i) * 4 - g, 8 + 2 * g, 8 + 2 * g);
+    }
   }
 }
 
 // ---- 2: FAST FORWARD, with the years hidden ----
 function ffwd(ctx, t) {
   if (t < FFWD.t0 || t >= FFWD.t1) return;
-  const x = panel(ctx, t, FFWD.t0, 470, 112);
+  const x = panel(ctx, t, FFWD.t0, 600, 128);
   // two play arrows that blink
   ctx.fillStyle = Math.floor(t * 4) % 2 ? C.cyan : C.white;
   for (const k of [0, 1]) { ctx.beginPath(); ctx.moveTo(x + 22 + k * 26, 318); ctx.lineTo(x + 46 + k * 26, 336); ctx.lineTo(x + 22 + k * 26, 354); ctx.fill(); }
-  text(ctx, 'FAST FORWARD', x + 96, 324, 3, C.white);
-  text(ctx, '??? YEARS', x + 22, 368, 3, Math.floor(t * 6) % 2 ? C.yellow : C.orange);
-  text(ctx, 'SIMULATION', x + 300, 374, 2, C.dim);
+  text(ctx, 'FAST FORWARD', x + 96, 322, 4, C.white, C.dark);
+  text(ctx, '??? YEARS', x + 22, 374, 4, Math.floor(t * 6) % 2 ? C.yellow : C.orange, C.dark);
+  text(ctx, 'SIMULATION', x + 340, 380, 3, C.grey);
 }
 
 // ---- 2: the gap between two stars (drawn much closer than they really are) ----
 function gap(ctx, t) {
   if (t < GAP.t0 || t >= GAP.t1) return;
-  const x = panel(ctx, t, GAP.t0, 640, 190);
-  text(ctx, 'TYPICAL GAP BETWEEN STARS', x + 22, 320, 2, C.grey);
+  const x = panel(ctx, t, GAP.t0, 820, 236);
+  text(ctx, 'GAP BETWEEN TWO STARS', x + 22, 320, 4, C.white, C.dark);
   const u = clamp01((t - GAP.t0 - 0.15) / 0.9), v = 40e12 * (1 - (1 - u) ** 3);
-  text(ctx, commas(v) + ' KM', x + 22, 356, 4, u >= 1 ? C.green : C.white);
-  text(ctx, '(ABOUT 4 LIGHT-YEARS)', x + 22, 410, 2, C.cyan);
-  text(ctx, 'NOT TO SCALE', x + 22, 446, 2, C.dim);
+  text(ctx, commas(v), x + 22, 370, 5, u >= 1 ? C.green : C.white, C.dark);
+  text(ctx, 'KM (ABOUT 4 LIGHT-YEARS)', x + 22, 432, 4, C.cyan, C.dark);
+  text(ctx, 'NOT TO SCALE', x + 22, 482, 3, C.grey);
 }
 
 // ---- 3: which night sky this is ----
@@ -267,7 +300,7 @@ function years(ctx, t) {
   const s = 7, w = textW('4,500,000,000', s) + 60;
   plate(ctx, CX - w / 2, y, w, 8 * s + 50, C.ink, { border: 5, shadow: 10, stroke: u >= 1 ? C.yellow : C.white });
   text(ctx, str, CX - textW(str, s) / 2, y + 25, s, u >= 1 ? C.yellow : C.white, C.dark);
-  text(ctx, 'YEARS', CX - textW('YEARS', 4) / 2, y + 8 * s + 70, 4, C.white, C.dark);
+  text(ctx, 'YEARS', CX - textW('YEARS', 5) / 2, y + 8 * s + 66, 5, C.white, C.dark);
   // the answer
   if (t >= T.answer) {
     const a = t - T.answer, lines = ['IN ABOUT', '4.5 BILLION YEARS'], hs = 5;
@@ -279,8 +312,9 @@ function years(ctx, t) {
   }
   // the twist: a red stamp
   if (t >= T.never) {
-    const a = t - T.never, st = '...OR MAYBE NEVER', ss = 7 + (a < 0.034 ? 3 : a < 0.067 ? 1 : 0);
-    const sw = textW(st, ss) + 70, sy = y + 8 * s + 330;
+    // 6 is the biggest size whose rotated plate stays inside 0..950 (no punch-in size, the white frame is the hit)
+    const a = t - T.never, st = '...OR MAYBE NEVER', ss = 6;
+    const sw = textW(st, ss) + 60, sy = y + 8 * s + 360 + Math.round((1 - outBack(a / 0.15)) * 40);
     ctx.save(); ctx.translate(CX, sy + 50); ctx.rotate(-0.08); ctx.translate(-CX, -(sy + 50));
     plate(ctx, CX - sw / 2, sy, sw, 8 * ss + 50, a < 0.06 ? C.white : C.red, { border: 8, shadow: 12, stroke: C.white });
     text(ctx, st, CX - textW(st, ss) / 2, sy + 25, ss, a < 0.06 ? C.dark : C.white, C.redDark);
@@ -291,6 +325,7 @@ function years(ctx, t) {
 export function drawHud(ctx, t, state, opts = {}) {
   ctx.imageSmoothingEnabled = false;
   impact(ctx, t);
+  wide(ctx, t, state);
   ruler(ctx, t, state);
   labels(ctx, t, state);
   // (the chapter tracker along the bottom is left out of this video, as an experiment: chain(ctx, t))
