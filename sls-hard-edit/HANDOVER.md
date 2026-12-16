@@ -16,8 +16,12 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   flat glow, the deck-level view with the long plumes is final** (`WAIT_VIEW = "deck"` in
   `edit.py`); no more rounds on it either way.
 - Meanwhile processor-only work: the full-detail bake `poof250`, then part 2 prep.
-- **Tonight (High Command, 16 Dec, ~17:50): the card is ours once the car finishes, about midnight to
-  1 am.** Plan, all automatic: (1) a loop polls the card every 5 min and, when it passes, renders the
+- **PAUSED (High Command, 16 Dec, ~19:15): the person is gaming tonight.** The card-poll loop was
+  stopped before it rendered anything (the car's Blender held the card the whole time). No rendering
+  at all until High Command sends "rocket: resume"; light processor-only work is fine, no big bakes.
+  On resume: restart the plan below (stills first, then part 1).
+- **Tonight (High Command, 16 Dec, ~17:50; now on hold, see above): the card is ours once the car
+  finishes, about midnight to 1 am.** Plan, all automatic: (1) a loop polls the card every 5 min and, when it passes, renders the
   wait's stills from `poof250` (hole view `wait-fix4`, smoke-hidden check `wait-diag4`, deck view
   `wait-deck`); the render chat judges them by High Command's rule and sets `WAIT_VIEW`. (2) Then a
   second loop (starts no earlier than 23:30, so a short evening gap cannot start a 4-hour render)
