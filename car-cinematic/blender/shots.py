@@ -92,13 +92,15 @@ IGNITION_LIGHTS = [            # (place, looks at, size, watts, colour, share of
     ((-0.35, -0.15, 0.98), (0.35, -0.45, 0.70), 0.35, 3.0, (0.62, 0.78, 1.0), 1.0)]     # faint night light from the side: shapes in the dark
 
 # Shots 4a and 4b (beats 19 to 21.5 and 21.5 to 24): the car drives away from the hall over the wet
-# yard, at a steady speed, in rain and fog. Both cameras ride along with the car, so their
-# places are in the car's own coordinates (X = towards its left, Y = towards its tail, Z = up).
-# 4a: a wide lens low beside the front left wheel, looking back along the car.
-# 4b: a longer lens ahead of the car on its right, looking back into the headlights.
+# yard in rain and fog.
+# 4a: a wide lens low beside the front left wheel, looking back along the car. The camera rides
+#     along, so its places are in the car's own coordinates (X = towards its left, Y = tail, Z = up).
+# 4b: a camera stands low at the edge of the road and looks towards the car: it comes out of the fog,
+#     grows, shoots past close by and is gone to the right just before the cut.
 ROAD_SPEED = 15.0              # metres per second (at this speed the spokes blur and turn the right way on film)
 ROAD_START = 30.0              # how far east (X) the car is when a road shot starts
 ROAD_EXPOSURE = 0.5
+ROAD_SHEEN = 900.0             # watts of the faint light the wet road mirrors in shots 4b and 5
 SHOT4A = (19.0, 21.5)
 SHOT4A_LENS = 24.0
 SHOT4A_FSTOP = 4.0
@@ -109,25 +111,41 @@ SHOT4A_TO = {"camera": (2.10, -3.10, 0.26), "aim": (0.55, -0.60, 0.55), "focus":
 # kept faint, or it turns into a solid white cone)
 SHOT4A_BEAMS = (8.0, 0.0, 1.0, 0.03)
 SHOT4B = (21.5, 24.0)
-SHOT4B_LENS = 50.0
-SHOT4B_FSTOP = 2.8
-SHOT4B_BEAMS = (5.0, 3.0, 0.5, 0.22)
+SHOT4B_LENS = 28.0
+SHOT4B_FSTOP = 5.6
+SHOT4B_CAMERA = (108.0, 5.05, 0.40)   # 2.5 m beside the middle of the car's way
+SHOT4B_SPEED = 17.5            # metres per second: at this speed the spokes step clearly forwards from picture to picture
+SHOT4B_PASS = (52, 0.7)        # so many pictures after the cut the car's middle is this far past the camera: its tail leaves the picture
+SHOT4B_PAN = (8.0, 24.0, 34, 53)      # degrees the camera looks towards the road's middle at first and at the end; pictures between which it turns
+SHOT4B_TILT = 3.0              # degrees the camera looks up
+SHOT4B_FOG = 0.020
+SHOT4B_BEAMS = (4.0, 0.0, 0.6, 0.30)
 SHOT4B_LAMPS = 0.45            # share of the (mostly warm) yard and distant lamps left: more turns the silver brown
-SHOT4B_SKY = {"at": (-0.6, -4.6, 3.4), "aim": (0.0, -1.2, 0.6), "size": (3.6, 1.6), "power": 130.0, "color": (0.80, 0.89, 1.0)}   # a soft cool light that lights only the car: keeps it silver
-SHOT4B_FROM = {"camera": (-2.20, -8.00, 0.85), "aim": (0.00, -1.20, 0.62), "focus": (0.00, -2.10, 0.60)}
-SHOT4B_TO = {"camera": (-1.90, -7.00, 0.80), "aim": (0.00, -1.20, 0.62), "focus": (0.00, -2.10, 0.60)}
+SHOT4B_SKY = {"at": (-1.6, -4.2, 3.0), "aim": (-0.3, -1.0, 0.6), "size": (3.6, 1.6), "power": 130.0, "color": (0.80, 0.89, 1.0)}   # a soft cool light that lights only the car: keeps it silver
 
-# Shot 5 (beats 24 to 29): a long lens low over the road stands still and turns after the car
-# as it drives away; the fog is thicker here, so the rear lights fade into it.
+SHOT4B_ROADSIDE = {"at": (104.2, 3.2, 3.0), "aim": (105.6, 7.0, 0.5), "size": (3.0, 0.5), "power": 420.0, "color": (0.80, 0.90, 1.0)}   # a lamp beside the road, out of the picture: its light sweeps along the car's side as it shoots past
+
+# Shot 5 (beats 24 to 29): right behind the left rear tyre, low over the wet road, riding along in its
+# spray. Then the car speeds up and pulls away; the camera slows down, stops and lets it go into the
+# fog, which is thicker here. (First version: a steady car and a camera that stood still, tilting
+# after the car. The road did not move, the car hardly shrank towards the end and the light ahead
+# rose and grew: it felt as if the car came backwards. So: the horizon and the light keep their place.)
 SHOT5 = (24.0, 29.0)
-SHOT5_LENS = 85.0
-SHOT5_FSTOP = 2.8
-SHOT5_CAMERA = (68.0, 7.10, 0.28)
-SHOT5_CAR = 76.0               # how far east (X) the car's middle is when the shot starts
-SHOT5_LOOKS_AT = (0.0, 2.20, 0.70)   # the middle of the tail, in the car's own coordinates
+SHOT5_LENS = 30.0
+SHOT5_FSTOP = 4.0
+SHOT5_CAR = 37.5               # how far east (X) the car's middle is when the shot starts
+SHOT5_SPEED = ((0.9, 16.5), (3.7, 25.0))    # the car: (seconds, metres per second), steady before and after, soft in between
+SHOT5_FOLLOW = ((0.75, 16.5), (2.9, 0.0))   # the camera: rides along at first, stands still at the end
+SHOT5_CAMERA = (1.42, 2.75, 0.27)           # where it starts, in the car's own coordinates
+SHOT5_AIM = ((0.90, 1.60, 0.48), (0.0, 2.20, 0.70))     # what it looks at, first and last (the car's coordinates)
+SHOT5_SHARP = ((0.90, 1.78, 0.35), (0.0, 2.20, 0.70))   # what is sharp, first and last
+SHOT5_TURN = (0.7, 2.3)        # seconds between which it turns from the tyre to the whole car
+SHOT5_TILT = 4.0               # degrees the camera looks up at the end: the horizon stays where it is
+SHOT5_WHEEL_LIGHT = (0.8, 2.4) # seconds between which the light beside the tyre fades out
+SHOT5_RAIN = (0.9, 1.7)        # seconds between which the rain streaming past the riding camera fades out
 SHOT5_BEAMS = (4.0, 0.0, 0.5, 0.10)   # low, or the lit road shows as a white bar under the car
-SHOT5_LAMPS = 0.15             # share of the yard and distant lamps left, so the night stays black and not brown
-SHOT5_GLOW = {"at": (175.0, 9.5, 8.0), "power": 13000.0, "size": 0.5, "color": (0.55, 0.72, 1.0)}   # one distant light far down the road, only a glow in the fog: the car is a dark shape in front of it
+SHOT5_LAMPS = 0.22             # share of the yard and distant lamps left, so the night stays black and not brown
+SHOT5_GLOW = {"ahead": (107.0, 2.5, 11.2), "power": 13000.0, "fade": 0.6, "size": 0.5, "color": (0.55, 0.72, 1.0)}   # one distant light far down the road, only a glow in the fog: the car is a dark shape in front of it. "ahead" = metres in front of the camera, to the left of the car as it is seen at the end, and up. It moves with the camera, so it never comes closer; "fade" = share of its power left at the end
 SHOT5_RED = 5.0                # watts of red light each rear lamp throws on the road and the spray
 SHOT5_FOG = 0.028              # fog per metre during this shot (the yard's own: outside.FOG_DENSITY)
 
@@ -151,6 +169,8 @@ LOOP = (31.0, 32.0)
 WHEEL_LIGHTS = {"S2": {"wheel": "FR", "at": (-2.2, -2.8, 0.45), "power": 22.0, "size": 0.5, "color": (0.80, 0.90, 1.0), "only": True},
                 "S3": {"wheel": "RL", "at": (2.85, -0.70, 0.35), "power": 40.0, "size": 0.5, "color": (0.85, 0.92, 1.0), "only": False},
                 "S4a": {"wheel": "FL", "at": (3.2, -2.2, 0.75), "power": 60.0, "size": 0.7, "color": (0.80, 0.90, 1.0), "only": False},
+                "S5": {"wheel": "RL", "at": (2.6, 2.6, 1.3), "power": 30.0, "size": 1.4, "color": (0.80, 0.90, 1.0), "only": False},
+                "S5_Rim": {"wheel": "RL", "at": (2.2, 2.5, 0.75), "power": 75.0, "size": 0.6, "color": (0.88, 0.94, 1.0), "only": True},
                 "S4a_Rim": {"wheel": "FL", "at": (2.6, -2.6, 0.75), "power": 110.0, "size": 0.5, "color": (0.88, 0.94, 1.0), "only": True}}
 
 MOTION_BLUR = 0.5              # share of each frame the shutter is open (0 = no motion blur)
@@ -210,8 +230,38 @@ def timeline():
                 fc.update()
 
 
+def true_axis(points):
+    """The line a wheel really turns round, so that its tyre neither swings sideways nor hops.
+    points: the wheel's corners in the car's coordinates (metres). Returns its centre and how far
+    the axis leans (degrees round Y: camber, round Z: toe)."""
+    import numpy as np
+    centre, axis = (points.min(0) + points.max(0)) / 2.0, np.array([1.0, 0.0, 0.0])
+    parts = 36
+    for _ in range(8):                                       # each round gets closer
+        e1 = np.cross([0.0, 0.0, 1.0], axis); e1 /= np.linalg.norm(e1)
+        e2 = np.cross(axis, e1)
+        d = points - centre
+        x, y, z = d @ axis, d @ e1, d @ e2
+        r = np.hypot(y, z)
+        part = ((np.arctan2(z, y) + np.pi) / (2 * np.pi) * parts).astype(int) % parts
+        a = (np.arange(parts) + 0.5) / parts * 2 * np.pi - np.pi
+        wave = np.c_[np.cos(a), np.sin(a), np.ones(parts)]
+        wall = (r > r.max() * 0.86) & (r < r.max() * 0.90)   # the tyre's two side walls: the middle between them
+        middle = np.array([(x[wall & (part == k)].max() + x[wall & (part == k)].min()) / 2.0 for k in range(parts)])
+        lean = np.linalg.lstsq(wave, middle, rcond=None)[0] / (0.88 * r.max())
+        tread = np.array([r[part == k].max() for k in range(parts)])          # its outline: the same distance all round
+        off = np.linalg.lstsq(wave, tread, rcond=None)[0]
+        centre = centre + e1 * off[0] + e2 * off[1]
+        axis = axis - e1 * lean[0] - e2 * lean[1]
+        axis /= np.linalg.norm(axis)
+    return Vector(centre), math.degrees(math.atan2(-axis[2], axis[0])), math.degrees(math.atan2(axis[1], math.hypot(axis[0], axis[2])))
+
+
 def axles(state):
-    """Gives every wheel an axle to turn on (made once). Returns {"FL": axle, ...}."""
+    """Gives every wheel an axle to turn on (made once). Returns {"FL": axle, ...}. The model's wheels
+    lean in a little (camber, 1 to 2 degrees) and so do the axles: turned round a level axle, the
+    tyres' sides would swing in and out by up to 2 cm, and the tyres would wiggle."""
+    import numpy as np
     car = state["car"]
     if "axles" in car:
         return car["axles"]
@@ -220,13 +270,18 @@ def axles(state):
     out = {}
     for tag in ("FL", "FR", "RL", "RR"):
         wheel = car["wheels"]["Wheel_" + tag]
-        centre = sum((wheel.matrix_world @ Vector(c) for c in wheel.bound_box), Vector()) / 8.0
+        co = np.empty(len(wheel.data.vertices) * 3); wheel.data.vertices.foreach_get("co", co)
+        M = np.array(root.matrix_world.inverted() @ wheel.matrix_world)
+        centre, camber, toe = true_axis(co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3])
         axle = bpy.data.objects.new("Axle_" + tag, None)
         axle.empty_display_size = 0.15
         bpy.context.scene.collection.objects.link(axle)
         axle.parent = root
-        axle.location = root.matrix_world.inverted() @ centre
+        axle.location = centre
+        axle["lean"] = (math.radians(camber), math.radians(toe))
+        axle.rotation_euler = (0.0,) + tuple(axle["lean"])     # order XYZ: turns round its own X first, then leans
         out[tag] = axle
+        print("    axle %s leans %.2f degrees (camber), %.2f (toe)" % (tag, camber, toe), flush=True)
     bpy.context.view_layer.update()
     for tag, axle in out.items():
         wheel = car["wheels"]["Wheel_" + tag]
@@ -253,7 +308,7 @@ def drive(state, keys):
         root.keyframe_insert("location", frame=f)
         root.keyframe_insert("rotation_euler", frame=f)
         for tag, axle in turning.items():
-            axle.rotation_euler = (rolled / WHEEL_RADIUS[tag[0]], 0.0, 0.0)
+            axle.rotation_euler = (rolled / WHEEL_RADIUS[tag[0]],) + tuple(axle["lean"])
             axle.keyframe_insert("rotation_euler", frame=f)
     for ob in [root] + list(turning.values()):
         for fc in fcurves(ob):
@@ -454,7 +509,7 @@ def sky_light(state, tag, f0, f1, spec):
     lit = bpy.data.collections.new(tag + "_CarOnly")
     for o in list(car["body"].values()) + list(car["wheels"].values()):
         lit.objects.link(o)
-    for name in ("beads", "nose_drops"):                     # the drops on it need their highlights too
+    for name in ("beads", "nose_drops", "running"):          # the drops on it need their highlights too
         if state.get("outside", {}).get(name):
             lit.objects.link(state["outside"][name])
     ob.light_linking.receiver_collection = lit
@@ -465,6 +520,26 @@ def sky_light(state, tag, f0, f1, spec):
             k.interpolation = "CONSTANT"
         fc.update()
     return ob
+
+
+def sheen(state, tag, f0, eyes, towards, power):
+    """A wide, weak light high up ahead of the camera that only the road sees: the puddles mirror it,
+    so the wet road does not sink into black. eyes: where the camera is on every frame from f0 on;
+    towards: 1 = it looks east, -1 = west."""
+    light = bpy.data.lights.new(tag + "_Sheen", "AREA")
+    light.shape, light.size, light.size_y, light.color = "RECTANGLE", 46.0, 9.0, (0.62, 0.76, 1.0)
+    ob = bpy.data.objects.new(tag + "_Sheen", light)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.rotation_euler = Vector((-towards, 0.0, -0.22)).to_track_quat("-Z", "Y").to_euler()
+    ob.visible_camera = ob.visible_volume_scatter = False
+    lit = bpy.data.collections.new(tag + "_RoadOnly")
+    lit.objects.link(state["outside"]["ground"])
+    lit.objects.link(state["outside"]["lines"])
+    ob.light_linking.receiver_collection = lit
+    steps(ob, f0, [(eye[0] + towards * 60.0, eye[1], 13.0) for eye in eyes])
+    for f, v in ((0, 0.0), (f0, power), (f0 + len(eyes) - 1, 0.0)):
+        key(light, "energy", f, v)
+    jumps(light, 0)
 
 
 def fog(state, keys):
@@ -485,18 +560,57 @@ def fog(state, keys):
     socket.default_value = box["density"]
 
 
-def road(state, f0, f1, start_x):
-    """The car drives east along the road line at ROAD_SPEED from frame f0 until just before
-    frame f1 (so the next shot can put it somewhere else on its own first frame)."""
+def soft(t, a, b):
+    """0 before a, 1 after b, a soft curve in between."""
+    s = min(max((t - a) / (b - a), 0.0), 1.0)
+    return s * s * (3.0 - 2.0 * s)
+
+
+def speeding(f0, f1, plan):
+    """plan: ((seconds, speed), (seconds, speed)), steady outside, soft in between. Returns the
+    metres covered at each frame f0 .. f1 and the speed at each of them."""
+    (t0, v0), (t1, v1) = plan
+    fine = 20
+    way, speeds, total = [0.0], [], 0.0
+    for i in range((f1 - f0) * fine):
+        total += (v0 + (v1 - v0) * soft((i + 0.5) / fine / FPS, t0, t1)) / fine / FPS
+        if (i + 1) % fine == 0:
+            way.append(total)
+    return way, [v0 + (v1 - v0) * soft(i / FPS, t0, t1) for i in range(f1 - f0 + 1)]
+
+
+def road(state, f0, f1, start_x, plan):
+    """The car drives east along the road line from frame f0 until just before frame f1 (so the next
+    shot can put it somewhere else on its own first frame). Its wheels turn to match, the water on
+    it runs backwards (the faster it drives, the faster), the tyres' tracks in the wet road follow
+    it. Returns the metres covered at each frame."""
     import outside
     car = state["car"]
     rolled = car.get("rolled", 1.0)
-    last = f1 - 0.01
-    far = ROAD_SPEED * (last - f0) / FPS
-    drive(state, [(f0, (start_x, outside.ROAD_Y), 90.0, rolled, "STEADY"),
-                  (last, (start_x + far, outside.ROAD_Y), 90.0, rolled + far, "HOLD")])
-    car["rolled"] = rolled + far
-    return start_x + far
+    way, speeds = speeding(f0, f1, plan)
+    last = way[-2] + (way[-1] - way[-2]) * 0.99              # just before the cut
+    stops = [(f0 + i, d, "STEADY") for i, d in enumerate(way[:-1])] + [(f1 - 0.01, last, "HOLD")]
+    drive(state, [(f, (start_x + d, outside.ROAD_Y), 90.0, rolled + d, how) for f, d, how in stops])
+    car["rolled"] = rolled + last
+    tree = bpy.data.node_groups["RunningDrops"]
+    run = tree.nodes["Run"].outputs[0]
+    ran = car.get("ran", 0.0)
+    for i, v in enumerate(speeds[:-1]):
+        key(run, "default_value", f0 + i, ran)
+        ran += (v / 15.0) ** 1.5 / FPS
+        outside.tyre_tracks(f0 + i, start_x + way[i] - 1.436)
+    key(run, "default_value", f1 - 0.01, ran)                # no jump inside the last picture's open shutter
+    car["ran"] = ran
+    straight(tree)
+    straight(bpy.data.materials["WetAsphalt"].node_tree)
+    return way
+
+
+def steps(ob, f0, places):
+    """Puts something at a place on every frame from f0 on."""
+    for i, at in enumerate(places):
+        key(ob, "location", f0 + i, at)
+    straight(ob)
 
 
 def glide(name, f0, f1, lens, fstop, start, end, rides=None):
@@ -754,11 +868,13 @@ def shot4a(state):
     f0, f1 = frame(SHOT4A[0]), frame(SHOT4A[1])
     cam = glide("S4a", f0, f1, SHOT4A_LENS, SHOT4A_FSTOP, SHOT4A_FROM, SHOT4A_TO, rides=state["car"]["root"])
     exposure(f0, ROAD_EXPOSURE)
-    road(state, f0, f1, ROAD_START)
+    road(state, f0, f1, ROAD_START, ((0.0, ROAD_SPEED), (1.0, ROAD_SPEED)))
     yard(state, [(f0, True)])
     brake_lights(state, [(f0 - 0.01, 1.0), (f0, 0.0)])       # brakes off: the car drives on
-    spray(state, [(0, False), (f0, True)])
-    switch(state, "road_rain", [(0, False), (f0, True)])     # both road shots; the camera of shot 5 stands still
+    rain_drops(state, [(f0, False)])                         # the standing drops go, the running ones come
+    for name in ("spray", "running", "torn_off", "splashes"):
+        switch(state, name, [(0, False), (f0, True)])
+    switch(state, "road_rain", [(0, False), (f0, True)])     # only while a camera rides along
     beams(state, "S4a", f0, f1, SHOT4A_BEAMS)
     wheel_light(state, "S4a", f0, f1)
     wheel_light(state, "S4a_Rim", f0, f1)
@@ -766,28 +882,70 @@ def shot4a(state):
 
 
 def shot4b(state):
-    """On the road: ahead of the car, looking back into its headlights."""
+    """At the edge of the road: the car comes out of the fog and shoots past."""
+    import outside
     f0, f1 = frame(SHOT4B[0]), frame(SHOT4B[1])
-    cam = glide("S4b", f0, f1, SHOT4B_LENS, SHOT4B_FSTOP, SHOT4B_FROM, SHOT4B_TO, rides=state["car"]["root"])
+    here = {"camera": SHOT4B_CAMERA}
+    cam = glide("S4b", f0, f1, SHOT4B_LENS, SHOT4B_FSTOP, here, here)
     exposure(f0, ROAD_EXPOSURE)
-    road(state, f0, f1, ROAD_START)
+    after, past = SHOT4B_PASS
+    start_x = SHOT4B_CAMERA[0] + past - after * SHOT4B_SPEED / FPS
+    way = road(state, f0, f1, start_x, ((0.0, SHOT4B_SPEED), (1.0, SHOT4B_SPEED)))
+    first, last, a, b = SHOT4B_PAN
+    eye = Vector(SHOT4B_CAMERA)
+    aims = []
+    for i in range(f1 - f0 + 1):                             # it stands still and only turns a little after the car
+        turn = math.radians(first + (last - first) * soft(i, a, b))
+        aims.append(eye + Vector((-math.cos(turn), math.sin(turn), math.tan(math.radians(SHOT4B_TILT)))) * 10.0)
+    steps(bpy.data.objects["S4b_Aim"], f0, aims)
+    sharp = [(min(start_x + d + 2.0, SHOT4B_CAMERA[0] - 2.2), outside.ROAD_Y - 0.6, 0.5) for d in way]      # on the nose until it is close
+    steps(bpy.data.objects["S4b_Focus"], f0, sharp)
     beams(state, "S4b", f0, f1, SHOT4B_BEAMS)
     lamp_level(state, f0, SHOT4B_LAMPS)
     sky_light(state, "S4b", f0, f1, SHOT4B_SKY)
+    sheen(state, "S4b", f0, [SHOT4B_CAMERA] * (f1 - f0 + 1), -1.0, ROAD_SHEEN)
+    lamp = sky_light(state, "S4b_Side", f0, f1, SHOT4B_ROADSIDE)
+    lamp.parent = None                                       # this one stands still
+    lit = lamp.light_linking.receiver_collection
+    for name in ("side_splash", "spray", "torn_off"):
+        lit.objects.link(state["outside"][name])
+    fog(state, [(0, None), (f0, SHOT4B_FOG), (f1, None)])
+    switch(state, "road_rain", [(f0, False)])
+    switch(state, "side_splash", [(0, False), (f0, True), (f1, False)])
+    switch(state, "crowns", [(0, False), (f0, True)])
     return {"camera": cam, "frames": (f0, f1 - 1)}
 
 
 def shot5(state):
-    """The car drives away into the fog; the camera stays behind and watches the rear lights fade."""
+    """Behind the rear tyre; then the car pulls away into the fog and the camera stays behind."""
+    import outside
     f0, f1 = frame(SHOT5[0]), frame(SHOT5[1])
-    here = {"camera": SHOT5_CAMERA}
+    here = {"camera": (0.0, 0.0, 1.0)}
     cam = glide("S5", f0, f1, SHOT5_LENS, SHOT5_FSTOP, here, here)
-    for what in ("Aim", "Focus"):                            # both stay on the car's tail
-        point = bpy.data.objects["S5_" + what]
-        point.parent = state["car"]["root"]
-        point.location = SHOT5_LOOKS_AT
     exposure(f0, ROAD_EXPOSURE)
-    road(state, f0, f1, SHOT5_CAR)
+    way = road(state, f0, f1, SHOT5_CAR, SHOT5_SPEED)
+    follow, _ = speeding(f0, f1, SHOT5_FOLLOW)
+    def there(place, x):                                     # from the car's coordinates (its middle at X = x) into the world
+        return Vector((x - place[1], outside.ROAD_Y + place[0], place[2]))
+    eyes = [there(SHOT5_CAMERA, SHOT5_CAR + d) for d in follow]
+    aims, sharp = [], []
+    for i, eye in enumerate(eyes):
+        s = soft(i / FPS, *SHOT5_TURN)
+        x = SHOT5_CAR + way[i]
+        a, b = there(SHOT5_AIM[0], x), there(SHOT5_AIM[1], x)
+        b.z = eye.z + (b - eye).to_2d().length * math.tan(math.radians(SHOT5_TILT))
+        a, b = (a - eye).normalized(), (b - eye).normalized()
+        aims.append(eye + a.lerp(b, s).normalized() * 10.0)
+        sharp.append(there(SHOT5_SHARP[0], x).lerp(there(SHOT5_SHARP[1], x), s))
+    steps(cam, f0, eyes)
+    steps(bpy.data.objects["S5_Aim"], f0, aims)
+    steps(bpy.data.objects["S5_Focus"], f0, sharp)
+    sheen(state, "S5", f0, eyes, 1.0, ROAD_SHEEN)
+    for tag in ("S5", "S5_Rim"):
+        side = wheel_light(state, tag, f0, f1).data
+        for f in range(f0, f1):
+            key(side, "energy", f, WHEEL_LIGHTS[tag]["power"] * (1.0 - soft((f - f0) / FPS, *SHOT5_WHEEL_LIGHT)))
+        jumps(side, 0)
     fog(state, [(0, None), (f0, SHOT5_FOG), (f1, None)])
     # a black panel under the car, seen by nobody else: without it the bright fog ahead shows as a
     # white bar between the rear wheels
@@ -807,7 +965,14 @@ def shot5(state):
         key(shade, "scale", f, (size, size, size))
     jumps(shade, 0)
     beams(state, "S5", f0, f1, SHOT5_BEAMS)
-    switch(state, "road_rain", [(f0, False)])
+    switch(state, "road_rain", [(f0, True)])
+    switch(state, "tread_spray", [(0, False), (f0, True), (f1, False)])
+    tree = bpy.data.materials["RoadRain"].node_tree
+    seen = tree.nodes["Seen"].inputs[0]
+    for f in range(f0 - 1, f1 + 1):
+        t = (f - f0) / FPS
+        key(seen, "default_value", f, outside.RAIN_SEEN * (1.0 - soft(t, *SHOT5_RAIN)) if f < f1 else outside.RAIN_SEEN)
+    jumps(tree, 0)
     lamp_level(state, f0, SHOT5_LAMPS)
     spec = SHOT5_GLOW
     glow = bpy.data.lights.new("S5_Glow", "POINT")
@@ -815,8 +980,10 @@ def shot5(state):
     glow.shadow_soft_size = spec["size"]
     ob = bpy.data.objects.new("S5_Glow", glow)
     bpy.context.scene.collection.objects.link(ob)
-    ob.location = spec["at"]
-    ob.visible_glossy = False                                # no hard white dot in the wet road, only the glow
+    gone = there(SHOT5_AIM[1], SHOT5_CAR + way[-1]) - eyes[-1]      # the way to the car at the end
+    far, left, up = spec["ahead"]
+    steps(ob, f0, [(eye.x + far, eye.y + gone.y / gone.x * far + left, up) for eye in eyes])
+    ob.visible_glossy = True                                 # a long broken streak in the wet road
     reds = []
     for side, x in (("L", 0.72), ("R", -0.72)):              # the rear lamps' red on the fog, the spray and the road
         red = bpy.data.lights.new("S5_Red_" + side, "POINT")
@@ -828,8 +995,8 @@ def shot5(state):
         at.location = (x, 2.32, 0.70)
         at.visible_glossy = False                            # the lamp glass itself is what mirrors in the road
         reds.append(red)
-    for lamp, power in [(glow, spec["power"])] + [(red, SHOT5_RED) for red in reds]:
-        for f, v in ((f0 - 0.01, 0.0), (f0, power), (f1 - 0.01, power), (f1, 0.0)):
+    for lamp, power, left in [(glow, spec["power"], spec["fade"])] + [(red, SHOT5_RED, 1.0) for red in reds]:
+        for f, v in ((f0 - 0.01, 0.0), (f0, power), (f1 - 0.01, power * left), (f1, 0.0)):
             key(lamp, "energy", f, v)
         straight(lamp)
     return {"camera": cam, "frames": (f0, f1 - 1)}
@@ -843,7 +1010,8 @@ def shot6(state):
     exposure(f0, stage.EXPOSURE)
     drive(state, [(f0, stage.CAR_SPOT[:2], stage.CAR_HEADING, 0.0, "HOLD")])
     yard(state, [(f0, False)])
-    spray(state, [(f0, False)])
+    for name in ("spray", "running", "torn_off", "splashes", "road_rain", "crowns"):
+        switch(state, name, [(f0, False)])
     rain_drops(state, [(f0, False)])
     headlight_switch(state, [(out - 1, 1.0), (out + 1, 0.0)])
     return {"camera": cam, "frames": (f0, f1 - 1), "lights_out": out}

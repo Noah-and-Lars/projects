@@ -24,11 +24,12 @@ HALL_TOP = 6.2                # above the door wall they start here; the hall sp
 FOG_DENSITY = 0.008           # per metre; higher = thicker fog, lights die away sooner
 RIPPLE_SCALE = 9.0            # ripples on the wet ground, per metre
 RIPPLE_HEIGHT = 0.0022        # metres
+RING_HEIGHT = 0.0011          # metres: the rings where rain drops hit the puddles
 RIPPLE_SPEED = 2.2
 NOSE = (0.0, -2.085, 0.476)   # the badge, in the car's own coordinates
 ROAD_RAIN_PER_M3 = 12.0
 ROAD_RAIN_FRAMES = 19         # frames after which the streaming rain starts over
-ROAD_RAIN_CLEAR = [((2.2, -2.9, 0.24), 0.75), ((-2.05, -7.5, 0.82), 0.9)]     # the two road cameras (car's coordinates), metres kept free
+ROAD_RAIN_CLEAR = [((2.2, -2.9, 0.24), 0.75), ((1.42, 2.75, 0.27), 1.15)]     # the two cameras that ride along (car's coordinates), metres kept free
 DROP_BODY = 0.55              # how much of a fine drop bends the light (the rest is plain clear)
 NOSE_ROUND = 0.42             # metres around it with fine, round drops instead of the simple ones
 LINES_FROM = 33.0             # the road markings start this far east (out of sight in shot 3)
@@ -54,7 +55,7 @@ RAIN_WIND = (0.03, -0.06)     # sideways drift per metre of fall (x, y)
 RAIN_SEEN = 0.45              # share of the light a streak catches (the rest passes through)
 RAIN_FREE = [((17.6, 9.3), (20.6, 13.1)), ((24.3, 7.0), (25.6, 8.2)), ((21.1, 6.55), (23.9, 8.55)),
              ((26.0, 3.6), (66.0, 12.2)),    # no rain right in front of a lens that stands still (x, y corners):
-             ((66.5, 6.2), (72.0, 8.0))]      # there it is only big blurred bars. Shot 3, shot 5.
+             ((66.0, 7.4), (68.5, 10.2)), ((105.2, 4.0), (110.2, 6.6))]      # there it is only big blurred bars. Shot 3, shot 5, shot 4b.
 
 DOOR_LAMP = {"at": (17.15, 9.7, 3.3), "color": (1.0, 0.80, 0.55), "power": 60.0, "size": 0.07}
 YARD_LAMPS = [{"at": (29.0, -3.0, 4.6), "color": (1.0, 0.56, 0.22), "power": 320.0, "size": 0.16},    # warm, in the south-east
@@ -67,6 +68,14 @@ FAR_LIGHT_SEED = 11
 
 BEADS_PER_M2 = 1400           # water drops standing on every square metre of the car
 BEAD_SIZE = 0.0026            # typical radius in metres
+# The drops on the moving car: how many per square metre, typical radius, speed over the paint when
+# the car does 15 m/s (metres per second), length of their way (metres), how much they sag on the sides
+RUN_KINDS = [(900, 0.0020, 0.07, 0.10, 0.25), (330, 0.0028, 0.50, 0.32, 0.40)]
+RUN_KNOTS = 9                 # places traced along each drop's way
+TREAD_DROPS = 4000            # water peeling off the left rear tyre (shot 5)
+SIDE_DROPS = 2600             # water pushed out sideways by each right-hand tyre (shot 4b)
+CROWN_AREAS = [((62.0, 6.0), (74.0, 11.5), 45.0), ((105.0, 4.6), (111.0, 8.5), 45.0)]    # where a camera stands: shots 5 and 4b; hits per m2 at any moment
+SPLASHES = 420                # rain drops bursting on the car's upper side, at any moment
 
 
 def _link(ob):
@@ -113,81 +122,179 @@ def open_door():
     return leaves
 
 
+class _Nodes:
+    """Short names for building a material: every call adds a node and returns its result."""
+    def __init__(self, tree):
+        self.tree, self.N, self.L = tree, tree.nodes.new, tree.links.new
+
+    def _put(self, socket, v):
+        if v is None:
+            return
+        if hasattr(v, "is_output"):
+            self.L(v, socket)
+        else:
+            socket.default_value = v
+
+    def math(self, op, a, b=None, c=None):
+        m = self.N("ShaderNodeMath"); m.operation = op
+        for k, v in enumerate((a, b, c)):
+            self._put(m.inputs[k], v)
+        return m.outputs[0]
+
+    def ramp(self, v, lo, hi, to_lo=0.0, to_hi=1.0):
+        """v going from lo to hi gives to_lo to to_hi, with soft ends."""
+        m = self.N("ShaderNodeMapRange"); m.interpolation_type = "SMOOTHSTEP"
+        for name, x in (("Value", v), ("From Min", lo), ("From Max", hi), ("To Min", to_lo), ("To Max", to_hi)):
+            self._put(m.inputs[name], x)
+        return m.outputs["Result"]
+
+    def mix(self, share, a, b):
+        return self.math("ADD", a, self.math("MULTIPLY", share, self.math("SUBTRACT", b, a)))
+
+    def place(self, stretch=(1.0, 1.0, 1.0), shift=(0.0, 0.0, 0.0)):
+        geo = self.N("ShaderNodeNewGeometry")
+        m = self.N("ShaderNodeMapping"); self.L(geo.outputs["Position"], m.inputs["Vector"])
+        m.inputs["Scale"].default_value, m.inputs["Location"].default_value = stretch, shift
+        return m.outputs[0]
+
+    def noise(self, at, scale, detail=2.0, rough=0.5, twist=0.0):
+        n = self.N("ShaderNodeTexNoise")
+        self.L(at, n.inputs["Vector"])
+        for name, v in (("Scale", scale), ("Detail", detail), ("Roughness", rough), ("Distortion", twist)):
+            n.inputs[name].default_value = v
+        return n.outputs[0]
+
+    def cells(self, at, scale):
+        """Scattered points: (distance to the nearest one in cells, a random number 0..1 of that cell)."""
+        v = self.N("ShaderNodeTexVoronoi"); v.voronoi_dimensions = "2D"
+        self.L(at, v.inputs["Vector"]); v.inputs["Scale"].default_value = scale
+        split = self.N("ShaderNodeSeparateColor"); self.L(v.outputs["Color"], split.inputs[0])
+        return v.outputs["Distance"], split.outputs[0]
+
+    def bump(self, height, metres, strength=1.0, normal=None):
+        b = self.N("ShaderNodeBump")
+        b.inputs["Distance"].default_value = metres
+        self._put(b.inputs["Strength"], strength); self.L(height, b.inputs["Height"])
+        if normal is not None:
+            self.L(normal, b.inputs["Normal"])
+        return b.outputs[0]
+
+    def keyed(self, name, at_0, per_second):
+        """A number that grows evenly with time."""
+        n = self.N("ShaderNodeValue"); n.name = n.label = name
+        fps = bpy.context.scene.render.fps
+        for f in (0, 1000):
+            n.outputs[0].default_value = at_0 + per_second * f / fps
+            n.outputs[0].keyframe_insert("default_value", frame=f)
+        for layer in self.tree.animation_data.action.layers:
+            for part in layer.strips:
+                for bag in part.channelbags:
+                    for fc in bag.fcurves:
+                        for k in fc.keyframe_points:
+                            k.interpolation = "LINEAR"
+                        fc.update()
+        return n.outputs[0]
+
+
+def _stones(m):
+    """The crushed stone in the asphalt: (height 0..1, a random number per stone, how near the
+    camera is: 1 close by, 0 from 16 m on, where single stones are too small to draw)."""
+    d1, r1 = m.cells(m.place(), 105.0)
+    d2, r2 = m.cells(m.place(shift=(3.1, 1.7, 0.0)), 230.0)
+    big = m.ramp(d1, 0.62, 0.12)
+    small = m.ramp(d2, 0.62, 0.12)
+    there = m.ramp(r1, 0.25, 0.45)                           # not every place has a big stone
+    height = m.math("MAXIMUM", m.math("MULTIPLY", big, m.mix(there, 0.25, 1.0)), m.math("MULTIPLY", small, 0.55))
+    far = m.N("ShaderNodeCameraData").outputs["View Distance"]
+    return height, r1, m.ramp(far, 16.0, 3.0)
+
+
 def ground():
-    """Wet asphalt with puddles, from the wall outwards."""
+    """Wet asphalt, from the wall outwards: stones you can see close by, puddles that mirror sharply,
+    damp darker patches, slightly drier streaks along the road, rain rings in the water and, behind
+    the driving car, two tracks where the tyres pushed the water away."""
     x0, x1 = WALL_X + 0.02, WALL_X + GROUND_SIZE[0]
     y = GROUND_SIZE[1] / 2.0
     ob = _quad("Yard", [(x0, -y, 0.004), (x1, -y, 0.004), (x1, y, 0.004), (x0, y, 0.004)])
     mat = bpy.data.materials.new("WetAsphalt")
     mat.use_nodes = True
     nt = mat.node_tree
-    N, L = nt.nodes.new, nt.links.new
-    b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
-    geo = N("ShaderNodeNewGeometry")
-    patch = N("ShaderNodeTexNoise")              # light and dark patches of the asphalt
-    patch.inputs["Scale"].default_value = 1.7
-    patch.inputs["Detail"].default_value = 5.0
-    L(geo.outputs["Position"], patch.inputs["Vector"])
-    shade = N("ShaderNodeMix"); shade.data_type = "RGBA"
-    shade.inputs[6].default_value = tuple(c * 0.55 for c in GROUND_COLOR) + (1.0,)
-    shade.inputs[7].default_value = tuple(c * 1.6 for c in GROUND_COLOR) + (1.0,)
-    L(patch.outputs[0], shade.inputs[0])
-    L(shade.outputs[2], b.inputs["Base Color"])
-    pools = N("ShaderNodeTexNoise")              # where the water stands
-    pools.inputs["Scale"].default_value = 0.33
-    pools.inputs["Detail"].default_value = 4.0
-    pools.inputs["Roughness"].default_value = 0.55
-    pools.inputs["Distortion"].default_value = 0.5
-    L(geo.outputs["Position"], pools.inputs["Vector"])
-    wet = N("ShaderNodeMapRange"); wet.interpolation_type = "SMOOTHSTEP"
-    wet.inputs["From Min"].default_value = GROUND_PUDDLES
-    wet.inputs["From Max"].default_value = GROUND_PUDDLES + 0.05
-    wet.inputs["To Min"].default_value = 1.0
-    wet.inputs["To Max"].default_value = 0.0
-    L(pools.outputs[0], wet.inputs["Value"])
-    rough = N("ShaderNodeMapRange")
-    rough.inputs["To Min"].default_value = 0.27     # wet asphalt between the puddles
-    rough.inputs["To Max"].default_value = 0.035    # standing water
-    L(wet.outputs["Result"], rough.inputs["Value"])
-    L(rough.outputs["Result"], b.inputs["Roughness"])
-    grain = N("ShaderNodeTexNoise")              # the grain of the asphalt, gone under water
-    grain.inputs["Scale"].default_value = 120.0
-    grain.inputs["Detail"].default_value = 2.0
-    L(geo.outputs["Position"], grain.inputs["Vector"])
-    dry = N("ShaderNodeMath"); dry.operation = "SUBTRACT"
-    dry.inputs[0].default_value = 1.0
-    L(wet.outputs["Result"], dry.inputs[1])
-    depth = N("ShaderNodeMath"); depth.operation = "MULTIPLY"
-    depth.inputs[1].default_value = 0.06
-    L(dry.outputs[0], depth.inputs[0])
-    bump = N("ShaderNodeBump")
-    bump.inputs["Distance"].default_value = 0.004
-    L(depth.outputs[0], bump.inputs["Strength"]); L(grain.outputs[0], bump.inputs["Height"])
-    # rain keeps the water moving: small ripples, so lamps mirror as broken streaks and not as clean discs
-    ripple = N("ShaderNodeTexNoise"); ripple.noise_dimensions = "4D"
-    ripple.inputs["Scale"].default_value = RIPPLE_SCALE
-    ripple.inputs["Detail"].default_value = 2.0
-    L(geo.outputs["Position"], ripple.inputs["Vector"])
-    w = ripple.inputs["W"]
-    fps = bpy.context.scene.render.fps
-    for f, v in ((0, 0.0), (1000, 1000.0 / fps * RIPPLE_SPEED)):
-        w.default_value = v
-        w.keyframe_insert("default_value", frame=f)
-    for layer in nt.animation_data.action.layers:
-        for part in layer.strips:
-            for bag in part.channelbags:
-                for fc in bag.fcurves:
-                    for k in fc.keyframe_points:
-                        k.interpolation = "LINEAR"
-                    fc.update()
-    waves = N("ShaderNodeBump")
-    waves.inputs["Distance"].default_value = RIPPLE_HEIGHT
-    waves.inputs["Strength"].default_value = 1.0
-    L(ripple.outputs[0], waves.inputs["Height"]); L(bump.outputs[0], waves.inputs["Normal"])
-    L(waves.outputs[0], b.inputs["Normal"])
-    b.inputs["Specular IOR Level"].default_value = 0.5
+    m = _Nodes(nt)
+    skin = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    height, stone, near = _stones(m)
+
+    # how wet: 1 = standing water, 0 = damp
+    pools = m.noise(m.place(), 0.33, 4.0, 0.55, 0.5)
+    low = m.math("SUBTRACT", pools, m.math("MULTIPLY", m.math("SUBTRACT", height, 0.5), m.math("MULTIPLY", near, 0.016)))   # stones stick out at the rims
+    water = m.ramp(low, GROUND_PUDDLES + 0.045, GROUND_PUDDLES - 0.005)
+    streaks = m.ramp(m.noise(m.place((0.10, 1.9, 1.0), (7.0, 3.0, 0.0)), 1.0, 5.0, 0.6), 0.50, 0.68)
+    fine = m.noise(m.place((0.5, 1.0, 1.0)), 5.5, 6.0, 0.65)
+    drier = m.math("MULTIPLY", streaks, m.ramp(fine, 0.34, 0.62))
+
+    # the tracks of the tyres: from the rear wheels ("TyreX", keyed by the shots) some way back
+    split = m.N("ShaderNodeSeparateXYZ"); m.L(m.place(), split.inputs[0])
+    tyre = m.N("ShaderNodeValue"); tyre.name = tyre.label = "TyreX"; tyre.outputs[0].default_value = -1000.0
+    behind = m.math("SUBTRACT", tyre.outputs[0], split.outputs[0])
+    lane = m.math("ABSOLUTE", m.math("SUBTRACT", m.math("ABSOLUTE", m.math("SUBTRACT", split.outputs[1], ROAD_Y)), 0.82))
+    rim = m.math("ADD", lane, m.math("MULTIPLY", m.math("SUBTRACT", fine, 0.5), 0.10))
+    long_ = m.math("MULTIPLY", m.math("GREATER_THAN", behind, 0.0), m.ramp(behind, 34.0, 6.0))
+    track = m.math("MULTIPLY", m.ramp(rim, 0.17, 0.12), long_)
+    edge = m.math("MULTIPLY", m.math("MULTIPLY", m.ramp(rim, 0.13, 0.17), m.ramp(rim, 0.26, 0.18)), long_)    # the water pushed aside lies beside it
+    water = m.math("MULTIPLY", water, m.math("SUBTRACT", 1.0, m.math("MULTIPLY", track, 0.85)))
+    water = m.math("MAXIMUM", water, m.math("MULTIPLY", edge, 0.8))
+    drier = m.math("MAXIMUM", drier, m.math("MULTIPLY", track, 0.55))
+    damp = m.math("SUBTRACT", 1.0, water)
+
+    # colour: every stone its own grey, darker where it is wet
+    patch = m.noise(m.place(), 1.7, 5.0)
+    shade = m.math("MULTIPLY", m.mix(patch, 0.55, 1.5), m.mix(near, 1.0, m.mix(stone, 0.45, 1.75)))
+    shade = m.math("MULTIPLY", shade, m.mix(m.math("MULTIPLY", near, 0.8), 1.0, m.mix(height, 0.35, 1.25)))
+    shade = m.math("MULTIPLY", shade, m.mix(drier, 1.0, 1.9))
+    shade = m.math("MULTIPLY", shade, m.mix(water, 1.0, 0.45))
+    tint = m.N("ShaderNodeCombineColor")
+    for k, c in enumerate(GROUND_COLOR):
+        m.L(m.math("MULTIPLY", shade, c), tint.inputs[k])
+    m.L(tint.outputs[0], skin.inputs["Base Color"])
+
+    rough = m.mix(drier, m.mix(fine, 0.14, 0.30), 0.46)
+    rough = m.math("ADD", rough, m.math("MULTIPLY", m.math("SUBTRACT", 1.0, near), 0.05))     # far away the stones' relief is in the roughness
+    m.L(m.mix(water, rough, 0.018), skin.inputs["Roughness"])
+
+    # relief: stones where no water stands; on the water rings, wherever a drop hits
+    relief = m.bump(height, 0.0030, m.math("MULTIPLY", m.math("MULTIPLY", damp, near), m.mix(drier, 0.32, 0.70)))
+    time = m.keyed("Rain", 0.0, 1.0)
+    rings = None
+    for k, (per_metre, seconds) in enumerate(((5.2, 0.62), (6.1, 0.77), (7.3, 0.53))):
+        d, chance = m.cells(m.place(shift=(11.3 * k, 5.9 * k, 0.0)), per_metre)
+        metres = m.math("DIVIDE", d, per_metre)
+        age = m.math("FRACT", m.math("ADD", m.math("DIVIDE", time, seconds), m.math("MULTIPLY", chance, 7.31)))
+        off = m.math("SUBTRACT", metres, m.math("MULTIPLY", age, 0.24 * seconds))              # metres from the ring's front
+        body = m.math("EXPONENT", m.math("MULTIPLY", m.math("MULTIPLY", off, off), -1.0 / 0.011 ** 2))
+        wave = m.math("MULTIPLY", m.math("SINE", m.math("MULTIPLY", off, 2.0 * math.pi / 0.015)), body)
+        fade = m.math("POWER", m.math("SUBTRACT", 1.0, age), 1.6)
+        ring = m.math("MULTIPLY", wave, fade)
+        rings = ring if rings is None else m.math("ADD", rings, ring)
+    waves = m.N("ShaderNodeTexNoise"); waves.noise_dimensions = "4D"       # and the water is never quite still
+    waves.inputs["Scale"].default_value = RIPPLE_SCALE
+    waves.inputs["Detail"].default_value = 2.0
+    m.L(m.place(), waves.inputs["Vector"])
+    m.L(m.math("MULTIPLY", time, RIPPLE_SPEED), waves.inputs["W"])
+    far = m.N("ShaderNodeCameraData").outputs["View Distance"]
+    seen = m.math("MULTIPLY", m.ramp(far, 15.0, 4.0), m.mix(water, 0.12, 1.0))
+    ringed = m.bump(rings, RING_HEIGHT, seen, relief)
+    calm = m.bump(waves.outputs[0], RIPPLE_HEIGHT, m.mix(water, 0.45, 0.60), ringed)
+    m.L(calm, skin.inputs["Normal"])
+    skin.inputs["Specular IOR Level"].default_value = 0.5
     ob.data.materials.append(mat)
     return ob
+
+
+def tyre_tracks(f, x):
+    """The rear wheels are at X = x on frame f: the tracks in the wet road end there."""
+    nt = bpy.data.materials["WetAsphalt"].node_tree
+    value = nt.nodes["TyreX"].outputs[0]
+    value.default_value = x
+    value.keyframe_insert("default_value", frame=f)
 
 
 def overcast():
@@ -329,7 +436,9 @@ def road_rain(car_parts, speed, seed=17):
     half = (0.17 * np.exp(rng.normal(0.0, 0.25, n)) / 2.0)[:, None] * way[None, :]
     me = _streak_mesh("RoadRain", centre, half, 0.0017 * np.exp(rng.normal(0.0, 0.3, n)) / 2.0,
                       ((1.0, 0.0, 0.0), np.cross(way, (1.0, 0.0, 0.0))))
-    me.materials.append(bpy.data.materials["Rain"])
+    own = bpy.data.materials["Rain"].copy()                           # its own, so it can be faded out
+    own.name = "RoadRain"
+    me.materials.append(own)
     holder = _link(bpy.data.objects.new("RoadRainHolder", None))      # this one is switched on and off ...
     holder.parent = car_parts["root"]
     holder.scale = (0.0, 0.0, 0.0)
@@ -395,7 +504,7 @@ def rain(seed=5):
     lit = N("ShaderNodeMixShader")
     L(front.outputs[0], lit.inputs[1]); L(back.outputs[0], lit.inputs[2])
     mix = N("ShaderNodeMixShader")
-    mix.inputs[0].default_value = RAIN_SEEN
+    mix.name = "Seen"; mix.inputs[0].default_value = RAIN_SEEN
     L(clear.outputs[0], mix.inputs[1]); L(lit.outputs[0], mix.inputs[2])
     L(mix.outputs[0], out.inputs["Surface"])
     me.materials.append(mat)
@@ -626,63 +735,27 @@ def markings():
     nt = mat.node_tree
     N, L = nt.nodes.new, nt.links.new
     b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
-    b.inputs["Base Color"].default_value = (0.62, 0.62, 0.58, 1.0)
-    b.inputs["Roughness"].default_value = 0.28
-    geo = N("ShaderNodeNewGeometry")
-    worn = N("ShaderNodeTexNoise")
-    worn.inputs["Scale"].default_value = 14.0
-    worn.inputs["Detail"].default_value = 8.0
-    worn.inputs["Roughness"].default_value = 0.75
-    L(geo.outputs["Position"], worn.inputs["Vector"])
-    left = N("ShaderNodeMapRange")
-    left.inputs["From Min"].default_value, left.inputs["From Max"].default_value = 0.40, 0.52
-    L(worn.outputs[0], left.inputs["Value"])
-    L(left.outputs["Result"], b.inputs["Alpha"])
+    m = _Nodes(nt)
+    height, stone, near = _stones(m)
+    worn = m.noise(m.place(), 9.0, 9.0, 0.72)                              # rubbed off in patches ...
+    long_ = m.noise(m.place((0.35, 6.0, 1.0)), 2.0, 5.0, 0.6)              # ... and in streaks along the road ...
+    left = m.ramp(m.math("ADD", m.math("MULTIPLY", worn, 0.6), m.math("MULTIPLY", long_, 0.4)), 0.39, 0.52)
+    tops = m.ramp(m.math("ADD", height, m.math("MULTIPLY", left, 0.75)), 0.62, 0.95)     # ... and between the stones first
+    m.L(m.math("MULTIPLY", left, m.mix(near, 0.72, tops)), b.inputs["Alpha"])
+    dirt = m.math("MULTIPLY", m.mix(m.noise(m.place(), 3.0, 6.0, 0.7), 0.34, 0.72), m.mix(stone, 0.75, 1.1))
+    tint = N("ShaderNodeCombineColor")
+    for k, c in enumerate((0.97, 0.99, 1.0)):
+        L(m.math("MULTIPLY", dirt, c), tint.inputs[k])
+    L(tint.outputs[0], b.inputs["Base Color"])
+    L(m.mix(worn, 0.16, 0.42), b.inputs["Roughness"])
+    L(m.bump(height, 0.0018, m.math("MULTIPLY", near, 0.5)), b.inputs["Normal"])
     me.materials.append(mat)
     return ob
 
 
-def spray(car_parts, seed=13):
-    """Water the four tyres throw up behind them, as thin streaks. It belongs to the car and is
-    worked out new for every frame (geometry nodes): each drop leaves the tyre, flies back,
-    falls, and starts over. Hidden (scale 0) until a shot needs it."""
-    rng = np.random.default_rng(seed)
-    start, speed = [], []
-    for y, share in ((-1.26, 0.45), (1.43, 1.0)):
-        for side in (-1.0, 1.0):
-            n = int(SPRAY_DROPS * share)
-            p = np.stack([side * rng.uniform(0.70, 1.02, n), y + rng.uniform(0.22, 0.40, n), rng.uniform(0.01, 0.16, n)], 1)
-            v = np.stack([side * rng.normal(0.35, 0.7, n), rng.uniform(4.0, 13.0, n), np.abs(rng.normal(0.0, 1.5, n)) + 0.1], 1)
-            start.append(p); speed.append(v)
-    start, speed = np.concatenate(start), np.concatenate(speed)
-    n = len(start)
-    me = bpy.data.meshes.new("Spray")
-    me.vertices.add(n)
-    me.vertices.foreach_set("co", start.ravel())
-    me.attributes.new("speed", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", speed.ravel())
-    me.attributes.new("phase", "FLOAT", "POINT").data.foreach_set("value", rng.uniform(0, 1, n))
-    me.attributes.new("life", "FLOAT", "POINT").data.foreach_set("value", rng.uniform(0.18, 0.55, n))
-    me.attributes.new("size", "FLOAT", "POINT").data.foreach_set("value", SPRAY_SIZE * np.exp(rng.normal(0, 0.45, n)))
-    ob = _link(bpy.data.objects.new("Spray", me))
-    ob.parent = car_parts["root"]
-    ob.hide_select = True
-    ob.visible_shadow = False
-    ob.cycles.use_motion_blur = False        # the streaks already are the blur
-
-    unit = bpy.data.meshes.new("SprayStreak")    # two crossed strips, 1 x 1, long side along Z
-    unit.from_pydata([(-.5, 0, -.5), (.5, 0, -.5), (.5, 0, .5), (-.5, 0, .5), (0, -.5, -.5), (0, .5, -.5), (0, .5, .5), (0, -.5, .5)],
-                     [], [(0, 1, 2, 3), (4, 5, 6, 7)])
-    mat = bpy.data.materials["Rain"].copy()
-    mat.name = "Spray"
-    next(x for x in mat.node_tree.nodes if x.type == "MIX_SHADER" and not x.inputs[0].is_linked and x.inputs[1].links[0].from_node.type == "BSDF_TRANSPARENT").inputs[0].default_value = SPRAY_SEEN
-    unit.materials.append(mat)
-    streak = bpy.data.objects.new("SprayStreak", unit)    # only the pattern: never in the scene itself
-
-    g = bpy.data.node_groups.new("Spray", "GeometryNodeTree")
-    g.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
-    g.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
-    N, L = g.nodes.new, g.links.new
-    gin, gout = N("NodeGroupInput"), N("NodeGroupOutput")
+def _tools(group):
+    """Short names for building a geometry node group."""
+    N, L = group.nodes.new, group.links.new
     def named(name, kind):
         a = N("GeometryNodeInputNamedAttribute"); a.data_type = kind
         a.inputs["Name"].default_value = name
@@ -702,6 +775,41 @@ def spray(car_parts, seed=13):
             if isinstance(scale, (int, float)): m.inputs["Scale"].default_value = scale
             else: L(scale, m.inputs["Scale"])
         return m
+    return N, L, named, math_, vec
+
+
+def _thrown(name, car_parts, start, speed, phase, life, size, seen=None, blur=None):
+    """Water in the air around the moving car, as thin streaks: each drop leaves its starting place
+    (metres, the car's own coordinates) with its own speed (as seen from the car), falls, and starts
+    over when its life (seconds) is over. Worked out new for every frame (geometry nodes). Hidden
+    (scale 0) until a shot needs it. Without car_parts it belongs to the road (world coordinates)."""
+    n, seen, blur = len(start), seen or SPRAY_SEEN, blur or SPRAY_BLUR
+    me = bpy.data.meshes.new(name)
+    me.vertices.add(n)
+    me.vertices.foreach_set("co", np.asarray(start, float).ravel())
+    me.attributes.new("speed", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", np.asarray(speed, float).ravel())
+    for what, values in (("phase", phase), ("life", life), ("size", size)):
+        me.attributes.new(what, "FLOAT", "POINT").data.foreach_set("value", values)
+    ob = _link(bpy.data.objects.new(name, me))
+    ob.parent = car_parts["root"] if car_parts else None
+    ob.hide_select = True
+    ob.visible_shadow = False
+    ob.cycles.use_motion_blur = False        # the streaks already are the blur
+
+    unit = bpy.data.meshes.new(name + "Streak")    # two crossed strips, 1 x 1, long side along Z
+    unit.from_pydata([(-.5, 0, -.5), (.5, 0, -.5), (.5, 0, .5), (-.5, 0, .5), (0, -.5, -.5), (0, .5, -.5), (0, .5, .5), (0, -.5, .5)],
+                     [], [(0, 1, 2, 3), (4, 5, 6, 7)])
+    mat = bpy.data.materials["Rain"].copy()
+    mat.name = name
+    next(x for x in mat.node_tree.nodes if x.type == "MIX_SHADER" and not x.inputs[0].is_linked and x.inputs[1].links[0].from_node.type == "BSDF_TRANSPARENT").inputs[0].default_value = seen
+    unit.materials.append(mat)
+    streak = bpy.data.objects.new(name + "Streak", unit)    # only the pattern: never in the scene itself
+
+    g = bpy.data.node_groups.new(name, "GeometryNodeTree")
+    g.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    g.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    N, L, named, math_, vec = _tools(g)
+    gin, gout = N("NodeGroupInput"), N("NodeGroupOutput")
     def down(z):
         c = N("ShaderNodeCombineXYZ"); L(z, c.inputs[2]); return c.outputs[0]
     now = N("GeometryNodeInputSceneTime").outputs["Seconds"]
@@ -715,7 +823,7 @@ def spray(car_parts, seed=13):
     sep = N("ShaderNodeSeparateXYZ"); L(N("GeometryNodeInputPosition").outputs[0], sep.inputs[0])
     above = math_("GREATER_THAN", sep.outputs[2], 0.01)          # gone once it is back on the ground
     wide = math_("MULTIPLY", math_("MULTIPLY", size, above), math_("SUBTRACT", 1.15, part))
-    long_ = math_("MULTIPLY", math_("MULTIPLY", vec("LENGTH", fast).outputs["Value"], SPRAY_BLUR), above)
+    long_ = math_("MULTIPLY", math_("MULTIPLY", vec("LENGTH", fast).outputs["Value"], blur), above)
     scale = N("ShaderNodeCombineXYZ"); L(wide, scale.inputs[0]); L(wide, scale.inputs[1]); L(long_, scale.inputs[2])
     turn = N("FunctionNodeAlignRotationToVector"); turn.axis = "Z"; L(fast, turn.inputs["Vector"])
     info = N("GeometryNodeObjectInfo"); info.inputs["Object"].default_value = streak
@@ -723,15 +831,291 @@ def spray(car_parts, seed=13):
     L(place.outputs[0], inst.inputs["Points"]); L(info.outputs["Geometry"], inst.inputs["Instance"])
     L(turn.outputs[0], inst.inputs["Rotation"]); L(scale.outputs[0], inst.inputs["Scale"])
     L(inst.outputs[0], gout.inputs[0])
-    ob.modifiers.new("Spray", "NODES").node_group = g
+    ob.modifiers.new(name, "NODES").node_group = g
     ob.scale = (0.0, 0.0, 0.0)
-    print("    tyre spray: %d drops" % n)
+    print("    %s: %d drops" % (name, n), flush=True)
     return ob
 
 
+def spray(car_parts, seed=13):
+    """Water the four tyres throw up behind them."""
+    rng = np.random.default_rng(seed)
+    start, speed = [], []
+    for y, share in ((-1.26, 0.45), (1.43, 1.0)):
+        for side in (-1.0, 1.0):
+            n = int(SPRAY_DROPS * share)
+            p = np.stack([side * rng.uniform(0.70, 1.02, n), y + rng.uniform(0.22, 0.40, n), rng.uniform(0.01, 0.16, n)], 1)
+            v = np.stack([side * rng.normal(0.35, 0.7, n), rng.uniform(4.0, 13.0, n), np.abs(rng.normal(0.0, 1.5, n)) + 0.1], 1)
+            start.append(p); speed.append(v)
+    start, speed = np.concatenate(start), np.concatenate(speed)
+    n = len(start)
+    return _thrown("Spray", car_parts, start, speed, rng.uniform(0, 1, n), rng.uniform(0.18, 0.55, n),
+                   SPRAY_SIZE * np.exp(rng.normal(0, 0.45, n)))
+
+
+def tread_spray(car_parts, seed=41):
+    """Water peeling off the tread of the left rear tyre, for the camera right behind it: it leaves
+    the rubber between the road and the height of the axle, in the direction the rubber moves there."""
+    rng = np.random.default_rng(seed)
+    n, r = TREAD_DROPS, 0.372
+    a = np.radians(np.minimum(rng.exponential(22.0, n) + 4.0, 95.0))            # how far round from the ground, backwards
+    p = np.stack([rng.uniform(0.70, 0.96, n), 1.436 + r * np.sin(a), 0.372 - r * np.cos(a)], 1)
+    fast = rng.uniform(3.0, 10.0, n) * np.where(a > 0.9, 0.6, 1.0)
+    v = np.stack([rng.normal(0.35, 0.55, n), fast * np.cos(a) + 0.5, fast * np.sin(a) * 0.8 + rng.normal(0, 0.3, n)], 1)
+    return _thrown("TreadSpray", car_parts, p, v, rng.uniform(0, 1, n), rng.uniform(0.10, 0.38, n), 0.0030 * np.exp(rng.normal(0, 0.5, n)))
+
+
+def side_splash(car_parts, seed=43):
+    """Water the right-hand tyres push out to the side, towards a camera at the edge of the road."""
+    rng = np.random.default_rng(seed)
+    start, speed = [], []
+    for y in (-1.26, 1.43):
+        n = SIDE_DROPS
+        start.append(np.stack([-rng.uniform(0.92, 1.04, n), y + rng.uniform(-0.05, 0.35, n), rng.uniform(0.01, 0.07, n)], 1))
+        out = np.abs(rng.normal(0.0, 2.6, n)) + 0.4
+        speed.append(np.stack([-out, rng.uniform(2.0, 9.0, n), np.abs(rng.normal(0.0, 1.3, n)) + 0.25 * out], 1))
+    start, speed = np.concatenate(start), np.concatenate(speed)
+    n = len(start)
+    return _thrown("SideSplash", car_parts, start, speed, rng.uniform(0, 1, n), rng.uniform(0.15, 0.55, n), 0.0036 * np.exp(rng.normal(0, 0.5, n)))
+
+
+def crowns(seed=61):
+    """Rain bursting on the road close to the cameras that stand there: every hit throws up a tiny
+    crown of drops."""
+    rng = np.random.default_rng(seed)
+    start, speed, phase, life, size = [], [], [], [], []
+    for (x0, y0), (x1, y1), per_m2 in CROWN_AREAS:
+        for _ in range(int((x1 - x0) * (y1 - y0) * per_m2)):
+            at = (rng.uniform(x0, x1), rng.uniform(y0, y1), 0.012)
+            when, long_, big = rng.uniform(), rng.uniform(0.10, 0.24), math.exp(rng.normal(0.0, 0.3))
+            k = int(rng.integers(6, 10))
+            for a in np.linspace(0, 2 * math.pi, k, endpoint=False) + rng.uniform(0, 6.3):
+                out = rng.uniform(0.25, 0.5) * big
+                start.append(at); speed.append((math.cos(a) * out, math.sin(a) * out, rng.uniform(0.7, 1.2) * big))
+                phase.append(when); life.append(long_); size.append(0.0013 * big)
+    return _thrown("Crowns", None, start, speed, np.array(phase), np.array(life), np.array(size), seen=0.7, blur=1.0 / 100.0)
+
+
+def _skin(car_parts, part):
+    """One part of the car as it is rendered. Returns (find, p, normal, area): a function that finds
+    the nearest point of it, and all its triangles (middle, outward direction, size)."""
+    from mathutils.bvhtree import BVHTree
+    root, owner = car_parts["root"], car_parts["body"][part]
+    levels = {m: m.levels for m in owner.modifiers if m.type == "SUBSURF"}
+    for m in levels:
+        m.levels = m.render_levels
+    ev = owner.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    me = ev.to_mesh()
+    me.calc_loop_triangles()
+    M = np.array(root.matrix_world.inverted() @ owner.matrix_world)
+    co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+    tri = np.empty(len(me.loop_triangles) * 3, np.int32); me.loop_triangles.foreach_get("vertices", tri); tri = tri.reshape(-1, 3)
+    ev.to_mesh_clear()
+    for m, level in levels.items():
+        m.levels = level
+    a, b, c = co[tri[:, 0]], co[tri[:, 1]], co[tri[:, 2]]
+    n = np.cross(b - a, c - a)
+    size = np.linalg.norm(n, axis=1)
+    good = size > 1e-12
+    tri, a, b, c, n, size = tri[good], a[good], b[good], c[good], n[good], size[good]
+    n /= size[:, None]
+    tree = BVHTree.FromPolygons(co.tolist(), tri.tolist(), all_triangles=True)
+    return tree.find_nearest, (a, b, c), n, size / 2.0
+
+
+def running_drops(car_parts, seed=51):
+    """The water on the car while it drives: every drop creeps or runs backwards over the bodywork
+    with the wind, the big ones fast and drawn out into trickles. Each follows its own path, traced
+    over the real surface beforehand. The drops move by the value "Run" in their node group (seconds
+    of running at 15 m/s), which the shots key: the faster the car, the faster it counts.
+    Returns the drops, and where paths end at the tail (there the wind tears the drops off)."""
+    from mathutils import Vector
+    rng = np.random.default_rng(seed)
+    starts, ways, lives, sizes, longs, ends = [], [], [], [], [], []
+    K = RUN_KNOTS
+    for part, lowest in (("Paint", 0.16), ("Window", 0.80)):
+        if part not in car_parts["body"]:
+            continue
+        find, (a, b, c), n, area = _skin(car_parts, part)
+        for per_m2, size, fast, reach, sag in RUN_KINDS:
+            count = int(area.sum() * per_m2)
+            pick = rng.choice(len(area), size=count, p=area / area.sum())
+            u, v = rng.uniform(size=count), rng.uniform(size=count)
+            flip = u + v > 1
+            u[flip], v[flip] = 1 - u[flip], 1 - v[flip]
+            p = a[pick] + (b[pick] - a[pick]) * u[:, None] + (c[pick] - a[pick]) * v[:, None]
+            m = n[pick].copy()
+            m[np.einsum("ij,ij->i", m, p - np.array([0.0, 0.2, 0.42])) < 0] *= -1.0      # outwards
+            ok = (m[:, 2] > -0.2) & (p[:, 2] > lowest)
+            for start, normal in zip(p[ok], m[ok]):
+                want = reach * rng.uniform(0.6, 1.5)
+                step = want / (K - 1)
+                at, up = Vector(start), Vector(normal)
+                line = [(at, up)]
+                for _ in range(K - 1):
+                    way = Vector((0.0, 1.0, 0.0)) + Vector((0.0, 0.0, -sag))
+                    way -= up * way.dot(up)
+                    if way.length < 0.15:
+                        break
+                    spot = at + way.normalized() * step
+                    near, face, _, gap = find(spot)
+                    if near is None or gap > max(0.004, step * 0.45):
+                        break
+                    if face.dot(up) < 0:
+                        face = -face
+                    if face.dot(up) < 0.55:
+                        break
+                    at, up = near, face
+                    line.append((at, up))
+                if len(line) < 3:
+                    continue
+                if at.y > 1.95 and len(line) < K:
+                    ends.append(tuple(at))
+                where = np.linspace(0, len(line) - 1, K)
+                i = np.minimum(where.astype(int), len(line) - 2)
+                w = (where - i)[:, None]
+                q, t = np.array([l[0][:] for l in line]), np.array([l[1][:] for l in line])
+                q, t = q[i] * (1 - w) + q[i + 1] * w, t[i] * (1 - w) + t[i + 1] * w
+                starts.append(np.concatenate([q, t], 1))
+                r = min(size * math.exp(rng.normal(0.0, 0.40)), size * 2.5)
+                sizes.append(r)
+                lives.append(step * (len(line) - 1) / (fast * (r / size) ** 0.8 * math.exp(rng.normal(0.0, 0.3))))
+                longs.append(min(0.75 + 4.0 * fast * rng.uniform(0.5, 1.6), 3.6) if fast > 0.2 else rng.uniform(0.62, 0.95))
+    table = np.array(starts)
+    count = len(table)
+    paths = bpy.data.meshes.new("DropPaths")                 # K places per drop, one after the other
+    paths.vertices.add(count * K)
+    paths.vertices.foreach_set("co", table[:, :, :3].ravel())
+    paths.attributes.new("up", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", table[:, :, 3:].ravel())
+    paths_ob = bpy.data.objects.new("DropPaths", paths)      # only looked up: never in the scene itself
+    me = bpy.data.meshes.new("RunningDrops")
+    me.vertices.add(count)
+    me.vertices.foreach_set("co", table[:, 0, :3].ravel())
+    for what, values in (("life", lives), ("size", sizes), ("long", longs), ("phase", rng.uniform(0, 1, count))):
+        me.attributes.new(what, "FLOAT", "POINT").data.foreach_set("value", np.asarray(values, float))
+    ob = _link(bpy.data.objects.new("RunningDrops", me))
+    ob.parent = car_parts["root"]
+    ob.hide_select = True
+    ob.visible_shadow = False
+
+    seg, rings, verts, faces = 14, 5, [], []                 # one drop: a low dome, its tail towards -Y
+    for j in range(rings):
+        e = j / rings * math.pi / 2.0
+        for k in range(seg):
+            t = 2.0 * math.pi * k / seg
+            x, y = math.cos(t) * math.cos(e) ** 0.8, math.sin(t) * math.cos(e) ** 0.8
+            back = max(-y, 0.0)
+            verts.append((x * (1.0 - 0.72 * back ** 1.3), y * (1.0 + 1.1 * back), math.sin(e) * 0.5 * (1.0 - 0.45 * back) - (0.04 if j == 0 else 0.0)))
+    verts.append((0.0, 0.0, 0.5))
+    for j in range(rings - 1):
+        faces += [(j * seg + k, j * seg + (k + 1) % seg, (j + 1) * seg + (k + 1) % seg, (j + 1) * seg + k) for k in range(seg)]
+    faces += [((rings - 1) * seg + k, (rings - 1) * seg + (k + 1) % seg, rings * seg) for k in range(seg)]
+    shape = bpy.data.meshes.new("RunningDrop")
+    shape.from_pydata(verts, [], faces)
+    shape.polygons.foreach_set("use_smooth", np.ones(len(faces), bool))
+    shape.materials.append(bpy.data.materials.get("WaterClear") or bpy.data.materials["Water"])
+    drop = bpy.data.objects.new("RunningDrop", shape)
+
+    g = bpy.data.node_groups.new("RunningDrops", "GeometryNodeTree")
+    g.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    g.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    N, L, named, math_, vec = _tools(g)
+    gin, gout = N("NodeGroupInput"), N("NodeGroupOutput")
+    run = N("ShaderNodeValue"); run.name = run.label = "Run"
+    part = math_("FRACT", math_("ADD", math_("DIVIDE", run.outputs[0], named("life", "FLOAT")), named("phase", "FLOAT")))
+    along = math_("MULTIPLY", part, K - 1.0)
+    low = math_("MINIMUM", math_("FLOOR", along), K - 2.0)
+    share = math_("SUBTRACT", along, low)
+    first = math_("ADD", math_("MULTIPLY", N("GeometryNodeInputIndex").outputs[0], float(K)), low)
+    info = N("GeometryNodeObjectInfo"); info.inputs["Object"].default_value = paths_ob
+    place_, up_ = N("GeometryNodeInputPosition").outputs[0], named("up", "FLOAT_VECTOR")
+    def look(field, index):
+        x = N("GeometryNodeSampleIndex"); x.data_type, x.domain = "FLOAT_VECTOR", "POINT"
+        L(info.outputs["Geometry"], x.inputs["Geometry"])
+        L(field, next(s for s in x.inputs if s.name == "Value" and s.enabled)); L(index, x.inputs["Index"])
+        return next(s for s in x.outputs if s.enabled)
+    second = math_("ADD", first, 1.0)
+    p0, p1, u0, u1 = look(place_, first), look(place_, second), look(up_, first), look(up_, second)
+    way = vec("SUBTRACT", p1, p0).outputs[0]
+    spot = vec("ADD", p0, vec("SCALE", way, scale=share).outputs[0]).outputs[0]
+    up = vec("ADD", u0, vec("SCALE", vec("SUBTRACT", u1, u0).outputs[0], scale=share).outputs[0]).outputs[0]
+    move = N("GeometryNodeSetPosition"); L(gin.outputs[0], move.inputs["Geometry"]); L(spot, move.inputs["Position"])
+    turn = N("FunctionNodeAxesToRotation"); turn.primary_axis, turn.secondary_axis = "Z", "Y"
+    L(up, turn.inputs[0]); L(way, turn.inputs[1])
+    grown = math_("MULTIPLY", math_("MINIMUM", math_("MULTIPLY", part, 7.0), 1.0), math_("MINIMUM", math_("MULTIPLY", math_("SUBTRACT", 1.0, part), 7.0), 1.0))
+    wide = math_("MULTIPLY", named("size", "FLOAT"), grown)  # grows at the start of its way, shrinks at the end: no popping
+    scale = N("ShaderNodeCombineXYZ")
+    L(wide, scale.inputs[0]); L(math_("MULTIPLY", wide, named("long", "FLOAT")), scale.inputs[1]); L(wide, scale.inputs[2])
+    shape_ = N("GeometryNodeObjectInfo"); shape_.inputs["Object"].default_value = drop
+    inst = N("GeometryNodeInstanceOnPoints")
+    # the fields are read on the points where they stand: work them out before the points move
+    keep = {}
+    flow = gin.outputs[0]
+    for what, kind, field in (("spot", "FLOAT_VECTOR", spot), ("turn", "QUATERNION", turn.outputs[0]), ("grow", "FLOAT_VECTOR", scale.outputs[0])):
+        st = N("GeometryNodeStoreNamedAttribute"); st.data_type, st.domain = kind, "POINT"
+        st.inputs["Name"].default_value = what
+        L(flow, st.inputs["Geometry"]); L(field, next(s for s in st.inputs if s.name == "Value" and s.enabled))
+        flow, keep[what] = st.outputs[0], named(what, kind)
+    L(flow, move.inputs["Geometry"]); L(keep["spot"], move.inputs["Position"])
+    L(move.outputs[0], inst.inputs["Points"]); L(shape_.outputs["Geometry"], inst.inputs["Instance"])
+    L(keep["turn"], inst.inputs["Rotation"]); L(keep["grow"], inst.inputs["Scale"])
+    L(inst.outputs[0], gout.inputs[0])
+    ob.modifiers.new("RunningDrops", "NODES").node_group = g
+    ob.scale = (0.0, 0.0, 0.0)
+    print("    running drops: %d, of which %d leave at the tail" % (count, len(ends)), flush=True)
+    return ob, np.array(ends).reshape(-1, 3)
+
+
+def torn_off(car_parts, ends, seed=57):
+    """Drops the wind tears off the edges: the tail, the backs of the mirrors, the front wheel arches."""
+    rng = np.random.default_rng(seed)
+    body = car_parts["body"]
+    root = car_parts["root"]
+    spots = [ends[rng.integers(0, len(ends), 260)]] if len(ends) else []
+    M = np.array(root.matrix_world.inverted() @ body["Carbon1"].matrix_world)
+    co = np.empty(len(body["Carbon1"].data.vertices) * 3); body["Carbon1"].data.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+    for side in (-1.0, 1.0):
+        mirror = co[(co[:, 0] * side > 0.93) & (co[:, 2] > 0.80) & (np.abs(co[:, 1] + 0.5) < 0.5)]
+        if len(mirror):
+            rim = mirror[mirror[:, 1] > mirror[:, 1].max() - 0.025]
+            spots.append(rim[rng.integers(0, len(rim), 90)])
+        a = np.radians(rng.uniform(25.0, 100.0, 120))        # round the back of the front wheel arch
+        spots.append(np.stack([side * rng.uniform(0.95, 1.0, 120), -1.262 + 0.40 * np.sin(a), 0.354 + 0.40 * np.cos(a)], 1))
+    start = np.concatenate(spots)
+    n = len(start)
+    v = np.stack([rng.normal(0, 0.5, n) + 0.4 * np.sign(start[:, 0]), rng.uniform(3.0, 10.0, n), rng.normal(0.2, 0.6, n)], 1)
+    return _thrown("TornOff", car_parts, start, v, rng.uniform(0, 1, n), rng.uniform(0.08, 0.30, n), 0.0022 * np.exp(rng.normal(0, 0.4, n)), blur=1.0 / 120.0)
+
+
+def splashes(car_parts, seed=59):
+    """Fresh rain bursting on the bonnet, the windscreen and the roof: for each hit a few tiny
+    drops jump up and are carried off by the wind."""
+    rng = np.random.default_rng(seed)
+    start, speed, phase, life = [], [], [], []
+    for part, share in (("Paint", 0.7), ("Window", 0.3)):
+        _, (a, b, c), n, area = _skin(car_parts, part)
+        mid = (a + b + c) / 3.0
+        n = np.where((np.einsum("ij,ij->i", n, mid - np.array([0.0, 0.2, 0.42])) < 0)[:, None], -n, n)
+        weigh = area * np.clip(n[:, 2] - 0.15, 0, 1) * (mid[:, 1] < 1.7) * (mid[:, 2] > 0.55)
+        hits = rng.choice(len(area), size=int(SPLASHES * share), p=weigh / weigh.sum())
+        for h in hits:
+            when, long_ = rng.uniform(), rng.uniform(0.06, 0.15)
+            for _ in range(5):
+                v = n[h] * rng.uniform(0.5, 1.5) + rng.normal(0, 0.45, 3) + np.array([0.0, rng.uniform(0.8, 3.5), 0.0])
+                start.append(mid[h]); speed.append(v); phase.append(when); life.append(long_)
+    count = len(start)
+    return _thrown("Splashes", car_parts, start, speed, np.array(phase), np.array(life), 0.0013 * np.exp(rng.normal(0, 0.35, count)), seen=0.6, blur=1.0 / 150.0)
+
+
 def build(car_parts, road_speed=15.0):
-    return {"door": open_door(), "ground": ground(), "clouds": overcast(), "fog": fog(),
+    out = {"door": open_door(), "ground": ground(), "clouds": overcast(), "fog": fog(),
             "lamps": lamps(), "rain": rain(), "beads": beads(car_parts), "lines": markings(), "spray": spray(car_parts),
             "road_rain": road_rain(car_parts, road_speed),
             "nose_drops": fine_drops(car_parts, "Paint", "NoseDrops", NOSE, NOSE_ROUND, 5200, 0.0019, 21, keep_off=0.031),
-            "glass_drops": fine_drops(car_parts, "Window", "GlassDrops", (0.0, -0.75, 0.98), 0.95, 2600, 0.0021, 33, below=0.80)}
+            "glass_drops": fine_drops(car_parts, "Window", "GlassDrops", (0.0, -0.75, 0.98), 0.95, 2600, 0.0021, 33, below=0.80),
+            "tread_spray": tread_spray(car_parts), "side_splash": side_splash(car_parts), "splashes": splashes(car_parts), "crowns": crowns()}
+    out["running"], ends = running_drops(car_parts)
+    out["torn_off"] = torn_off(car_parts, ends)
+    return out

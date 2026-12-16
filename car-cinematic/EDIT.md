@@ -15,13 +15,14 @@ The list that the computer uses stands at the top of `finish/join.py`; this page
 | 3 parked wheel in the rain | 12-15 | 270-337 | 68 | 9.00-11.27 | `s3_v2` |
 | Badge | 15-17 | 338-381 | 44 | 11.27-12.73 | `badge_ignition` |
 | Ignition | 17-19 | 382-427 | 46 | 12.73-14.27 | `badge_ignition` |
-| 4a beside the front wheel | 19-21.5 | 428-483 | 56 | 14.27-16.13 | `s4_6` |
-| 4b into the headlights | 21.5-24 | 484-539 | 56 | 16.13-18.00 | `s4_6` |
-| 5 away into the fog | 24-29 | 540-651 | 112 | 18.00-21.73 | `s4_6` |
+| 4a beside the front wheel | 19-21.5 | 428-483 | 56 | 14.27-16.13 | `s4_5_v2` |
+| 4b drives past the camera | 21.5-24 | 484-539 | 56 | 16.13-18.00 | `s4_5_v2` |
+| 5 rear tyre, then away | 24-29 | 540-651 | 112 | 18.00-21.73 | `s4_5_v2` |
 | 6 hall, lights out | 29-31 | 652-697 | 46 | 21.73-23.27 | `s4_6` |
 | Loop, shot 1's camera | 31-32 | 698-719 | 22 | 23.27-24.00 | `s4_6` |
 
-Do not use: `s1_full` (old badge and paint, jumps at the loop) and `s3_full` (the car slides).
+Do not use: `s1_full` (old badge and paint, jumps at the loop) `s3_full` (the car slides) and
+pictures 428-651 in `s4_6` (wiggling tyres, drops that stand still, old cameras, plain road).
 
 ## Where the sounds land
 
@@ -40,8 +41,10 @@ The picture can only change on a whole picture, so it may be up to 0.02 s away f
 | 18.1-18.5 | 13.56-13.88 | 407-416 | Starter |
 | **18.5** | **13.88** | **416** | **The engine starts**, revs up until beat 18.7 |
 | 19 | 14.25 | 428 | Cut to the road: engine pulls away, tyres hiss, rain outside |
-| 21.5 | 16.13 | 484 | Gear change on the cut to 4b |
-| 24 | 18.00 | 540 | Gear change on the cut to 5; then everything fades into the distance |
+| 21.5 | 16.13 | 484 | Cut to 4b: the car is far away, quiet and dull, and comes closer |
+| 23.65 | 17.74 | 532 | It roars past: loudest here, then its tone drops |
+| 24 | 18.00 | 540 | Cut to 5, right behind the tyre: loud water and engine |
+| 25.3 | 18.98 | 569 | The car revs up and pulls away; everything fades into the distance |
 | 29 | 21.75 | 652 | Hall: engine idling, rain on the roof again |
 | 30.5 | 22.88 | 686 | Click: all lights out, the engine stops |
 | 31-31.7 | 23.21-23.79 | 696-714 | Three small ticks of cooling metal, then back to the start |
@@ -58,8 +61,7 @@ it in Blender's window (which closes by itself) and checks the result: 720 pictu
 
 It renders nothing, but it opens Blender and works the processor hard for some minutes.
 
-Tested so far: the list, the check for missing pictures and the check of a finished MP4. Not
-tested yet: the joining in Blender with sound, because Blender stays closed for now.
+Tested so far: every step, the joining in Blender with sound included (on 217 pictures).
 
 ## If the song has another tempo
 

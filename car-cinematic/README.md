@@ -13,9 +13,9 @@ turns beats into frames; the stand-in is 80. The video is 32 beats (8 bars) = 24
 | 12-15 | Outside in the rain: the parked car's rear wheel close up, the camera creeps straight in, the brake lights come on | rendered full size |
 | 15-17 | Macro of the badge on the nose, round rain drops, a strip of light glides over it on beat 16 | test still approved, to render |
 | 17-19 | Ignition, inside the car: dark, then on beat 18 the dash lights up, the needle sweeps, soft cabin light | test still approved, to render |
-| 19-21.5 | On the road in the rain, low beside the front wheel, road markings flying past | rendered full size |
-| 21.5-24 | On the road, ahead of the car, looking back into the headlights (no city, only glows in the fog) | rendered full size |
-| 24-29 | The car drives away towards one far light, rear lights fade into fog | 100 of 112 pictures rendered |
+| 19-21.5 | On the road in the rain, low beside the front wheel, road markings flying past, water drops running back over the paint | test still, to render again |
+| 21.5-24 | A camera low at the edge of the road: the car comes out of the fog, shoots past close by and is gone to the right | test still, to render |
+| 24-29 | Right behind the left rear tyre, in its spray; then the car speeds up and pulls away into the fog, the camera stays behind | test still, to render |
 | 29-31 | Back in the warehouse behind the car; all its lights go out on beat 30.5 | test still approved, to render |
 | 31-32 | Shot 1's own camera on the stretch just before frame 0: the video runs on into its own start (loop) | test still approved, to render |
 
@@ -25,17 +25,17 @@ looked like the car sliding forwards and then backwards.
 
 ## Status
 
-**16 December 2026, evening: rendering is paused, 415 of 720 pictures are final.** No more test
-rounds are needed. Still to do, in this order:
+**16 December 2026, evening: the three driving shots were set up again** (see below). Still to do,
+in this order:
 
-1. Render pictures 640-719 into `clips/s4_6` (rest of shot 5, shot 6, loop).
+1. Render pictures 676-719 into `clips/s4_6` (rest of shot 6, loop) and 428-651 into
+   `clips/s4_5_v2` (the new shots 4a, 4b and 5).
 2. Render pictures 338-427 into `clips/badge_ignition` (badge and ignition).
 3. Render pictures 0-134 into `clips/s1_v2` (shot 1 with the new badge and paint).
 4. Join everything with one command, see [EDIT.md](EDIT.md): `finish/join.py --out <render folder>`.
-   Its last step (joining in Blender, with sound) has not been tried yet.
 5. Final OK on the video, then post it with [CAPTION.md](CAPTION.md).
 
-All with `shoot.quality(**shoot.ANIMATION_STEADIER)`; about 4 hours of rendering in total.
+All with `shoot.quality(**shoot.ANIMATION_STEADIER)`; about 6 hours of rendering in total.
 
 Step 1 done: full-size still of the car in the warehouse (1080x1920, 600 samples, about 100 s
 on an RTX 3060 Ti with OptiX). Moonlight comes through broken-out pieces of dark, grimy window
@@ -73,11 +73,24 @@ so nothing smears across a cut). During shots 1 and 2 the barn door is shut and 
 outside are off, so the yard changes nothing inside the hall; it all switches on at the cut
 to shot 3.
 
-In the road shots the car really drives (15 m/s); the tyres throw up water, worked out new for
+Second version of the road shots (4a, 4b, 5), after watching the first one at real speed:
+
+- **Wheels:** the model's wheels lean in (camber, 1 degree in front, 2 degrees at the back) but turned
+  round a level axle, so the tyres' sides swung in and out by 10 and 22 mm per turn: they wiggled.
+  The axles now lean with the wheels (`shots.true_axis`): swing and hop are 0.00 mm, the brake
+  callipers stand still.
+- **Drops:** on the moving car they run backwards over the bodywork along paths traced on its
+  surface (`outside.running_drops`), faster when the car is faster; some are torn off at the tail,
+  the mirrors and the wheel arches, and fresh rain bursts on the bonnet and the roof. In the parked
+  shots the drops stand still, as they should.
+- **Road:** calculated, no pictures used: crushed stone close by, puddles that mirror sharply, damp
+  and drier streaks, rain rings, splash crowns near the cameras, tracks behind the tyres, worn paint.
+
+In the road shots the car really drives (15 to 25 m/s); the tyres throw up water, worked out new for
 every frame with geometry nodes, and the rain near the car travels with it as long streaks
 (`road_rain`): the yard's standing rain smeared into speckled patches so close to a moving camera.
-In shot 5 the fog is thicker and the other lamps are turned down, so the car is a dark shape in
-front of one distant light. Shot 1 is to be rendered once more at the end: since its first render
+In shot 5 the fog is thicker and the other lamps are turned down; the one distant light keeps its
+place and size in the picture. Shot 1 is to be rendered once more at the end: since its first render
 the paint got smoother and the badge was rebuilt, which would show as a jump at the loop.
 
 After the render every picture goes through `finish/finish.py` (one colour grade, lamp glow, grain,
