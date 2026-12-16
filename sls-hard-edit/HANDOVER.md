@@ -38,8 +38,15 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   everything more than 2 m below the nozzles. Fixed: the wait now looks down into the exhaust hole
   from above the front of the deck (ray tests: each flame visible from 2 m to 9-11 m down), a
   per-shot "Long" plume (brighter column, diamonds all the way down), and per-shot ice (30 % of the
-  pieces, 40 % size, no big sheets, longer streaks). Test stills wait for a card gap. After this
-  High Command wants no more rounds: part 1's render when it gives the card.
+  pieces, 40 % size, no big sheets, longer streaks). High Command approved the new view.
+- Its first stills (card gap 15:40-15:55) failed: the hole was a flat near-white glow and the flames
+  barely showed. Diagnosed with test frames and ray checks: the glow is the simulated fire and
+  steam in the trench (the deck hid it before); the pale flakes were deluge drops, not ice (seen from
+  above, pieces fall toward the lens and cannot streak). Fixed: the smoke is cleared along the whole
+  view down to the hole's floor, the deflector and trench are soot-black in this shot, no ice and no
+  drops. (Also: `SLS_HIDE=Smoke` now really hides the smoke; the shot code used to switch it back on.)
+  New stills wait for the next card gap. After this High Command wants no more rounds: part 1's
+  render when it gives the card.
 - **Card plan (16 Dec, the person: "go all in on the car for now")**: the car project has the card
   first until its video is done. Part 1's full render waits until High Command says the card is
   ours; test stills only in short gaps it arranges. Processor work (bakes) is fine meanwhile.

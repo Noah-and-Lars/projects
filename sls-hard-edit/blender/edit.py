@@ -146,12 +146,14 @@ SHOTS = [
     # drawn (close-ups at deck level look through all of it, which whited them out)
     {"name": "poof 4", "beats": 4, "speed": lambda u: 1.0, "cam": cam_e4, "mist": 0.12, "spray": 0.04,
      "view": lambda S, t: {"bubble": (8.0, 22.0)}},
-    # the wait: a clear tunnel from the camera down to the plumes, so the steam stays to the sides;
-    # "plume" 1 = the full-length flames with their row of shock diamonds; "ice": fewer, smaller
-    # pieces, no big sheets, more streaked (big pale sheets close to this camera read as paper)
-    {"name": "the wait", "beats": 5, "speed": lambda u: 1.0, "cam": cam_boom4, "mist": 0.0, "spray": 0.02,
-     "plume": 1.0, "ice": {"keep": 0.3, "scale": 0.4, "sheets": False, "blur": 2.0},
-     "view": lambda S, t: {"to": (0.0, 0.0, 9.0), "r": 6.0, "soft": 8.0, "bubble": (8.0, 20.0)}},
+    # the wait: a clear tunnel from the camera to the bottom of the hole (the simulated fire and
+    # steam in the trench glowed near white and hid the flames), the steam left at the sides;
+    # "plume" 1 = the full-length flames with their row of shock diamonds; "soot": a black, matte
+    # hole behind them; no ice and no deluge drops (seen from above they fall toward the lens,
+    # cannot streak, and read as pale paper flakes)
+    {"name": "the wait", "beats": 5, "speed": lambda u: 1.0, "cam": cam_boom4, "mist": 0.0, "spray": 0.0,
+     "plume": 1.0, "soot": 0.9, "ice": {"keep": 0.0},
+     "view": lambda S, t: {"to": (0.0, 0.0, -1.0), "r": 7.0, "soft": 8.0, "bubble": (8.0, 20.0)}},
     # "view": the smoke is kept out of a tunnel from the camera to a point ("to", radius "r", soft
     # edge "soft"), out of a bubble round the camera ("bubble": gone nearer than the first
     # distance, full from the second) and thinned away above a height ("ceiling": full below the
@@ -421,6 +423,27 @@ def build_poofs(S, rocket, info):
         made.append(o)
     print(f"POOFS {len(made)}")
     return made
+
+
+def soot_hole():
+    """A "Soot" value (0 to 1, set per shot) on the flame deflector and the trench: at 1 they are
+    soot-black and matte. The wait looks straight down into the hole, where the pale wet concrete,
+    lit by the floodlight and mirroring the lit core stage, washed the blue flames out."""
+    for name in ("DeflectorConcrete", "TrenchConcrete"):
+        m = bpy.data.materials.get(name)
+        if not m or "Soot" in m.node_tree.nodes:
+            continue
+        nt = m.node_tree
+        out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+        if not out.inputs["Surface"].is_linked:
+            continue
+        src = out.inputs["Surface"].links[0].from_socket
+        soot = nt.nodes.new("ShaderNodeValue"); soot.name = "Soot"; soot.outputs[0].default_value = 0.0
+        black = nt.nodes.new("ShaderNodeBsdfDiffuse"); black.inputs["Color"].default_value = (0.012, 0.011, 0.010, 1)
+        mix = nt.nodes.new("ShaderNodeMixShader")
+        nt.links.new(soot.outputs[0], mix.inputs[0])
+        nt.links.new(src, mix.inputs[1]); nt.links.new(black.outputs[0], mix.inputs[2])
+        nt.links.new(mix.outputs[0], out.inputs["Surface"])
 
 
 def build_mist(S):
@@ -947,6 +970,7 @@ def setup(S, c):
     c["ice"] = Ice(S, c["rocket"].location.z)
     c["deluge"] = Deluge(S)
     c["mist"] = build_mist(S)
+    soot_hole()
     c["vents"] = build_vents(S)
     c["sparks"] = Sparks(S, c["rocket"].location.z)
     c["birds"] = Birds(S)
@@ -984,7 +1008,8 @@ def goto(frame):
     # the fine pad simulation for part 1, the coarse simulation of the whole cloud for part 2 (its
     # files are 30 a second: the sequence is offset so the right file shows at this story time)
     if bpy.data.objects.get("Smoke"):
-        bpy.data.objects["Smoke"].hide_render = bool(sh.get("climb"))
+        hidden = os.environ.get("SLS_HIDE", "") and "Smoke".startswith(tuple(os.environ["SLS_HIDE"].split(",")))
+        bpy.data.objects["Smoke"].hide_render = bool(sh.get("climb")) or bool(hidden)
     cs = c.get("climbsmoke")
     if cs:
         cs.hide_render = not sh.get("climb")
@@ -1000,6 +1025,10 @@ def goto(frame):
     cam.rotation_euler = (aim - loc).to_track_quat("-Z", "Y").to_euler()
     cam.data.lens = lens
     sc.cycles.film_exposure = exposure
+    for name in ("DeflectorConcrete", "TrenchConcrete"):
+        m = bpy.data.materials.get(name)
+        if m and "Soot" in m.node_tree.nodes:
+            m.node_tree.nodes["Soot"].outputs[0].default_value = sh.get("soot", 0.0)
     for i in range(4):
         m = bpy.data.materials.get(f"PlumeCore{i}")
         if m and "Long" in m.node_tree.nodes:
