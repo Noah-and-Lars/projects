@@ -18,7 +18,9 @@ has the brief, the shot list, the credits and how the scene works. This file is 
 - Meanwhile processor-only work: the full-detail bake `poof250`, then part 2 prep.
 - **16:49: `poof250` is done** (883 of 883 frames, 5 h 18 min, 73 GB, 320 GB free). Part 1 can render
   from it as soon as the card is ours. The medium coarse climb bake (`climb100`, processor only)
-  started right after.
+  started right after and finished at 17:15 (901 of 901 frames, 25 min, 7.6 GB). Part 2's first test
+  stills (the middle of shots 11-15: video frames 480, 528, 576, 624, 672, into `C:\renders\climb-test`)
+  render in the same card gap as the wait's stills, after them.
 
 ## Where things stand
 - **Checkpoint 1** (one still) and **checkpoint 2** (launch test, 3.7 s) are approved.
