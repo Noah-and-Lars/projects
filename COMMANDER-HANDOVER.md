@@ -238,3 +238,4 @@ its poof stills look right; card tonight = rocket part 1 render, car after. Car:
 video, shot 1 accepted, shot list approved minus "city lights" (rain, fog, blurred lights only), previews
 committed from now on; shots 2-3 may render on the card today while the rocket bakes on the processor.
 - (16 Dec) The person also lets High Command give the XO chat tasks (not only Q&A), e.g. captions, research, licence checks.
+- (16 Dec) High Command may also start new cloud chats and command them. Mind the usage limit (5-hour windows): start one only when it saves real work; Opus by default.
