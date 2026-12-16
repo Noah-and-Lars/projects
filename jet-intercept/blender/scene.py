@@ -11,7 +11,7 @@ from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import marks, planes, pilot, timeline, animate, fx, clouds    # noqa: E402
+import marks, planes, pilot, timeline, animate, fx, clouds, title    # noqa: E402
 
 FPS = 30
 FRAMES = 630                    # about 21 s (plan of 16 Dec: everything above the clouds)
@@ -148,6 +148,7 @@ def build(o):
     if not o.noanim:
         ctx = animate.build(roots)
         fx.build(ctx)
+        title.build()
     clouds.build(models)        # after the shot camera exists: the towers turn to face it
     return roots
 
