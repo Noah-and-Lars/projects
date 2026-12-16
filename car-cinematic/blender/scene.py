@@ -4,6 +4,7 @@ import bpy
 import car
 import interior
 import live
+import outside
 import shots
 import stage
 import warehouse
@@ -73,14 +74,25 @@ def step_stage(o, state, say):
         ov["area"].spaces.active.region_3d.view_perspective = "CAMERA"
 
 
+def step_outside(o, state, say):
+    say("opening the barn door: wet yard, fog, rain, lamps ...")
+    state["outside"] = outside.build(state["car"])
+    print("    far lights: %d, rain streaks: %d" % (outside.FAR_LIGHTS, len(state["outside"]["rain"].data.polygons) // 2), flush=True)
+
+
 def step_shots(o, state, say):
-    say("setting up shot 1 (headlights flick on) ...")
+    say("setting up the shots ...")
     shots.timeline()
     state["shot1"] = shots.shot1(state)
     print("    shot 1: frames %d to %d, headlights on at frame %d" % (state["shot1"]["frames"] + (state["shot1"]["lights_on"],)), flush=True)
+    state["shot2"] = shots.shot2(state)
+    print("    shot 2: frames %d to %d, glide along the side" % state["shot2"]["frames"], flush=True)
+    state["shot3"] = shots.shot3(state)
+    print("    shot 3: frames %d to %d, brake lights on at frame %d" % (state["shot3"]["frames"] + (state["shot3"]["brake"],)), flush=True)
+    bpy.context.scene.frame_set(0)
     ov = live.view3d_override()
     if ov:
         ov["area"].spaces.active.region_3d.view_perspective = "CAMERA"
 
 
-STEPS = [step_import, step_debrand, step_lettering, step_warehouse, step_stage, step_shots]
+STEPS = [step_import, step_debrand, step_lettering, step_warehouse, step_stage, step_outside, step_shots]

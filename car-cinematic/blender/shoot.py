@@ -3,7 +3,7 @@ while it builds.
 
 Never started by the build itself: the graphics card is shared, so a render is only ever
 started on purpose (from the control folder, see live.py), and it refuses to start while the
-card is busy or another Blender is open (force=True overrides that).
+card is busy or another Blender is using it (force=True overrides that).
 """
 import os
 import time
@@ -13,6 +13,7 @@ import bpy
 import live
 
 _RUN = {}
+OTHER_BLENDER_LIMIT = 8        # percent of the graphics card another Blender may use before a render here is refused
 
 
 def _finish(tag):
@@ -31,7 +32,8 @@ _DONE, _STOPPED = _finish("done"), _finish("stopped")
 
 def card_in_use():
     """The graphics card is shared with another project. Returns a short reason if something else
-    is working it right now, else None. (Looks at the card's load and at other Blender windows.)"""
+    is working it right now, else None. (Looks at the card's load and at what every other open
+    Blender is doing with the card.)"""
     import subprocess
     quiet = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
@@ -45,13 +47,24 @@ def card_in_use():
             return "the graphics card is already %d %% busy" % min(loads)
     except Exception:
         pass
+    # Another Blender may be open and busy on the processor only (baking, simulating): that is
+    # fine. Windows keeps the card's use per program, so ask what the other Blenders do with it.
+    script = ("$me=%d; $o=@(Get-Process blender -ErrorAction SilentlyContinue | Where-Object {$_.Id -ne $me}); "
+              "if ($o.Count) { $s=(Get-Counter '\\GPU Engine(*)\\Utilization Percentage' -ErrorAction SilentlyContinue).CounterSamples; "
+              "if (-not $s) { 'unknown' } else { foreach ($p in $o) { $id=$p.Id; "
+              "$u=($s | Where-Object {$_.InstanceName -like ('pid_' + $id + '_*')} | Measure-Object CookedValue -Sum).Sum; "
+              "'use ' + [int]$u } } }") % os.getpid()
     try:
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq blender.exe", "/NH"],
-                             capture_output=True, text=True, timeout=10, creationflags=quiet).stdout
-        if sum(1 for line in out.splitlines() if line.lower().startswith("blender.exe")) > 1:
-            return "another Blender is open"
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", script],
+                             capture_output=True, text=True, timeout=30, creationflags=quiet).stdout
+        for line in out.split("\n"):
+            line = line.strip()
+            if line == "unknown":
+                return "another Blender is open and its use of the graphics card cannot be read"
+            if line.startswith("use ") and int(line[4:]) > OTHER_BLENDER_LIMIT:
+                return "another Blender is using the graphics card (%s %%)" % line[4:]
     except Exception:
-        pass
+        return "another Blender may be open (the check failed)"
     return None
 
 

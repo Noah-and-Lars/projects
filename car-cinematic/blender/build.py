@@ -28,6 +28,7 @@ import car  # noqa: E402
 import interior  # noqa: E402
 import labels  # noqa: E402
 import live  # noqa: E402
+import outside  # noqa: E402
 import scene  # noqa: E402
 import shoot  # noqa: E402
 import shots  # noqa: E402
@@ -104,7 +105,7 @@ def run(o):
 
 def rebuild():
     """Re-reads the scripts and builds everything again (used from the control folder)."""
-    for m in (car, labels, interior, warehouse, stage, shots, shoot, scene):
+    for m in (car, labels, interior, warehouse, stage, outside, shots, shoot, scene):
         importlib.reload(m)
     run(STATE["options"])
 
@@ -129,5 +130,5 @@ if __name__ == "__main__":
         if not opts["out"]:
             raise SystemExit("--live needs --out (or CAR_RENDERS) for its control folder")
         live.start(os.path.join(opts["out"], "control"),
-                   {"bpy": bpy, "STATE": STATE, "rebuild": rebuild, "shoot": shoot, "stage": stage, "shots": shots})
+                   {"bpy": bpy, "STATE": STATE, "rebuild": rebuild, "shoot": shoot, "stage": stage, "shots": shots, "outside": outside})
     run(opts)

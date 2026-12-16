@@ -57,6 +57,7 @@ DUST_IN_BEAMS = 3600          # specks floating inside the light beams
 DUST_ELSEWHERE = 250          # a few in the dark, so the air is not empty there
 DUST_SIZE = 0.0017            # typical radius of a speck in metres
 DUST_BOX = ((4.0, 0.3, 0.05), (16.0, 9.0, 4.8))
+DUST_FREE = [((4.8, 1.6, 0.2), (9.6, 3.2, 1.3))]   # no specks here: right in front of the lens of shot 2 they are big blurred blobs
 
 GLASS_CLEAR = 0.04            # share of light that goes straight through what is left of the dirty glass
 GLASS_GLOW = 0.006            # share of the rest that the glass scatters as a faint glow
@@ -535,6 +536,10 @@ def dust(car_parts, seed=7):
     points = np.concatenate([cand[lit][:DUST_IN_BEAMS], cand[~lit][:DUST_ELSEWHERE]])
     n = len(points)
     radius = np.minimum(DUST_SIZE * np.exp(rng.normal(0.0, 0.5, n)), DUST_SIZE * 4.0)
+    for lo_, hi_ in DUST_FREE:
+        keep = ~np.all((points > np.array(lo_)) & (points < np.array(hi_)), axis=1)
+        points, radius = points[keep], radius[keep]
+    n = len(points)
     corners = np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], dtype=np.float64)
     tris = np.array([(0, 2, 4), (2, 1, 4), (1, 3, 4), (3, 0, 4), (2, 0, 5), (1, 2, 5), (3, 1, 5), (0, 3, 5)])
     verts = (points[:, None, :] + corners[None, :, :] * radius[:, None, None]).reshape(-1, 3)

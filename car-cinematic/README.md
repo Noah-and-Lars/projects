@@ -8,10 +8,10 @@ turns beats into frames; the stand-in is 80. The video is 32 beats (8 bars) = 24
 
 | Beats | Shot | State |
 | --- | --- | --- |
-| 0-6 | Dark warehouse, camera already creeping in; headlights flick on at beat 2 | half-size test clip rendered |
-| 6-12 | Slow pan along the side, reflections sliding over the paint | planned |
-| 12-16 | Wheel close-up, raindrops, brake glow | planned |
-| 16-24 | The car drives out through the doors into the rain; rolling shots, city lights streaking | planned |
+| 0-6 | Dark warehouse, camera already creeping in; headlights flick on at beat 2 | rendered full size |
+| 6-12 | Long lens gliding along the car's side, windows and beams sliding over the paint | set up, test stills |
+| 12-16 | Outside in the rain: rear wheel close-up, the brake lights come on, the car stops | set up, test stills |
+| 16-24 | Rolling shots on the wet yard: rain, fog, far lights as soft glows, the car's own lights (no city) | planned |
 | 24-29 | Rear lights fade into fog | planned |
 | 29-32 | Back in the warehouse, ending exactly where frame 0 starts (loop) | planned |
 
@@ -43,7 +43,14 @@ Shot 1 is rendered full size with `shoot.ANIMATION_STEADIER`: 135 frames, 42 s p
 (about 95 minutes). A small preview sheet is in `previews/shot1-full-size-test.jpg`. Whether
 the lighting now looks steady in motion still has to be judged by eye.
 
-The render helpers refuse to start while the graphics card is busy or another Blender is open.
+The render helpers refuse to start while the graphics card is busy or another Blender is using
+it (a Blender that only works on the processor, for example baking, does not count).
+
+Shots 2 and 3 are set up. Shot 2 costs about 60 s per full-size frame, shot 3 about 40 s.
+From shot 2 on there is motion blur (shutter open for half of each frame, opening on the frame,
+so nothing smears across a cut). During shots 1 and 2 the barn door is shut and the lamps
+outside are off, so the yard changes nothing inside the hall; it all switches on at the cut
+to shot 3.
 
 Shot 1 is set up (camera move, headlights, drifting dust) and rendered as a half-size test clip
 (135 frames in 7 minutes, 3 s per frame). Measured against three clean reference frames, the
@@ -100,7 +107,8 @@ is free first.
 | `blender/labels.py`, `blender/interior.py` | Rebuild the interior lettering (dials, switches, gear plate) as sharp text and line work. |
 | `blender/warehouse.py` | Imports the warehouse, removes the wall paintings. |
 | `blender/stage.py` | Parks the car, wet floor with puddles, moonlight, haze, dust, headlights, camera, render settings. All the numbers to tune are at the top. |
-| `blender/shots.py` | The beat grid and the shots: camera moves, headlight switching, drifting dust. |
+| `blender/outside.py` | The yard outside the barn door: the door swung open, wet asphalt, fog, rain, lamps, far lights, water drops on the paint, and the unseen walls that keep the moonlight out of the yard. |
+| `blender/shots.py` | The beat grid and the shots: camera moves, the car's driving and wheel spin, headlight and brake light switching, drifting dust. |
 | `blender/shoot.py` | Renders stills and clips with the render window open and notes the render time; quality presets; joins frames into an MP4. |
 | `blender/live.py` | The control folder and viewport screenshots. |
 
@@ -113,3 +121,4 @@ is free first.
   texture and replaced by real text. Pictograms and logos are still the model's own texture.
 - Warehouse: two wall paintings removed (one is lettering, one a well-known stencil picture) and
   their traces covered in the wall texture; the floor made wet; windows let light through.
+  The barn door (one flat picture in the file) is cut into two halves that swing open.
