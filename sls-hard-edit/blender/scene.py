@@ -1337,8 +1337,16 @@ def mat_plume(name, kind, strength):
         edge = mth(nt, "ADD", rr, mth(nt, "MULTIPLY", wob, 0.18))
         soft = map_range(nt, mth(nt, "MULTIPLY", edge, edge), 1.0, 0.0, 0.0, 1.0)  # 1 - r², clamped
         soft.node.interpolation_type = "SMOOTHSTEP"
-        body = mth(nt, "MULTIPLY", mth(nt, "POWER", soft, 4.0),         # a narrow core, not a full column
-                   mth(nt, "POWER", map_range(nt, t, 0.0, 1.0, 1.0, 0.0), 1.6))
+        # "Long" (0 to 1, set per shot): the full plume, for the shot that looks down into the
+        # exhaust hole: a brighter blue column that fades out much further down, and shock
+        # diamonds that carry on down it instead of dying out after the first two or three
+        lng = nt.nodes.new("ShaderNodeValue"); lng.name = "Long"; lng.outputs[0].default_value = 0.0
+        far = map_range(nt, t, 0.0, 1.0, 1.0, 0.0)
+
+        def lerp(a, b):
+            return mth(nt, "ADD", a, mth(nt, "MULTIPLY", mth(nt, "SUBTRACT", b, a), lng.outputs[0]))
+        body = lerp(mth(nt, "MULTIPLY", mth(nt, "POWER", soft, 4.0), mth(nt, "POWER", far, 1.6)),   # a narrow core, not a full column
+                    mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", mth(nt, "POWER", soft, 3.0), mth(nt, "POWER", far, 0.7)), 4.0))
         # Much fainter: hydrogen burns nearly clear. At the old brightness the whole width washed out
         # to one flat pale blue and the fade was squeezed into the rim, so it read as a glass box.
         body = mth(nt, "MULTIPLY", body, 0.22)
@@ -1346,7 +1354,8 @@ def mat_plume(name, kind, strength):
         phase = mth(nt, "MULTIPLY", mth(nt, "POWER", t, 0.8), 7.0)
         disc = mth(nt, "POWER", mth(nt, "MAXIMUM", mth(nt, "COSINE", mth(nt, "MULTIPLY", phase, 2 * math.pi)), 0.0), 8.0)
         disc = mth(nt, "MULTIPLY", disc, map_range(nt, rr, 0.6, 0.05, 0.0, 1.0))
-        disc = mth(nt, "MULTIPLY", disc, mth(nt, "POWER", map_range(nt, t, 0.02, 0.8, 1.0, 0.0), 2.0))
+        disc = mth(nt, "MULTIPLY", disc, lerp(mth(nt, "POWER", map_range(nt, t, 0.02, 0.8, 1.0, 0.0), 2.0),
+                                              mth(nt, "MULTIPLY", mth(nt, "POWER", map_range(nt, t, 0.02, 1.0, 1.0, 0.0), 1.2), 0.6)))
         e = mth(nt, "ADD", mth(nt, "MULTIPLY", body, 0.22), mth(nt, "MULTIPLY", disc, 7.0))   # diamonds stand out
         mixc = nt.nodes.new("ShaderNodeMix"); mixc.data_type = "RGBA"
         nt.links.new(mth(nt, "MINIMUM", disc, 1.0), mixc.inputs["Factor"])

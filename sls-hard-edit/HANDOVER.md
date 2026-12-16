@@ -33,6 +33,13 @@ has the brief, the shot list, the credits and how the scene works. This file is 
 - The `poof128b` stills were done in a card gap and pushed; High Command's three look fixes (billowy
   poof 3 vapour, capped flash, a clear view and throttle-up in the wait) were made, checked and
   pushed (`previews/part1-poof-fixes-before-after.jpg`).
+- High Command's last round (the wait, frame 330): the flames were short bright blobs and the ice
+  read as paper confetti. Found: from front-on at deck height the deck's front edge hides
+  everything more than 2 m below the nozzles. Fixed: the wait now looks down into the exhaust hole
+  from above the front of the deck (ray tests: each flame visible from 2 m to 9-11 m down), a
+  per-shot "Long" plume (brighter column, diamonds all the way down), and per-shot ice (30 % of the
+  pieces, 40 % size, no big sheets, longer streaks). Test stills wait for a card gap. After this
+  High Command wants no more rounds: part 1's render when it gives the card.
 - **Card plan (16 Dec, the person: "go all in on the car for now")**: the car project has the card
   first until its video is done. Part 1's full render waits until High Command says the card is
   ours; test stills only in short gaps it arranges. Processor work (bakes) is fine meanwhile.

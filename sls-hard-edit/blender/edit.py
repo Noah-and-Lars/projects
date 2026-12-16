@@ -85,8 +85,13 @@ def cam_boom3(S, u, t):
 
 
 def cam_boom4(S, u, t):
-    # the wait: front-on, all four burning, easing back
-    return Vector((0.0, -36.0 - 4.0 * ease(u), 17.6)), Vector((0.0, 0.0, 17.9)), 85.0, 0.5
+    # the wait: all four burning, seen from above the front of the deck and looking down into the
+    # exhaust hole, so the flames show their full length; easing back. (From front-on at deck
+    # height the deck's front edge hid everything more than 2 m below the nozzles: ray tests show
+    # this spot sees each plume from 2 m to 9-11 m down.)
+    aim = Vector((0.0, 0.0, 13.5))
+    loc = Vector((6.0, -13.0, 30.0))
+    return loc + (loc - aim).normalized() * 3.0 * ease(u), aim, 55.0, 0.5
 
 
 def cam_e3(S, u, t):
@@ -141,9 +146,12 @@ SHOTS = [
     # drawn (close-ups at deck level look through all of it, which whited them out)
     {"name": "poof 4", "beats": 4, "speed": lambda u: 1.0, "cam": cam_e4, "mist": 0.12, "spray": 0.04,
      "view": lambda S, t: {"bubble": (8.0, 22.0)}},
-    # the wait: a clear tunnel from the camera to the bells, so the steam stays behind and to the sides
+    # the wait: a clear tunnel from the camera down to the plumes, so the steam stays to the sides;
+    # "plume" 1 = the full-length flames with their row of shock diamonds; "ice": fewer, smaller
+    # pieces, no big sheets, more streaked (big pale sheets close to this camera read as paper)
     {"name": "the wait", "beats": 5, "speed": lambda u: 1.0, "cam": cam_boom4, "mist": 0.0, "spray": 0.02,
-     "view": lambda S, t: {"to": (0.0, 0.0, 15.5), "r": 6.0, "soft": 8.0, "bubble": (8.0, 24.0)}},
+     "plume": 1.0, "ice": {"keep": 0.3, "scale": 0.4, "sheets": False, "blur": 2.0},
+     "view": lambda S, t: {"to": (0.0, 0.0, 9.0), "r": 6.0, "soft": 8.0, "bubble": (8.0, 20.0)}},
     # "view": the smoke is kept out of a tunnel from the camera to a point ("to", radius "r", soft
     # edge "soft"), out of a bubble round the camera ("bubble": gone nearer than the first
     # distance, full from the second) and thinned away above a height ("ceiling": full below the
@@ -558,6 +566,9 @@ class Ice:
             self.die = np.concatenate([self.die, np.full(len(kids["born"]), 1e9)])
         n = self.n = born.size
         self.born, self.p0, self.vh, self.w0, self.vt = born, p0, vh, w0, vt
+        # for shots that see fewer pieces: the big sheets, and a fixed random order to drop pieces by
+        self.sheet = np.concatenate([kind == 0, np.zeros(n - kind.size, bool)])
+        self.rank = np.random.default_rng(29).uniform(0, 1, n)
         axis = rng.standard_normal((n, 3)); self.axis = axis / np.linalg.norm(axis, axis=1, keepdims=True)
         self.spin = rng.uniform(1.5, 8.0, n) * np.where(size > 0.2, 0.6, 1.0)
         base, tri = blob_base()
@@ -595,24 +606,29 @@ class Ice:
         pos[:, 2] -= vt * tau - (vt - w0) * (vt / G) * (1 - e)
         return pos, vh * np.exp(-tau / slow)[:, None], vt - (vt - w0) * e
 
-    def update(self, t, rate=1.0):
+    def update(self, t, rate=1.0, keep=1.0, scale=1.0, sheets=True, blur=1.0):
         """rate = story seconds per video second (0.5 in half-speed slow motion): the streaks are as
-        long as the piece travels while the shutter is open (half of one video frame)."""
+        long as the piece travels while the shutter is open (half of one video frame).
+        Per shot: keep = share of the pieces drawn, scale = their size, sheets = whether the big
+        flat sheets show, blur = longer streaks (2 = as if the shutter stayed open the whole frame)."""
         tau = t - self.born
-        live = (tau > 0) & (t < self.die)
+        live = (tau > 0) & (t < self.die) & (self.rank < keep)
+        if not sheets:
+            live &= ~self.sheet
         tau = np.maximum(tau, 0)
         pos, hv, w = self._state(tau, self.p0, self.vh, self.w0, self.vt)
         live &= pos[:, 2] > -3.0
         a = (self.spin * tau)[:, None, None]
         k = self.axis[:, None, :]
-        v = self.shape
+        v = self.shape * scale
         v = v * np.cos(a) + np.cross(k, v) * np.sin(a) + k * (k * v).sum(axis=2, keepdims=True) * (1 - np.cos(a))
         vel = np.concatenate([hv, -w[:, None]], axis=1)
         speed = np.linalg.norm(vel, axis=1)
-        streak = speed * rate * 0.5 / FPS_OUT
+        streak = speed * rate * 0.5 * blur / FPS_OUT
         along = vel / np.maximum(speed, 1e-6)[:, None]
         v = v + np.sign((v * along[:, None, :]).sum(axis=2, keepdims=True)) * along[:, None, :] * (streak / 2)[:, None, None]
-        self.fade.data.foreach_set("value", np.repeat(np.clip(self.extent / (self.extent + streak), 0.12, 1.0) * 0.92, self.per))
+        ext = self.extent * scale
+        self.fade.data.foreach_set("value", np.repeat(np.clip(ext / (ext + streak), 0.12, 1.0) * 0.92, self.per))
         v = v + pos[:, None, :]
         v[~live] = (0.0, 0.0, -400.0)
         self.obj.data.vertices.foreach_set("co", v.reshape(-1))
@@ -984,7 +1000,11 @@ def goto(frame):
     cam.rotation_euler = (aim - loc).to_track_quat("-Z", "Y").to_euler()
     cam.data.lens = lens
     sc.cycles.film_exposure = exposure
-    c["ice"].update(t, SHOTS[k]["speed"](u)); c["deluge"].update(t, SHOTS[k]["speed"](u), SHOTS[k].get("spray", 1.0))
+    for i in range(4):
+        m = bpy.data.materials.get(f"PlumeCore{i}")
+        if m and "Long" in m.node_tree.nodes:
+            m.node_tree.nodes["Long"].outputs[0].default_value = sh.get("plume", 0.0)
+    c["ice"].update(t, SHOTS[k]["speed"](u), **sh.get("ice", {})); c["deluge"].update(t, SHOTS[k]["speed"](u), SHOTS[k].get("spray", 1.0))
     c["sparks"].update(t, SHOTS[k]["speed"](u)); c["birds"].update(t)
     smoke = bpy.data.materials.get("SmokeAndFire")
     if smoke:

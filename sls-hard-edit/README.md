@@ -64,7 +64,7 @@ clear blue plume with its shock diamonds settling over about 1.5 s; a burst of i
 | 5 | 5.6-7.2 | 4 | POOF 3: the back right engine, at 6.4 s, in the gap between the front bell and the booster. | Low on the deck, pushing in slowly. | 45 mm |
 | 6 | 7.2-8.4 | 3 | Breather: the whole pad; the water deluge comes on (7.0 s), steam from three engines rolling out. | The wide pad shot, slow push-in. | 56 mm |
 | 7 | 8.4-10.0 | 4 | POOF 4: the back left engine, at 9.2 s. | Low on the deck, front left, trucking right. | 70 mm |
-| 8 | 10.0-12.0 | 5 | THE WAIT: all four plumes burning, shock diamonds, steam building; the dark booster nozzles waiting. | Front-on to the engines, easing back. | 85 mm |
+| 8 | 10.0-12.0 | 5 | THE WAIT: all four blue flames full length down into the exhaust hole, a row of shock diamonds in each; a few small streaks of ice; the dark booster nozzles waiting. | From above the front of the deck, looking down into the hole (at deck height the deck hid all but the top 2 m of the flames), easing back. | 55 mm |
 | 9 | 12.0-13.6 | 4 | BOOM: both boosters ignite (half speed). | The wide pad shot. | 56 mm |
 | 10 | 13.6-15.2 | 4 | Liftoff from below, out of the steam; the crawlerway in the foreground. | On the ground 70 m out, tilting up. | 24 mm |
 
