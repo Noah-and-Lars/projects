@@ -239,3 +239,4 @@ video, shot 1 accepted, shot list approved minus "city lights" (rain, fog, blurr
 committed from now on; shots 2-3 may render on the card today while the rocket bakes on the processor.
 - (16 Dec) The person also lets High Command give the XO chat tasks (not only Q&A), e.g. captions, research, licence checks.
 - (16 Dec) High Command may also start new cloud chats and command them. Mind the usage limit (5-hour windows): start one only when it saves real work; Opus by default.
+- (16 Dec) The idea list now lives in `IDEAS.md`: add new ideas there.
