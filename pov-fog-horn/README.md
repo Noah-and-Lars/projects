@@ -25,7 +25,9 @@ own blocky style. No logos or UI from any game. Everything is made by code in th
 
 ## The monster
 
-- Body: tall (about 2.8 m), thin, near-black blocks; long thin arms, long thin fingers; a hinged jaw (only ever seen as a shadow).
+- Body: tall (about 2.8 m), thin, near-black. Not blocks (the person asked for the shadow to be the creature's own
+  shape): rounded bone-like limbs with knobby joints, a rib cage, a ridge of vertebrae, long jointed fingers, and
+  the same head as the printed face, so its shadow shows skull, brow, nose, lips and the long hanging jaw.
 - Face: a flat card in front of the head (the one deliberate exception to blocky faces) carrying a PRINTED face.
   The approved face ("A", after nine design rounds with the person's reference photos; techniques only, nothing
   copied): a human head sculpted in 3D as a distance field in a shader (`src/faceprint.js`: skull, brow, nose
@@ -58,7 +60,8 @@ removed) for "I'm already inside". Each line is paced to fit its window in `src/
 `tools/sound.js` makes everything else from maths and mixes it: the fog horn (near at the start, distant under
 the end card), fog and room air, the wall clock, the phone's trill and clicks, radio crackle, the porch
 light's click and hum, three soft slow crunches, a gentle tape glitch, the jump scare's hit, and the creature's
-signature: a low hum with soft, slow, never-quite-regular clicks whenever it is near. 14-16 s is near silence;
+signature: a low hum with soft, slow, never-quite-regular clicks whenever it is near, and BONES: dry cracks,
+knuckle-pop runs and creaks each time it moves (arm rising, jaw opening, leaning in at the peephole, behind you). 14-16 s is near silence;
 the frozen stare is complete silence. Levelled to about -16 LUFS, peak under -1.5 dBFS.
 
 ## Code

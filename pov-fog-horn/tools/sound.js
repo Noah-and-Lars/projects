@@ -173,6 +173,37 @@ for (const [k, t0] of CUES.crunch.entries()) {
   }
 }
 
+// ================= bones: dry cracks and knuckle-pop runs whenever it moves =================
+// one crack = a sharp snap, a short woody ring, a small low knock; a run = several pops closing up
+function crack(size = 1) {
+  const x = mono(0.14), snap = hp(2500), ring = bp(900 + 700 * Math.abs(rnd()), 3600), knock = bp(140, 420);
+  const fr = 1700 + 900 * Math.abs(rnd());
+  for (let i = 0; i < x.length; i++) {
+    const t = i / SR, n = rnd();
+    x[i] = snap(n) * Math.exp(-t / 0.0012) * 1.6 + ring(n + 0.6 * Math.sin(2 * Math.PI * fr * t)) * Math.exp(-t / (0.009 + 0.006 * size)) * 0.9 + knock(n) * Math.exp(-t / 0.03) * 0.8 * size;
+  }
+  return x;
+}
+// a slow creak before a big one: a joint under load, sticking and slipping
+function creak(len) {
+  const x = mono(len), f = bp(350, 1500); let ph = 0;
+  for (let i = 0; i < x.length; i++) { const t = i / SR; ph += lerp(14, 34, t / len) / SR; const grip = Math.pow(Math.max(0, Math.sin(2 * Math.PI * ph)), 6); x[i] = f(rnd()) * grip * fade(t, 0, len, 0.04) * 1.4; }
+  return x;
+}
+const BONES = [
+  // [time, kind, gain, pan]   kind: 1 = single crack, n > 1 = a run of n pops, 'c' = creak then crack
+  [10.75, 'c', 0.5, -0.3], [11.1, 5, 0.42, -0.3], [12.05, 1, 0.6, -0.3], [12.75, 2, 0.3, -0.3], [13.55, 1, 0.34, -0.3],
+  [16.4, 1, 0.22, 0.2], [17.72, 4, 0.5, 0.1], [18.35, 'c', 0.42, 0], [19.0, 1, 0.4, -0.1], [20.3, 3, 0.45, 0.1],
+  [25.85, 1, 0.3, 0.5], [26.85, 2, 0.34, 0.5], [JUMP[0], 1, 0.9, 0], [JUMP[0] + 0.2, 3, 0.5, 0.2],
+  [31.85, 'c', 0.3, 0], [32.25, 1, 0.3, 0.1],
+];
+for (const [t0, kind, g, pan] of BONES) {
+  const rv = { decay: 0.4, damp: 2600 };
+  if (kind === 'c') { place(creak(0.42), t0, g * 0.5, pan, 0.3, rv); place(crack(1.3), t0 + 0.44, g, pan, 0.45, rv); }
+  else if (kind === 1) place(crack(1.2), t0, g, pan, 0.45, rv);
+  else { let t = t0, gap = 0.17; for (let k = 0; k < kind; k++) { place(crack(0.6 + 0.5 * Math.abs(rnd())), t, g * (0.6 + 0.4 * Math.abs(rnd())), pan + 0.15 * rnd(), 0.4, rv); t += gap * (0.7 + 0.5 * Math.abs(rnd())); gap *= 0.8; } }
+}
+
 // ================= a gentle tape glitch =================
 for (const t0 of CUES.glitch) { const x = mono(0.16), f = bp(500, 6000); for (let i = 0; i < x.length; i++) { const t = i / SR; x[i] = f(rnd()) * (Math.floor(t * 70) % 2 ? 1 : 0.2) * fade(t, 0, 0.16, 0.01); } place(x, t0, 0.14); }
 

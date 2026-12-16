@@ -21,55 +21,87 @@ function card(print) {
 }
 
 // ---------------- the body ----------------
-function limbBox(len, w, d, col) { const m = rb(w, len, d, col, 0, 0, 0, null, Math.min(w, d) * 0.25); m.geometry = m.geometry.clone(); m.geometry.translate(0, -len, 0); return m; }   // hangs down from its joint
+// Not blocks: the creature's real shape, so its shadow is its own. Rounded bone-like limbs with knobby joints,
+// a rib cage, a ridge of vertebrae down the back, and the SAME head as the printed face (faceprint.js: same
+// proportions, same scale), so in profile the shadow shows its skull, brow, nose, lips and long hanging jaw.
+const SPHERE = new THREE.SphereGeometry(1, 22, 16);
+function ell(rx, ry, rz, col, x, y, z, parent) { const m = new THREE.Mesh(SPHERE, M(col, { flatShading: false })); m.scale.set(rx, ry, rz); m.position.set(x, y, z); if (parent) parent.add(m); return m; }
+// a bone hanging down from its joint: a tapering shaft with a knob at the joint
+function bone(len, r0, r1, col, knob = 1.35) {
+  const g = new THREE.Group();
+  const geo = new THREE.CylinderGeometry(r0, r1, len, 12, 1); geo.translate(0, -len / 2, 0);
+  g.add(new THREE.Mesh(geo, M(col, { flatShading: false })));
+  ell(r0 * knob, r0 * knob, r0 * knob, col, 0, 0, 0, g);
+  ell(r1, r1, r1, col, 0, -len, 0, g);
+  return g;
+}
 
 function buildArm(parent) {
   const A = {};
-  A.upper = limbBox(0.72, 0.085, 0.09, BODY); A.fore = limbBox(0.7, 0.07, 0.075, BODY);
+  A.upper = bone(0.72, 0.034, 0.026, BODY, 1.6); A.fore = bone(0.7, 0.027, 0.019, BODY, 1.5);
   parent.add(A.upper, A.fore);
   A.hand = group(parent);
-  rb(0.09, 0.13, 0.04, BODY2, 0, -0.13, 0, A.hand, 0.012);              // palm hangs below the wrist (local -y = fingers)
+  ell(0.044, 0.07, 0.017, BODY2, 0, -0.07, 0, A.hand);                  // a long flat palm below the wrist (local -y = fingers)
   A.fingers = [];
   for (let i = 0; i < 4; i++) {
     const j1 = group(A.hand, -0.036 + i * 0.024, -0.13, 0);
-    const s1 = limbBox(0.24, 0.02, 0.022, BODY); j1.add(s1);
+    const s1 = bone(0.24, 0.0105, 0.0078, BODY, 1.45); j1.add(s1);
     const j2 = group(j1, 0, -0.24, 0);
-    const s2 = limbBox(0.21, 0.017, 0.02, BODY); j2.add(s2);
+    const s2 = bone(0.21, 0.0078, 0.0035, BODY, 1.5); j2.add(s2);
     A.fingers.push({ j1, j2, s1, s2 });
   }
-  const t1 = group(A.hand, 0.06, -0.05, 0.02); t1.add(limbBox(0.15, 0.014, 0.016, BODY)); t1.rotation.z = 0.5;
+  const t1 = group(A.hand, 0.05, -0.04, 0.015); t1.add(bone(0.15, 0.009, 0.004, BODY)); t1.rotation.z = 0.5;
   return A;
 }
 
 export function buildMonster(scene, print) {
   const root = group(scene);
   const hips = group(root, 0, 1.36, 0);
-  // legs: long, slightly bent, blocky
+  ell(0.13, 0.085, 0.085, BODY, 0, 0.02, 0, hips);                       // pelvis
+  // legs: long thin bones, slightly bent
   const legs = [];
   for (const s of [-1, 1]) {
-    const th = group(hips, s * 0.09, 0, 0); th.add(limbBox(0.7, 0.1, 0.11, BODY));
-    const sh = group(th, 0, -0.68, 0); sh.add(limbBox(0.66, 0.085, 0.095, BODY));
-    rb(0.11, 0.05, 0.26, BODY, 0, -0.68, 0.06, sh, 0.02);
+    const th = group(hips, s * 0.09, 0, 0); th.add(bone(0.7, 0.05, 0.036, BODY, 1.25));
+    const sh = group(th, 0, -0.68, 0); sh.add(bone(0.66, 0.036, 0.026, BODY, 1.4));
+    ell(0.045, 0.03, 0.13, BODY, 0, -0.67, 0.07, sh);
     legs.push({ th, sh });
   }
   const spine = group(hips, 0, 0, 0);
-  rb(0.3, 0.5, 0.18, BODY, 0, 0, 0, spine, 0.04);                       // belly (thin)
+  ell(0.1, 0.27, 0.075, BODY, 0, 0.26, 0, spine);                        // a thin waist
+  for (let i = 0; i < 5; i++) ell(0.02, 0.026, 0.022, BODY, 0, 0.08 + i * 0.09, -0.07, spine);   // vertebrae
   const chest = group(spine, 0, 0.48, 0);
-  rb(0.38, 0.42, 0.2, BODY2, 0, 0, 0, chest, 0.05);                     // chest and shoulders (narrow, bony)
-  rb(0.46, 0.08, 0.18, BODY, 0, 0.34, 0, chest, 0.03);
+  ell(0.165, 0.23, 0.105, BODY2, 0, 0.19, 0, chest);                     // rib cage
+  for (let i = 0; i < 5; i++) ell(0.021, 0.028, 0.024, BODY, 0, 0.02 + i * 0.085, -0.1 - 0.012 * Math.sin(i * 0.8), chest);
+  { const cl = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.44, 10), M(BODY, { flatShading: false })); cl.rotation.z = Math.PI / 2; cl.position.set(0, 0.36, 0); chest.add(cl); }   // collarbones
+  for (const s of [-1, 1]) ell(0.05, 0.048, 0.05, BODY, s * 0.22, 0.36, 0, chest);    // shoulder knobs
   const neck = group(chest, 0, 0.4, 0.02);
-  rb(0.08, 0.26, 0.08, BODY, 0, 0, 0, neck, 0.02);
+  { const nk = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.044, 0.3, 12), M(BODY, { flatShading: false })); nk.position.set(0, 0.13, 0); neck.add(nk); }
   const head = group(neck, 0, 0.24, 0);
-  rb(HEAD.w, 0.32, 0.27, BODY, 0, 0.12, 0, head, 0.04);                  // long skull (front is +z)
-  const jaw = group(head, 0, 0.13, -0.1);                               // hinge near the back of the skull
-  rb(0.21, 0.15, 0.26, BODY2, 0, -0.15, 0.1, jaw, 0.03);
+  // the head: the printed face's own skull (faceprint.js), life-size x 1.9; its centre sits at eye height
+  const SC = 1.9, H0 = V(0, 0.18, 0.08), LONG = 1.3;
+  const hp = (x, y, z) => { const yy = y < -0.03 ? -0.03 + (y + 0.03) * LONG : y; return [H0.x + x * SC, H0.y + yy * SC, H0.z + z * SC]; };
+  const he = (rx, ry, rz, x, y, z, parent = head, col = BODY) => ell(rx * SC, ry * SC, rz * SC, col, ...hp(x, y, z), parent);
+  he(0.077, 0.096, 0.096, 0, 0.035, -0.018);                              // cranium
+  he(0.062, 0.09, 0.066, 0, -0.03, 0.018);                                // face
+  he(0.05, 0.011, 0.013, 0, 0.02, 0.072);                                 // brow ridge
+  he(0.0095, 0.024, 0.014, 0, -0.016, 0.092);                             // nose bridge
+  he(0.0115, 0.0115, 0.0115, 0, -0.03, 0.104);                            // nose tip
+  he(0.022, 0.007, 0.011, 0, -0.058, 0.084);                              // upper lip
+  for (const s of [-1, 1]) he(0.007, 0.028, 0.016, s * 0.078, -0.008, -0.012);   // ears
+  // the long jaw: hinged below the ear, hanging a little open; it swings down to bite
+  const hinge = hp(0, -0.04, -0.02);
+  const jaw = group(head, ...hinge);
+  const jp = (x, y, z) => { const p3 = hp(x, y, z); return [p3[0] - hinge[0], p3[1] - hinge[1], p3[2] - hinge[2]]; };
+  ell(0.052 * SC, 0.034 * SC * LONG, 0.054 * SC, BODY2, ...jp(0, -0.084, 0.014), jaw);
+  ell(0.024 * SC, 0.024 * SC, 0.024 * SC, BODY2, ...jp(0, -0.104, 0.05), jaw);       // chin
+  ell(0.02 * SC, 0.007 * SC, 0.011 * SC, BODY2, ...jp(0, -0.079, 0.08), jaw);        // lower lip
   const fc = card(print);
-  fc.mesh.position.set(0, 0.18, 0.36); head.add(fc.mesh);            // well in front, so the stooped chest never hides the chin           // in front of the jaw block
+  fc.mesh.position.set(0, 0.18, 0.36); head.add(fc.mesh);            // well in front, so the stooped chest never hides the chin
   const shoulders = { L: V(0.22, 0.36, 0), R: V(-0.22, 0.36, 0) };       // in chest space (+x is the monster's left)
   const arms = { L: buildArm(scene), R: buildArm(scene) };
   root.traverse((o) => { if (o.isMesh && o !== fc.mesh) { o.castShadow = true; o.receiveShadow = true; } });
   for (const a of Object.values(arms)) for (const part of [a.upper, a.fore, a.hand]) part.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  fc.mesh.castShadow = false;        // seen edge-on in the shadow shot; the jaw and skull make the shadow
+  fc.mesh.castShadow = false;        // seen edge-on in the shadow shot; the skull and jaw make the shadow
 
   const tmp = new THREE.Vector3();
   // two-bone arm from the shoulder to a wrist target, elbow bent towards `pole`; fingers point along `fdir`
@@ -106,7 +138,7 @@ export function buildMonster(scene, print) {
       chest.rotation.x = (P.stoop ?? 0) * 0.55;
       neck.rotation.x = (P.neck ?? 0);
       head.rotation.set(P.nod ?? 0, P.turn ?? 0, P.tilt ?? 0, 'YXZ');
-      jaw.rotation.x = (P.jaw ?? 0) * 0.95;
+      jaw.rotation.x = 0.1 + (P.jaw ?? 0) * 0.6;
       root.updateMatrixWorld(true);
       // cardAt: move the whole body so the face lands exactly there (easier than placing the feet)
       if (P.cardAt) { const cw = new THREE.Vector3(); fc.mesh.getWorldPosition(cw); root.position.add(P.cardAt.clone().sub(cw)); root.updateMatrixWorld(true); }
