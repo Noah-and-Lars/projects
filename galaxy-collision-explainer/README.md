@@ -4,9 +4,9 @@ A ~25-second vertical video (1080x1920, 30 fps), made entirely by code in the sa
 style as the rest of the series. The hook withholds **when** the crash happens; the answer is the
 payoff near the end, with the 2025 twist that it may never happen at all.
 
-**Status: final, waiting for the person's approval of this version.** (Another chat recorded the earlier draft as
-approved on 16 Dec 2026 and listed it in `instagram-ready/README.md`; this final replaces that draft.) After the
-"approved", run `npm run instagram` (copies the video, the no-music copy and a cover; adds the README line if missing).
+**Status: posted on Instagram, 16 Dec 2026.** The fixed final (`out/final.mp4`, commit def1978) is in `instagram-ready/`
+(`npm run instagram`). Note: the post went up at about the same time as this final was pushed, so the file actually
+posted may be the earlier draft (old 50/50-only fact box, the stamp running off the left edge, the gap number out of its box).
 Caption and pinned comment: `CAPTION.md`. Contact sheet: `previews/contact-sheet.jpg`.
 
 Changes in the final (16 Dec 2026): no text overlaps anywhere (the gap number no longer runs out of its box, the

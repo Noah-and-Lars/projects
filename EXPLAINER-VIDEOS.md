@@ -48,7 +48,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `card-tap-explainer/` | What happens when you tap your card? | 24 s, approved first draft. A made-up contactless card tapped on a made-up reader in a café; the card turns see-through (coil and chip), the reader's field powers it (too far vs close enough, with gauges), a one-time code panel, a model town for the trip to the bank with a real-time stopwatch. Plain blocky faces. |
 | `face-unlock-explainer/` | How does face unlock work? | 24 s, approved first draft. A blocky person in a bedroom at night; a made-up phone (no logo) whose top edge holds dot projector, infrared camera, flood light and front camera; dots that trace the face, the infrared view, a colour depth map, a locked vault in the main chip, a flat photo that fails and an identical twin that gets in. Says "face unlock" on screen, never a brand. |
 | `entanglement-explainer/` | Opposite ends of the universe: they still know (quantum entanglement) | 25 s, posted 15 Dec 2026. Two glowing photons burst apart across a spiral galaxy; up close, faint turning polarisation arrows; a split screen (Earth / light-years away) with a slotted light filter each: vertical gets through, horizontal is blocked, "INSTANTLY"; two lists of arrows that look random until compared; "PROVEN. NOBEL PRIZE 2022. STILL NO ONE KNOWS WHY." Eerie theremin music. Keeps the tracker bar (the galaxy video drops it, as an experiment). |
-| `galaxy-collision-explainer/` | A giant galaxy is heading for us. Will it hit? (Milky Way and Andromeda) | 25 s, approved 16 Dec 2026. Andromeda rising over blocky wooded hills and a lit cabin; both galaxies as particle models (barred Milky Way, tilted Andromeda with companions); a real restricted simulation of the crash (tidal tails, one giant galaxy); two stars passing (gap counter); the night sky changing; the time withheld until WHEN? 4,500,000,000 YEARS ... OR MAYBE NEVER, and a fact box with both sides (2025 study 50/50, 2026 studies about 90%). Eerie drone music, no drums. **No tracker bar** (experiment). Facts to re-check on posting day. |
+| `galaxy-collision-explainer/` | A giant galaxy is heading for us. Will it hit? (Milky Way and Andromeda) | 25 s, posted 16 Dec 2026. Andromeda rising over blocky wooded hills and a lit cabin; both galaxies as particle models (barred Milky Way, tilted Andromeda with companions); a real restricted simulation of the crash (tidal tails, one giant galaxy); two stars passing (gap counter); the night sky changing; the time withheld until WHEN? 4,500,000,000 YEARS ... OR MAYBE NEVER, and a fact box with both sides (2025 study 50/50, 2026 studies about 90%). Eerie drone music, no drums. **No tracker bar** (experiment). Facts to re-check on posting day. |
 | `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
@@ -481,6 +481,10 @@ A 40-second final render takes about a minute and a half.
   the two retention graphs before deciding whether the bar stays in the series.
 
 ## Learned on the galaxy collision video
+
+- **Two chats finishing one video at once**: one chat recorded the draft as approved and the person posted while
+  another was still rendering the fixed final, so the post may be the old draft. One chat per video at the end,
+  and post only the file the finishing chat sends.
 
 - **Withholding the answer**: the hook asks ("A GIANT GALAXY IS HEADING FOR US" / "WILL IT HIT?") and never says when;
   chapter 2 says "FAST FORWARD ??? YEARS", chapter 3 "??? YEARS LATER"; the reveal spins a year counter up to

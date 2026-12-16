@@ -1,7 +1,6 @@
 # Caption and cover
 
-Final version (with the picture fixes and the 2026 facts) waiting for the person's "approved". An earlier draft was
-recorded as approved on 16 December 2026. Cover picture: the hook at 1.3 s ("A GIANT GALAXY IS HEADING FOR US",
+Posted on Instagram on 16 December 2026 with this caption (the posted file may be the earlier draft; see README). Cover picture: the hook at 1.3 s ("A GIANT GALAXY IS HEADING FOR US",
 "WILL IT HIT?", Andromeda rising over the hills). `npm run instagram` saves it.
 
 Facts re-checked on 16 Dec 2026 (see README, "Facts used"): two 2026 studies now say about 90%, so the fact box shows
