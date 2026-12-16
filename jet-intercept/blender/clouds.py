@@ -14,6 +14,10 @@ import timeline as T
 RNG = np.random.default_rng(11)
 PLATE_PX = 2048                   # plates are far away: 2K wide is plenty at 1080 x 1920
 HAZE = (0.62, 0.72, 0.86)         # far-distance tint, close to the sky at the horizon
+KEY_LO, KEY_HI = 0.55, 0.85       # sky key: fully cloud below 55 % of the sky's blue-minus-red, fully sky above 85 %
+SINK = 0.35                       # part of each tower's height below the deck top (hides the cut bases)
+HOLE_MAX = 3                      # holes wider than about 2 x 3 x 4 = 24 px (at 2K) stay open: real sky
+SKIP = ("Cumulus_congestus_over_Gaseberg_1",)   # its cut-out falls apart into loose pieces
 
 
 def _nodes(mat):
@@ -118,24 +122,76 @@ def _smooth(x, a, b):
     return s * s * (3 - 2 * s)
 
 
+def _box(m, r):
+    """Box blur of a 2-D array, radius r, by running sums (no scipy in Blender's Python)."""
+    for ax in (0, 1):
+        c = np.cumsum(np.pad(m, [(r + 1, r) if i == ax else (0, 0) for i in (0, 1)], mode="edge"), ax)
+        m = (np.take(c, range(2 * r + 1, c.shape[ax]), ax) - np.take(c, range(0, c.shape[ax] - 2 * r - 1), ax)) / (2 * r + 1)
+    return m
+
+
+def _holes(skylike, step=4):
+    """Soft mask of sky-coloured pixels NOT connected to the image's top or side edges (bottom row
+    first). Flood fill by repeated growing on a quarter-size grid."""
+    h, w = skylike.shape
+    hs, ws = h // step, w // step
+    s = skylike[:hs * step, :ws * step].reshape(hs, step, ws, step).mean((1, 3)) > 0.5
+    reach = np.zeros_like(s)
+    reach[-1, :] = s[-1, :]                      # top row (bottom row first, so the last)
+    reach[:, 0] |= s[:, 0]; reach[:, -1] |= s[:, -1]
+    for _ in range(8 * (hs + ws)):
+        g = reach.copy()
+        g[1:] |= reach[:-1]; g[:-1] |= reach[1:]; g[:, 1:] |= reach[:, :-1]; g[:, :-1] |= reach[:, 1:]
+        g &= s
+        if (g == reach).all():
+            break
+        reach = g
+    hole = s & ~reach
+    # only small holes are shadowed cloud; a big enclosed patch is real sky seen through the cloud
+    def grow(m, n, shrink=False):
+        for _ in range(n):
+            g = m.copy()
+            if shrink:
+                g[1:] &= m[:-1]; g[:-1] &= m[1:]; g[:, 1:] &= m[:, :-1]; g[:, :-1] &= m[:, 1:]
+            else:
+                g[1:] |= m[:-1]; g[:-1] |= m[1:]; g[:, 1:] |= m[:, :-1]; g[:, :-1] |= m[:, 1:]
+            m = g
+        return m
+    big_holes = grow(grow(hole, HOLE_MAX, shrink=True), HOLE_MAX + 2) & hole
+    hole = (hole & ~big_holes).astype(np.float32)
+    big = np.zeros((h, w), np.float32)
+    big[:hs * step, :ws * step] = np.repeat(np.repeat(hole, step, 0), step, 1)
+    return np.clip(_box(big, 3) * 1.5, 0, 1)
+
+
 def key_sky(px):
     """px: H x W x 4 floats, bottom row first (Blender order). Keys the clear blue sky out by
     saturation, removes the blue fringe, and fades the frame's sides and bottom."""
     rgb = px[..., :3]
     mx, mn = rgb.max(-1), rgb.min(-1)
     sat = (mx - mn) / np.maximum(mx, 1e-4)
-    blue = (rgb[..., 2] > rgb[..., 0] + 0.08)
-    skymask = (sat > 0.42) & blue
+    skymask = (sat > 0.42) & (rgb[..., 2] > rgb[..., 0] + 0.08)
     sky = np.median(rgb[skymask], axis=0) if skymask.sum() > 500 else np.array([0.35, 0.55, 0.85])
-    a = 1.0 - _smooth(sat, 0.2, 0.4) * blue
+    # blue-screen key: how much bluer than red, against this photo's own sky. Shadowed blue-grey
+    # cloud bases are only a little bluer than red, the clear sky much more, so the bases stay.
+    br = rgb[..., 2] - rgb[..., 0]
+    k = max(float(np.median(br[skymask])) if skymask.sum() > 500 else 0.3, 0.1)
+    a = 1.0 - _smooth(br, KEY_LO * k, KEY_HI * k)
+    # Shadowed parts are about as blue as the sky, so colour alone punches holes in the clouds.
+    # Fill only the holes: keyed-out pieces not connected to the open sky at the top or sides.
+    # (Shadowed bases that touch the open sky stay cut; the towers sink deep enough into the deck
+    # that those bases are hidden, as they would be seen from above the clouds.)
+    h, w = a.shape
+    fill = _holes(a < 0.5)
     # un-mix the sky from soft edges: pix = a*cloud + (1-a)*sky
     am = np.maximum(a, 0.05)[..., None]
     unmixed = np.clip((rgb - (1 - am) * sky) / am, 0, 1)
     # thin edges: un-mixing overshoots there (yellow fringe), so use a neutral grey of the brightness
     grey = np.repeat(rgb.max(-1, keepdims=True) * 0.97, 3, -1)
-    k = _smooth(a, 0.08, 0.45)[..., None]
-    rgb = grey * (1 - k) + unmixed * k
-    h, w = a.shape
+    kk = _smooth(a, 0.08, 0.45)[..., None]
+    keyed = grey * (1 - kk) + unmixed * kk
+    rgb = keyed * (1 - fill[..., None]) + rgb * fill[..., None]   # filled cloud keeps its own colour
+    a = np.maximum(a, fill)
     yy = np.linspace(0, 1, h)[:, None]            # 0 = bottom row
     xx = np.linspace(0, 1, w)[None, :]
     a = a * _smooth(yy, 0.0, 0.18) * _smooth(xx, 0.0, 0.05) * _smooth(1 - xx, 0.0, 0.05)
@@ -194,7 +250,8 @@ def towers(models, camera_name="ShotCam", count=14):
     """Far cumulus towers rising out of the deck all round the action, always turned to the camera."""
     folder = os.path.join(models, "clouds")
     files = sorted(os.path.join(folder, f) for f in os.listdir(folder)
-                   if f.lower().endswith((".jpg", ".jpeg", ".png"))) if os.path.isdir(folder) else []
+                   if f.lower().endswith((".jpg", ".jpeg", ".png"))
+                   and os.path.splitext(f)[0] not in SKIP) if os.path.isdir(folder) else []
     if not files:
         print("NOTE: no cloud photos in <models>/clouds, towers skipped")
         return []
@@ -210,7 +267,7 @@ def towers(models, camera_name="ShotCam", count=14):
         w_px, h_px = img.size
         width = height * w_px / h_px
         base = Vector((centre.x + dist * math.cos(ang), centre.y + dist * math.sin(ang),
-                       T.DECK_TOP - 0.15 * height))
+                       T.DECK_TOP - SINK * height))
         me = bpy.data.meshes.new("Tower%02d" % i)
         # a plane standing up (X across, Z up), its bottom edge at the origin; faces -Y
         me.from_pydata([(-width / 2, 0, 0), (width / 2, 0, 0), (width / 2, 0, height), (-width / 2, 0, height)],
