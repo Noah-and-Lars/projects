@@ -12,13 +12,13 @@ blender -b -P jet-intercept/blender/scene.py -- --models MODELS --views all --st
 ```
 `MODELS` holds `C-17B/scene.gltf` and `F-22/scene.gltf` (or set `JET_MODELS`). `--save FILE.blend`
 keeps the built scene to look at in the Blender window. Test views: `c17_side`, `c17_above`,
-`c17_tail`, `f22_side`, `f22_above`, `f22_bay` (bay open), `cockpit`.
+`c17_tail`, `f22_side`, `f22_above`, `f22_bay` (bay open), `f22_closing` (doors closing), `cockpit`.
 
 ## Files
 | File | What it does |
 | --- | --- |
-| `blender/scene.py` | Entry point: master scene in metres (30 fps, 1080x1920, 690 frames), sky and sun, the three aircraft in their frame-1 layout, test cameras, the graphics-card check. |
-| `blender/planes.py` | Imports the C-17 (gear hidden, markings swapped) and the F-22s (scaled x6.85 to 18.9 m, gear up, the stray ground-equipment part hidden, bay animation kept for `key_bay`/`pose_bay`, the right missile as its own object `Viper1_Missile`, rust-red insignia). |
+| `blender/scene.py` | Entry point: master scene in metres (30 fps, 1080x1920, 630 frames, everything above the clouds), sky and sun, the three aircraft in their frame-1 layout, test cameras, the graphics-card check. |
+| `blender/planes.py` | Imports the C-17 (gear hidden, markings swapped, the outer right engine cut out as `C17_Engine4` with its hinge at the pylon, for the shot 5 explosion) and the F-22s (imported at the file's 24 fps so its frame numbers stay true, scaled x6.85 to 18.9 m, gear up, the stray ground-equipment part hidden, `key_bay(jet, frame, n, "open")` / `"close"` play the model's own bay-door movement on our timeline, the right missile as its own object `Viper1_Missile`, rust-red insignia). |
 | `blender/marks.py` | Paints the C-17's US markings out of its textures (in memory) and paints fictional grey-blue insignia and a plain grey-blue fin band in; makes the fighters' rust-red insignia and projects them onto the F-22 skin. |
 | `blender/pilot.py` | Seated pilot from simple shapes: helmet, dark visor down, oxygen mask and hose, flight suit, headrest. No face. The head turns on `<jet>_PilotHead`. |
 
