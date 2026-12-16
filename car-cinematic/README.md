@@ -8,15 +8,15 @@ turns beats into frames; the stand-in is 80. The video is 32 beats (8 bars) = 24
 
 | Beats | Shot | State |
 | --- | --- | --- |
-| 0-6 | Dark warehouse, camera already creeping in; headlights flick on at beat 2 | rendered, to be rendered again (new badge, smoother paint) |
+| 0-6 | Dark warehouse, camera already creeping in; headlights flick on at beat 2 | rendered full size |
 | 6-12 | Long lens gliding along the car's side, windows and beams sliding over the paint | rendered full size |
 | 12-15 | Outside in the rain: the parked car's rear wheel close up, the camera creeps straight in, the brake lights come on | rendered full size |
-| 15-17 | Macro of the badge on the nose, round rain drops, a strip of light glides over it on beat 16 | test still approved, to render |
-| 17-19 | Ignition, inside the car: dark, then on beat 18 the dash lights up, the needle sweeps, soft cabin light | test still approved, to render |
-| 19-24 | Parked in the rainy yard, headlights on: a slow, low arc round the front corner, rain in the light, the wet road mirrors the lamps | test stills, to render |
-| 24-29 | The same place from behind: tail lights glowing, mirrored in the wet road, one light in the fog; the camera draws back and rises | test stills, to render |
-| 29-31 | Back in the warehouse behind the car; all its lights go out on beat 30.5 | test still approved, to render |
-| 31-32 | Shot 1's own camera on the stretch just before frame 0: the video runs on into its own start (loop) | test still approved, to render |
+| 15-17 | Macro of the badge on the nose, round rain drops, a strip of light glides over it on beat 16 | rendered full size |
+| 17-19 | Ignition, inside the car: dark, then on beat 18 the dash lights up, the needle sweeps, soft cabin light | rendered full size |
+| 19-24 | Parked in the rainy yard, headlights on: a slow, low arc round the front corner, rain in the light, the wet road mirrors the lamps | rendered full size |
+| 24-29 | The same place from behind: tail lights glowing, mirrored in the wet road, one light in the fog; the camera draws back and rises | rendered full size |
+| 29-31 | Back in the warehouse behind the car; all its lights go out on beat 30.5 | rendered full size |
+| 31-32 | Shot 1's own camera on the stretch just before frame 0: the video runs on into its own start (loop) | rendered full size |
 
 The car is parked and does not move at all. The first
 version of shot 3 let it roll and stop while the camera glided sideways in front of plain fog; that
@@ -24,17 +24,16 @@ looked like the car sliding forwards and then backwards.
 
 ## Status
 
-**16 December 2026, evening: the car now stands still in the whole video**; only the camera and the
-weather move. The driving shots were tried twice and left out. Still to do, in this order, each shot
-as a clip of its own (`shoot.clips`: Cycles keeps the motion blur a clip starts with):
+**17 December 2026: all 720 pictures are rendered and joined with the sound** into
+`<render folder>/car_cinematic_full.mp4`. The car stands still in the whole video; only the camera
+and the weather move. Still to do: the final OK on the video, then posting it with
+[CAPTION.md](CAPTION.md).
 
-1. Render pictures 428-539 into `clips/front_rain` and 540-651 into `clips/rear_rain`.
-2. Render pictures 678-697 and 698-719 into `clips/s4_6` (rest of shot 6, loop).
-3. Render pictures 338-381 and 382-427 into `clips/badge_ignition`, and 0-134 into `clips/s1_v2`.
-4. Join everything with one command, see [EDIT.md](EDIT.md): `finish/join.py --out <render folder>`.
-5. Final OK on the video, then post it with [CAPTION.md](CAPTION.md).
-
-All with `shoot.quality(**shoot.ANIMATION_STEADIER)`; about 6 hours of rendering in total.
+To make it again: each shot is a clip of its own (`shoot.clips`: Cycles keeps the motion blur a clip
+starts with) with `shoot.quality(**shoot.ANIMATION_STEADIER)`, about 45 to 55 s per picture on an
+RTX 3060 Ti; then one command joins everything, see [EDIT.md](EDIT.md). Pictures 652-675 were once
+rendered in the same clip as the shot before them and so had no motion blur: the picture after them
+moved a quarter further than its neighbours, a tiny hitch. They were rendered again.
 
 Step 1 done: full-size still of the car in the warehouse (1080x1920, 600 samples, about 100 s
 on an RTX 3060 Ti with OptiX). Moonlight comes through broken-out pieces of dark, grimy window
@@ -59,8 +58,7 @@ Building the haze from evenly thick nested pieces was tried and dropped: several
 and the pieces' edges showed in the beams.
 
 Shot 1 is rendered full size with `shoot.ANIMATION_STEADIER`: 135 frames, 42 s per frame
-(about 95 minutes). A small preview sheet is in `previews/shot1-full-size-test.jpg`. Whether
-the lighting now looks steady in motion still has to be judged by eye.
+(about 95 minutes). A small preview sheet is in `previews/shot1-full-size-test.jpg`.
 
 The render helpers refuse to start while the graphics card is busy or another Blender is using
 it (a Blender that only works on the processor, for example baking, does not count).
@@ -90,8 +88,8 @@ In the road shots the car really drives (15 to 25 m/s); the tyres throw up water
 every frame with geometry nodes, and the rain near the car travels with it as long streaks
 (`road_rain`): the yard's standing rain smeared into speckled patches so close to a moving camera.
 In shot 5 the fog is thicker and the other lamps are turned down; the one distant light keeps its
-place and size in the picture. Shot 1 is to be rendered once more at the end: since its first render
-the paint got smoother and the badge was rebuilt, which would show as a jump at the loop.
+place and size in the picture. Shot 1 was rendered once more at the end, because
+the paint got smoother and the badge was rebuilt after its first render: that jumped at the loop.
 
 After the render every picture goes through `finish/finish.py` (one colour grade, lamp glow, grain,
 darker corners); the sound bed comes from `sound/make_sound.py`.

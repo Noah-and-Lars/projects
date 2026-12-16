@@ -1,6 +1,6 @@
 # Captions, pinned comment and posting notes
 
-The texts are ready. The video itself is still being rendered; nothing is posted before its final OK.
+The texts and the video are ready. Nothing is posted before the final OK on the video.
 
 ## Full video: caption
 
@@ -47,7 +47,7 @@ Warehouse: "Abandoned Warehouse - Interior Scene" by aurelien_martel (CC BY 4.0)
 
 Rain, red lights and no one around. 🌧️
 
-Which one is your wallpaper? 1, 2 or 3 👇
+Which one is your wallpaper? Pick a number from 1 to 7 👇
 
 Follow for the full video.
 

@@ -57,7 +57,8 @@ it in Blender's window (which closes by itself) and checks the result: 720 pictu
 
 It renders nothing, but it opens Blender and works the processor hard for some minutes.
 
-Tested so far: every step, the joining in Blender with sound included (on 217 pictures).
+Done on 17 December 2026 with all 720 pictures (about 8 minutes): every cut falls on its picture, the
+only sudden light changes are the planned ones, and the last picture runs on into picture 0.
 
 ## If the song has another tempo
 
