@@ -44,3 +44,9 @@ crowds). Ideas: a Roblox version of the jet intercept with the crew jumping out;
 panicking passengers. Set-up: Roblox Studio on the PC, Roblox's official Studio MCP connector so a local chat can
 build and script inside Studio (or scripts pasted in by hand). Recording uses the graphics card: never during Blender
 renders. No other brands; nothing copied from existing games.
+
+## Photo shoots (new, 16 Dec 2026)
+After each Blender cinematic, a "photo shoot": 6-10 stills from the same scene at still quality (about 2 min a
+frame on the card), posted as a carousel a few days after the video. 4:5 (1080x1350) for the feed, no text.
+A set: hero three-quarter, side profile, rear with lights, details (badge, wheel and brake, tail light, interior
+dials), and a wide mood shot (light beams, rain, fog). First up: the car (CC850). Later: the SLS on the pad, the jets.
