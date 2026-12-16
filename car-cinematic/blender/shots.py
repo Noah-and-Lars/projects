@@ -81,8 +81,8 @@ IGNITION_ON = 18.0
 IGNITION_PLACE = "yard"        # "yard" (rain and far lights through the windscreen, like the shots around it) or "hall" (cool moonlight)
 IGNITION_LENS = 30.0
 IGNITION_FSTOP = 2.0
-IGNITION_FROM = {"camera": (0.07, 0.10, 0.815), "aim": (0.345, -0.58, 0.775), "focus": (0.315, -0.60, 0.78)}
-IGNITION_TO = {"camera": (0.13, 0.03, 0.835), "aim": (0.340, -0.58, 0.780), "focus": (0.315, -0.60, 0.78)}
+IGNITION_FROM = {"camera": (0.07, 0.10, 0.815), "aim": (0.345, -0.58, 0.775), "focus": (0.314, -0.551, 0.760)}
+IGNITION_TO = {"camera": (0.13, 0.03, 0.835), "aim": (0.340, -0.58, 0.780), "focus": (0.314, -0.551, 0.760)}
 IGNITION_EXPOSURE = 1.0
 IGNITION_GLOW = {"lit": 2.6, "needle": 9.0, "gauges": 3.0}
 IGNITION_SWEEP = [(0.0, 0.0), (0.42, 322.0), (0.55, 322.0), (0.98, 38.0)]      # (beats after "on", degrees on the dial)
@@ -97,10 +97,10 @@ DRIVING = False
 PARKED_AT = (38.0, 7.55)       # the middle of the parked car in both: in the yard, its nose to the east, the hall 19 m behind it
 # The front in the rain (beats 19 to 24): a slow, low arc round the front corner, headlights on.
 FRONT = (19.0, 24.0)
-FRONT_LENS = 35.0
+FRONT_LENS = 36.0
 FRONT_FSTOP = 4.0
-FRONT_ROUND = (38.75, 7.45, 0.66)     # the point the camera circles and looks at
-FRONT_ARC = ((-28.0, 6.0, 0.32), (-44.0, 5.7, 0.46))   # first and last: degrees off the nose (minus = the car's right side), metres away, height
+FRONT_ROUND = (38.25, 7.45, 0.72)     # the point the camera circles and looks at
+FRONT_ARC = ((-25.0, 8.3, 0.32), (-41.0, 8.5, 0.46))   # first and last: degrees off the nose (minus = the car's right side), metres away, height
 FRONT_SHARP = (-0.75, -1.75, 0.55)    # what is sharp, in the car's own coordinates: the right headlight
 FRONT_FOG = 0.016
 FRONT_BEAMS = (5.0, 0.0, 0.8, 0.12)

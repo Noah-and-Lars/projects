@@ -55,7 +55,7 @@ RAIN_WIND = (0.03, -0.06)     # sideways drift per metre of fall (x, y)
 RAIN_SEEN = 0.45              # share of the light a streak catches (the rest passes through)
 RAIN_FREE = [((17.6, 9.3), (20.6, 13.1)), ((24.3, 7.0), (25.6, 8.2)), ((21.1, 6.55), (23.9, 8.55)),
              ((35.6, 6.5), (40.4, 8.6)),     # no rain through a parked car (x, y corners), nor right in front
-             ((41.6, 2.0), (45.6, 6.0)), ((24.6, 6.6), (31.6, 8.9))]         # of a lens, where it is only big blurred bars: shot 3, the front and the rear in the rain
+             ((43.0, 0.6), (47.2, 5.4)), ((24.6, 6.6), (31.6, 8.9))]         # of a lens, where it is only big blurred bars: shot 3, the front and the rear in the rain
 # (for the driving shots 4a, 4b and 5 instead: ((26, 3.6), (66, 12.2)), ((66, 7.4), (68.5, 10.2)), ((105.2, 4), (110.2, 6.6)))
 
 DOOR_LAMP = {"at": (17.15, 9.7, 3.3), "color": (1.0, 0.80, 0.55), "power": 60.0, "size": 0.07}
