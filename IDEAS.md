@@ -35,3 +35,12 @@ The person's idea list. Add new ideas here; details of older ones are in `COMMAN
 ## Other
 - Voyager part 2: "the message we already sent" (the 1974 radio message).
 - Profile rework: a realistic render of the pixel engineer as the new picture.
+
+## Roblox series (new, 16 Dec 2026)
+Cinematics made in Roblox Studio that are openly Roblox (blocky avatars, the Roblox look; viewers should know it is
+Roblox). Strengths: characters and people are easy (ready avatar rigs, Animation Editor, stock animations), real-time
+so no overnight renders. Good for what Blender can't easily do: people (passengers panicking, crew bailing out,
+crowds). Ideas: a Roblox version of the jet intercept with the crew jumping out; POV "your plane's engine fails" with
+panicking passengers. Set-up: Roblox Studio on the PC, Roblox's official Studio MCP connector so a local chat can
+build and script inside Studio (or scripts pasted in by hand). Recording uses the graphics card: never during Blender
+renders. No other brands; nothing copied from existing games.
