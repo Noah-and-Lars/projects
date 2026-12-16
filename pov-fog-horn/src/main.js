@@ -37,6 +37,8 @@ window.renderFace = (F = {}, view = {}) => {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = 'none'; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   stage.face.toScreen({ seed: 7, ...F }, view);
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 1080, 1920);
-  ctx.imageSmoothingEnabled = false; ctx.drawImage(gl, 0, 0); ctx.imageSmoothingEnabled = true;
+  // F.blur: a soft, smeary camcorder picture (pixels blurred, then contrast pushed back up)
+  if (F.blur) { ctx.filter = `blur(${F.blur}px) contrast(${F.contrast ?? 1.5}) brightness(${F.bright ?? 1})`; ctx.drawImage(gl, 0, 0); ctx.filter = 'none'; }
+  else { ctx.imageSmoothingEnabled = false; ctx.drawImage(gl, 0, 0); ctx.imageSmoothingEnabled = true; }
   return shot();
 };
