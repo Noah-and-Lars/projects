@@ -16,6 +16,9 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   flat glow, the deck-level view with the long plumes is final** (`WAIT_VIEW = "deck"` in
   `edit.py`); no more rounds on it either way.
 - Meanwhile processor-only work: the full-detail bake `poof250`, then part 2 prep.
+- **16:49: `poof250` is done** (883 of 883 frames, 5 h 18 min, 73 GB, 320 GB free). Part 1 can render
+  from it as soon as the card is ours. The medium coarse climb bake (`climb100`, processor only)
+  started right after.
 
 ## Where things stand
 - **Checkpoint 1** (one still) and **checkpoint 2** (launch test, 3.7 s) are approved.
@@ -78,9 +81,8 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   (`--climb --bake`, shown with `--climbcache DIR`), the trail, the cloud deck at 4.2 km, the sky
   darkening with height. Builds without errors; nothing rendered yet.
 - **Exactly next**: the wait's stills at the next card gap (above), choose the view, push the
-  sheet; when `poof250` ends, push a short status; then a medium coarse bake
-  (`--edit 1,696 --climb --bake --simres 100 --noise 2 --cache CACHE\climb100`, processor only,
-  roughly half an hour) and part 2 test stills in a card gap (`--edit 1,696 --cache CACHE\poof250
+  sheet; the medium coarse bake (`--edit 1,696 --climb --bake --simres 100 --noise 2 --device CPU
+  --cache CACHE\climb100`, processor only, roughly half an hour) is running; then part 2 test stills in a card gap (`--edit 1,696 --cache CACHE\poof250
   --climbcache CACHE\climb100 --pick ...`). Part 1's render when High Command gives the card.
 - **Last test looked at once** (`--pick 16,30,112,136` at medium detail, and an aerial view), after
   the igniter sparks, birds, remote cameras, lightning wires and plant-shaped scrub were added.
