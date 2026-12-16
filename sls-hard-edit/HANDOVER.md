@@ -22,9 +22,17 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   proposed there. **Approved by High Command** (16 Dec), which now makes the project decisions.
   Also asked for and done: a lighter crawlerway foreground in the liftoff shot (bigger stones,
   the crawler's tread paths, wet ruts and puddles that mirror the fire).
-- **Exactly next**: medium-detail test stills of the poofs (cache `poof128b`), push them; then the
-  full-detail bake (`--simres 250 --noise 2 --edit 1,456`, about 4-4.5 h, processor only); tonight
-  render part 1 (`--edit 1,456`, about 4.4 h), check, encode, send to the person, push a preview.
+- First medium test (cache `poof128`): the poofs work (flash, white bloom, fade), but the steady
+  engine exhaust piled up over 11 s until the late deck-level close-ups were solid grey, and the
+  deluge spray read as a snowstorm. Fixed: thinner steady exhaust, deluge steam starting just
+  before the drop as before, per-shot mist/spray, a clear bubble round the camera in shots 7-8, a
+  dimmer poof. Re-baked as `poof128b`.
+- Its test stills were **refused by the safety check** (the car project's Blender open, card 97 %
+  busy); they wait for the card. The **full-detail bake** (`poof250`, processor only, about
+  4-4.5 h) was started meanwhile; if the stills show a problem, stop it by its task id and re-bake.
+- **Exactly next**: when the card is free, the `poof128b` test stills, pushed as a preview; then,
+  when `poof250` is done and the card is free, render part 1 (`--edit 1,456`, about 4.4 h), check,
+  encode, send to the person, push a preview.
 - **Last test looked at once** (`--pick 16,30,112,136` at medium detail, and an aerial view), after
   the igniter sparks, birds, remote cameras, lightning wires and plant-shaped scrub were added.
   What it showed is under "Open notes" below; nothing was fixed afterwards. See "Next steps" at the end.
