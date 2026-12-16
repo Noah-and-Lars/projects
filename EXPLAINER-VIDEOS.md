@@ -526,6 +526,23 @@ A 40-second final render takes about a minute and a half.
 - **Galaxy pixels twinkle in slow zooms** (one-pixel points moving less than a pixel), as in the entanglement video.
   It was left in the still night-sky shots and read as stars twinkling; hold wide galaxy shots still if it bothers.
 
+## Learned on POV: snooze
+
+- **Approved on the first draft.** Built in one sitting by copying `pov-1-hour-sleep/` and keeping its look, hands,
+  phone and subtitles; only the room layout, the story and the sound were new.
+- **Copy the project's `.gitignore` too** (`node_modules`, `out/`). It is a hidden file, so `cp -r src tools ...`
+  missed it and the first commit carried the renders (about 70 MB, removed in the next commit, still in history).
+  Run `git status --short | head` before every commit of a new project.
+- **Time-lapse outside a window flashes**: days and nights at 1-10 a second over a window that fills the frame broke
+  the 3-flashes-a-second rule (11 at worst). Fix in `src/outside.js`: each frame blends a quarter second of moments
+  (a long shutter), spread evenly over the hours of the day (and over the seasons in the decades). Without the
+  spreading, the moments sometimes all landed on the same hour and single frames jumped to night or day.
+- **Loop by construction**: the last 3 s and the first 8 s are one take in "loop time" (`loopT` in `timeline.js`), so
+  frame 0 is mid-slam and the alarm sound runs from the end of the file into the start.
+- **Eyes shut = black frames**: keep each one to about half a second; the first draft had 2.5 s of black in 8 s.
+- **A phone lying flat reads badly**: make it bigger (x1.45), put it near the table edge closest to you, give it one
+  huge button, and keep the resting arm just below the frame so it does not fill the shot.
+
 ## What the first Instagram numbers showed
 
 The account is live (a "Reel creator" professional account) and the robot vacuum and red
