@@ -48,6 +48,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `card-tap-explainer/` | What happens when you tap your card? | 24 s, approved first draft. A made-up contactless card tapped on a made-up reader in a café; the card turns see-through (coil and chip), the reader's field powers it (too far vs close enough, with gauges), a one-time code panel, a model town for the trip to the bank with a real-time stopwatch. Plain blocky faces. |
 | `face-unlock-explainer/` | How does face unlock work? | 24 s, approved first draft. A blocky person in a bedroom at night; a made-up phone (no logo) whose top edge holds dot projector, infrared camera, flood light and front camera; dots that trace the face, the infrared view, a colour depth map, a locked vault in the main chip, a flat photo that fails and an identical twin that gets in. Says "face unlock" on screen, never a brand. |
 | `entanglement-explainer/` | Opposite ends of the universe: they still know (quantum entanglement) | 25 s, posted 15 Dec 2026. Two glowing photons burst apart across a spiral galaxy; up close, faint turning polarisation arrows; a split screen (Earth / light-years away) with a slotted light filter each: vertical gets through, horizontal is blocked, "INSTANTLY"; two lists of arrows that look random until compared; "PROVEN. NOBEL PRIZE 2022. STILL NO ONE KNOWS WHY." Eerie theremin music. Keeps the tracker bar (the galaxy video drops it, as an experiment). |
+| `galaxy-collision-explainer/` | A giant galaxy is heading for us. Will it hit? (Milky Way and Andromeda) | 25 s, approved 16 Dec 2026. Andromeda rising over blocky wooded hills and a lit cabin; both galaxies as particle models (barred Milky Way, tilted Andromeda with companions); a real restricted simulation of the crash (tidal tails, one giant galaxy); two stars passing (gap counter); the night sky changing; the time withheld until WHEN? 4,500,000,000 YEARS ... OR MAYBE NEVER (2025 study, 50/50). Eerie drone music, no drums. **No tracker bar** (experiment). Facts to re-check on posting day. |
 | `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
@@ -478,6 +479,41 @@ A 40-second final render takes about a minute and a half.
   for the gap. Next time keep tracker names to eight letters or fewer.
 - **Tracker experiment**: this video keeps the chapter tracker; the galaxy video posted with it drops it. Compare
   the two retention graphs before deciding whether the bar stays in the series.
+
+## Learned on the galaxy collision video
+
+- **Withholding the answer**: the hook asks ("A GIANT GALAXY IS HEADING FOR US" / "WILL IT HIT?") and never says when;
+  chapter 2 says "FAST FORWARD ??? YEARS", chapter 3 "??? YEARS LATER"; the reveal spins a year counter up to
+  4,500,000,000, then the twist. The pinned comment gives the answer, so pin it after people have watched.
+- **Check the brief's facts against the newest research before building**: a 2025 study (Hubble + Gaia, *Nature
+  Astronomy*) changed "will crash in 4.5 billion years" into "about a 50/50 chance in 10 billion years". The title was
+  changed from "IS GOING TO CRASH" so viewers who leave early are not misled, and the twist pays it off.
+- **Galaxies as particles** (`src/galaxy.js`, `src/galaxies.js`): about 40,000 points each (bulge, bar, blue arm stars,
+  pink star-forming knots, dust), added up in a separate half-float picture and stepped into a few tones with a dither
+  in `pixelpass.js`, so they are pixel art and only show where the sky is. A sharp one-pixel set plus a big soft "haze"
+  set at low strength gives both detail and glow. The person's word for the goal: real spirals, "not blobs".
+  - The bar was invisible until the inner disc was emptied (arms start at the bar's ends) and the bar got more stars.
+  - Point brightness is per pixel, so a galaxy far away (few pixels) saturates into a white blob, and dust piles up
+    into a black hole in the middle: turn both gains down hard with distance and switch the dust off far away.
+- **The crash is a real "restricted" simulation** (Toomre & Toomre style: two halo pulls, friction between the
+  centres, every star a test particle). Flat rotation curves wound the arms into rings before the encounter;
+  near-solid-body halos (a big core radius) kept the spiral shapes, and halos that end not far outside the discs let
+  the encounter throw out long tidal tails. Checkpoints every 400 steps let any moment be drawn the same way.
+- **Empty frames at real scale**: at the true 2.5 million light-years both galaxies are specks. What fixed it (the
+  commander's note): a bigger soft glow far away, name labels with brackets and a dotted ruler with the distance.
+  The merged galaxy got a label and glow so it reads as the result, not as an unfinished blob.
+- **A night landscape that is not flat**: a meadow with a wooded ridge ahead silhouetted against the galaxy, pines in
+  clumps, a cabin with a warm lit window as the focal point, a speckle pattern on grass worked out in the shader, and a
+  dithered blue haze by distance so the hills stand in layers. The camera looks up so the sky fills most of the frame.
+- **No tracker bar in this video** (the person's experiment, run alongside the entanglement video, which keeps it).
+  Without the bar, the fact boxes sit lower, just above the caption area. Note the misunderstanding: the person wrote
+  "drop the checkpoints" meaning the on-screen bar, not the build checkpoints; ask when a word has two meanings here.
+- **Eerie deep-space music, no drum kit**: a detuned low drone, sub swells with their octave for phone speakers, wide
+  pads changing about every 5 s, sparse metallic pings, soft low pulses on the cuts, a rumble through the crash, a
+  near-silent held breath before the reveal, a huge low hit on the answer, an unresolved note under the twist.
+  -12.4 LUFS, peak -1.9 dBFS; the effects-only copy is -20 LUFS.
+- **Galaxy pixels twinkle in slow zooms** (one-pixel points moving less than a pixel), as in the entanglement video.
+  It was left in the still night-sky shots and read as stars twinkling; hold wide galaxy shots still if it bothers.
 
 ## What the first Instagram numbers showed
 

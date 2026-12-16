@@ -4,7 +4,7 @@ A ~25-second vertical video (1080x1920, 30 fps), made entirely by code in the sa
 style as the rest of the series. The hook withholds **when** the crash happens; the answer is the
 payoff near the end, with the 2025 twist that it may never happen at all.
 
-**Status: checkpoint 2 (full draft with sound, `out/final.mp4`).** Nothing is in `instagram-ready/` yet.
+**Status: approved (16 Dec 2026).** Copied to `instagram-ready/` with `node tools/instagram.js`; caption in `CAPTION.md`.
 
 Experiment in this video: **no chapter tracker** along the bottom (the person asked to drop it, to see whether
 it changes how many people leave). Chapter headings, words and timing are otherwise as in the series.
