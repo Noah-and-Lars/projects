@@ -1,0 +1,198 @@
+"""The finishing pass: makes all shots look like one graded film. Runs on the processor only, on
+the finished pictures, so nothing has to be rendered again when a number here changes.
+
+For every picture, in this order: a trace of colour fringing at the edges, a soft glow around
+lamps, the colour grade, darker corners, fine film grain.
+
+Needs numpy and OpenImageIO. Blender brings a Python that has both:
+    <blender folder>/5.2/python/bin/python.exe finish.py <out folder> <clip folder> [<clip folder> ...]
+    ... finish.py --frames 90,202,300 <out folder> <clip folder> ...      only these pictures
+
+Clip folders hold f_0000.png ... numbered by the frame of the whole video. The result is one
+folder with all pictures in order. Pictures that are there already are skipped (--again: redone).
+"""
+import os
+import sys
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+
+BPM, FPS = 80.0, 30             # keep the same as blender/shots.py
+WORKERS = 6
+
+# Each shot's own correction before the grade they all share: exposure in stops, colour gain
+# (red, green, blue), and how much colour is kept (1 = all).
+SHOTS = [                       # first beat, exposure, gain, saturation
+    (0.0, 0.0, (1.00, 1.00, 1.00), 1.00),       # shot 1
+    (6.0, 0.0, (1.00, 1.00, 1.00), 1.00),       # shot 2
+    (12.0, 0.0, (0.95, 1.00, 1.10), 0.80),      # shot 3: the yard lamps are very orange
+    (16.0, 0.0, (0.97, 1.00, 1.05), 0.90),      # shot 4a
+    (20.0, 0.0, (0.97, 1.00, 1.05), 0.90),      # shot 4b
+    (24.0, 0.0, (1.00, 1.00, 1.00), 1.00),      # shot 5
+    (29.0, 0.0, (1.00, 1.00, 1.00), 1.00),      # shot 6 and the loop: the same hall as shot 1
+]
+
+SHADOWS = np.array([0.95, 1.00, 1.08])          # cool blue-grey
+HIGHLIGHTS = np.array([1.03, 1.00, 0.955])     # slightly warm
+SPLIT = 0.22                    # brightness (linear) where cool turns into warm
+BLACK_LIFT = 0.0012             # deep, but not crushed
+CONTRAST = 1.04
+
+GLOW_FROM = 0.55                # linear brightness from which a spot glows
+GLOW = ((5.0, 0.060), (18.0, 0.045), (60.0, 0.030))     # (radius in pixels, strength)
+
+VIGNETTE = 0.20                 # how much darker the corners are
+FRINGE = 1.1                    # pixels red and blue part in the corners (0 in the middle half)
+
+GRAIN = 0.013                   # strength in finished brightness (0..1)
+GRAIN_SIZE = 0.65               # softness in pixels
+
+LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
+
+
+def to_linear(v):
+    return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+
+
+def to_screen(v):
+    v = np.clip(v, 0.0, 1.0)
+    return np.where(v <= 0.0031308, v * 12.92, 1.055 * v ** (1 / 2.4) - 0.055)
+
+
+_SETUP = {}
+
+
+def setup(h, w):
+    """What is the same for every picture: distances from the middle and the blur shapes."""
+    if _SETUP.get("size") == (h, w):
+        return _SETUP
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    dx, dy = x - (w - 1) / 2.0, y - (h - 1) / 2.0
+    r = np.sqrt(dx ** 2 + dy ** 2) / np.hypot(w / 2.0, h / 2.0)
+    s = np.clip((r - 0.5) / 0.5, 0, 1)
+    s = s * s * (3 - 2 * s)
+    unit = np.maximum(np.hypot(dx, dy), 1.0)
+    corner = np.clip((r - 0.35) / 0.65, 0, 1)
+    _SETUP.update(size=(h, w), x=x, y=y, push=(dx / unit * s * FRINGE, dy / unit * s * FRINGE),
+                  vignette=(1.0 - VIGNETTE * corner * corner * (3 - 2 * corner))[:, :, None])
+    return _SETUP
+
+
+def moved(channel, sx, sy, x, y):
+    """The channel shifted by a fraction of a pixel (bilinear)."""
+    h, w = channel.shape
+    px, py = np.clip(x + sx, 0, w - 1.001), np.clip(y + sy, 0, h - 1.001)
+    ix, iy = px.astype(np.int32), py.astype(np.int32)
+    fx, fy = px - ix, py - iy
+    return ((channel[iy, ix] * (1 - fx) + channel[iy, ix + 1] * fx) * (1 - fy)
+            + (channel[iy + 1, ix] * (1 - fx) + channel[iy + 1, ix + 1] * fx) * fy)
+
+
+def soft(image, radius):
+    """Gaussian blur; the edge is mirrored outwards so light near it does not wrap around."""
+    pad = int(min(radius * 3, min(image.shape[:2]) - 1)) + 1
+    big = np.pad(image, ((pad, pad), (pad, pad), (0, 0)), mode="reflect")
+    fy = np.fft.fftfreq(big.shape[0])[:, None]
+    fx = np.fft.rfftfreq(big.shape[1])[None, :]
+    shape = np.exp(-2.0 * (np.pi * radius) ** 2 * (fx ** 2 + fy ** 2))[:, :, None]
+    out = np.fft.irfft2(np.fft.rfft2(big, axes=(0, 1)) * shape, s=big.shape[:2], axes=(0, 1))
+    return out[pad:-pad, pad:-pad]
+
+
+def glow(lin):
+    """Light spilling around whatever is bright. Worked out at a quarter of the size."""
+    h, w = lin.shape[:2]
+    peak = lin.max(axis=2, keepdims=True)
+    bright = lin * np.clip((peak - GLOW_FROM) / (1.0 - GLOW_FROM), 0, 1) ** 1.5
+    small = bright[:h // 4 * 4, :w // 4 * 4].reshape(h // 4, 4, w // 4, 4, 3).mean(axis=(1, 3))
+    total = sum(soft(small, r / 4.0) * k * (r ** 0.35) for r, k in GLOW)
+    sy = np.clip((np.arange(h) + 0.5) / 4.0 - 0.5, 0, total.shape[0] - 1.001)      # back to full size
+    sx = np.clip((np.arange(w) + 0.5) / 4.0 - 0.5, 0, total.shape[1] - 1.001)
+    iy, ix = sy.astype(int), sx.astype(int)
+    fy, fx = (sy - iy)[:, None, None], (sx - ix)[None, :, None]
+    rows = total[iy] * (1 - fy) + total[iy + 1] * fy
+    return np.maximum(rows[:, ix] * (1 - fx) + rows[:, ix + 1] * fx, 0.0)
+
+
+def finish(picture, frame):
+    """picture: h x w x 3, 0..1 as on screen. Returns the finished picture, the same kind."""
+    h, w = picture.shape[:2]
+    s = setup(h, w)
+    sx, sy = s["push"]
+    img = picture.copy()
+    img[:, :, 0] = moved(picture[:, :, 0], -sx, -sy, s["x"], s["y"])
+    img[:, :, 2] = moved(picture[:, :, 2], sx, sy, s["x"], s["y"])
+    lin = to_linear(img)
+    lin = 1.0 - (1.0 - lin) * (1.0 - np.clip(glow(lin), 0, 1))         # screen: never burns out more
+
+    beat = frame / FPS * BPM / 60.0
+    _, stops, gain, colour = [shot for shot in SHOTS if frame >= round(shot[0] * 60.0 / BPM * FPS)][-1]
+    red = np.clip(1.0 - 2.5 * lin[:, :, 1:2] / np.maximum(lin[:, :, 0:1], 1e-5), 0, 1)     # the rear lamps' deep red stays as it is
+    lin = lin * 2.0 ** stops * (np.array(gain) * (1 - red) + red)
+    grey = (lin @ LUMA)[:, :, None]
+    lin = np.maximum(grey + (lin - grey) * (colour * (1 - red) + red), 0.0)
+
+    grey = (lin @ LUMA)[:, :, None]
+    warm = grey / (grey + SPLIT)
+    tint = SHADOWS * (1 - warm) + HIGHLIGHTS * warm
+    lin = lin * tint / (tint @ LUMA)[:, :, None]                        # changes the colour, not the brightness
+    lin = 0.18 * (np.maximum(lin, 1e-6) / 0.18) ** CONTRAST
+    lin = lin * s["vignette"] + BLACK_LIFT * SHADOWS
+
+    out = to_screen(lin)
+    rng = np.random.default_rng(7000 + frame)
+    grain = soft(rng.normal(0, 1, (h, w, 1)).astype(np.float32), GRAIN_SIZE)
+    grain /= grain.std()
+    level = (out @ LUMA)[:, :, None]
+    out = out + grain * GRAIN * (0.35 + 2.6 * level * (1 - level))      # strongest in the mid tones, little in black
+    return np.clip(out, 0, 1)
+
+
+def read(path):
+    import OpenImageIO as oiio
+    pic = oiio.ImageInput.open(path)
+    data = pic.read_image(0, 0, 0, 3, "float")
+    pic.close()
+    return np.asarray(data)
+
+
+def write(path, picture):
+    import OpenImageIO as oiio
+    h, w = picture.shape[:2]
+    data = np.clip(picture * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    out = oiio.ImageOutput.create(path)
+    spec = oiio.ImageSpec(w, h, 3, "uint8")
+    spec.attribute("png:compressionLevel", 4)
+    out.open(path, spec)
+    out.write_image(np.ascontiguousarray(data))
+    out.close()
+
+
+def one(job):
+    source, target, frame = job
+    write(target + ".part.png", finish(read(source), frame))
+    os.replace(target + ".part.png", target)
+    return frame
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    again = "--again" in args
+    args = [a for a in args if a != "--again"]
+    only = None
+    if args[0] == "--frames":
+        only = {int(f) for f in args[1].split(",")}
+        args = args[2:]
+    target, folders = args[0], args[1:]
+    os.makedirs(target, exist_ok=True)
+    jobs = []
+    for folder in folders:
+        for name in sorted(os.listdir(folder)):
+            if name.startswith("f_") and name.endswith(".png"):
+                frame, out = int(name[2:6]), os.path.join(target, name)
+                if (only is None or frame in only) and (again or not os.path.exists(out)):
+                    jobs.append((os.path.join(folder, name), out, frame))
+    with ProcessPoolExecutor(min(WORKERS, max(1, len(jobs)))) as pool:
+        for k, frame in enumerate(pool.map(one, jobs), 1):
+            if k % 50 == 0 or k == len(jobs):
+                print("finished %d of %d" % (k, len(jobs)), flush=True)
