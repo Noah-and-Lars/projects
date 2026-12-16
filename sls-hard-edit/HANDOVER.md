@@ -16,11 +16,12 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   flat glow, the deck-level view with the long plumes is final** (`WAIT_VIEW = "deck"` in
   `edit.py`); no more rounds on it either way.
 - Meanwhile processor-only work: the full-detail bake `poof250`, then part 2 prep.
-- **PAUSED (High Command, 16 Dec, ~19:15): the person is gaming tonight.** The card-poll loop was
-  stopped before it rendered anything (the car's Blender held the card the whole time). No rendering
-  at all until High Command sends "rocket: resume"; light processor-only work is fine, no big bakes.
-  On resume: restart the plan below (stills first, then part 1).
-- **Tonight (High Command, 16 Dec, ~17:50; now on hold, see above): the card is ours once the car
+- **Paused 19:15-19:20 (the person gaming), resumed at 19:20 ("rocket: resume"; the car renders
+  first again).** The card-poll loop was stopped before it rendered anything, then restarted. Tonight's
+  renders now run from a **frozen copy of the scene code** made at 19:20 (outside the repo), so part 3
+  work in the repo cannot change or break them; part 1's code did not change since (checked: part 3
+  only touches frames 697-864).
+- **Tonight (High Command, 16 Dec, ~17:50): the card is ours once the car
   finishes, about midnight to 1 am.** Plan, all automatic: (1) a loop polls the card every 5 min and, when it passes, renders the
   wait's stills from `poof250` (hole view `wait-fix4`, smoke-hidden check `wait-diag4`, deck view
   `wait-deck`); the render chat judges them by High Command's rule and sets `WAIT_VIEW`. (2) Then a
@@ -95,10 +96,25 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   (pitching east), shots 11-15 and their cameras, a coarse simulation of the whole pad cloud
   (`--climb --bake`, shown with `--climbcache DIR`), the trail, the cloud deck at 4.2 km, the sky
   darkening with height. Builds without errors; nothing rendered yet.
-- **Exactly next**: the wait's stills at the next card gap (above), choose the view, push the
-  sheet; the medium coarse bake (`--edit 1,696 --climb --bake --simres 100 --noise 2 --device CPU
-  --cache CACHE\climb100`, processor only, roughly half an hour) is running; then part 2 test stills in a card gap (`--edit 1,696 --cache CACHE\poof250
-  --climbcache CACHE\climb100 --pick ...`). Part 1's render when High Command gives the card.
+- **Part 3 is scripted (16 Dec evening, processor only: build-only checks, nothing rendered)**:
+  `blender/space.py`, shots 16-19 on the 72-beat grid (video frames 697-864; see the README,
+  "Part 3, space"). The boosters' flames die away over the last 12 s, the boosters separate 126 s
+  after liftoff (about 46 km up) and fall back, drift out and tumble, worked out in the rocket's own
+  frame (nothing to bake); 16 separation-motor flashes; a real-sized Earth cap (sea east, ragged
+  coast, broken cloud, air glowing with distance) replaces the ground; onboard cameras roll with
+  what they are fixed to. Build checks: all 864 frames step through; the fine simulation still
+  covers 883 frames (part 1 unchanged); no ground object shows in space; nothing hides the core in
+  the booster's view; cold vapour and the dead booster flame cones are hidden up there.
+  Not yet seen in a render: the Earth's look (`Glow`, colours), exposures, the flash size.
+- **Sound plan** (`SOUND.md`) and **caption draft** (`CAPTION.md`, with the pinned comment and
+  both credit lines) are written; both wait for the person's OK with the finished video.
+- **Exactly next**: tonight's plan above (the wait's stills, choose the view, all of part 1). Then
+  part 2 test stills in a card gap (`--edit 1,696 --cache CACHE\poof250 --climbcache CACHE\climb100
+  --pick 480,528,576,624,672 --res 0.5 --samples 32 --vbounces 3 --frames OUT\climb-test`), then
+  part 3 test stills, which need no simulation (`--edit 1,864 --nosim --pick 700,745,760,790,816,830,860
+  --res 0.5 --samples 32 --vbounces 3 --frames OUT\space-test`), and the shot 18 side-by-side: the
+  same `--pick 775,795,815` once as is and once with `--engine EEVEE --samples 64`, into two folders,
+  then `tools\preview.py` with 2 columns, Cycles and EEVEE side by side.
 - **Last test looked at once** (`--pick 16,30,112,136` at medium detail, and an aerial view), after
   the igniter sparks, birds, remote cameras, lightning wires and plant-shaped scrub were added.
   What it showed is under "Open notes" below; nothing was fixed afterwards. See "Next steps" at the end.
@@ -271,7 +287,7 @@ Adding `--python-expr "..."` before `--` runs a line of Python on the built scen
    ice, vapour, deluge, sparks).
 8. Part 2 (shots 9-15): a second, coarser simulation that follows the rocket for the climb, the
    smoke trail, the cloud layer, the onboard cameras, the tower fly-by test. Show the person.
-9. Part 3 (shots 16-19): Earth from high up, booster separation, the EEVEE trial with a
+9. Part 3 (shots 16-19): scripted and build-checked (above); next its test stills and the EEVEE
    side-by-side of shot 18. Show the person.
-10. Finish: sound effects at about -21 LUFS, the three audio copies, the caption with both credit
-    lines, the pinned comment, `instagram-ready/`, and the "Learned on" section.
+10. Finish: sound effects at about -21 LUFS (plan in `SOUND.md`), the three audio copies, the
+    caption (draft in `CAPTION.md`), the pinned comment, `instagram-ready/`, and the "Learned on" section.

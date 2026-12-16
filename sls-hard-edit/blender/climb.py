@@ -105,7 +105,8 @@ def climb_sources(S, E, dom, info, ez):
 
 
 # ---------------------------------------------------------------- the trail above the simulation box
-TRAIL_FROM, TRAIL_TO, TRAIL_STEP = 9.0, 112.0, 0.5    # tt range the trail covers, and seconds per segment
+TRAIL_FROM, TRAIL_TO, TRAIL_STEP = 9.0, 126.0, 0.5    # tt range the trail covers (to booster separation:
+                                                      # the core's own engines leave almost none), and seconds per segment
 
 
 def mat_trail(S):

@@ -4,8 +4,11 @@ The series' first video made with **Blender and a realistic look** (earlier ones
 The rocket is NASA's **SLS** (the orange Artemis Moon rocket). It began as a Saturn V video
 (this folder used to be `saturn-v-hard-edit/`); the notes from that first cloud build are kept at the bottom.
 
-Status: **checkpoint 1 is approved (Cycles, fast settings). Checkpoint 2, the launch test, is
-rendered (110 frames, Cycles fast) and waiting for the person's OK.**
+Status (16 Dec, evening): checkpoints 1 and 2 are approved. The full edit is 72 beats (28.8 s):
+**part 1** (the slower ignition) is baked at full detail and renders tonight once the car project
+frees the graphics card; **part 2** (the climb) is built, with its medium cloud bake done, and waits
+for test stills; **part 3** (space) is scripted and build-checked, not rendered yet. The sound
+plan (`SOUND.md`) and the caption draft (`CAPTION.md`) are written.
 The scene is built and rendered locally on an NVIDIA graphics card; nothing is rendered in the cloud.
 
 ## What the person wants
@@ -121,6 +124,36 @@ How it is made (`blender/climb.py`):
   there stays for the ground views).
 - **The darkening sky**: the physical sky's own altitude setting follows the camera's height.
 
+### Part 3, space (scripted 16 Dec; build-checked, not rendered yet)
+Shots 16-19, 14 beats (5.6 s, video frames 697-864), then the cut back to shot 1. The boosters
+separate **126 s after liftoff, about 46 km up** (`SEP_TT` in `blender/space.py`).
+
+| # | Video (s) | Beats | Story (s after liftoff) | What the camera sees | Camera | Lens |
+| --- | --- | --- | --- | --- | --- | --- |
+| 16 | 23.2-24.4 | 3 | 116 to 123 (6x) | ONBOARD (c): down the core between the boosters, their flames dying away, the trail and the Earth far below. | Fixed to the core near the top, looking down; rolls with the rocket; slight vibration. | 14 mm |
+| 17 | 24.4-25.6 | 3 | 125.2 to 127.6 (2x) | SEPARATION, onboard: on the beat after the cut the 16 motors flash and both boosters peel away and start to tumble. | The same camera, cut tighter. | 20 mm |
+| 18 | 25.6-27.2 | 4 | 127.4 to 131.4 (2.5x) | Separation from outside: the core flies on over its blue plumes while the boosters fall back and tumble, the Earth's limb behind at a slant. **The Cycles / EEVEE side-by-side shot.** | Alongside, 400 m out, riding with the core and arcing slowly round it; turned so the rocket stands up the tall frame. | 50 mm |
+| 19 | 27.2-28.8 | 4 | 131.5 to 143 (3x speeding up to 12x) | A booster's view: the core pulling away to a blue star, 1.3 km off by the end, the booster's slow tumble turning the view. Cut back to shot 1, so it loops. | Fixed to the right booster near its nose, on the side that faced the core (that side turns toward the core as the nose tips out, so the booster never blocks the view); the view mostly follows the core. | 24 mm |
+
+How it is made (`blender/space.py`; nothing to bake):
+- **Burn-out**: the boosters' flames and lights die away over the last 12 s before separation.
+- **Separation** is worked out in the rocket's own frame: each booster is pushed out (7 m/s, starting
+  smoothly), falls back as the core keeps thrusting (9 m/s2 apart), tips its nose outward (6 degrees
+  a second) and rolls slowly (3 degrees a second). Slow on purpose: shot 19 rides on a booster at
+  up to 12x speed. Sixteen separation-motor flashes (four at each end of each booster) and a light
+  on each booster for the first second.
+- **The Earth**: a cap of the real-sized Earth (6371 km radius, 14 degrees across each way, its
+  centre under the pad so it agrees with the flat ground there), centred under the separation
+  point. Sea to the east, land to the west with a ragged coast, broken cloud; the air in front of
+  it thickens with distance into a glowing pale blue, so the far Earth fades into a bright limb.
+  The physical sky's altitude follows the camera, the orange horizon band is turned down, and the
+  sun is whiter up there.
+- **What is hidden in space**: everything on the ground (pad, tower, land, flat cloud sheets, the
+  ground lights), the pad's smoke, the cold vapour off the tank, and the dead booster flame cones
+  once the boosters let go. The camera's range grows to 3000 km for the horizon.
+- Engines: Cycles fast as everywhere; shot 18 is rendered in both Cycles and EEVEE to compare
+  (EEVEE is many times faster, and up here there is little smoke for it to flatten).
+
 ### Shot list for the full edit (approved; part 1 replaced by the slower one above if OK'd)
 64 beats at the stand-in 150 BPM: one beat is 0.4 s (12 frames), so 25.6 s and 768 frames. Every cut
 is on a beat, and all times come from the one beat constant, so they move together when the real
@@ -212,6 +245,13 @@ The optional launch-site model from the library is not used.
 - `blender/environment.py`: the land round the pad (used by `scene.py`).
 - `blender/edit.py`: the full edit: beat grid, shots and cameras, and what happens when, plus
   the effects worked out without simulation (ice, deluge and mist, sparks, vapour, birds).
+- `blender/climb.py`: part 2, the climb: the ascent path, the coarse simulation of the whole pad
+  cloud, the trail, the cloud layer and the cameras of shots 11-15 (used by `edit.py`).
+- `blender/space.py`: part 3, space: booster burn-out and separation, the separation motors, the
+  Earth from high up and the cameras of shots 16-19 (used by `edit.py`).
+- `SOUND.md`: the sound-effects plan, shot by shot, with the sync frames.
+- `CAPTION.md`: the caption draft, the pinned comment and posting notes (waiting for the person's OK).
+- `HANDOVER.md`: the render chat's working state, rules, commands and lessons.
 - `tools/encode.py`: joins rendered frames into an MP4 with Blender's own encoder.
 - `tools/check_frames.py`: measures every frame of a clip, flags smoke-only frames and jumps.
 - `tools/preview.py`: makes one small preview picture (a JPG under 400 KB, at most 1600 px wide).
@@ -469,7 +509,7 @@ Render times depend on the PC and are not kept here; measure with `--repeat 2`.
 8. The simulation's sources stay on the pad as the rocket climbs, and smoke and fire are faded out
    above the deck, so the flames do not splash on the deck. Good for the first 25 m only.
 9. The RS-25 plumes are only seen in the 2.6 m gap above the deck; next to the lit boosters they vanish.
-10. Not made yet: the climb, the clouds, booster separation and the sound.
+10. Not rendered yet: the climb, the clouds and booster separation (all scripted); the sound is planned (`SOUND.md`).
 
 ## Notes from the first cloud build (Saturn V, Blender 4.2 on 4 CPU cores)
 - A long lens from far away looks like real launch footage; a wide lens close in made the rocket look

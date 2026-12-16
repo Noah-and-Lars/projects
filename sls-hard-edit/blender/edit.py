@@ -15,6 +15,7 @@ import bpy, bmesh, math, os, time
 import numpy as np
 from mathutils import Vector, Matrix
 import climb
+import space
 
 BPM = 150.0                    # stand-in until the real song's tempo is measured
 FPS_OUT = 30
@@ -196,6 +197,19 @@ SHOTS = [
      "cam": lambda S, u, t: climb.cam_clouds(_E(), S, u, t), "climb": True, "haze": 40000.0, "deck": True},
     {"name": "darkening sky", "beats": 4, "t0": LIFTOFF_T + 70.0, "speed": lambda u: 18.75,
      "cam": lambda S, u, t: climb.cam_chase(_E(), S, u, t), "climb": True, "haze": 40000.0},
+    # ---- part 3, space (space.py): 14 beats, video frames 697-864. "space": the ground is hidden
+    # and the real-sized Earth shown; the boosters burn out and separate (SEP_TT, 126 s after
+    # liftoff, about 46 km up). Shot 18 is the one rendered in both Cycles and EEVEE to compare.
+    {"name": "onboard c", "beats": 3, "t0": LIFTOFF_T + space.SEP_TT - 10.0, "speed": lambda u: 6.0,
+     "cam": lambda S, u, t: space.cam_onboard_c(_E(), S, u, t), "space": True},
+    # the motors fire on the beat after the cut (0.8 s of story in at 2x)
+    {"name": "separation onboard", "beats": 3, "t0": LIFTOFF_T + space.SEP_TT - 0.8, "speed": lambda u: 2.0,
+     "cam": lambda S, u, t: space.cam_sep_onboard(_E(), S, u, t), "space": True},
+    {"name": "separation outside", "beats": 4, "t0": LIFTOFF_T + space.SEP_TT + 1.4, "speed": lambda u: 2.5,
+     "cam": lambda S, u, t: space.cam_sep_outside(_E(), S, u, t), "space": True},
+    # speeding up, so the core shrinks to a blue star; then the cut back to shot 1 closes the loop
+    {"name": "booster's view", "beats": 4, "t0": LIFTOFF_T + space.SEP_TT + 5.5, "speed": lambda u: 3.0 + 9.0 * ease(u),
+     "cam": lambda S, u, t: space.cam_booster(_E(), S, u, t), "space": True},
 ]
 
 
@@ -226,7 +240,8 @@ def story_frames():
 
 def sim_frames():
     """Story frames the fine pad simulation covers: only the shots that use it (part 1)."""
-    return story_frame(max(t for k, _, t in timeline().values() if not SHOTS[k].get("climb"))) + 2
+    return story_frame(max(t for k, _, t in timeline().values()
+                           if not (SHOTS[k].get("climb") or SHOTS[k].get("space")))) + 2
 
 
 # ---------------------------------------------------------------- simulation sources
@@ -973,6 +988,7 @@ def animate(S, c, frames):
         for f in range(1, frames + 12, 10):
             flow.default_value = f / STORY_FPS * 0.55; flow.keyframe_insert("default_value", frame=f)
         key(nodes["Vent"].outputs[0], ((0.0, 1.0), (LIFTOFF_T + 0.3, 1.0), (LIFTOFF_T + 2.2, 0.3)))
+    space.animate(S, _E(), c)                        # the boosters burning out, the separation motors
 
 
 # ---------------------------------------------------------------- set-up and rendering
@@ -1011,6 +1027,7 @@ def setup(S, c):
                 o.hide_render = True
         print("HIDDEN:", hide)
     c["tag"] = build_tag(S)
+    space.setup(S, _E(), c)                          # part 3: separation, the Earth (after all else exists)
     c["line"] = timeline()
     animate(S, c, story_frames())
     CTX.update(c); CTX["S"] = S
@@ -1023,24 +1040,34 @@ def goto(frame):
     sc = bpy.context.scene
     k, u, t = c["line"][frame]
     sh = SHOTS[k]
+    in_space = bool(sh.get("space"))
+    space.restore(c)                                  # show what the last space frame hid
     # the fine pad simulation for part 1, the coarse simulation of the whole cloud for part 2 (its
     # files are 30 a second: the sequence is offset so the right file shows at this story time)
     if bpy.data.objects.get("Smoke"):
         hidden = os.environ.get("SLS_HIDE", "") and "Smoke".startswith(tuple(os.environ["SLS_HIDE"].split(",")))
-        bpy.data.objects["Smoke"].hide_render = bool(sh.get("climb")) or bool(hidden)
+        bpy.data.objects["Smoke"].hide_render = bool(sh.get("climb")) or in_space or bool(hidden)
     cs = c.get("climbsmoke")
     if cs:
         cs.hide_render = not sh.get("climb")
         cs.data.frame_offset = min(climb.f30(t), climb.climb_frames()) - story_frame(t)
     sc.frame_set(story_frame(t))
-    loc, aim, lens, exposure = sh["cam"](S, u, t)
+    shot_cam = sh["cam"](S, u, t)
+    loc, aim, lens, exposure = shot_cam[:4]
+    up = shot_cam[4] if len(shot_cam) > 4 else None   # onboard cameras roll with what they are fixed to
     if os.environ.get("SLS_TESTCAM"):
         # for trying camera places only: "x,y,z;ax,ay,az;lens" replaces the shot's camera
         p = os.environ["SLS_TESTCAM"].split(";")
         loc, aim, lens = Vector([float(v) for v in p[0].split(",")]), Vector([float(v) for v in p[1].split(",")]), float(p[2])
+        up = None
     cam = c["cam"]
     cam.location = loc
-    cam.rotation_euler = (aim - loc).to_track_quat("-Z", "Y").to_euler()
+    if up is None:
+        cam.rotation_euler = (aim - loc).to_track_quat("-Z", "Y").to_euler()
+    else:
+        back = (loc - aim).normalized()
+        right = Vector(up).cross(back).normalized()
+        cam.rotation_euler = Matrix((right, back.cross(right), back)).transposed().to_euler()
     cam.data.lens = lens
     sc.cycles.film_exposure = exposure
     for name in ("DeflectorConcrete", "TrenchConcrete"):
@@ -1072,11 +1099,16 @@ def goto(frame):
         c["mist"].node_tree.nodes["MistShot"].outputs[0].default_value = SHOTS[k].get("mist", 1.0)
     # part 2: the trail, the cloud layer, the sky darkening with the camera's height, far haze
     tt = t - LIFTOFF_T
-    c["trail"].update(tt, bool(sh.get("climb")))
+    high = bool(sh.get("climb")) or in_space
+    c["trail"].update(tt, high)
     climb.update_cloud_deck(c["deck"], tt, bool(sh.get("deck")))
     if c.get("sky") is not None:
-        c["sky"].altitude = min(59000.0, max(10.0, loc.z)) if sh.get("climb") else 10.0
-    sc["haze_dist"] = sh.get("haze", c["haze0"])
+        c["sky"].altitude = min(59000.0, max(10.0, loc.z)) if high else 10.0
+    sc["haze_dist"] = sh.get("haze", 40000.0 if in_space else c["haze0"])
+    # part 3: the boosters' places (back on the rocket for every earlier frame), the Earth, the light
+    space.update(_E(), c, tt, in_space, loc)
+    if in_space:
+        space.hide_ground(c)
     bpy.context.view_layer.update()
     place_tag(c["tag"], cam, lens, exposure, frame)
     return k, t
