@@ -91,6 +91,9 @@ def step_shots(o, state, say):
     print("    shot 2: frames %d to %d, glide along the side" % state["shot2"]["frames"], flush=True)
     state["shot3"] = shots.shot3(state)
     print("    shot 3: frames %d to %d, brake lights on at frame %d" % (state["shot3"]["frames"] + (state["shot3"]["brake"],)), flush=True)
+    for tag in ("4a", "4b", "5", "6"):
+        state["shot" + tag] = getattr(shots, "shot" + tag)(state)
+        print("    shot %s: frames %d to %d" % ((tag,) + state["shot" + tag]["frames"]), flush=True)
     bpy.context.scene.frame_set(0)
     ov = live.view3d_override()
     if ov:

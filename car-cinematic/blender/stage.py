@@ -40,6 +40,7 @@ HEADLIGHT_DIP = 10.0          # degrees below level: the beam meets the floor a 
 HEADLIGHT_TURN = 7.0          # degrees towards the car's left (the camera side), away from the nose as the camera sees it
 HEADLIGHT_GLOW = 45.0         # brightness of the lamp glass itself
 TAILLIGHT_GLOW = 6.0
+TAILLIGHT_COLOR = (1.0, 0.018, 0.006)   # deep red: the model's own lamp picture is so pale that it burns out to white
 
 LAMP_ON = "Circle.002"        # the ceiling lamp that still works (name starts with this)
 LAMP_POWER = 140.0
@@ -316,7 +317,7 @@ def shine_car(car_parts):
 def lamps_on(mat, bsdf, root):
     """The model's glowing lamp parts are a see-through layer that only adds light. As imported
     that layer is invisible, so it is rebuilt here: clear, plus the lamp picture as light.
-    Everything at the front shines white and bright, the rear lamps keep their red and are dimmer."""
+    Everything at the front shines white and bright, the rear lamps shine red and are dimmer."""
     nt = mat.node_tree
     N, L = nt.nodes.new, nt.links.new
     out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
@@ -336,8 +337,12 @@ def lamps_on(mat, bsdf, root):
     white.inputs[0].default_value = 1.0
     white.inputs[7].default_value = HEADLIGHT_COLOR + (1.0,)
     L(grey.outputs[0], white.inputs[6])
+    red = N("ShaderNodeMix"); red.data_type = "RGBA"; red.blend_type = "MULTIPLY"
+    red.inputs[0].default_value = 1.0
+    red.inputs[7].default_value = TAILLIGHT_COLOR + (1.0,)
+    L(grey.outputs[0], red.inputs[6])
     colour = N("ShaderNodeMix"); colour.data_type = "RGBA"
-    L(front.outputs[0], colour.inputs[0]); L(tex, colour.inputs[6]); L(white.outputs[2], colour.inputs[7])
+    L(front.outputs[0], colour.inputs[0]); L(red.outputs[2], colour.inputs[6]); L(white.outputs[2], colour.inputs[7])
     power = N("ShaderNodeMapRange")
     power.name = "LampPower"                    # the animation switches the lamps with this node
     power.inputs["To Min"].default_value = TAILLIGHT_GLOW

@@ -22,17 +22,29 @@ GROUND_COLOR = (0.030, 0.032, 0.036)
 COVER_HEIGHT = 500.0          # the "clouds": unseen walls this high that keep the moonlight off the whole yard
 HALL_TOP = 6.2                # above the door wall they start here; the hall spans Y = -0.2 .. 10.1
 FOG_DENSITY = 0.008           # per metre; higher = thicker fog, lights die away sooner
+LINES_FROM = 33.0             # the road markings start this far east (out of sight in shot 3)
+LINE_WIDTH = 0.13
+LINE_DASH = (2.6, 4.4)        # metres painted, metres gap
+LINE_LEFT, LINE_RIGHT = 1.72, 2.1     # metres from the middle of the car
+SPRAY_DROPS = 5000            # per rear tyre
+SPRAY_SIZE = 0.0035
+SPRAY_SEEN = 0.5
+SPRAY_BLUR = 1.0 / 90.0       # seconds each drop smears
 FOG_TOP = 20.0
 
-RAIN_AREA = ((17.0, -30.0), (31.0, 16.0))    # where it rains: two opposite corners (x, y)
+# where it rains: two opposite corners (x, y) and the streaks per cubic metre of air there
+RAIN_AREAS = [((17.0, -30.0), (31.0, 16.0), 16.0),     # the yard in front of the door
+              ((31.0, 0.5), (150.0, 14.5), 9.0)]       # along the way the car drives (see ROAD_Y)
+ROAD_Y = 7.55                 # the car leaves through the barn door and drives straight on along this line
+ROAD_CLEAR = 15.0             # no far light closer to that line than this: nothing may float over the road
 RAIN_TOP = 6.9
-RAIN_PER_M3 = 16.0            # streaks in every cubic metre of air
 RAIN_SPEED = 8.0              # metres per second
 RAIN_LENGTH = 0.13            # how long a drop smears during one frame
 RAIN_WIDTH = 0.0020
 RAIN_WIND = (0.03, -0.06)     # sideways drift per metre of fall (x, y)
 RAIN_SEEN = 0.45              # share of the light a streak catches (the rest passes through)
-RAIN_FREE = [((17.9, 9.3), (20.6, 12.5))]    # no rain right in front of a lens (x, y corners): there it is only big blurred bars
+RAIN_FREE = [((17.9, 9.3), (20.6, 12.5)),    # no rain right in front of a lens that stands still (x, y corners):
+             ((66.5, 6.2), (72.0, 8.0))]      # there it is only big blurred bars. Shot 3, shot 5.
 
 DOOR_LAMP = {"at": (17.15, 9.7, 3.3), "color": (1.0, 0.80, 0.55), "power": 60.0, "size": 0.07}
 YARD_LAMPS = [{"at": (29.0, -3.0, 4.6), "color": (1.0, 0.56, 0.22), "power": 320.0, "size": 0.16},    # warm, in the south-east
@@ -149,19 +161,22 @@ def ground():
 
 def overcast():
     """Keeps the moon off the yard. Its light comes from the west, so every ray that would reach
-    the yard crosses the line of the door wall: unseen walls stand on that line, beside the hall
+    the yard crosses the line of the door wall: black walls stand on that line, beside the hall
     from the ground up and above the hall from its roof up. The doorway itself stays open, and
-    the light for the hall's windows never comes this way."""
+    the light for the hall's windows never comes this way. Seen from the yard they are the
+    black night behind the hall."""
+    black = bpy.data.materials.new("Clouds")
+    black.use_nodes = True
+    b = next(n for n in black.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    b.inputs["Base Color"].default_value = (0.0, 0.0, 0.0, 1.0)
+    b.inputs["Specular IOR Level"].default_value = 0.0
+    b.inputs["Roughness"].default_value = 1.0
     far = GROUND_SIZE[1] / 2.0
     walls = []
     # the light slants north, so the wall has to reach far to the south to shade the far end of the yard
     for name, ya, yb, low in (("CloudsSouth", -far - 3.0 * GROUND_SIZE[0], -0.2, 0.0), ("CloudsOver", -0.2, 10.1, HALL_TOP), ("CloudsNorth", 10.1, far, 0.0)):
         ob = _quad(name, [(WALL_X, ya, low), (WALL_X, yb, low), (WALL_X, yb, COVER_HEIGHT), (WALL_X, ya, COVER_HEIGHT)])
-        ob.visible_camera = False
-        ob.visible_glossy = False
-        ob.visible_diffuse = False
-        ob.visible_transmission = False
-        ob.visible_volume_scatter = False
+        ob.data.materials.append(black)
         ob.display_type = "WIRE"
         ob.hide_select = True
         walls.append(ob)
@@ -190,6 +205,7 @@ def fog():
     vol.inputs["Color"].default_value = (0.90, 0.94, 1.0, 1.0)
     nt.links.new(vol.outputs[0], out.inputs["Volume"])
     me.materials.append(mat)
+    box["density"] = FOG_DENSITY
     # a black lid and black walls right around the fog: where the fog is thin the camera sees
     # black night, not the moonlit sky that belongs to the hall's windows
     lid = bpy.data.meshes.new("NightSky")
@@ -231,7 +247,9 @@ def lamps():
         bearing = math.radians(rng.uniform(-85.0, 60.0))       # 0 = straight out of the door (east), minus = south
         dist = rng.uniform(32.0, 110.0)
         color = FAR_LIGHT_COLORS[int(rng.integers(len(FAR_LIGHT_COLORS)))]
-        at = (WALL_X + math.cos(bearing) * dist, 7.5 + math.sin(bearing) * dist, rng.uniform(3.0, 17.0))
+        at = [WALL_X + math.cos(bearing) * dist, 7.5 + math.sin(bearing) * dist, rng.uniform(3.0, 17.0)]
+        if abs(at[1] - ROAD_Y) < ROAD_CLEAR:                   # pushed aside, off the road
+            at[1] = ROAD_Y + math.copysign(ROAD_CLEAR + abs(at[1] - ROAD_Y), at[1] - ROAD_Y)
         power = FAR_LIGHT_POWER * (dist / 60.0) ** 2 * rng.uniform(0.5, 1.6)
         out.append(_lamp("FarLight_%02d" % i, at, color, power, rng.uniform(0.15, 0.30)))
     return out
@@ -241,10 +259,12 @@ def rain(seed=5):
     """Falling rain as thin streaks, each as long as a drop smears during one frame. The whole
     sheet of streaks falls at constant speed and starts over from the top without a visible
     jump (a second, identical sheet sits right above the first)."""
-    (x0, y0), (x1, y1) = RAIN_AREA
     rng = np.random.default_rng(seed)
-    n = int((x1 - x0) * (y1 - y0) * RAIN_TOP * RAIN_PER_M3)
-    base = rng.uniform((x0, y0, 0.0), (x1, y1, RAIN_TOP), size=(n, 3))
+    base = []
+    for (x0, y0), (x1, y1), per_m3 in RAIN_AREAS:
+        n = int((x1 - x0) * (y1 - y0) * RAIN_TOP * per_m3)
+        base.append(rng.uniform((x0, y0, 0.0), (x1, y1, RAIN_TOP), size=(n, 3)))
+    base = np.concatenate(base)
     lands = base[:, :2] + np.array(RAIN_WIND)[None, :] * base[:, 2:3]      # where each streak meets the ground
     for lo, hi in RAIN_FREE:
         base = base[~np.all((lands > np.array(lo)) & (lands < np.array(hi)), axis=1)]
@@ -387,6 +407,131 @@ def beads(car_parts, seed=9):
     return ob
 
 
+def markings():
+    """Worn white paint on the road: dashes on the car's left, a solid edge line on its right.
+    Flying past, they are what shows how fast the car goes."""
+    verts, faces = [], []
+    def strip(x0, x1, y):
+        k = len(verts)
+        for x, s in ((x0, -1), (x1, -1), (x1, 1), (x0, 1)):
+            verts.append((x, y + s * LINE_WIDTH / 2.0, 0.0065))
+        faces.append((k, k + 1, k + 2, k + 3))
+    x = LINES_FROM
+    while x < WALL_X + GROUND_SIZE[0] - 4.0:
+        strip(x, x + LINE_DASH[0], ROAD_Y + LINE_LEFT)
+        x += sum(LINE_DASH)
+    strip(LINES_FROM, WALL_X + GROUND_SIZE[0] - 1.0, ROAD_Y - LINE_RIGHT)
+    me = bpy.data.meshes.new("RoadLines")
+    me.from_pydata(verts, [], faces)
+    ob = _link(bpy.data.objects.new("RoadLines", me))
+    mat = bpy.data.materials.new("RoadPaint")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    N, L = nt.nodes.new, nt.links.new
+    b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    b.inputs["Base Color"].default_value = (0.62, 0.62, 0.58, 1.0)
+    b.inputs["Roughness"].default_value = 0.28
+    geo = N("ShaderNodeNewGeometry")
+    worn = N("ShaderNodeTexNoise")
+    worn.inputs["Scale"].default_value = 14.0
+    worn.inputs["Detail"].default_value = 8.0
+    worn.inputs["Roughness"].default_value = 0.75
+    L(geo.outputs["Position"], worn.inputs["Vector"])
+    left = N("ShaderNodeMapRange")
+    left.inputs["From Min"].default_value, left.inputs["From Max"].default_value = 0.40, 0.52
+    L(worn.outputs[0], left.inputs["Value"])
+    L(left.outputs["Result"], b.inputs["Alpha"])
+    me.materials.append(mat)
+    return ob
+
+
+def spray(car_parts, seed=13):
+    """Water the four tyres throw up behind them, as thin streaks. It belongs to the car and is
+    worked out new for every frame (geometry nodes): each drop leaves the tyre, flies back,
+    falls, and starts over. Hidden (scale 0) until a shot needs it."""
+    rng = np.random.default_rng(seed)
+    start, speed = [], []
+    for y, share in ((-1.26, 0.45), (1.43, 1.0)):
+        for side in (-1.0, 1.0):
+            n = int(SPRAY_DROPS * share)
+            p = np.stack([side * rng.uniform(0.70, 1.02, n), y + rng.uniform(0.22, 0.40, n), rng.uniform(0.01, 0.16, n)], 1)
+            v = np.stack([side * rng.normal(0.35, 0.7, n), rng.uniform(4.0, 13.0, n), np.abs(rng.normal(0.0, 1.5, n)) + 0.1], 1)
+            start.append(p); speed.append(v)
+    start, speed = np.concatenate(start), np.concatenate(speed)
+    n = len(start)
+    me = bpy.data.meshes.new("Spray")
+    me.vertices.add(n)
+    me.vertices.foreach_set("co", start.ravel())
+    me.attributes.new("speed", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", speed.ravel())
+    me.attributes.new("phase", "FLOAT", "POINT").data.foreach_set("value", rng.uniform(0, 1, n))
+    me.attributes.new("life", "FLOAT", "POINT").data.foreach_set("value", rng.uniform(0.18, 0.55, n))
+    me.attributes.new("size", "FLOAT", "POINT").data.foreach_set("value", SPRAY_SIZE * np.exp(rng.normal(0, 0.45, n)))
+    ob = _link(bpy.data.objects.new("Spray", me))
+    ob.parent = car_parts["root"]
+    ob.hide_select = True
+    ob.visible_shadow = False
+    ob.cycles.use_motion_blur = False        # the streaks already are the blur
+
+    unit = bpy.data.meshes.new("SprayStreak")    # two crossed strips, 1 x 1, long side along Z
+    unit.from_pydata([(-.5, 0, -.5), (.5, 0, -.5), (.5, 0, .5), (-.5, 0, .5), (0, -.5, -.5), (0, .5, -.5), (0, .5, .5), (0, -.5, .5)],
+                     [], [(0, 1, 2, 3), (4, 5, 6, 7)])
+    mat = bpy.data.materials["Rain"].copy()
+    mat.name = "Spray"
+    next(x for x in mat.node_tree.nodes if x.type == "MIX_SHADER" and not x.inputs[0].is_linked and x.inputs[1].links[0].from_node.type == "BSDF_TRANSPARENT").inputs[0].default_value = SPRAY_SEEN
+    unit.materials.append(mat)
+    streak = bpy.data.objects.new("SprayStreak", unit)    # only the pattern: never in the scene itself
+
+    g = bpy.data.node_groups.new("Spray", "GeometryNodeTree")
+    g.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    g.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    N, L = g.nodes.new, g.links.new
+    gin, gout = N("NodeGroupInput"), N("NodeGroupOutput")
+    def named(name, kind):
+        a = N("GeometryNodeInputNamedAttribute"); a.data_type = kind
+        a.inputs["Name"].default_value = name
+        return next(s for s in a.outputs if s.enabled and s.name == "Attribute")
+    def math_(op, a, b=None):
+        m = N("ShaderNodeMath"); m.operation = op
+        for k, v in enumerate((a, b)):
+            if v is None: continue
+            if isinstance(v, (int, float)): m.inputs[k].default_value = v
+            else: L(v, m.inputs[k])
+        return m.outputs[0]
+    def vec(op, a, b=None, scale=None):
+        m = N("ShaderNodeVectorMath"); m.operation = op
+        L(a, m.inputs[0])
+        if b is not None: L(b, m.inputs[1])
+        if scale is not None:
+            if isinstance(scale, (int, float)): m.inputs["Scale"].default_value = scale
+            else: L(scale, m.inputs["Scale"])
+        return m
+    def down(z):
+        c = N("ShaderNodeCombineXYZ"); L(z, c.inputs[2]); return c.outputs[0]
+    now = N("GeometryNodeInputSceneTime").outputs["Seconds"]
+    life, size, v0 = named("life", "FLOAT"), named("size", "FLOAT"), named("speed", "FLOAT_VECTOR")
+    part = math_("FRACT", math_("ADD", math_("DIVIDE", now, life), named("phase", "FLOAT")))
+    t = math_("MULTIPLY", part, life)
+    moved = vec("ADD", vec("SCALE", v0, scale=t).outputs[0], down(math_("MULTIPLY", math_("MULTIPLY", t, t), -4.9))).outputs[0]
+    fast = vec("ADD", v0, down(math_("MULTIPLY", t, -9.8))).outputs[0]
+    place = N("GeometryNodeSetPosition")
+    L(gin.outputs[0], place.inputs["Geometry"]); L(moved, place.inputs["Offset"])
+    sep = N("ShaderNodeSeparateXYZ"); L(N("GeometryNodeInputPosition").outputs[0], sep.inputs[0])
+    above = math_("GREATER_THAN", sep.outputs[2], 0.01)          # gone once it is back on the ground
+    wide = math_("MULTIPLY", math_("MULTIPLY", size, above), math_("SUBTRACT", 1.15, part))
+    long_ = math_("MULTIPLY", math_("MULTIPLY", vec("LENGTH", fast).outputs["Value"], SPRAY_BLUR), above)
+    scale = N("ShaderNodeCombineXYZ"); L(wide, scale.inputs[0]); L(wide, scale.inputs[1]); L(long_, scale.inputs[2])
+    turn = N("FunctionNodeAlignRotationToVector"); turn.axis = "Z"; L(fast, turn.inputs["Vector"])
+    info = N("GeometryNodeObjectInfo"); info.inputs["Object"].default_value = streak
+    inst = N("GeometryNodeInstanceOnPoints")
+    L(place.outputs[0], inst.inputs["Points"]); L(info.outputs["Geometry"], inst.inputs["Instance"])
+    L(turn.outputs[0], inst.inputs["Rotation"]); L(scale.outputs[0], inst.inputs["Scale"])
+    L(inst.outputs[0], gout.inputs[0])
+    ob.modifiers.new("Spray", "NODES").node_group = g
+    ob.scale = (0.0, 0.0, 0.0)
+    print("    tyre spray: %d drops" % n)
+    return ob
+
+
 def build(car_parts):
     return {"door": open_door(), "ground": ground(), "clouds": overcast(), "fog": fog(),
-            "lamps": lamps(), "rain": rain(), "beads": beads(car_parts)}
+            "lamps": lamps(), "rain": rain(), "beads": beads(car_parts), "lines": markings(), "spray": spray(car_parts)}
