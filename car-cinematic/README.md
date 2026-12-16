@@ -8,22 +8,34 @@ turns beats into frames; the stand-in is 80. The video is 32 beats (8 bars) = 24
 
 | Beats | Shot | State |
 | --- | --- | --- |
-| 0-6 | Dark warehouse, camera already creeping in; headlights flick on at beat 2 | rendered full size |
+| 0-6 | Dark warehouse, camera already creeping in; headlights flick on at beat 2 | rendered, to be rendered again (new badge, smoother paint) |
 | 6-12 | Long lens gliding along the car's side, windows and beams sliding over the paint | rendered full size |
 | 12-15 | Outside in the rain: the parked car's rear wheel close up, the camera creeps straight in, the brake lights come on | rendered full size |
-| 15-17 | Macro of the badge on the nose, round rain drops, a strip of light glides over it on beat 16 | test still |
-| 17-19 | Ignition, inside the car: dark, then on beat 18 the dash lights up, the needle sweeps, soft cabin light | test still |
-| 19-21.5 | On the road in the rain, low beside the front wheel, road markings flying past | rendering |
-| 21.5-24 | On the road, ahead of the car, looking back into the headlights (no city, only glows in the fog) | rendering |
-| 24-29 | The car drives away towards one far light, rear lights fade into fog | rendering |
-| 29-31 | Back in the warehouse behind the car; all its lights go out on beat 30.5 | rendering |
-| 31-32 | Shot 1's own camera on the stretch just before frame 0: the video runs on into its own start (loop) | rendering |
+| 15-17 | Macro of the badge on the nose, round rain drops, a strip of light glides over it on beat 16 | test still approved, to render |
+| 17-19 | Ignition, inside the car: dark, then on beat 18 the dash lights up, the needle sweeps, soft cabin light | test still approved, to render |
+| 19-21.5 | On the road in the rain, low beside the front wheel, road markings flying past | rendered full size |
+| 21.5-24 | On the road, ahead of the car, looking back into the headlights (no city, only glows in the fog) | rendered full size |
+| 24-29 | The car drives away towards one far light, rear lights fade into fog | 100 of 112 pictures rendered |
+| 29-31 | Back in the warehouse behind the car; all its lights go out on beat 30.5 | test still approved, to render |
+| 31-32 | Shot 1's own camera on the stretch just before frame 0: the video runs on into its own start (loop) | test still approved, to render |
 
 In shots 1 to 3, the badge and the ignition the car is parked and does not move at all. The first
 version of shot 3 let it roll and stop while the camera glided sideways in front of plain fog; that
 looked like the car sliding forwards and then backwards.
 
 ## Status
+
+**16 December 2026, evening: rendering is paused, 415 of 720 pictures are final.** No more test
+rounds are needed. Still to do, in this order:
+
+1. Render pictures 640-719 into `clips/s4_6` (rest of shot 5, shot 6, loop).
+2. Render pictures 338-427 into `clips/badge_ignition` (badge and ignition).
+3. Render pictures 0-134 into `clips/s1_v2` (shot 1 with the new badge and paint).
+4. Join everything with one command, see [EDIT.md](EDIT.md): `finish/join.py --out <render folder>`.
+   Its last step (joining in Blender, with sound) has not been tried yet.
+5. Final OK on the video, then post it with [CAPTION.md](CAPTION.md).
+
+All with `shoot.quality(**shoot.ANIMATION_STEADIER)`; about 4 hours of rendering in total.
 
 Step 1 done: full-size still of the car in the warehouse (1080x1920, 600 samples, about 100 s
 on an RTX 3060 Ti with OptiX). Moonlight comes through broken-out pieces of dark, grimy window
@@ -131,7 +143,10 @@ is free first.
 | `blender/shots.py` | The beat grid and the shots: camera moves, the car's driving and wheel spin, headlight and brake light switching, drifting dust. |
 | `blender/shoot.py` | Renders stills and clips with the render window open and notes the render time; quality presets; joins frames into an MP4. |
 | `finish/finish.py` | The finishing pass on the rendered pictures (processor only). |
+| `finish/join.py` | Checks, finishes and joins all clips and the sound into the full video, in one go. |
 | `sound/make_sound.py` | Calculates the sound bed: rain, engine start, tyres on the wet road. |
+| `EDIT.md` | The edit list: every shot's pictures and times, and where each sound lands. |
+| `CAPTION.md` | Captions for the video and the teaser photo, pinned comment, posting notes. |
 | `blender/live.py` | The control folder and viewport screenshots. |
 
 ## What was changed on the models (in memory only, the model files stay untouched)

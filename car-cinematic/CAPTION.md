@@ -1,10 +1,15 @@
-# Caption, pinned comment and posting notes (draft: the video is not finished yet)
+# Captions, pinned comment and posting notes
 
-## Caption
+The texts are ready. The video itself is still being rendered; nothing is posted before its final OK.
+
+## Full video: caption
 
 It waits in the dark. Then it disappears into the rain. 🌧️ Sound on.
 
-A Koenigsegg CC850, an abandoned warehouse and 24 seconds of night. Watch the end: it loops.
+🌑 An abandoned warehouse at night
+🔑 One press of the start button
+💨 A Koenigsegg CC850, gone into the fog
+🔁 Watch the end: it loops
 
 What should drive out of the dark next? 👇
 
@@ -17,7 +22,7 @@ Warehouse: "Abandoned Warehouse - Interior Scene" by aurelien_martel (CC BY 4.0)
 
 #koenigsegg #cc850 #cars #blender3d #cinematic
 
-## Pinned comment
+## Full video: pinned comment
 
 Everything here is 3D, made in Blender: the car, the rain, even the dust in the light. Did you spot where it loops? 👀
 
@@ -25,11 +30,27 @@ Models (CC BY 4.0, changed for this video):
 Car: sketchfab.com/3d-models/2023-koenigsegg-cc850-c4f872da033944bfa3c4e44d07728806
 Warehouse: sketchfab.com/3d-models/abandoned-warehouse-interior-scene-1d5285f2e0fd4211a27c8042496d5959
 
+## Teaser photo (side view): caption
+
+Something is waiting in the dark. 🌑
+
+Full video coming soon. Can you name the car? 👇
+
+Made with AI. Fan-made 3D picture.
+
+Car model: "2023 Koenigsegg CC850" by ddiaz-design (CC BY 4.0)
+Warehouse: "Abandoned Warehouse - Interior Scene" by aurelien_martel (CC BY 4.0)
+
+#koenigsegg #cc850 #cars #blender3d #cinematic
+
 ## Posting notes
 
-1. Keep both credit lines in the caption: the models' licence asks for them wherever the video is shared.
+1. Keep both credit lines in every caption: the models' licence asks for them wherever the
+   pictures are shared. (In the teaser they give away the answer, but they stand at the end.)
 2. Tick Instagram's **AI label**, as for the other videos.
-3. The song is added in the app. The cuts are on the beat of a stand-in of 80 beats per minute; when
-   the song is picked, `BPM` in `blender/shots.py` and `sound/make_sound.py` is set to match before the final join.
-4. The sound under it (rain, engine, tyres) is calculated by `sound/make_sound.py`: no recordings, nothing to credit.
-   No AI has heard it. Please listen once before posting.
+3. The song is added in the app. The cuts are on the beat of a stand-in of 80 beats per minute. A
+   song with another tempo changes the length of every shot, so it has to be picked before the last
+   renders to land exactly on the beat; a song close to 80 (or 160) fits as it is.
+4. The sound under it (rain, engine, tyres) is calculated by `sound/make_sound.py`: no recordings,
+   nothing to credit. Please listen to it once before posting: nobody has heard it yet.
+5. Teaser: the 4:5 picture for the feed, the full 9:16 one for a story.

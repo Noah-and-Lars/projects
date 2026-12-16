@@ -196,9 +196,10 @@ def clip(folder, first, last, percent=100, force=False):
     print("RENDER started", folder, "frames", first, "to", last, flush=True)
 
 
-def video(folder, out_path, fps=30):
+def video(folder, out_path, fps=30, sound=None):
     """Joins the numbered pictures in `folder` into one MP4 file (no graphics card needed).
-    Done in a throw-away scene, so the real scene is not touched."""
+    Done in a throw-away scene, so the real scene is not touched. With `sound` (a wav file as
+    long as the pictures) the film gets that sound."""
     names = sorted(n for n in os.listdir(folder) if n.startswith("f_") and n.endswith(".png"))
     if not names:
         raise FileNotFoundError("no frames in " + folder)
@@ -216,6 +217,8 @@ def video(folder, out_path, fps=30):
         strip = editor.strips.new_image("frames", os.path.join(folder, names[0]), 1, 1)
         for n in names[1:]:
             strip.elements.append(n)
+        if sound:
+            editor.strips.new_sound("sound", sound, 2, 1)
         settings = sc.render.image_settings
         if hasattr(settings, "media_type"):
             settings.media_type = "VIDEO"
@@ -225,6 +228,11 @@ def video(folder, out_path, fps=30):
         sc.render.ffmpeg.constant_rate_factor = "PERC_LOSSLESS"   # visually lossless
         sc.render.ffmpeg.ffmpeg_preset = "GOOD"
         sc.render.ffmpeg.gopsize = 15
+        if sound:
+            sc.render.ffmpeg.audio_codec = "AAC"
+            sc.render.ffmpeg.audio_bitrate = 256
+            sc.render.ffmpeg.audio_mixrate = 48000
+            sc.render.ffmpeg.audio_channels = "STEREO"
         sc.render.use_file_extension = False
         sc.render.filepath = out_path
         os.makedirs(os.path.dirname(out_path), exist_ok=True)

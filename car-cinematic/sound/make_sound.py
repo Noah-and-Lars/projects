@@ -134,10 +134,10 @@ def cut_level(*points):
 
 
 def build():
-    # where we are: in the hall (beats 0-12, 15-17, 29-32), outside (12-15, 19-29), in the car (17-19)
-    hall = cut_level((0, 1.0), (12, 0.0), (15, 1.0), (17, 0.0), (29, 1.0))
+    # where we are: in the hall (beats 0-12, 29-32), outside (12-17, 19-29), in the car (17-19)
+    hall = cut_level((0, 1.0), (12, 0.0), (29, 1.0))
     cabin = cut_level((0, 0.0), (17, 1.0), (19, 0.0))
-    outside = cut_level((0, 0.0), (12, 1.0), (15, 0.0), (19, 1.0), (29, 0.0))
+    outside = cut_level((0, 0.0), (12, 1.0), (17, 0.0), (19, 1.0), (29, 0.0))
     common = unit(shaped(noise(), band(400, 5000, 1)))
     sides = [0.055 * (hall + 0.6 * cabin) * rain_on_roof() + 0.085 * outside * rain_outside(common) for _ in "lr"]
     middle = 0.030 * unit(shaped(noise(), band(30, 130, 2))) * (hall + 0.5 * cabin)              # the hall's own hum
