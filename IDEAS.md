@@ -11,7 +11,7 @@ The person's idea list. Add new ideas here; details of older ones are in `COMMAN
 - **Jet vs cargo plane.** Run the pros-and-cons debate between two chats before planning.
   The person's direction (16 Dec 2026): it opens **peaceful**: the cargo plane cruising calmly above
   the clouds. Then the camera **cuts to a position further away** from the cargo plane, and the jets
-  **fly past the camera** toward it. Style reference: a video-game trailer clip the person showed (style only,
+  **fly past the camera** toward it. The fly-by is fixed: it stays in whatever plan comes out of the debate. Style reference: a video-game trailer clip the person showed (style only,
   copy no shots): a desaturated teal-grey stormy sky; huge, soft, sunlit cumulus clouds the jets
   bank in and out of; the camera chasing and rolling with a jet; a city far below through a gap
   in the clouds; jets passing close to the lens and shrinking away; a cockpit insert of a gloved
