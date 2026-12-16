@@ -37,7 +37,7 @@ import { bigFace } from './monster.js';
 window.renderFace = (F = {}) => {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = 'none'; ctx.globalAlpha = 1;
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 1080, 1920);
-  const cv = bigFace({ smile: 0.35, open: 0.6, k: 0.95, pins: [1, 1], mouthSpan: 0.4, seed: 7, ...F });
+  const cv = bigFace({ smile: 0.3, open: 0.8, k: 1, pins: [1, 1], pinSize: 1.3, pinGlow: 1.8, mouthSpan: 0.3, hand: 1, seed: 7, ...F });
   ctx.save(); ctx.translate(540, 960); ctx.scale(1.4, 1.4); ctx.drawImage(cv, -cv.width / 2, -cv.height / 2); ctx.restore();
   return shot();
 };

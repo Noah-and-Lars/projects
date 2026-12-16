@@ -78,16 +78,45 @@ export function paintFace(cardObj, F) {
   const k = F.k ?? 1, seed = (F.seed ?? 0) * 7919;
   const cheek = F.cheek ?? 1, jawL = F.jaw ?? 1, mouth = F.mouth ?? 0.6, span = F.mouthSpan ?? -0.05;
   const sm = clamp(F.smile ?? 0), e = sm * sm * (3 - 2 * sm);
-  const half = lerp(0.62, 2.1, e), lift = lerp(0.1, 0.2, e);   // smile half-width (face widths) and corner curl (face heights)
-  const gap = lerp(0.03, 0.045, clamp(F.open ?? 0.5));          // the jaw hangs a little open
-  const mouthY = 0.2;
-  const lipY = (u, low) => { const a = Math.min(1, Math.abs(u) / half); return mouthY - lift * Math.pow(a, 2.3) + (low ? gap * (1 - a * a) : -gap * 0.25 * (1 - a * a)); };
+  const half = lerp(0.3, 2.1, e), lift = lerp(0.13, 0.22, e);   // smile half-width (face widths) and corner curl (face heights)
+  const gap = lerp(0.03, 0.15, clamp(F.open ?? 0.5));            // the long jaw hangs open (a dark gap, no teeth)
+  const mouthY = 0.16;
+  const lipY = (u, low) => { const a = Math.min(1, Math.abs(u) / half); return mouthY - lift * Math.pow(a, 2.0) + (low ? gap * Math.pow(1 - a * a, 1.3) : -gap * 0.12 * (1 - a * a)); };   // the jaw hangs: a long U of black
   const sock = [[-0.19, -0.17, 0.13, 0.055], [0.2, -0.155, 0.12, 0.05]];
+  // long bony fingers curling round the left side of the head (F.hand 0..1), as capsules in metres from the face centre
+  const hand = F.hand ?? 0, caps = [];
+  if (hand > 0) {
+    const fingers = [[-0.25, -0.34, -0.3], [-0.27, -0.24, -0.22], [-0.26, -0.14, -0.15], [-0.23, -0.04, -0.08]];
+    fingers.forEach(([x0, y0, a0], fi) => {
+      let x = x0 + (1 - hand) * -0.12, y = y0, a = a0, r = 0.0155 - fi * 0.001;
+      for (const [len, bend] of [[0.1, 0.55], [0.075, 0.7], [0.055, 0.75]]) {
+        const x1 = x + Math.cos(a) * len, y1 = y + Math.sin(a) * len;
+        caps.push([x, y, x1, y1, r, r * 0.82]); x = x1; y = y1; a += bend; r *= 0.82;
+      }
+    });
+  }
+  const capAt = (X, Y) => {                                    // -> [lit, near] for the point
+    let best = 1, lit = 0;
+    for (const [ax, ay, bx2, by, ra, rb2] of caps) {
+      const dx = bx2 - ax, dy = by - ay, t0 = clamp(((X - ax) * dx + (Y - ay) * dy) / (dx * dx + dy * dy));
+      const px2 = ax + dx * t0, py = ay + dy * t0, rr = lerp(ra, rb2, t0), dd = Math.hypot(X - px2, Y - py);
+      const knob = Math.max(0, 1 - Math.min(t0, 1 - t0) * 8) * 0.0045;          // knuckles
+      const dist = dd - rr - knob;
+      if (dist < best) { best = dist; const nx = (X - px2) / (dd + 1e-6), ny = (Y - py) / (dd + 1e-6); lit = clamp(-0.6 * nx - 0.8 * ny) * 0.85 + 0.14; }
+    }
+    return [best < 0 ? lit : -1, best];
+  };
+  // VHS: a few horizontal bands slide sideways, thin lines drop out (fixed per grain frame)
+  const shift = new Int16Array(Hp), drop = new Uint8Array(Hp);
+  { let s2 = (F.seed ?? 0) * 31 + 5; const r2 = () => { s2 = (s2 * 16807) % 2147483647; return s2 / 2147483647; };
+    for (let b = 0; b < 4; b++) { const y0 = Math.floor(r2() * Hp), h = 2 + Math.floor(r2() * Hp * 0.03), dx = Math.round((r2() - 0.5) * px * 0.02 * (F.vhs ?? 1)); for (let y = y0; y < Math.min(Hp, y0 + h); y++) shift[y] = dx; }
+    for (let b = 0; b < 5; b++) drop[Math.floor(r2() * Hp)] = 1; }
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   const im = c.createImageData(Wp, Hp), d = im.data;
   for (let y = 0; y < Hp; y++) {
     const v0 = (y - cy) / fh;
     for (let x = 0; x < Wp; x++) {
-      const u = (x - cx) / fw;
+      const xs = x + shift[y], u = (xs - cx) / fw;
       const right = u > 0, v = right ? v0 - 0.02 : v0;      // lopsided: the right side sits lower and narrower
       const hw = halfW(v) * (right ? 0.92 : 1);
       const inside = sstep(hw, hw - 0.08, Math.abs(u));
@@ -101,21 +130,36 @@ export function paintFace(cardObj, F) {
         // a little of the lower lip on the lit side
         const lo = lipY(u, true);
         const mo = mouth * g2(0, v - lo - 0.012, 1, 0.012) * sstep(span, -0.3, u) * (Math.abs(u) < half ? 1 : 0);
-        L = Math.max(ck, jw, mo);
+        // the whole face in dots: pale thin skin over bone, brighter on the left (the light), dimmer on the right
+        const skin = (F.skin ?? 0.5) * lerp(0.35, 1, sstep(0.45, -0.35, u)) * sstep(0.56, 0.2, Math.abs(v + 0.02));
+        const browR = 0.85 * g2(u + 0.05, v + 0.235, 0.34, 0.028) * lerp(0.4, 1, sstep(0.3, -0.3, u));       // brow ridge
+        const nose = 0.6 * g2(u + 0.035, v + 0.04, 0.035, 0.1);                                               // a thin bridge of bone
+        const fore = 0.55 * g2(u + 0.12, v + 0.38, 0.22, 0.08);                                               // forehead
+        L = Math.max(ck, jw, mo, skin, browR, nose, fore);
         // a faint skin sheen between, so the lit parts belong to one face (pale, thin, over bone)
         L = Math.max(L, 0.18 * cheek * g2(u + 0.22, v - 0.1, 0.16, 0.2));
         // hollow cheeks, sockets that bleed into the black, the open jaw's dark gap
         L *= 1 - 0.92 * Math.max(g2(u + 0.26, v - 0.08, 0.11, 0.09), g2(u - 0.26, v - 0.08, 0.11, 0.09));
         for (const [su, sv, rw, rh] of sock) L *= sstep(0.45, 1.7, Math.hypot((u - su) / rw, (v - sv) / rh));
         if (Math.abs(u) < half && v > lipY(u, false) - 0.004 && v < lo + 0.003) L = 0;
+        L *= 1 - 0.6 * Math.max(g2(u + 0.42, v + 0.3, 0.1, 0.08), g2(u - 0.42, v + 0.3, 0.1, 0.08));   // sunken temples
         L *= 0.25 + 0.75 * crackAt(u, v);                     // cracks
         L *= inside;
       }
       // past the face, the stretched smile is a faint lit crease on one side
       if (e > 0.01 && Math.abs(u) > hw && Math.abs(u) < half) L = Math.max(L, mouth * 1.1 * e * g2(0, v - lipY(u, true) - 0.008, 1, 0.007) * (u < 0 ? 1 : 0.2));
+      if (caps.length) {                                     // the fingers lie over the face; a dark rim round each
+        const [fl, dist] = capAt(u * FACE.w, v0 * FACE.h);
+        if (fl >= 0) L = fl * (0.25 + 0.75 * crackAt(u * 0.6 + 0.2, v0 * 0.6)); else if (dist < 0.006) L *= dist / 0.006 * 0.3;
+      }
+      // charcoal: fine diagonal streaks through the light
+      L *= 0.72 + 0.28 * Math.sin((xs * 0.8 + y * 0.6) * (1.1 * 1400 / px) + NOISE[(y * 131 + (xs >> 3)) & 65535] * 5);
+      if (drop[y]) L = L * 0.2 + 0.08 * NOISE[(xs * 7 + y) & 65535];
+      if (y % 3 === 0) L *= 0.72;                             // scan lines
       L = clamp(L * k * 1.3);
       const r = NOISE[((x * 73856093) ^ (y * 19349663) ^ seed) & 65535];
-      const val = r < L * L * 1.1 ? 236 : r < L * 1.5 ? 92 : 0;
+      const th = 0.5 * r + 0.5 * (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;      // half ordered dots, half random grain
+      const val = th < L * L * 1.15 ? 236 : th < L * 1.4 ? 88 : 0;
       const o = (y * Wp + x) * 4;
       d[o] = d[o + 1] = d[o + 2] = val;
       const rr = Math.hypot(u / 0.62, v0 / 0.6);
