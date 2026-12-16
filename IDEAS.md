@@ -9,6 +9,15 @@ The person's idea list. Add new ideas here; details of older ones are in `COMMAN
   Fits a "cinematic" edit like the car and SLS ones; cheap to render (no smoke simulation).
 - **POV #3: you fall into a wormhole.** Scene plan in `COMMANDER-HANDOVER.md`.
 - **Jet vs cargo plane.** Run the pros-and-cons debate between two chats before planning.
+  The person's direction (16 Dec 2026): it opens **peaceful**: the cargo plane cruising calmly above
+  the clouds. Then the camera **cuts to a position further away** from the cargo plane, and the jets
+  **fly past the camera** toward it. Style reference: a video-game trailer clip the person showed (style only,
+  copy no shots): a desaturated teal-grey stormy sky; huge, soft, sunlit cumulus clouds the jets
+  bank in and out of; the camera chasing and rolling with a jet; a city far below through a gap
+  in the clouds; jets passing close to the lens and shrinking away; a cockpit insert of a gloved
+  hand on the throttle (no face); the underside of a wing sliding over the clouds. The person
+  supplies all the models (check each licence and add it to `MODEL-LIBRARY.md`). Still: no real
+  national markings, clearly CGI, the crew bail out.
 - **Control-room hand** slamming a big red button before a launch (hand and sleeve only).
 - Black hole; galaxy fly-over (model in `MODEL-LIBRARY.md`).
 
