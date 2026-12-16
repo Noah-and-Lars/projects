@@ -63,16 +63,17 @@ def main_dial(put, m):
     put.text("bar", cx + 28.5, cy - 31.0, 9.0, m["lit"])
     # the needle: a slim loop hanging from the hub with a red pointer, resting at zero
     r, top, bottom = 14.5, cy, cy - 118.0
-    marks += arc(cx, top, r, 90.0, 270.0, 1.8, steps=24)          # round end over the hub
-    marks += arc(cx, bottom, r, -90.0, 90.0, 1.8, steps=24)       # round end at the bottom
-    marks.append(line(cx - r, top, cx - r, bottom, 1.8))
-    marks.append(line(cx + r, top, cx + r, bottom, 1.8))
+    loop = arc(cx, top, r, 90.0, 270.0, 1.8, steps=24)            # round end over the hub
+    loop += arc(cx, bottom, r, -90.0, 90.0, 1.8, steps=24)        # round end at the bottom
+    loop.append(line(cx - r, top, cx - r, bottom, 1.8))
+    loop.append(line(cx + r, top, cx + r, bottom, 1.8))
     red.append(line(cx, cy - 72.0, cx, cy - 102.0, 2.6))
     red.append(line(cx, cy - 131.0, cx, cy - 160.0, 2.6))
     put.text("0", cx, cy - 104.5, 9.0, m["lit"])
     put.text("0", cx, cy - 143.0, 9.0, m["lit"])
     put.strokes("dial", marks, m["lit"], at=DIAL)
-    put.strokes("needle", red, m["needle"], at=DIAL)
+    put.strokes("needle", red, m["needle"], at=DIAL, turns=True)
+    put.strokes("needle_loop", loop, m["lit"], at=DIAL, turns=True)
 
 
 SMALL_DIALS = [   # text, x, y, height
@@ -149,6 +150,46 @@ WIPE_INTERIOR = {
 FLAT_INTERIOR = [("flat", 5, 588, 325, 632)]                       # the pressed-in gear letters
 WIPE_PLATE = {"boxes": [(2, 146, 150, 228), (152, 186, 254, 246)]}
 FLAT_PLATE = [("flat", 2, 146, 150, 228)]
+
+
+# parts of the interior texture that are lit from behind: (x from, x to, y from, y to) in file pixels
+BACKLIT = [(490, 1020, 255, 525), (635, 1015, 540, 765)]               # the six small gauges, the wheel's buttons
+
+
+def backlight(car_parts):
+    """Lets the bright lines of the small gauges and the buttons shine, as strong as the node
+    "DialPower" says (0 = off, as the model has it). Returns that node."""
+    mat = next(m for m in car_parts["body"]["Interior"].data.materials if "InteriorA" in m.name)
+    nt = mat.node_tree
+    if "DialPower" in nt.nodes:
+        return nt.nodes["DialPower"]
+    N, L = nt.nodes.new, nt.links.new
+    b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    tex = b.inputs["Base Color"].links[0].from_socket
+    uv = N("ShaderNodeTexCoord"); xy = N("ShaderNodeSeparateXYZ")
+    L(uv.outputs["UV"], xy.inputs[0])
+    def maths(op, a, c):
+        n = N("ShaderNodeMath"); n.operation = op
+        for k, v in enumerate((a, c)):
+            if isinstance(v, (int, float)):
+                n.inputs[k].default_value = v
+            else:
+                L(v, n.inputs[k])
+        return n.outputs[0]
+    where = None
+    for x0, x1, y0, y1 in BACKLIT:
+        inside = None
+        for socket, lo, hi in ((xy.outputs["X"], x0 / 1024.0, x1 / 1024.0), (xy.outputs["Y"], 1.0 - y1 / 1024.0, 1.0 - y0 / 1024.0)):
+            part = maths("MULTIPLY", maths("GREATER_THAN", socket, lo), maths("LESS_THAN", socket, hi))
+            inside = part if inside is None else maths("MULTIPLY", inside, part)
+        where = inside if where is None else maths("ADD", where, inside)
+    split = N("ShaderNodeSeparateColor"); L(tex, split.inputs[0])
+    lines = N("ShaderNodeMapRange"); lines.inputs["From Min"].default_value, lines.inputs["From Max"].default_value = 0.10, 0.45
+    L(split.outputs[0], lines.inputs["Value"])
+    power = N("ShaderNodeValue"); power.name = "DialPower"; power.outputs[0].default_value = 0.0
+    L(tex, b.inputs["Emission Color"])
+    L(maths("MULTIPLY", maths("MULTIPLY", where, lines.outputs["Result"]), power.outputs[0]), b.inputs["Emission Strength"])
+    return power
 
 
 def rebuild(car_parts):

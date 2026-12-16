@@ -24,6 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import badge  # noqa: E402
 import car  # noqa: E402
 import interior  # noqa: E402
 import labels  # noqa: E402
@@ -105,7 +106,7 @@ def run(o):
 
 def rebuild():
     """Re-reads the scripts and builds everything again (used from the control folder)."""
-    for m in (car, labels, interior, warehouse, stage, outside, shots, shoot, scene):
+    for m in (car, badge, labels, interior, warehouse, stage, outside, shots, shoot, scene):
         importlib.reload(m)
     run(STATE["options"])
 

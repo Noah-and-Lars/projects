@@ -157,19 +157,34 @@ def text(panel, string, px, py, height, mat, turn=0.0, align="CENTER", bold=Fals
     return ob
 
 
-def strokes(panel, name, polys, mat, lift=LIFT):
-    """Flat line work. `polys` is a list of polygons, each a list of (px, py) corners."""
+def strokes(panel, name, polys, mat, lift=LIFT, turns=False):
+    """Flat line work. `polys` is a list of polygons, each a list of (px, py) corners. With
+    `turns` it can be turned around the panel's anchor like a needle (see turn_needle)."""
     verts, faces = [], []
     for poly in polys:
         i = len(verts)
         verts += [panel.point(px, py, lift) for px, py in poly]
         faces.append(tuple(range(i, i + len(poly))))
+    pivot = panel.point(*panel.anchor, lift=0.0)
+    if turns:
+        verts = [v - pivot for v in verts]
     me = bpy.data.meshes.new(name)
     me.from_pydata(verts, [], faces)
     me.materials.append(mat)
     ob = bpy.data.objects.new("Mark_%s_%s" % (panel.name, name), me)
+    if turns:
+        ob.matrix_world = Matrix.Translation(pivot)
+        ob["axis"] = list(panel.right.cross(panel.up))
     _link(ob, panel)
+    if turns:
+        ob.rotation_mode = "AXIS_ANGLE"
+        turn_needle(ob, 0.0)
     return ob
+
+
+def turn_needle(ob, degrees):
+    """Turns a needle made with strokes(turns=True): degrees clockwise on the dial from where it was drawn."""
+    ob.rotation_axis_angle = (math.radians(-degrees),) + tuple(ob["axis"])
 
 
 def _link(ob, panel):
@@ -277,7 +292,7 @@ class Placer:
         for panel in self.panels(px, py):
             self.made.append(text(panel, string, px, py, height, mat, **kw))
 
-    def strokes(self, name, polys, mat, at):
+    def strokes(self, name, polys, mat, at, **kw):
         """Line work placed with the flat frame found at pixel `at`."""
         for panel in self.panels(*at):
-            self.made.append(strokes(panel, name, polys, mat))
+            self.made.append(strokes(panel, name, polys, mat, **kw))

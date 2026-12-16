@@ -10,11 +10,18 @@ turns beats into frames; the stand-in is 80. The video is 32 beats (8 bars) = 24
 | --- | --- | --- |
 | 0-6 | Dark warehouse, camera already creeping in; headlights flick on at beat 2 | rendered full size |
 | 6-12 | Long lens gliding along the car's side, windows and beams sliding over the paint | rendered full size |
-| 12-16 | Outside in the rain: the parked car's rear wheel close up, the camera creeps in, the brake lights come on | being rendered again: the car must stand still |
-| 16-20 | On the road in the rain, low beside the front wheel, road markings flying past | set up, test stills |
-| 20-24 | On the road, ahead of the car, looking back into the headlights (no city, only glows in the fog) | set up, test stills |
-| 24-29 | The car drives away towards one far light, rear lights fade into fog | set up, test stills |
-| 29-32 | Back in the warehouse behind the car; all its lights go out; cuts to frame 0, the same dark hall (loop) | set up, test stills |
+| 12-15 | Outside in the rain: the parked car's rear wheel close up, the camera creeps straight in, the brake lights come on | rendered full size |
+| 15-17 | Macro of the badge on the nose, round rain drops, a strip of light glides over it on beat 16 | test still |
+| 17-19 | Ignition, inside the car: dark, then on beat 18 the dash lights up, the needle sweeps, soft cabin light | test still |
+| 19-21.5 | On the road in the rain, low beside the front wheel, road markings flying past | rendering |
+| 21.5-24 | On the road, ahead of the car, looking back into the headlights (no city, only glows in the fog) | rendering |
+| 24-29 | The car drives away towards one far light, rear lights fade into fog | rendering |
+| 29-31 | Back in the warehouse behind the car; all its lights go out on beat 30.5 | rendering |
+| 31-32 | Shot 1's own camera on the stretch just before frame 0: the video runs on into its own start (loop) | rendering |
+
+In shots 1 to 3, the badge and the ignition the car is parked and does not move at all. The first
+version of shot 3 let it roll and stop while the camera glided sideways in front of plain fog; that
+looked like the car sliding forwards and then backwards.
 
 ## Status
 
@@ -54,10 +61,15 @@ so nothing smears across a cut). During shots 1 and 2 the barn door is shut and 
 outside are off, so the yard changes nothing inside the hall; it all switches on at the cut
 to shot 3.
 
-Shots 4a to 6 are set up and only tested as small draft stills (`previews/shot4-test-stills.jpg`,
-`previews/shot5-6-test-stills.jpg`). The car really drives (15 m/s); the tyres throw up water,
-worked out new for every frame with geometry nodes. In shot 5 the fog is thicker and the other
-lamps are turned down, so the car is a dark shape in front of one distant light.
+In the road shots the car really drives (15 m/s); the tyres throw up water, worked out new for
+every frame with geometry nodes, and the rain near the car travels with it as long streaks
+(`road_rain`): the yard's standing rain smeared into speckled patches so close to a moving camera.
+In shot 5 the fog is thicker and the other lamps are turned down, so the car is a dark shape in
+front of one distant light. Shot 1 is to be rendered once more at the end: since its first render
+the paint got smoother and the badge was rebuilt, which would show as a jump at the loop.
+
+After the render every picture goes through `finish/finish.py` (one colour grade, lamp glow, grain,
+darker corners); the sound bed comes from `sound/make_sound.py`.
 
 Shot 1 is set up (camera move, headlights, drifting dust) and rendered as a half-size test clip
 (135 frames in 7 minutes, 3 s per frame). Measured against three clean reference frames, the
@@ -110,6 +122,7 @@ is free first.
 | --- | --- |
 | `blender/build.py` | Entry point: reads the options and runs the build steps one by one in the open window. |
 | `blender/scene.py` | The list of build steps. |
+| `blender/badge.py` | The badge on the nose as real geometry, traced from the model's own relief picture. |
 | `blender/car.py` | Imports the car at real size, one object per wheel; optional badge removal. |
 | `blender/labels.py`, `blender/interior.py` | Rebuild the interior lettering (dials, switches, gear plate) as sharp text and line work. |
 | `blender/warehouse.py` | Imports the warehouse, removes the wall paintings. |
@@ -117,6 +130,8 @@ is free first.
 | `blender/outside.py` | The yard outside the barn door: the door swung open, wet asphalt with road markings, fog, rain, tyre spray, lamps, far lights, water drops on the paint, and the unseen walls that keep the moonlight out of the yard. |
 | `blender/shots.py` | The beat grid and the shots: camera moves, the car's driving and wheel spin, headlight and brake light switching, drifting dust. |
 | `blender/shoot.py` | Renders stills and clips with the render window open and notes the render time; quality presets; joins frames into an MP4. |
+| `finish/finish.py` | The finishing pass on the rendered pictures (processor only). |
+| `sound/make_sound.py` | Calculates the sound bed: rain, engine start, tyres on the wet road. |
 | `blender/live.py` | The control folder and viewport screenshots. |
 
 ## What was changed on the models (in memory only, the model files stay untouched)
@@ -130,6 +145,7 @@ is free first.
 - Car interior: the low-resolution lettering of the main dial, the small dials' numbers, the
   stalk switches, the gear-ratio plate, the start button and the gear letters is wiped from the
   texture and replaced by real text. Pictograms and logos are still the model's own texture.
+- Car badge on the nose: rebuilt as geometry for the close-up, same design, without colours (the model's has none).
 - Warehouse: two wall paintings removed (one is lettering, one a well-known stencil picture) and
   their traces covered in the wall texture; the floor made wet; windows let light through.
   The barn door (one flat picture in the file) is cut into two halves that swing open.

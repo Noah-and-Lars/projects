@@ -22,6 +22,15 @@ GROUND_COLOR = (0.030, 0.032, 0.036)
 COVER_HEIGHT = 500.0          # the "clouds": unseen walls this high that keep the moonlight off the whole yard
 HALL_TOP = 6.2                # above the door wall they start here; the hall spans Y = -0.2 .. 10.1
 FOG_DENSITY = 0.008           # per metre; higher = thicker fog, lights die away sooner
+RIPPLE_SCALE = 9.0            # ripples on the wet ground, per metre
+RIPPLE_HEIGHT = 0.0022        # metres
+RIPPLE_SPEED = 2.2
+NOSE = (0.0, -2.085, 0.476)   # the badge, in the car's own coordinates
+ROAD_RAIN_PER_M3 = 12.0
+ROAD_RAIN_FRAMES = 19         # frames after which the streaming rain starts over
+ROAD_RAIN_CLEAR = [((2.2, -2.9, 0.24), 0.75), ((-2.05, -7.5, 0.82), 0.9)]     # the two road cameras (car's coordinates), metres kept free
+DROP_BODY = 0.55              # how much of a fine drop bends the light (the rest is plain clear)
+NOSE_ROUND = 0.42             # metres around it with fine, round drops instead of the simple ones
 LINES_FROM = 33.0             # the road markings start this far east (out of sight in shot 3)
 LINE_WIDTH = 0.13
 LINE_DASH = (2.6, 4.4)        # metres painted, metres gap
@@ -43,7 +52,8 @@ RAIN_LENGTH = 0.13            # how long a drop smears during one frame
 RAIN_WIDTH = 0.0020
 RAIN_WIND = (0.03, -0.06)     # sideways drift per metre of fall (x, y)
 RAIN_SEEN = 0.45              # share of the light a streak catches (the rest passes through)
-RAIN_FREE = [((17.9, 9.3), (20.6, 12.5)),    # no rain right in front of a lens that stands still (x, y corners):
+RAIN_FREE = [((17.6, 9.3), (20.6, 13.1)), ((24.3, 7.0), (25.6, 8.2)), ((21.1, 6.55), (23.9, 8.55)),
+             ((26.0, 3.6), (66.0, 12.2)),    # no rain right in front of a lens that stands still (x, y corners):
              ((66.5, 6.2), (72.0, 8.0))]      # there it is only big blurred bars. Shot 3, shot 5.
 
 DOOR_LAMP = {"at": (17.15, 9.7, 3.3), "color": (1.0, 0.80, 0.55), "power": 60.0, "size": 0.07}
@@ -136,24 +146,45 @@ def ground():
     wet.inputs["To Max"].default_value = 0.0
     L(pools.outputs[0], wet.inputs["Value"])
     rough = N("ShaderNodeMapRange")
-    rough.inputs["To Min"].default_value = 0.20     # wet asphalt between the puddles
-    rough.inputs["To Max"].default_value = 0.012    # standing water
+    rough.inputs["To Min"].default_value = 0.27     # wet asphalt between the puddles
+    rough.inputs["To Max"].default_value = 0.035    # standing water
     L(wet.outputs["Result"], rough.inputs["Value"])
     L(rough.outputs["Result"], b.inputs["Roughness"])
     grain = N("ShaderNodeTexNoise")              # the grain of the asphalt, gone under water
-    grain.inputs["Scale"].default_value = 260.0
+    grain.inputs["Scale"].default_value = 120.0
     grain.inputs["Detail"].default_value = 2.0
     L(geo.outputs["Position"], grain.inputs["Vector"])
     dry = N("ShaderNodeMath"); dry.operation = "SUBTRACT"
     dry.inputs[0].default_value = 1.0
     L(wet.outputs["Result"], dry.inputs[1])
     depth = N("ShaderNodeMath"); depth.operation = "MULTIPLY"
-    depth.inputs[1].default_value = 0.35
+    depth.inputs[1].default_value = 0.06
     L(dry.outputs[0], depth.inputs[0])
     bump = N("ShaderNodeBump")
     bump.inputs["Distance"].default_value = 0.004
     L(depth.outputs[0], bump.inputs["Strength"]); L(grain.outputs[0], bump.inputs["Height"])
-    L(bump.outputs[0], b.inputs["Normal"])
+    # rain keeps the water moving: small ripples, so lamps mirror as broken streaks and not as clean discs
+    ripple = N("ShaderNodeTexNoise"); ripple.noise_dimensions = "4D"
+    ripple.inputs["Scale"].default_value = RIPPLE_SCALE
+    ripple.inputs["Detail"].default_value = 2.0
+    L(geo.outputs["Position"], ripple.inputs["Vector"])
+    w = ripple.inputs["W"]
+    fps = bpy.context.scene.render.fps
+    for f, v in ((0, 0.0), (1000, 1000.0 / fps * RIPPLE_SPEED)):
+        w.default_value = v
+        w.keyframe_insert("default_value", frame=f)
+    for layer in nt.animation_data.action.layers:
+        for part in layer.strips:
+            for bag in part.channelbags:
+                for fc in bag.fcurves:
+                    for k in fc.keyframe_points:
+                        k.interpolation = "LINEAR"
+                    fc.update()
+    waves = N("ShaderNodeBump")
+    waves.inputs["Distance"].default_value = RIPPLE_HEIGHT
+    waves.inputs["Strength"].default_value = 1.0
+    L(ripple.outputs[0], waves.inputs["Height"]); L(bump.outputs[0], waves.inputs["Normal"])
+    L(waves.outputs[0], b.inputs["Normal"])
     b.inputs["Specular IOR Level"].default_value = 0.5
     ob.data.materials.append(mat)
     return ob
@@ -255,6 +286,75 @@ def lamps():
     return out
 
 
+def _streak_mesh(name, centre, half, wide, sides):
+    """Thin streaks: each two crossed strips around its middle. half: half its length, as a
+    vector; wide: half its width; sides: the two directions the strips are wide in."""
+    n = len(centre)
+    verts = np.empty((n, 8, 3))
+    for k, side in enumerate(sides):
+        w = wide[:, None] * np.asarray(side, float)[None, :]
+        verts[:, k * 4 + 0] = centre - half - w
+        verts[:, k * 4 + 1] = centre - half + w
+        verts[:, k * 4 + 2] = centre + half + w
+        verts[:, k * 4 + 3] = centre + half - w
+    faces = (np.arange(n * 2) * 4)[:, None] + np.arange(4)[None, :]
+    me = bpy.data.meshes.new(name)
+    me.vertices.add(n * 8)
+    me.vertices.foreach_set("co", verts.ravel())
+    me.loops.add(n * 8)
+    me.loops.foreach_set("vertex_index", faces.ravel().astype(np.int32))
+    me.polygons.add(n * 2)
+    me.polygons.foreach_set("loop_start", (np.arange(n * 2) * 4).astype(np.int32))
+    me.polygons.foreach_set("loop_total", np.full(n * 2, 4, dtype=np.int32))
+    me.update(calc_edges=True)
+    return me
+
+
+def road_rain(car_parts, speed, seed=17):
+    """Rain as a camera that rides with the car sees it: long streaks streaming backwards and
+    down. It travels with the car (`speed` metres per second). The standing rain of the yard would
+    smear into speckled patches this close to a moving camera. Hidden (size 0) until it is needed."""
+    rng = np.random.default_rng(seed)
+    seconds = ROAD_RAIN_FRAMES / float(bpy.context.scene.render.fps)
+    step = np.array([0.0, speed, -RAIN_SPEED]) * seconds               # one round, in the car's coordinates
+    lo, hi = np.array([-4.6, -22.0, 0.0]), np.array([4.6, 9.0, -step[2]])
+    n = int(np.prod(hi - lo) * ROAD_RAIN_PER_M3)
+    base = rng.uniform(lo, hi, size=(n, 3))
+    way = step / np.linalg.norm(step)
+    for at, clear in ROAD_RAIN_CLEAR:                                  # no streak's path goes past right in front of a lens
+        gap = np.array(at) - base
+        base = base[np.linalg.norm(gap - (gap @ way)[:, None] * way, axis=1) > clear]
+    centre = np.concatenate([base, base - step])
+    n = len(centre)
+    half = (0.17 * np.exp(rng.normal(0.0, 0.25, n)) / 2.0)[:, None] * way[None, :]
+    me = _streak_mesh("RoadRain", centre, half, 0.0017 * np.exp(rng.normal(0.0, 0.3, n)) / 2.0,
+                      ((1.0, 0.0, 0.0), np.cross(way, (1.0, 0.0, 0.0))))
+    me.materials.append(bpy.data.materials["Rain"])
+    holder = _link(bpy.data.objects.new("RoadRainHolder", None))      # this one is switched on and off ...
+    holder.parent = car_parts["root"]
+    holder.scale = (0.0, 0.0, 0.0)
+    ob = _link(bpy.data.objects.new("RoadRain", me))                   # ... this one streams
+    ob.parent = holder
+    ob.hide_select = True
+    ob.display_type = "BOUNDS"
+    ob.visible_shadow = False
+    early = 0.2                                                        # starts over between two pictures, while the shutter is shut
+    ob.keyframe_insert("location", frame=-early)
+    ob.location = tuple(step)
+    ob.keyframe_insert("location", frame=ROAD_RAIN_FRAMES - early)
+    ob.location = (0.0, 0.0, 0.0)
+    for layer in ob.animation_data.action.layers:
+        for part in layer.strips:
+            for bag in part.channelbags:
+                for fc in bag.fcurves:
+                    for k in fc.keyframe_points:
+                        k.interpolation = "LINEAR"
+                    fc.modifiers.new("CYCLES")
+                    fc.update()
+    print("    road rain: %d streaks" % n, flush=True)
+    return holder
+
+
 def rain(seed=5):
     """Falling rain as thin streaks, each as long as a drop smears during one frame. The whole
     sheet of streaks falls at constant speed and starts over from the top without a visible
@@ -277,23 +377,7 @@ def rain(seed=5):
     fall /= np.linalg.norm(fall)
     half = (RAIN_LENGTH * np.exp(rng.normal(0.0, 0.25, n)) / 2.0)[:, None] * fall[None, :]
     wide = RAIN_WIDTH * np.exp(rng.normal(0.0, 0.3, n)) / 2.0
-    verts = np.empty((n, 8, 3))
-    for k, side in enumerate((np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]))):   # two crossed strips
-        w = wide[:, None] * side[None, :]
-        verts[:, k * 4 + 0] = centre - half - w
-        verts[:, k * 4 + 1] = centre - half + w
-        verts[:, k * 4 + 2] = centre + half + w
-        verts[:, k * 4 + 3] = centre + half - w
-    faces = (np.arange(n * 2) * 4)[:, None] + np.arange(4)[None, :]
-    me = bpy.data.meshes.new("Rain")
-    me.vertices.add(n * 8)
-    me.vertices.foreach_set("co", verts.ravel())
-    me.loops.add(n * 8)
-    me.loops.foreach_set("vertex_index", faces.ravel().astype(np.int32))
-    me.polygons.add(n * 2)
-    me.polygons.foreach_set("loop_start", (np.arange(n * 2) * 4).astype(np.int32))
-    me.polygons.foreach_set("loop_total", np.full(n * 2, 4, dtype=np.int32))
-    me.update(calc_edges=True)
+    me = _streak_mesh("Rain", centre, half, wide, ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)))
     ob = _link(bpy.data.objects.new("Rain", me))
     ob.hide_select = True
     ob.display_type = "BOUNDS"
@@ -334,6 +418,118 @@ def rain(seed=5):
     return ob
 
 
+def fine_drops(car_parts, part, name, centre, reach, per_m2, size, seed, keep_off=0.0, below=None):
+    """Round, smooth drops for close-ups on one part of the car, within `reach` metres of
+    `centre` (the car's own coordinates), none closer than `keep_off`. They stand on the surface
+    as it is rendered. Hang on the car, size 0 until a shot switches them on."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    rng = np.random.default_rng(seed)
+    root, owner = car_parts["root"], car_parts["body"].get(part)
+    if not owner:
+        return None
+    levels = {m: m.levels for m in owner.modifiers if m.type == "SUBSURF"}
+    for m in levels:
+        m.levels = m.render_levels
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = owner.evaluated_get(dg)
+    me = ev.to_mesh()
+    me.calc_loop_triangles()
+    to_car = root.matrix_world.inverted() @ owner.matrix_world
+    M = np.array(to_car)
+    co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+    tri = np.empty(len(me.loop_triangles) * 3, np.int32); me.loop_triangles.foreach_get("vertices", tri); tri = tri.reshape(-1, 3)
+    near = np.linalg.norm(co[tri].mean(1) - np.array(centre), axis=1) < reach * 1.15
+    tri = tri[near]
+    a, b, c = co[tri[:, 0]], co[tri[:, 1]], co[tri[:, 2]]
+    nrm = np.cross(b - a, c - a)
+    area = np.linalg.norm(nrm, axis=1) / 2.0
+    count = int(area.sum() * per_m2)
+    pick = rng.choice(len(tri), size=count, p=area / area.sum())
+    u, v = rng.uniform(size=count), rng.uniform(size=count)
+    flip = u + v > 1
+    u[flip], v[flip] = 1 - u[flip], 1 - v[flip]
+    p = a[pick] + (b[pick] - a[pick]) * u[:, None] + (c[pick] - a[pick]) * v[:, None]
+    n = nrm[pick] / np.maximum(np.linalg.norm(nrm[pick], axis=1), 1e-12)[:, None]
+    n[np.einsum("ij,ij->i", n, p - np.array([0.0, 0.2, 0.40])) < 0] *= -1.0        # outwards
+    r = np.minimum(size * np.exp(rng.normal(0.0, 0.55, count)), size * 3.2)
+    away = np.linalg.norm(p - np.array(centre), axis=1)
+    ok = (away < reach) & (away > keep_off + r)
+    if below is not None:
+        ok &= p[:, 2] > below
+    order = np.flatnonzero(ok)[np.argsort(-r[ok])]                  # big ones first, none overlapping
+    kept = []
+    cell = {}
+    g = size * 6.4
+    for i in order:
+        k = tuple((p[i] // g).astype(int))
+        close = [j for dx in (-1, 0, 1) for dy in (-1, 0, 1) for dz in (-1, 0, 1) for j in cell.get((k[0] + dx, k[1] + dy, k[2] + dz), ())]
+        if all(np.linalg.norm(p[i] - p[j]) > (r[i] + r[j]) * 1.05 for j in close):
+            cell.setdefault(k, []).append(i)
+            kept.append(i)
+    p, n, r = p[kept], n[kept], r[kept]
+    ev.to_mesh_clear()
+    for m, level in levels.items():
+        m.levels = level
+
+    count, seg, rings = len(p), 20, 6
+    side = np.cross(n, np.array([0.0, 0.0, 1.0])); side[np.linalg.norm(side, axis=1) < 1e-4] = (1.0, 0.0, 0.0)
+    side /= np.linalg.norm(side, axis=1)[:, None]
+    down = np.cross(n, side); down[down[:, 2] > 0] *= -1.0
+    turn = np.linspace(0, 2 * np.pi, seg, endpoint=False)
+    uneven = 1.0 + sum(rng.normal(0, 0.05, (count, 1)) * np.cos(k * turn[None] + rng.uniform(0, 6.3, (count, 1))) for k in (2, 3))
+    tall = rng.uniform(0.42, 0.60, count)
+    verts = np.empty((count, rings * seg + 1, 3))
+    for j in range(rings):
+        s = j / rings * np.pi / 2.0                                  # 0 = the foot, pi/2 = the top
+        out, up = np.cos(s) ** 0.8, np.sin(s)
+        x = np.cos(turn)[None] * uneven * out
+        y = np.sin(turn)[None] * uneven * out * 1.10 + 0.06 * up     # gravity pulls it down a little
+        verts[:, j * seg:(j + 1) * seg] = (p[:, None] + (side[:, None] * x[..., None] + down[:, None] * y[..., None]) * r[:, None, None]
+                                           + n[:, None] * (up * tall * r)[:, None, None] - n[:, None] * (0.03 * r if j == 0 else 0.0 * r)[:, None, None])
+    verts[:, -1] = p + n * (tall * r)[:, None] + down * (0.06 * r)[:, None]
+    one = []
+    for j in range(rings - 1):
+        for k in range(seg):
+            q = (k + 1) % seg
+            one += [(j * seg + k, j * seg + q, (j + 1) * seg + q), (j * seg + k, (j + 1) * seg + q, (j + 1) * seg + k)]
+    one += [((rings - 1) * seg + k, (rings - 1) * seg + (k + 1) % seg, rings * seg) for k in range(seg)]
+    faces = (np.arange(count) * (rings * seg + 1))[:, None, None] + np.array(one)[None]
+    flipped = np.einsum("ij,ij->i", np.cross(side, down), n) < 0
+    faces[flipped] = faces[flipped][:, :, ::-1]
+    mesh = bpy.data.meshes.new(name)
+    mesh.vertices.add(count * (rings * seg + 1)); mesh.vertices.foreach_set("co", verts.ravel())
+    nf = faces.shape[0] * faces.shape[1]
+    mesh.loops.add(nf * 3); mesh.loops.foreach_set("vertex_index", faces.ravel().astype(np.int32))
+    mesh.polygons.add(nf)
+    mesh.polygons.foreach_set("loop_start", (np.arange(nf) * 3).astype(np.int32))
+    mesh.polygons.foreach_set("loop_total", np.full(nf, 3, np.int32))
+    mesh.polygons.foreach_set("use_smooth", np.ones(nf, bool))
+    mesh.update(calc_edges=True)
+    ob = _link(bpy.data.objects.new(name, mesh))
+    ob.parent = root
+    ob.hide_select = True
+    ob.visible_shadow = False
+    water = bpy.data.materials.get("WaterClear")
+    if not water:                                                    # part of what lies behind shows straight through: else they look like oil
+        water = bpy.data.materials["Water"].copy()
+        water.name = "WaterClear"
+        nt = water.node_tree
+        out = next(x for x in nt.nodes if x.type == "OUTPUT_MATERIAL")
+        skin = next(x for x in nt.nodes if x.type == "BSDF_PRINCIPLED")
+        clear, mix = nt.nodes.new("ShaderNodeBsdfTransparent"), nt.nodes.new("ShaderNodeMixShader")
+        clear.inputs[0].default_value = (0.86, 0.88, 0.90, 1.0)
+        mix.inputs[0].default_value = DROP_BODY
+        nt.links.new(clear.outputs[0], mix.inputs[1])
+        nt.links.new(skin.outputs[0], mix.inputs[2])
+        nt.links.new(mix.outputs[0], out.inputs["Surface"])
+    mesh.materials.append(water)
+    ob.scale = (0.0, 0.0, 0.0)
+    print("    fine drops %s: %d" % (name, count), flush=True)
+    return ob
+
+
 def beads(car_parts, seed=9):
     """Drops of water standing on the car's paint. They hang on the car and travel with it;
     `shown` (0 or 1, can be keyed) switches them on for the shots in the rain."""
@@ -365,6 +561,7 @@ def beads(car_parts, seed=9):
     inward = np.einsum("ij,ij->i", nrm, p - np.array([0.0, 0.0, 0.45])) < 0
     nrm[inward] *= -1.0
     ok = nrm[:, 2] > -0.25                                 # nothing hangs under the car
+    ok &= np.linalg.norm(p - np.array(NOSE), axis=1) > NOSE_ROUND     # there the fine, round drops stand (fine_drops)
     p, nrm = p[ok], nrm[ok]
     count = len(p)
     r = np.minimum(BEAD_SIZE * np.exp(rng.normal(0.0, 0.45, count)), BEAD_SIZE * 3.0)
@@ -532,6 +729,9 @@ def spray(car_parts, seed=13):
     return ob
 
 
-def build(car_parts):
+def build(car_parts, road_speed=15.0):
     return {"door": open_door(), "ground": ground(), "clouds": overcast(), "fog": fog(),
-            "lamps": lamps(), "rain": rain(), "beads": beads(car_parts), "lines": markings(), "spray": spray(car_parts)}
+            "lamps": lamps(), "rain": rain(), "beads": beads(car_parts), "lines": markings(), "spray": spray(car_parts),
+            "road_rain": road_rain(car_parts, road_speed),
+            "nose_drops": fine_drops(car_parts, "Paint", "NoseDrops", NOSE, NOSE_ROUND, 5200, 0.0019, 21, keep_off=0.031),
+            "glass_drops": fine_drops(car_parts, "Window", "GlassDrops", (0.0, -0.75, 0.98), 0.95, 2600, 0.0021, 33, below=0.80)}
