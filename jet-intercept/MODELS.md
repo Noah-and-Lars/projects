@@ -24,5 +24,10 @@ Done in Blender 5.2 in the background, on the processor only (no renders). Credi
 - glTF, 98.6k triangles, already real size in metres (54.5 x 52.8 x 17.7 m), Z up, nose to +X. No animation.
 - 46 objects, one per material (`body.*`, `cock.*`, `int*`, `glass`, `polygon.0`, ...).
 - **Gear:** separate. `Object_41` is the nose gear; `Object_42-45` are the four main bogies (material `polygon.0`). Hide them for flight; the gear doors would still need closing.
-- **Ramp:** not separate; it is part of the rear fuselage meshes (`body.2`, `body.3`, around x = -26 to -30 m). The story no longer opens the ramp (no cargo, no crew bail-out), so the build skips cutting it out unless High Command wants it.
-- Markings: not looked at yet (they are in the `body.*` textures); they get swapped in the day-0 build.
+- **Ramp:** not separate; it is part of the rear fuselage meshes (`body.2`, `body.3`, around x = -26 to -30 m). High Command: skip it (not in the story).
+- Markings: in 7 of the 11 `body.*` textures; swapped for fictional ones by `blender/marks.py` (see `README.md`).
+
+## Decisions (High Command, 16 Dec)
+- No C-17 ramp. One missile drops (the right bay's); the other stays in its bay.
+- The unknown part `Circle_47` is most likely ground equipment (a weapons loader): hidden. Confirm on the first still.
+- The F-22's textures carry no real markings (checked: plain grey with weathering), so only the fictional rust-red insignia are added.

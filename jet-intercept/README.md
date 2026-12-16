@@ -1,0 +1,41 @@
+# INTERCEPT: build
+
+The plan and shot list are in `PLAN.md`; the model check is in `MODELS.md`. Model files, renders and
+the built .blend stay outside the repo.
+
+## Run it (Blender 5.2)
+```
+# build only (processor, about 12 s): prints sizes, insignia spots, pilot position, BUILD OK
+blender -b -P jet-intercept/blender/scene.py -- --models MODELS
+# test stills (refuses while the graphics card is busy or another Blender is open)
+blender -b -P jet-intercept/blender/scene.py -- --models MODELS --views all --stills OUT --res 0.5 --samples 64
+```
+`MODELS` holds `C-17B/scene.gltf` and `F-22/scene.gltf` (or set `JET_MODELS`). `--save FILE.blend`
+keeps the built scene to look at in the Blender window. Test views: `c17_side`, `c17_above`,
+`c17_tail`, `f22_side`, `f22_above`, `f22_bay` (bay open), `cockpit`.
+
+## Files
+| File | What it does |
+| --- | --- |
+| `blender/scene.py` | Entry point: master scene in metres (30 fps, 1080x1920, 690 frames), sky and sun, the three aircraft in their frame-1 layout, test cameras, the graphics-card check. |
+| `blender/planes.py` | Imports the C-17 (gear hidden, markings swapped) and the F-22s (scaled x6.85 to 18.9 m, gear up, the stray ground-equipment part hidden, bay animation kept for `key_bay`/`pose_bay`, the right missile as its own object `Viper1_Missile`, rust-red insignia). |
+| `blender/marks.py` | Paints the C-17's US markings out of its textures (in memory) and paints fictional grey-blue insignia and a plain grey-blue fin band in; makes the fighters' rust-red insignia and projects them onto the F-22 skin. |
+| `blender/pilot.py` | Seated pilot from simple shapes: helmet, dark visor down, oxygen mask and hose, flight suit, headrest. No face. The head turns on `<jet>_PilotHead`. |
+
+World axes: +X is the flight direction, +Z up; a camera on the -Y side sees the planes go left to right.
+Speeds: C-17 230 m/s, fighters 260 m/s (`scene.py`).
+
+## Markings (all fictional)
+- C-17: gone are the US roundels (both wings and fuselage sides), "USAF", "U.S. AIR FORCE", unit
+  lettering and badges, serials, the tail's city band, the flag, the rudder stripe and a unit emblem.
+  In their place: a grey-blue ring with a pale diamond (wings, fuselage, fin) and a plain grey-blue fin band.
+- F-22: its textures had no markings. Added: a rust-red ring with a down-pointing triangle on both
+  fuselage sides behind the cockpit and on both outer wings.
+
+## Credits (CC BY 4.0, both in the caption)
+- Cargo plane model: "Boeing C-17B Globemaster III" by MirzaArrafiERV_45 (CC BY 4.0)
+- Fighter model: "F22 Raptor FREE" by NLM (CC BY 4.0)
+
+## Status (16 Dec 2026)
+Day-0 build done and builds without errors on the processor. Not rendered yet (the car has the
+card): the first test stills (`--views all`) wait for a card gap. Next: the shots.
