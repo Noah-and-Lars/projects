@@ -90,8 +90,9 @@ def cam_boom4(S, u, t):
 def cam_e3(S, u, t):
     # engine 3 (back right), seen in the gap between the front right bell and the right booster,
     # from low on the deck; pushing in slowly. (From the deck corner the booster's posts hid it.)
-    loc, aim = Vector((4.2, -15.0, 15.1)), Vector((3.0, 1.9, 17.4))
-    return loc + (aim - loc).normalized() * 3.0 * u, aim, 45.0, 0.5
+    # (a little darker and tilted up a touch: the pale deck edge in front filled the lower third)
+    loc, aim = Vector((4.2, -15.0, 15.3)), Vector((3.0, 1.9, 18.2))
+    return loc + (aim - loc).normalized() * 3.0 * u, aim, 45.0, 0.38
 
 
 def cam_e4(S, u, t):
@@ -138,8 +139,9 @@ SHOTS = [
     # drawn (close-ups at deck level look through all of it, which whited them out)
     {"name": "poof 4", "beats": 4, "speed": lambda u: 1.0, "cam": cam_e4, "mist": 0.12, "spray": 0.04,
      "view": lambda S, t: {"bubble": (8.0, 22.0)}},
-    {"name": "the wait", "beats": 5, "speed": lambda u: 1.0, "cam": cam_boom4, "mist": 0.12, "spray": 0.05,
-     "view": lambda S, t: {"bubble": (8.0, 24.0)}},
+    # the wait: a clear tunnel from the camera to the bells, so the steam stays behind and to the sides
+    {"name": "the wait", "beats": 5, "speed": lambda u: 1.0, "cam": cam_boom4, "mist": 0.0, "spray": 0.02,
+     "view": lambda S, t: {"to": (0.0, 0.0, 15.5), "r": 6.0, "soft": 8.0, "bubble": (8.0, 24.0)}},
     # "view": the smoke is kept out of a tunnel from the camera to a point ("to", radius "r", soft
     # edge "soft"), out of a bubble round the camera ("bubble": gone nearer than the first
     # distance, full from the second) and thinned away above a height ("ceiling": full below the
@@ -340,21 +342,29 @@ def build_poofs(S, rocket, info):
         d2 = S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", dr, dr), S.mth(nt, "MULTIPLY", S.mth(nt, "MULTIPLY", pz, pz), 1.6))
         ring = S.mth(nt, "POWER", S.map_range(nt, d2, 0.22, 0.0), 1.4)
         r3 = S.mth(nt, "SQRT", S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", rxy, rxy), S.mth(nt, "MULTIPLY", pz, pz)))
-        fill = S.mth(nt, "MULTIPLY", S.map_range(nt, r3, 0.95, 0.25), 0.45)
+        # (the filled middle is thin: when it was thicker the ball filled the frame evenly, a grey wall)
+        fill = S.mth(nt, "MULTIPLY", S.map_range(nt, r3, 0.95, 0.25), 0.15)
         shape = S.mth(nt, "MAXIMUM", ring, fill)
-        mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (2.4, 2.4, 2.4)
+        mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (3.0, 3.0, 3.0)
         nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
         n = S.noise(nt, mp.outputs[0], 1.0, 6, 0.62, "4D")
         nt.links.new(S.mth(nt, "MULTIPLY", age.outputs[0], 1.8), n.inputs["W"])
-        # frays more as it ages: the threshold climbs, so only the thick knots are left at the end
-        lo = S.mth(nt, "ADD", 0.30, S.mth(nt, "MULTIPLY", age.outputs[0], 0.22))
-        wisp = S.mth(nt, "DIVIDE", S.mth(nt, "MAXIMUM", S.mth(nt, "SUBTRACT", n.outputs[0], lo), 0.0), 0.3)
-        dens = S.mth(nt, "MULTIPLY", S.mth(nt, "MINIMUM", wisp, 1.0), shape)
+        # big billows: a coarse noise breaks the ring into separate lumps with clear air between
+        mp2 = nt.nodes.new("ShaderNodeMapping"); mp2.inputs["Scale"].default_value = (1.1, 1.1, 1.4)
+        nt.links.new(tc.outputs["Object"], mp2.inputs["Vector"])
+        n2 = S.noise(nt, mp2.outputs[0], 1.0, 2, 0.5, "4D")
+        nt.links.new(S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", age.outputs[0], 0.9), 3.7), n2.inputs["W"])
+        lumps = S.map_range(nt, n2.outputs[0], 0.38, 0.62)
+        # frays more as it ages: the threshold climbs, so only the thick knots are left at the end;
+        # the steep ramp gives the billows hard-ish edges and dark gaps rather than an even haze
+        lo = S.mth(nt, "ADD", 0.40, S.mth(nt, "MULTIPLY", age.outputs[0], 0.2))
+        wisp = S.mth(nt, "DIVIDE", S.mth(nt, "MAXIMUM", S.mth(nt, "SUBTRACT", n.outputs[0], lo), 0.0), 0.2)
+        dens = S.mth(nt, "MULTIPLY", S.mth(nt, "MULTIPLY", S.mth(nt, "MINIMUM", wisp, 1.0), lumps), shape)
         vol = nt.nodes.new("ShaderNodeVolumePrincipled")
         for nm in ("Density Attribute", "Temperature Attribute"):
             if nm in vol.inputs:
                 vol.inputs[nm].default_value = ""
-        nt.links.new(S.mth(nt, "MULTIPLY", S.mth(nt, "MULTIPLY", dens, amount.outputs[0]), 1.4), vol.inputs["Density"])
+        nt.links.new(S.mth(nt, "MULTIPLY", S.mth(nt, "MULTIPLY", dens, amount.outputs[0]), 2.0), vol.inputs["Density"])
         vol.inputs["Color"].default_value = (0.95, 0.96, 1.0, 1)
         vol.inputs["Anisotropy"].default_value = 0.3
         vol.inputs["Emission Color"].default_value = (1.0, 0.48, 0.16, 1)
@@ -372,7 +382,7 @@ def build_poofs(S, rocket, info):
             o.hide_render = hide; o.keyframe_insert("hide_render", frame=story_frame(t))
         key(age.outputs[0], ((t0, 0.0), (t0 + 2.0, 1.0)))
         key(amount.outputs[0], ((t0 - 0.02, 0.0), (t0 + 0.05, 1.0), (t0 + 0.6, 0.75), (t0 + 2.0, 0.0)))
-        key(glow.outputs[0], ((t0 - 0.02, 0.0), (t0 + 0.04, 3.5), (t0 + 0.25, 1.2), (t0 + 0.7, 0.0)))
+        key(glow.outputs[0], ((t0 - 0.02, 0.0), (t0 + 0.04, 1.6), (t0 + 0.25, 0.6), (t0 + 0.7, 0.0)))
         made.append(o)
     print(f"POOFS {len(made)}")
     return made
@@ -503,7 +513,7 @@ class Ice:
         breaks = np.where((kind == 0) & (rng.uniform(0, 1, n) < 0.45))[0]
         # fine frost falls so slowly it would hang in the air for many seconds; with the engines now
         # seconds apart it piled up into a snowstorm, so the powder melts away after a couple of seconds
-        self.die = np.where(kind == 2, born + rng.uniform(1.4, 2.8, n), 1e9)
+        self.die = np.where(kind == 2, born + rng.uniform(0.9, 1.8, n), 1e9)
         kids = {k: [] for k in ("born", "p0", "vh", "w0", "vt", "size", "thin")}
         for i in breaks:
             tb = rng.uniform(0.35, 1.6)
@@ -811,8 +821,13 @@ def animate(S, c, frames):
         # "Warm"), then the clear blue plume settling over about a second and a half
         for i, m in enumerate(fire["cores"]):
             t0 = engine_time(i)
-            key(m.node_tree.nodes["Ignite"].outputs[0], ((t0 - 0.02, 0.0), (t0 + 0.04, 2.6), (t0 + 0.16, 0.5), (t0 + 0.3, 1.5),
-                                                       (t0 + 0.45, 0.8), (t0 + 0.8, 2.0), (t0 + 1.5, 1.7)))
+            # (the peak is capped: higher, the flash clipped to a flat white blob that hid the bell)
+            # In the wait before the drop all four throttle up, so the plumes and their shock
+            # diamonds read clearly: hot and loud, waiting for the boosters.
+            key(m.node_tree.nodes["Ignite"].outputs[0], ((t0 - 0.02, 0.0), (t0 + 0.04, 1.9), (t0 + 0.16, 0.5), (t0 + 0.3, 1.4),
+                                                       (t0 + 0.45, 0.8), (t0 + 0.8, 1.9), (t0 + 1.5, 1.7),
+                                                       (max(t0 + 1.6, SRB_T - 2.1), 1.7),
+                                                       (max(t0 + 2.2, SRB_T - 1.3), 2.6)))
             key(m.node_tree.nodes["Warm"].outputs[0], ((t0 - 0.02, 1.0), (t0 + 0.4, 0.75), (t0 + 1.1, 0.0)))
         # the boosters come up to full thrust in a fraction of a second: blinding white-hot pillars
         key(fire["srb"].node_tree.nodes["Ignite"].outputs[0], ((SRB_T - 0.02, 0.0), (SRB_T + 0.2, 1.8), (LIFTOFF_T + 0.5, 3.8)))
@@ -844,13 +859,13 @@ def animate(S, c, frames):
             lo = bpy.data.objects.new(L.name, L); lo.location = (x * 1.25, y * 1.25 - 0.4, -1.2); lo.parent = rocket
             sc.collection.objects.link(lo)
             t0 = engine_time(i)
-            for t, v in ((t0 - 0.02, 0.0), (t0 + 0.03, 3.0e4), (t0 + 0.12, 9.0e3), (t0 + 0.35, 1.6e3)):
+            for t, v in ((t0 - 0.02, 0.0), (t0 + 0.03, 1.3e4), (t0 + 0.12, 5.0e3), (t0 + 0.35, 1.6e3)):
                 L.energy = v; L.keyframe_insert("energy", frame=story_frame(t))
             # the flame catching: a warm light under the bell for the first second, lighting the poof
             L = bpy.data.lights.new(f"EngineCatch{i}", "POINT"); L.color = (1.0, 0.55, 0.25); L.shadow_soft_size = 1.5
             lo = bpy.data.objects.new(L.name, L); lo.location = (x, y, -2.0); lo.parent = rocket
             sc.collection.objects.link(lo)
-            for t, v in ((t0 - 0.02, 0.0), (t0 + 0.05, 6.0e3), (t0 + 0.3, 2.0e3), (t0 + 1.0, 0.0)):
+            for t, v in ((t0 - 0.02, 0.0), (t0 + 0.05, 3.5e3), (t0 + 0.3, 1.5e3), (t0 + 1.0, 0.0)):
                 L.energy = v; L.keyframe_insert("energy", frame=story_frame(t))
     smoke = bpy.data.materials.get("SmokeAndFire")
     if smoke:

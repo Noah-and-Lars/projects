@@ -1314,7 +1314,7 @@ def mat_plume(name, kind, strength):
         disc = mth(nt, "POWER", mth(nt, "MAXIMUM", mth(nt, "COSINE", mth(nt, "MULTIPLY", phase, 2 * math.pi)), 0.0), 8.0)
         disc = mth(nt, "MULTIPLY", disc, map_range(nt, rr, 0.6, 0.05, 0.0, 1.0))
         disc = mth(nt, "MULTIPLY", disc, mth(nt, "POWER", map_range(nt, t, 0.02, 0.8, 1.0, 0.0), 2.0))
-        e = mth(nt, "ADD", mth(nt, "MULTIPLY", body, 0.22), mth(nt, "MULTIPLY", disc, 5.0))
+        e = mth(nt, "ADD", mth(nt, "MULTIPLY", body, 0.22), mth(nt, "MULTIPLY", disc, 7.0))   # diamonds stand out
         mixc = nt.nodes.new("ShaderNodeMix"); mixc.data_type = "RGBA"
         nt.links.new(mth(nt, "MINIMUM", disc, 1.0), mixc.inputs["Factor"])
         mixc.inputs["A"].default_value = (0.16, 0.40, 1.0, 1); mixc.inputs["B"].default_value = (0.75, 0.88, 1.0, 1)
