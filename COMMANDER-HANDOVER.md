@@ -237,3 +237,4 @@ Decided 16 Dec: rocket slower part 1 approved (28.8 s total, parts 2-3 trimmed a
 its poof stills look right; card tonight = rocket part 1 render, car after. Car: ANIMATION_STEADIER for the whole
 video, shot 1 accepted, shot list approved minus "city lights" (rain, fog, blurred lights only), previews
 committed from now on; shots 2-3 may render on the card today while the rocket bakes on the processor.
+- (16 Dec) The person also lets High Command give the XO chat tasks (not only Q&A), e.g. captions, research, licence checks.
