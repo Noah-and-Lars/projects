@@ -115,10 +115,15 @@ is free first.
 ## What was changed on the models (in memory only, the model files stay untouched)
 
 - Car: scaled to real size (the file is 1/100), ~2000 loose wheel pieces joined into one spinning
-  part and one calliper per wheel, clear coat on the paint. Badges and logos are kept.
+  part and one calliper per wheel, clear coat on the paint. Badges, logos and all lettering are
+  kept as they are on the model.
+- Car paint: the painted panels are welded, their triangles joined to four-sided faces and the
+  surface subdivided twice, so reflections flow smoothly instead of pinching at every triangle
+  (costs about 5 s per frame). A dent that is part of the model's sill stays.
 - Car interior: the low-resolution lettering of the main dial, the small dials' numbers, the
   stalk switches, the gear-ratio plate, the start button and the gear letters is wiped from the
   texture and replaced by real text. Pictograms and logos are still the model's own texture.
 - Warehouse: two wall paintings removed (one is lettering, one a well-known stencil picture) and
   their traces covered in the wall texture; the floor made wet; windows let light through.
   The barn door (one flat picture in the file) is cut into two halves that swing open.
+  The small white notice on the barn door is covered with planks from beside it.

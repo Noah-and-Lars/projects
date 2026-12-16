@@ -8,6 +8,8 @@ side, Z is up and the tyres stand on Z = 0.
 """
 import os
 
+import math
+
 import bpy
 from mathutils import Matrix, Vector
 
@@ -228,4 +230,74 @@ def debrand(parts):
             continue
         write_pixels(img, apply_patches(read_pixels(img), patches, ref))
         done.append("cleaned texture %s (%d patches)" % (key, len(patches)))
+    return done
+
+
+SMOOTH_PARTS = ("Paint",)     # body parts whose surface is rebuilt smoother for mirror-like reflections
+SMOOTH_LEVELS = 2             # how often each face is split (2 = 16 times as many faces)
+SMOOTH_SHARP = 32.0           # degrees: a fold sharper than this stays a crisp edge
+
+
+def smooth_panels(car_parts):
+    """The painted panels are a medium-detail triangle mesh. Under a mirror-like clear coat
+    every triangle shows: reflections pinch and wobble where the panel should be smooth. Here
+    the panels are welded into closed skins, their triangles joined to four-sided faces where
+    that fits, the real folds marked as crisp, and the surface is then subdivided, which gives
+    smoothly flowing reflections. Returns {part: faces after joining}."""
+    import bmesh
+    import numpy as np
+    done = {}
+    for name in SMOOTH_PARTS:
+        ob = car_parts["body"].get(name)
+        if not ob:
+            continue
+        me = ob.data
+        # the shading directions that came with the file, per corner: used to find the real folds
+        normals = np.empty(len(me.loops) * 3, dtype=np.float32)
+        me.corner_normals.foreach_get("vector", normals)
+        normals = normals.reshape(-1, 3)
+        corner_vert = np.empty(len(me.loops), dtype=np.int32)
+        me.loops.foreach_get("vertex_index", corner_vert)
+        co = np.empty(len(me.vertices) * 3, dtype=np.float32)
+        me.vertices.foreach_get("co", co)
+        co = co.reshape(-1, 3)
+        spot = {}
+        for c, v in enumerate(corner_vert):
+            spot.setdefault(tuple(np.round(co[v] * 20000.0).astype(np.int64)), []).append(normals[c])
+        limit = math.cos(math.radians(SMOOTH_SHARP))
+        folded = set()                                   # places where the shading directions disagree
+        for k, ns in spot.items():
+            ns = np.array(ns)
+            if (ns @ ns.T).min() < limit:
+                folded.add(k)
+
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.00003)
+        at = lambda v: tuple(np.round(np.array(v.co) * 20000.0).astype(np.int64))
+        crease = bm.edges.layers.float.get("crease_edge") or bm.edges.layers.float.new("crease_edge")
+        for e in bm.edges:
+            e.smooth = True
+        sharp = 0
+        for e in bm.edges:
+            if len(e.link_faces) == 2 and at(e.verts[0]) in folded and at(e.verts[1]) in folded \
+                    and e.calc_face_angle(0.0) > math.radians(SMOOTH_SHARP):
+                e.smooth = False
+                e[crease] = 1.0
+                sharp += 1
+        bmesh.ops.join_triangles(bm, faces=bm.faces[:], cmp_sharp=True, cmp_uvs=True,
+                                 angle_face_threshold=math.radians(12.0), angle_shape_threshold=math.radians(35.0))
+        for f in bm.faces:
+            f.smooth = True
+        bm.to_mesh(me)
+        bm.free()
+        if "custom_normal" in me.attributes:
+            me.attributes.remove(me.attributes["custom_normal"])
+        me.update()
+        mod = ob.modifiers.new("Smoother", "SUBSURF")
+        mod.levels = 1
+        mod.render_levels = SMOOTH_LEVELS
+        mod.boundary_smooth = "PRESERVE_CORNERS"
+        mod.uv_smooth = "PRESERVE_BOUNDARIES"
+        done[name] = (len(me.polygons), sharp)
     return done

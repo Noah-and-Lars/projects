@@ -56,6 +56,13 @@ BRAKE_GLOW = 28.0              # brightness of the rear lamp glass with the brak
 BRAKE_POWER = 12.0             # watts of red light each rear lamp throws on the ground and the rain
 WHEEL_RADIUS = {"F": 0.35, "R": 0.37}
 
+# A soft lamp low beside the wheel that a shot shows, so the spokes, the brake disc and the
+# calliper read against the dark wheel arch. The camera never sees the lamp itself, only what
+# it lights. Places are in the car's own coordinates (X = towards its left, Y = towards its tail).
+# "only": True = the lamp lights nothing but that wheel and its brake (else it would wash out the paint).
+WHEEL_LIGHTS = {"S2": {"wheel": "FR", "at": (-2.2, -2.8, 0.45), "power": 22.0, "size": 0.5, "color": (0.80, 0.90, 1.0), "only": True},
+                "S3": {"wheel": "RL", "at": (2.85, -0.70, 0.35), "power": 40.0, "size": 0.5, "color": (0.85, 0.92, 1.0), "only": False}}
+
 MOTION_BLUR = 0.5              # share of each frame the shutter is open (0 = no motion blur)
 
 
@@ -212,6 +219,36 @@ def yard(state, keys):
             fc.update()
 
 
+def wheel_light(state, tag, f0, f1):
+    """Switches on the soft lamp beside a shot's wheel for frames f0 .. f1 - 1 (see WHEEL_LIGHTS)."""
+    spec = WHEEL_LIGHTS[tag]
+    light = bpy.data.lights.new(tag + "_WheelLight", "AREA")
+    light.shape = "DISK"
+    light.size = spec["size"]
+    light.color = spec["color"]
+    ob = bpy.data.objects.new(tag + "_WheelLight", light)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.parent = state["car"]["root"]
+    ob.location = spec["at"]
+    ob.visible_camera = False
+    if spec["only"]:
+        lit = bpy.data.collections.new(tag + "_WheelOnly")
+        for part in ("Wheel_", "Calliper_"):
+            lit.objects.link(state["car"]["wheels"][part + spec["wheel"]])
+        ob.light_linking.receiver_collection = lit
+    look = ob.constraints.new("TRACK_TO")
+    look.target = axles(state)[spec["wheel"]]
+    look.track_axis = "TRACK_NEGATIVE_Z"
+    look.up_axis = "UP_Y"
+    for f, power in ((0, 0.0), (f0, spec["power"]), (f1, 0.0)):
+        key(light, "energy", f, power)
+    for fc in fcurves(light):
+        for k in fc.keyframe_points:
+            k.interpolation = "CONSTANT"
+        fc.update()
+    return ob
+
+
 def glide(name, f0, f1, lens, fstop, start, end):
     """A camera that moves in a straight line at constant speed from `start` to `end` between
     frames f0 and f1, always looking at its aim point and sharp at its focus point (both of
@@ -341,6 +378,7 @@ def shot2(state):
     f0, f1 = frame(SHOT2[0]), frame(SHOT2[1])
     cam = glide("S2", f0, f1, SHOT2_LENS, SHOT2_FSTOP, SHOT2_FROM, SHOT2_TO)
     exposure(f0, SHOT2_EXPOSURE)
+    wheel_light(state, "S2", f0, f1)
     return {"camera": cam, "frames": (f0, f1 - 1)}
 
 
@@ -363,6 +401,7 @@ def shot3(state):
                   (stop, (x + steady + slowing, y), 90.0, steady + slowing, "HOLD")])
     brake_lights(state, [(0, 0.0), (brake - 1, 0.0), (brake + 1, 1.0)])
     yard(state, [(0, False), (f0, True)])
+    wheel_light(state, "S3", f0, f1)
     wet = state.get("outside", {}).get("beads")
     if wet:                                                  # dry in the hall, wet from here on
         for f, size in ((0, 0.0), (f0, 1.0)):

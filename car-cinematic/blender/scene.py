@@ -60,6 +60,8 @@ def step_stage(o, state, say):
     print("    put away:", hidden, flush=True)
     stage.fix_warehouse_materials(state["warehouse"])
     stage.shine_car(state["car"])
+    for part, (faces, folds) in car.smooth_panels(state["car"]).items():
+        print("    smoother %s panels: %d faces before subdividing, %d crisp edges kept" % (part, faces, folds), flush=True)
     state["lights"] = {"moon": stage.moonlight(), "north": stage.north_glow(),
                        "lamp": stage.ceiling_lamp(state["warehouse"]),
                        "head": stage.headlights(state["car"])}

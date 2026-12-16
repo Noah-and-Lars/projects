@@ -22,7 +22,10 @@ FLOOR_MATERIAL = "material"
 
 # the same paintings are also burnt into this wall's texture: covered with clean brick from
 # the same wall (pixels of the 2048 texture; see car.BRAND_PATCHES for the notation)
-WALL_PATCHES = [("mur-droite_diffuse", 2048, [("clone", 1470, 0, 2048, 920, 890, 0)])]
+WALL_PATCHES = [("mur-droite_diffuse", 2048, [("clone", 1470, 0, 2048, 920, 890, 0)]),
+                # the small white notice on the barn door (it reads as an empty label from afar):
+                # covered with the same planks from just beside it
+                ("DoorsWoodBarn0017_M_diffuse", 2048, [("clone", 590, 1086, 780, 1220, 590, 1240)])]
 
 
 def mat_name(o):
