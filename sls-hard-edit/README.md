@@ -95,6 +95,32 @@ and with the engines seconds apart it piled up).
 - Parts 2-3 (408 frames, not built yet, little smoke, some EEVEE): roughly 2-3 hours.
 - So the whole video renders in about 7 hours: one night, with the bake done beforehand.
 
+### Part 2, the climb (being built, 16 Dec)
+Shots 11-15, 20 beats (8.0 s, video frames 457-696), after the slower part 1. Story time jumps
+between shots (each shot shows the moment that looks best), and runs faster than real time where the
+climb is slow to watch.
+
+| # | Video (s) | Beats | Story (s after liftoff) | What the camera sees | Camera | Lens |
+| --- | --- | --- | --- | --- | --- | --- |
+| 11 | 15.2-16.8 | 4 | 3 to 8 (3x speed) | ONBOARD (a): down the side of the core; boosters and flames below, the tower top dropping past, the pad cloud spreading. | Fixed to the core under the intertank, looking straight down its side; slight vibration. | 14 mm |
+| 12 | 16.8-18.4 | 4 | 4.5 to 9 (ramp: fast, slow as the engines pass, fast) | Tower fly-by: the rocket roars up past the top of the tower, engines and flames filling the frame. | On the tower's top level, 25 m from the rocket, panning up. | 35 mm |
+| 13 | 18.4-20.0 | 4 | 10 to 16 | The long view: the rocket on a pillar of fire above the enormous pad cloud. | 3 km away, 30 m up, tracking. | 300 mm |
+| 14 | 20.0-21.6 | 4 | 36 to 40 | Through the clouds: the rocket punches up through the cloud layer at 4.2 km, lit pink by the low sun, the trail glowing behind it. | Just above the layer, 1.5 km to the side, tilting up. | 70 mm |
+| 15 | 21.6-23.2 | 4 | 70 to 100 (time-lapse) | Darkening sky: the rocket small against deep blue turning black, the trail lit by the sun that has set on the ground, the plume spreading wide. | Chasing, 4 km away and slightly below. | 135 mm |
+
+How it is made (`blender/climb.py`):
+- **The ascent**: 5.5 m/s2 straight up as in part 1, then faster and pitching over east toward the
+  sea (about 2.5 km up at 30 s, 10 km at 60 s, 42 km at 120 s), so the trail arcs out over the coast.
+- **The whole pad cloud**: a second, coarse simulation in a much bigger box round the pad (about
+  1.2 x 0.9 x 0.5 km), at 30 frames a second of story, from ignition to 30 s after: the pad cloud
+  for the onboard, tower and long views, and the first few hundred metres of the exhaust column.
+- **The trail** above that box: a chain of fog segments along the flight path, each widening and
+  thinning with the time since the rocket passed, lit by the low sun (orange and pink on the high
+  part, where the sun has not yet set).
+- **The cloud layer** the rocket punches through: a real volume of cloud at 4.2 km (the flat sheet
+  there stays for the ground views).
+- **The darkening sky**: the physical sky's own altitude setting follows the camera's height.
+
 ### Shot list for the full edit (approved; part 1 replaced by the slower one above if OK'd)
 64 beats at the stand-in 150 BPM: one beat is 0.4 s (12 frames), so 25.6 s and 768 frames. Every cut
 is on a beat, and all times come from the one beat constant, so they move together when the real

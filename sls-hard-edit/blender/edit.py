@@ -14,6 +14,7 @@ Because the camera is set afresh for every video frame, shots can overlap or jum
 import bpy, bmesh, math, os, time
 import numpy as np
 from mathutils import Vector, Matrix
+import climb
 
 BPM = 150.0                    # stand-in until the real song's tempo is measured
 FPS_OUT = 30
@@ -38,6 +39,7 @@ DOM_LO, DOM_HI = (-125.0, -85.0, 0.0), (125.0, 85.0, 96.0)   # the bigger box th
 TAG = "MACHINES AT FULL POWER #3"
 TAG_LINES = "MACHINES AT\nFULL POWER #3"
 CTX = {}
+CTX_Z0 = 0.0                                   # the rocket's starting height (set by scene.py once it is built)
 
 
 def engine_time(i):
@@ -45,8 +47,8 @@ def engine_time(i):
 
 
 def rise(t):
-    tt = max(0.0, t - LIFTOFF_T)
-    return 0.5 * LIFT_ACC * tt * tt
+    """Height climbed (m) at story time t: 0.5 * LIFT_ACC * tt^2 off the pad, then the ascent in climb.py."""
+    return climb.path(max(0.0, t - LIFTOFF_T))[1]
 
 
 def story_frame(t):
@@ -152,7 +154,26 @@ SHOTS = [
     {"name": "liftoff from below", "beats": 4, "t0": SRB_T + 1.3, "speed": lambda u: 0.6 + 0.4 * ease(u / 0.6), "cam": cam_liftoff_low,
      "view": lambda S, t: {"to": (0.0, 0.0, 24.0 + rise(t)), "r": 26.0, "soft": 24.0, "bubble": (55.0, 100.0),
                                "ceiling": (40.0, 72.0)}},        # no smoke overhead: clear dusk sky above the steam
+    # ---- part 2, the climb (climb.py). "climb": these use the coarse simulation of the whole pad
+    # cloud and the trail; "haze": how far the land fades (high views need it far); "deck": the
+    # cloud layer volume is shown. Each shot picks its own moment ("t0") and speed.
+    {"name": "onboard a", "beats": 4, "t0": LIFTOFF_T + 3.0, "speed": lambda u: 3.0, "cam": lambda S, u, t: climb.cam_onboard_a(_E(), S, u, t),
+     "climb": True},
+    {"name": "tower fly-by", "beats": 4, "t0": LIFTOFF_T + 4.3, "speed": lambda u: 0.5 + 12.0 * abs(u - 0.45) ** 1.5,
+     "cam": lambda S, u, t: climb.cam_tower(_E(), S, u, t), "climb": True},
+    {"name": "long view", "beats": 4, "t0": LIFTOFF_T + 10.0, "speed": lambda u: 3.75, "cam": lambda S, u, t: climb.cam_long(_E(), S, u, t),
+     "climb": True, "haze": 20000.0},
+    # (starts with the whole rocket still under the layer; it bursts out of the top at about u = 0.6)
+    {"name": "through the clouds", "beats": 4, "t0": LIFTOFF_T + 37.0, "speed": lambda u: 3.0,
+     "cam": lambda S, u, t: climb.cam_clouds(_E(), S, u, t), "climb": True, "haze": 40000.0, "deck": True},
+    {"name": "darkening sky", "beats": 4, "t0": LIFTOFF_T + 70.0, "speed": lambda u: 18.75,
+     "cam": lambda S, u, t: climb.cam_chase(_E(), S, u, t), "climb": True, "haze": 40000.0},
 ]
+
+
+def _E():
+    import sys
+    return sys.modules[__name__]
 
 
 def timeline():
@@ -171,7 +192,13 @@ def timeline():
 
 
 def story_frames():
+    """Story frames the world is animated over (all shots)."""
     return story_frame(max(t for _, _, t in timeline().values())) + 2
+
+
+def sim_frames():
+    """Story frames the fine pad simulation covers: only the shots that use it (part 1)."""
+    return story_frame(max(t for k, _, t in timeline().values() if not SHOTS[k].get("climb"))) + 2
 
 
 # ---------------------------------------------------------------- simulation sources
@@ -796,9 +823,7 @@ def animate(S, c, frames):
     sc.frame_start, sc.frame_end = 1, frames
     rocket = c["rocket"]
     z0 = rocket.location.z
-    for f in range(1, frames + 1):
-        rocket.location.z = z0 + rise((f - 1) / STORY_FPS)
-        rocket.keyframe_insert("location", index=2, frame=f)
+    climb.key_rocket(rocket, z0, LIFTOFF_T, frames, STORY_FPS)       # up, then over toward the sea
     for a in c["arms"]:
         for t, ang in ((SRB_T - 0.05, 0.0), (SRB_T + 0.5, 36.0), (SRB_T + 1.2, 72.0)):
             a.rotation_euler.z = math.radians(ang)
@@ -910,6 +935,10 @@ def setup(S, c):
     c["sparks"] = Sparks(S, c["rocket"].location.z)
     c["birds"] = Birds(S)
     c["poofs"] = build_poofs(S, c["rocket"], c["info"])
+    c["trail"] = climb.Trail(S, c["rocket"].location.z)
+    c["deck"] = climb.build_cloud_deck(S, c["rocket"].location.z)
+    c["haze0"] = sc.get("haze_dist", 6000.0)
+    c["sky"] = next((n for n in sc.world.node_tree.nodes if n.type == "TEX_SKY"), None)
     if os.environ.get("SLS_PLAIN"):
         # for measuring render cost only: leave out the effects worked out in this file
         for o in bpy.data.objects:
@@ -935,8 +964,17 @@ def goto(frame):
     c, S = CTX, CTX["S"]
     sc = bpy.context.scene
     k, u, t = c["line"][frame]
+    sh = SHOTS[k]
+    # the fine pad simulation for part 1, the coarse simulation of the whole cloud for part 2 (its
+    # files are 30 a second: the sequence is offset so the right file shows at this story time)
+    if bpy.data.objects.get("Smoke"):
+        bpy.data.objects["Smoke"].hide_render = bool(sh.get("climb"))
+    cs = c.get("climbsmoke")
+    if cs:
+        cs.hide_render = not sh.get("climb")
+        cs.data.frame_offset = min(climb.f30(t), climb.climb_frames()) - story_frame(t)
     sc.frame_set(story_frame(t))
-    loc, aim, lens, exposure = SHOTS[k]["cam"](S, u, t)
+    loc, aim, lens, exposure = sh["cam"](S, u, t)
     if os.environ.get("SLS_TESTCAM"):
         # for trying camera places only: "x,y,z;ax,ay,az;lens" replaces the shot's camera
         p = os.environ["SLS_TESTCAM"].split(";")
@@ -963,6 +1001,13 @@ def goto(frame):
         nodes["Ceil1"].outputs[0].default_value = v.get("ceiling", (9000.0, 9001.0))[1]
     if c.get("mist"):
         c["mist"].node_tree.nodes["MistShot"].outputs[0].default_value = SHOTS[k].get("mist", 1.0)
+    # part 2: the trail, the cloud layer, the sky darkening with the camera's height, far haze
+    tt = t - LIFTOFF_T
+    c["trail"].update(tt, bool(sh.get("climb")))
+    climb.update_cloud_deck(c["deck"], tt, bool(sh.get("deck")))
+    if c.get("sky") is not None:
+        c["sky"].altitude = min(59000.0, max(10.0, loc.z)) if sh.get("climb") else 10.0
+    sc["haze_dist"] = sh.get("haze", c["haze0"])
     bpy.context.view_layer.update()
     place_tag(c["tag"], cam, lens, exposure, frame)
     return k, t

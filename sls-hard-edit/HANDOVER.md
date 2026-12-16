@@ -30,9 +30,20 @@ has the brief, the shot list, the credits and how the scene works. This file is 
 - Its test stills were **refused by the safety check** (the car project's Blender open, card 97 %
   busy); they wait for the card. The **full-detail bake** (`poof250`, processor only, about
   4-4.5 h) was started meanwhile; if the stills show a problem, stop it by its task id and re-bake.
-- **Exactly next**: when the card is free, the `poof128b` test stills, pushed as a preview; then,
-  when `poof250` is done and the card is free, render part 1 (`--edit 1,456`, about 4.4 h), check,
-  encode, send to the person, push a preview.
+- The `poof128b` stills were done in a card gap and pushed; High Command's three look fixes (billowy
+  poof 3 vapour, capped flash, a clear view and throttle-up in the wait) were made, checked and
+  pushed (`previews/part1-poof-fixes-before-after.jpg`).
+- **Card plan (16 Dec, the person: "go all in on the car for now")**: the car project has the card
+  first until its video is done. Part 1's full render waits until High Command says the card is
+  ours; test stills only in short gaps it arranges. Processor work (bakes) is fine meanwhile.
+- **Part 2 is being built** (`blender/climb.py`, plan in `README.md` "Part 2, the climb"): the ascent
+  (pitching east), shots 11-15 and their cameras, a coarse simulation of the whole pad cloud
+  (`--climb --bake`, shown with `--climbcache DIR`), the trail, the cloud deck at 4.2 km, the sky
+  darkening with height. Builds without errors; nothing rendered yet.
+- **Exactly next**: when `poof250` ends, push a short status; then a medium coarse bake
+  (`--edit 1,696 --climb --bake --simres 100 --noise 2 --cache CACHE\climb100`, processor only,
+  roughly half an hour) and part 2 test stills in a card gap (`--edit 1,696 --cache CACHE\poof250
+  --climbcache CACHE\climb100 --pick ...`). Part 1's render when High Command gives the card.
 - **Last test looked at once** (`--pick 16,30,112,136` at medium detail, and an aerial view), after
   the igniter sparks, birds, remote cameras, lightning wires and plant-shaped scrub were added.
   What it showed is under "Open notes" below; nothing was fixed afterwards. See "Next steps" at the end.

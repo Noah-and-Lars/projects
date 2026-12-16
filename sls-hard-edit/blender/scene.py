@@ -19,6 +19,9 @@
         --edit 1,192     the full edit (see edit.py): these video frames, with --frames DIR, or one of them
                          with --frame N --still FILE. --bake then bakes the edit's own, bigger simulation
         --pick 6,30,90   with --edit and --frames: render just these video frames (quick look at each shot)
+        --climb          with --edit --bake --cache DIR: bake the coarse simulation of the whole pad cloud
+                         for part 2 instead (climb.py: a much bigger box, 30 frames a second of story)
+        --climbcache DIR with --edit: show that coarse simulation in the part 2 shots
         --anim 1,110     animate the launch test over these frames (ignition, liftoff, arms, camera)
         --frames DIR     with --anim: render every frame into DIR as f_0001.png ... (skips frames already there)
         --only 22,40     with --frames: render just these frames of the animation (to redo a few)
@@ -79,14 +82,15 @@ def args():
            "frame": 66, "simframes": 70, "simres": 256, "bake": False, "nosim": False, "nofire": False, "force": False, "exposure": 0.0,
            "camloc": None, "camaim": None, "lens": None, "vbounces": 6,
            "engine": "CYCLES", "repeat": 1, "noise": 2,
-           "anim": None, "frames": None, "only": None, "adaptive": 0.02, "set": None, "edit": None, "pick": None}
+           "anim": None, "frames": None, "only": None, "adaptive": 0.02, "set": None, "edit": None, "pick": None,
+           "climb": False, "climbcache": None}
     i = 0
     while i < len(a):
         k = a[i].lstrip("-")
         if "=" in k:
             k, v = k.split("=", 1)
             out[k] = v; i += 1
-        elif k in ("bake", "nosim", "nofire", "force"):
+        elif k in ("bake", "nosim", "nofire", "force", "climb"):
             out[k] = True; i += 1
         else:
             out[k] = a[i + 1]; i += 2
@@ -1151,6 +1155,35 @@ def load_smoke(cache, frame, count=0):
     return o
 
 
+def load_climb_smoke(cache):
+    """The coarse simulation of the whole pad cloud (part 2), as a second volume. It shares the
+    fine one's material when there is one, so the per-shot view clearing and fire level apply to
+    both. Its files are 30 a second of story: edit.goto offsets the sequence for each frame."""
+    clm = edit.climb
+    n = clm.climb_frames()
+    def path(k):
+        f = os.path.join(cache, "noise", f"fluid_noise_{k:04d}.vdb")
+        return f if os.path.isfile(f) else os.path.join(cache, "data", f"fluid_data_{k:04d}.vdb")
+    if not os.path.isfile(path(n)):
+        print("NOTE no coarse simulation in", cache, ": bake it with --climb --bake")
+        return None
+    v = bpy.data.volumes.new("ClimbSmoke"); v.filepath = path(1)
+    v.is_sequence = True; v.frame_duration = n; v.frame_start = 1; v.frame_offset = 0
+    v.sequence_mode = "EXTEND"
+    o = bpy.data.objects.new("ClimbSmoke", v); bpy.context.scene.collection.objects.link(o)
+    probe = bpy.data.volumes.new("Probe"); probe.filepath = path(n); probe.grids.load()
+    names = [g.name for g in probe.grids]
+    dx = probe.grids[0].matrix_object[0][0]
+    bpy.data.volumes.remove(probe)
+    o.location = Vector(clm.CLIMB_LO) + Vector((dx / 2,) * 3)
+    m = bpy.data.materials.get("SmokeAndFire")
+    v.materials.append(m if m else mat_smoke(next((s for s in names if "density" in s), "density"),
+                                             next((s for s in names if "flame" in s), "flame")))
+    o.hide_render = True
+    print(f"CLIMB SMOKE sequence of {n}, voxel {dx:.2f} m")
+    return o
+
+
 def mat_smoke(dens_name="density", flame_name="flame"):
     """Smoke and steam with a firm billowy edge: pale where thin, grey-brown where thick, so the
     low sun gives orange tops and dark shadows. The fire inside glows by temperature:
@@ -1707,13 +1740,18 @@ def card_in_use():
 
 def build(o):
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    global DOM_LO, DOM_HI
     if o["edit"]:
         edit.configure(sys.modules[__name__])
         bpy.context.scene.render.fps = edit.STORY_FPS
-        o["simframes"] = edit.story_frames()
+        o["simframes"] = edit.sim_frames()            # the fine pad simulation covers part 1 only
+        if o["climb"]:                                # the coarse one: a bigger box, its own frames
+            DOM_LO, DOM_HI = edit.climb.CLIMB_LO, edit.climb.CLIMB_HI
+            o["simframes"] = edit.climb.climb_frames()
     if not o["models"]:
         sys.exit("Give the folder with the two downloaded models: --models DIR")
     rocket, info = build_rocket(os.path.abspath(o["models"]))
+    edit.CTX_Z0 = rocket.location.z
     _, colliders, arms = build_pad()
     environment.build(sys.modules[__name__])
     build_world()
@@ -1731,15 +1769,22 @@ def build(o):
         if o["bake"]:
             if o["edit"]:
                 bpy.context.scene.render.fps = edit.STORY_FPS      # the simulation steps at the world's 60 a second
-            dom = build_sim(cache, o["simres"], o["simframes"], info, colliders, o["noise"],
-                            edit.sources if o["edit"] else None)
+            src = None
+            if o["edit"]:
+                src = (lambda S_, d, i, ez: edit.climb.climb_sources(S_, edit, d, i, ez)) if o["climb"] else edit.sources
+            dom = build_sim(cache, o["simres"], o["simframes"], info, colliders, o["noise"], src)
             bake(dom, o["simframes"], cache)
             dom.hide_render = True
+            if o["climb"]:
+                return rocket, dom                    # the coarse bake is all this run is for
         load_smoke(cache, o["frame"], o["simframes"] if (span or o["edit"]) else 0)
+    if o["edit"] and o["climbcache"]:
+        load_climb_smoke(os.path.abspath(o["climbcache"]))
     if span:
         animate_launch(rocket, arms, fire, cam, target, span[0], span[1])
     if o["edit"]:
-        edit.setup(sys.modules[__name__], {"rocket": rocket, "info": info, "arms": arms, "fire": fire, "cam": cam})
+        edit.setup(sys.modules[__name__], {"rocket": rocket, "info": info, "arms": arms, "fire": fire, "cam": cam,
+                                           "climbsmoke": bpy.data.objects.get("ClimbSmoke")})
         edit.goto(max(1, min(o["frame"], max(edit.CTX["line"]))))
         if o["camloc"] and o["camaim"]:            # a test camera on the edit's world at that frame
             cam.location = [float(v) for v in o["camloc"].split(",")]
