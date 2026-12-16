@@ -1270,6 +1270,11 @@ def mat_smoke(dens_name="density", flame_name="flame"):
     level = nt.nodes.new("ShaderNodeValue"); level.name = "FireLevel"; level.outputs[0].default_value = 1.0
     glow = mth(nt, "MULTIPLY", mth(nt, "POWER", fl, 1.5), mth(nt, "MULTIPLY", keep, FIRE_GLOW))
     glow = mth(nt, "MULTIPLY", glow, level.outputs[0])
+    # "ClearFire" (0 to 1, set per shot): the view kept open clears the fire too. Looking straight
+    # down into the exhaust hole, even faint fire adds up over its depth to a flat peach glow that
+    # hides the blue jets.
+    cf = nt.nodes.new("ShaderNodeValue"); cf.name = "ClearFire"; cf.outputs[0].default_value = 0.0
+    glow = mth(nt, "MULTIPLY", glow, mth(nt, "SUBTRACT", 1.0, mth(nt, "MULTIPLY", cf.outputs[0], mth(nt, "SUBTRACT", 1.0, view))))
     nt.links.new(glow, vol.inputs["Emission Strength"])
     bb = nt.nodes.new("ShaderNodeBlackbody")
     nt.links.new(map_range(nt, fl, 0.0, 1.0, 1250, 3300), bb.inputs[0])

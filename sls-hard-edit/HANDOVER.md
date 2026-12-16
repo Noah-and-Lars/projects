@@ -45,8 +45,13 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   above, pieces fall toward the lens and cannot streak). Fixed: the smoke is cleared along the whole
   view down to the hole's floor, the deflector and trench are soot-black in this shot, no ice and no
   drops. (Also: `SLS_HIDE=Smoke` now really hides the smoke; the shot code used to switch it back on.)
-  New stills wait for the next card gap. After this High Command wants no more rounds: part 1's
-  render when it gives the card.
+  Second stills (15:56): flakes gone, glow unchanged. Checked everything in the hole on the
+  processor: lights there are off, floodlights aim upward, deflector black. The glow is the
+  simulated *fire* in the trench: the clearing tunnel removes only smoke, and below the deck the
+  fire is kept, so looking straight down through ~10 m of faint fire adds up to flat peach. Fixed: a
+  per-shot "fire" switch in the view clears the fire as well (`ClearFire` in mat_smoke). Third
+  stills wait for the next card gap (with one extra frame, smoke hidden, to settle it at once).
+  After this High Command wants no more rounds: part 1's render when it gives the card.
 - **Card plan (16 Dec, the person: "go all in on the car for now")**: the car project has the card
   first until its video is done. Part 1's full render waits until High Command says the card is
   ours; test stills only in short gaps it arranges. Processor work (bakes) is fine meanwhile.

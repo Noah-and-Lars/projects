@@ -146,14 +146,14 @@ SHOTS = [
     # drawn (close-ups at deck level look through all of it, which whited them out)
     {"name": "poof 4", "beats": 4, "speed": lambda u: 1.0, "cam": cam_e4, "mist": 0.12, "spray": 0.04,
      "view": lambda S, t: {"bubble": (8.0, 22.0)}},
-    # the wait: a clear tunnel from the camera to the bottom of the hole (the simulated fire and
-    # steam in the trench glowed near white and hid the flames), the steam left at the sides;
+    # the wait: a clear tunnel from the camera to the bottom of the hole, fire included ("fire":
+    # the simulated fire in the trench glowed a flat peach and hid the flames), steam at the sides;
     # "plume" 1 = the full-length flames with their row of shock diamonds; "soot": a black, matte
     # hole behind them; no ice and no deluge drops (seen from above they fall toward the lens,
     # cannot streak, and read as pale paper flakes)
     {"name": "the wait", "beats": 5, "speed": lambda u: 1.0, "cam": cam_boom4, "mist": 0.0, "spray": 0.0,
      "plume": 1.0, "soot": 0.9, "ice": {"keep": 0.0},
-     "view": lambda S, t: {"to": (0.0, 0.0, -1.0), "r": 7.0, "soft": 8.0, "bubble": (8.0, 20.0)}},
+     "view": lambda S, t: {"to": (0.0, 0.0, -1.0), "r": 7.0, "soft": 8.0, "bubble": (8.0, 20.0), "fire": 1.0}},
     # "view": the smoke is kept out of a tunnel from the camera to a point ("to", radius "r", soft
     # edge "soft"), out of a bubble round the camera ("bubble": gone nearer than the first
     # distance, full from the second) and thinned away above a height ("ceiling": full below the
@@ -1048,6 +1048,8 @@ def goto(frame):
         nodes["Bubble1"].outputs[0].default_value = v.get("bubble", (0.0, 0.001))[1]
         nodes["Ceil0"].outputs[0].default_value = v.get("ceiling", (9000.0, 9001.0))[0]
         nodes["Ceil1"].outputs[0].default_value = v.get("ceiling", (9000.0, 9001.0))[1]
+        if "ClearFire" in nodes:
+            nodes["ClearFire"].outputs[0].default_value = v.get("fire", 0.0)
     if c.get("mist"):
         c["mist"].node_tree.nodes["MistShot"].outputs[0].default_value = SHOTS[k].get("mist", 1.0)
     # part 2: the trail, the cloud layer, the sky darkening with the camera's height, far haze
