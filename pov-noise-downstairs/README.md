@@ -25,7 +25,12 @@ The big shadow is real: a spot light inside the fridge throws the cat's shadow a
   every word box in every frame.
 - At most 3 full-screen flashes a second: `node tools/check.js` measures it (the draft has none).
 - Sound effects only, all synthesised (`tools/sound.js`), no music: the song is added in Instagram. The track is
-  levelled to about -20 LUFS so the song sits on top.
+  levelled to about -21 LUFS so the song sits on top; true peak about -7.6 dBFS, no clipping.
+- The loop joins: frame 0 starts the head jolt from rest, so the last frame and frame 0 differ no more than two
+  still frames; the jolt shows from frame 1.
+- Sound checked by measurement, not by ear: each effect's start lands within 0.03 s of its cue (the creaks swell in
+  over about 0.1-0.2 s); loudest are the thud, the clang and the reveal's record-scratch (about -14 dB), then the
+  cat's "mrrp" (-16 dB). The cat's bites land exactly when its jaw closes.
 
 ## Code
 

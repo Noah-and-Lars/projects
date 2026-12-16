@@ -2,7 +2,7 @@
 // A thud downstairs, your heartbeat, the phone, the torch click, the bed, footsteps, the racket, the door,
 // a creak on every stair, the buzzing kitchen light, the fridge hum, the cat chewing, the pan's CLANG and
 // rattle, the swing, a little "mrrp", a pop for the comment prompt. Timings come from CUES in src/timeline.js.
-//   node tools/sound.js  ->  out/sound.wav (about -20 LUFS, so a song added in the app sits on top)
+//   node tools/sound.js  ->  out/sound.wav (about -21 LUFS, so a song added in the app sits on top)
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -92,20 +92,20 @@ function mrrp(t0, v, pan = 0.1) {
 thump(CUES.thud, 1.0, 58, 0.16, 260);
 thump(CUES.thud + 0.11, 0.35, 75, 0.08, 300);
 // heartbeat while you freeze (speeding up a little), and again before "three"
-heartbeat(CUES.heart[0], CUES.heart[1], 0.74, 0.55, 0.4);
-heartbeat(CUES.heart2[0], CUES.heart2[1], 0.52, 0.45, 0.6);
+heartbeat(CUES.heart[0], CUES.heart[1], 0.74, 0.38, 0.4);
+heartbeat(CUES.heart2[0], CUES.heart2[1], 0.52, 0.34, 0.6);
 // the phone comes up (sleeve rustle), the creak downstairs, the torch
 rustle(CUES.phoneUp - 0.1, 0.35, 0.25, -0.2);
 creak(CUES.creak1, 0.75, 70, 140, 0.55, { muffle: 900, bodies: [260, 610, 1150] });
-click(CUES.torchTap, 0.22, -0.15);
-click(CUES.torchOn, 0.35, -0.15); tone(CUES.torchOn, 4200, 0.05, 0.05, 0.01, -0.15);
+click(CUES.torchTap, 0.4, -0.15);
+click(CUES.torchOn, 0.8, -0.15); tone(CUES.torchOn, 4200, 0.05, 0.12, 0.01, -0.15); thump(CUES.torchOn, 0.25, 160, 0.02, 2000, -0.15);
 // out of bed: duvet rustle, the bed springs, footsteps, the racket, the bedroom door
 rustle(CUES.bedGetUp, 0.75, 0.45, 0.1);
 creak(CUES.bedGetUp + 0.2, 0.35, 160, 260, 0.18, { bodies: [520, 1300, 2600] });
 for (const t of CUES.footsteps) { thump(t, 0.3, 90, 0.05, 600); noise(t, 0.08, 0.05, bp(800, 3000), (x) => Math.exp(-x * 5)); }
-tone(CUES.racket, 1600, 0.05, 0.12, 0.012, 0.3); thump(CUES.racket, 0.18, 180, 0.03, 1500, 0.3);
-whoosh(CUES.racketWhoosh, 0.3, 0.35, 0.3);
-creak(CUES.door, 0.85, 45, 120, 0.5, { bodies: [300, 760, 1500] });
+tone(CUES.racket, 1600, 0.05, 0.3, 0.012, 0.3); thump(CUES.racket, 0.45, 180, 0.03, 1500, 0.3); rustle(CUES.racket - 0.05, 0.25, 0.4, 0.3);
+whoosh(CUES.racketWhoosh, 0.3, 0.7, 0.3);
+creak(CUES.door, 0.85, 70, 170, 2.0, { bodies: [300, 760, 1500] });
 // the stairs: a foot and a creak on every step, each a bit different and louder further down
 STEPS.forEach((t, j) => {
   thump(t + 0.02, 0.34, 85, 0.05, 700);
@@ -128,16 +128,29 @@ for (const t of [14.85, 17.15, 17.6]) { thump(t, 0.22, 95, 0.04, 600); }
   }
 }
 // the cat eating behind the fridge door (muffled), the swipe, the CLANG, the pan rattling down
-for (let t = 14.6; t < 18.1; t += 1 / 3.2) chew(t, 0.22 * (0.6 + 0.4 * seg(t, 14.6, 16)), 1800, 0.3);
+// bites land when the jaw closes in the picture: |sin(pi * rate * t)| = 0, i.e. at t = n / rate
+for (let n = Math.ceil(14.6 * 3.2); n / 3.2 < 18.1; n++) { const t = n / 3.2; chew(t, 0.22 * (0.6 + 0.4 * seg(t, 14.6, 16)), 1800, 0.3); }
 noise(CUES.clang - 0.33, 0.14, 0.2, bp(500, 3000), (x) => Math.sin(Math.PI * x), 0.25);          // the pan scrapes off the worktop
 metal(CUES.clang, 0.62, 1, 0.2, 1.8);
 thump(CUES.clang, 0.6, 110, 0.06, 1200, 0.2);
 { let t = CUES.clang + 0.2, gap = 0.17, a = 0.22; while (gap > 0.022 && t < CUES.clang + 1.7) { metal(t, a, 1.18, 0.2, 0.25); t += gap; gap *= 0.84; a *= 0.88; } }
 // the jump round the door: a swish of the racket; then the cat
-whoosh(CUES.swing, 0.32, 0.6, 0.35);
-tone(CUES.cat, 900, 0.06, 0.03, 0.02, 0.1);
-for (let t = 20.9; t < DURATION; t += 1 / 2.2) if (t < CUES.loopCut - 0.1) chew(t, t > 23.0 ? 0.16 : 0.3, 9000, 0.1);
-mrrp(CUES.mrrp, 0.5);
+whoosh(CUES.swing, 0.32, 1.2, 0.35);
+// the reveal sting: the chewing stops dead and a comic record-scratch lands as the cat turns to stare
+{
+  const i0 = S(CUES.cat + 0.05);
+  for (const [d, len, up] of [[0, 0.11, 1], [0.13, 0.16, -1]]) {
+    const j0 = i0 + S(d); let y1 = 0, y2 = 0;
+    for (let k = 0; k < S(len); k++) {
+      const x = k / S(len), f = up > 0 ? 450 + 2700 * x * x : 3000 - 2600 * Math.sqrt(x);          // a band that sweeps up, then down
+      const r = Math.exp(-Math.PI * f / (5 * SR)), c = 2 * r * Math.cos(2 * Math.PI * f / SR);
+      const y = rnd() * (1 - r) + c * y1 - r * r * y2; y2 = y1; y1 = y;
+      add(j0 + k, y * Math.sin(Math.PI * x) * 2.4, 0.05);
+    }
+  }
+}
+for (let n = Math.ceil(20.9 * 2.2); n / 2.2 < CUES.loopCut - 0.1; n++) { const t = n / 2.2; if (t > CUES.mrrp - 0.1 && t < CUES.mrrp + 0.5) continue; chew(t, t > 23.0 ? 0.28 : 0.5, 9000, 0.1); }
+mrrp(CUES.mrrp, 0.075);
 // the comment prompt pops in
 { const i0 = S(CUES.promptPop); let ph = 0; for (let k = 0; k < S(0.12); k++) { const x = k / S(0.12); ph += (520 + 500 * x) / SR; add(i0 + k, Math.sin(2 * Math.PI * ph) * Math.sin(Math.PI * x) * 0.3); } }
 
@@ -166,7 +179,7 @@ function measure(file) {
   const s = e.slice(e.lastIndexOf('Summary:'));
   return { I: Number(/I:\s+(-?[\d.]+) LUFS/.exec(s)[1]), peak: Number(/Peak:\s+(-?[\d.]+) dBFS/.exec(s)[1]) };
 }
-const TARGET = Number(process.env.TARGET ?? -20);
+const TARGET = Number(process.env.TARGET ?? -21);
 const file = path.join(root, 'out', 'sound.wav');
 const ch = render(Number(process.env.DRIVE ?? 1.6));
 let pk = 0; for (const c of ch) for (let i = 0; i < N; i++) pk = Math.max(pk, Math.abs(c[i]));

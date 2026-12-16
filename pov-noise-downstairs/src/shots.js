@@ -103,9 +103,9 @@ function bedCam(t, still = false) {
   if (!still) {
     // the jolt of the THUD: the head snaps up and towards the door, already moving on frame 0
     const j = Math.exp(-t * 4.5);
-    cam.pitch += 0.07 * j * Math.cos(t * 13);
+    cam.pitch += 0.07 * j * Math.sin(t * 13);         // sin: zero offset on frame 0 (so the loop joins), already moving
     cam.yaw += 0.035 * j * Math.sin(t * 11);
-    cam.pos.y += 0.03 * j * Math.cos(t * 13);
+    cam.pos.y += 0.03 * j * Math.sin(t * 13);
   }
   return cam;
 }
@@ -124,7 +124,7 @@ function bed(t, S) {
   S.phoneUI = { mode: t < 5.55 ? 'lock' : 'torchBtn', t, press: bump(t, 5.8, 5.85, 5.95, 6.0), notif: easeOut(seg(t, 1.55, 1.85)) };
   S.light = { bed: { hemi: 1.3, moon: 0.9, night: 0.55 }, phone: 0.03 };
   S.torch = 0; S.bedDoor = 0.32;
-  S.fx.vignette = 0.42 + 0.06 * Math.max(0, Math.sin((t - 0.5) * 2 * Math.PI / 0.75));
+  S.fx.vignette = 0.42 + 0.06 * seg(t, 0.5, 0.8) * Math.max(0, Math.sin((t - 0.5) * 2 * Math.PI / 0.75));
 }
 
 function getup(t, S) {
@@ -286,8 +286,10 @@ function loop(t, S) {
   cam.pitch = ref.pitch; cam.yaw = ref.yaw; cam.pos.copy(ref.pos);
   headMotion(cam, t - 25, 0.004);
   S.cam = cam; S.room = 'bed';
-  S.R = restR(cam); S.L = { hide: true };
-  S.light = { bed: { hemi: 1.3, moon: 0.9, night: 0.55 }, phone: 0 };
+  S.R = restR(cam);
+  const ph = phoneLow(cam); S.props.phone = ph; S.L = hold(ph, GRIP.phoneL);          // same as frame 0
+  S.phoneUI = { mode: 'lock', t, press: 0, notif: 0 };
+  S.light = { bed: { hemi: 1.3, moon: 0.9, night: 0.55 }, phone: 0.03 };
   S.torch = 0; S.bedDoor = 0.32;
   S.fx.vignette = 0.42;
 }
