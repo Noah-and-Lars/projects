@@ -67,6 +67,7 @@ def _centre_on_root(root, objs):
     bpy.context.view_layer.update()
     lo, hi = _bbox(objs)
     mid = root.matrix_world.inverted() @ ((lo + hi) / 2)      # in the root's own space
+    root["mid"] = list(mid)                                    # file point p is now at p - mid (C-17)
     for o in objs:
         if o.parent == root:
             o.matrix_parent_inverse = Matrix.Translation(-mid) @ o.matrix_parent_inverse

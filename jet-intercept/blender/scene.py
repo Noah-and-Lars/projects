@@ -11,7 +11,7 @@ from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import marks, planes, pilot                     # noqa: E402
+import marks, planes, pilot, timeline, animate, fx    # noqa: E402
 
 FPS = 30
 FRAMES = 630                    # about 21 s (plan of 16 Dec: everything above the clouds)
@@ -31,9 +31,9 @@ VIEWS = {
     "c17_tail":  ("C17+-24,0,5",          (-22, -40, 8), 45, None),
     "f22_side":  ("Viper1",               (0, -33, 3), 28, None),
     "f22_above": ("Viper1",               (-9, -15, 27), 28, None),
-    "f22_bay":   ("Viper1",               (5, -13, -8), 30, ("open", 1.0)),
-    "f22_closing": ("Viper1",             (5, -13, -8), 30, ("close", 0.7)),
-    "cockpit":   ("Viper1_Pilot",         (1.2, -2.8, 0.6), 35, None),
+    "f22_bay":   ("Viper1",               (5, -13, -8), 30, "drop"),
+    "f22_closing": ("Viper1",             (5, -13, -8), 30, "closing"),
+    "cockpit":   ("Viper1_PilotHead",     (1.2, -2.8, 0.6), 35, None),
 }
 
 
@@ -46,6 +46,8 @@ def opts():
     p.add_argument("--res", type=float, default=0.5)
     p.add_argument("--samples", type=int, default=64)
     p.add_argument("--save", default="", help="save the built scene as a .blend (outside the repo)")
+    p.add_argument("--pick", default="", help="video frames to render through the shot camera, e.g. 30,90,150")
+    p.add_argument("--noanim", action="store_true", help="planes only, no story (faster build)")
     return p.parse_args(argv)
 
 
@@ -65,6 +67,7 @@ def setup_render(sc, res, samples):
         cy.denoiser = "OPENIMAGEDENOISE"
     except Exception:
         pass
+    cy.transparent_max_bounces = 96
     sc.render.use_motion_blur = True
     sc.render.motion_blur_shutter = 0.5
     sc.view_settings.view_transform = "AgX"
@@ -99,7 +102,7 @@ def build_world(sc):
     d = Vector((math.cos(el) * math.cos(hd), math.cos(el) * math.sin(hd), math.sin(el)))   # toward the sun
     sun.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
     # stand-in cloud deck far below (the whole video stays above the clouds), until the plates come in
-    bpy.ops.mesh.primitive_plane_add(size=60000, location=(0, 0, -1800))
+    bpy.ops.mesh.primitive_plane_add(size=60000, location=(0, 0, timeline.DECK_TOP))
     deck = bpy.context.active_object
     deck.name = "CloudDeckStandIn"
     m = bpy.data.materials.new("CloudDeckStandIn")
@@ -151,7 +154,11 @@ def build(o):
     c17.location = LAYOUT["C17"]
     build_world(sc)
     bpy.context.view_layer.update()
-    return {"C17": c17, "Viper1": v1, "Viper2": v2}
+    roots = {"C17": c17, "Viper1": v1, "Viper2": v2}
+    if not o.noanim:
+        ctx = animate.build(roots)
+        fx.build(ctx)
+    return roots
 
 
 def _target(spec):
@@ -222,7 +229,8 @@ def use_gpu(sc):
 
 def stills(o, roots):
     names = list(VIEWS) if o.views == "all" else [v for v in o.views.split(",") if v]
-    if not names:
+    picks = [int(v) for v in o.pick.split(",") if v]
+    if not names and not picks:
         return
     if not o.stills:
         sys.exit("Give a folder for the stills: --stills DIR (outside the repo)")
@@ -233,13 +241,26 @@ def stills(o, roots):
     print("device:", use_gpu(sc))
     os.makedirs(o.stills, exist_ok=True)
     for v in names:
-        phase, t = VIEWS[v][3] or ("open", 0.0)
-        planes.pose_bay(roots["Viper1"], t, phase)
+        when = VIEWS[v][3]
+        f = 1
+        if o.noanim and when:
+            planes.pose_bay(roots["Viper1"], 1.0 if when == "drop" else 0.5, "open" if when == "drop" else "close")
+        elif when:
+            f = {"drop": animate.frame_of(timeline.T_DROP) - 1,
+                 "closing": animate.frame_of(timeline.T_BAY_CLOSE) + 22}[when]
+        sc.frame_set(f)
         camera_for(v)
         sc.render.filepath = os.path.join(os.path.abspath(o.stills), v + ".png")
         t = time.time()
         bpy.ops.render.render(write_still=True)
         print("STILL %s %.1f s" % (v, time.time() - t))
+    for f in picks:
+        sc.camera = bpy.data.objects["ShotCam"]
+        sc.frame_set(f)
+        sc.render.filepath = os.path.join(os.path.abspath(o.stills), "f%04d_shot%s.png" % (f, timeline.shot_at(f)))
+        t = time.time()
+        bpy.ops.render.render(write_still=True)
+        print("FRAME %d (shot %s) %.1f s" % (f, timeline.shot_at(f), time.time() - t))
 
 
 if __name__ == "__main__":
