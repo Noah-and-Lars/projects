@@ -93,3 +93,12 @@ The car taught us: parked/standing machines + weather + light beams look great; 
 - POV: you have 2 minutes to get to class
 - POV: the microwave beeps at 3 am and the whole house wakes up
 - POV: your phone falls toward your face in bed
+- (in build, 17 Dec) POV: microwave at 3 AM (`pov-microwave-3am/`)
+- POV: you try to leave the group call quietly
+- POV: you pretend to be asleep when your parents check on you
+- POV: you hear your name from the other room
+- POV: the teacher says "pick a partner"
+- POV: you reply "you too" to "happy birthday"
+- POV: you wave back at someone who wasn't waving at you
+- POV: you try to plug in a USB on the first try
+- POV: you're the only one who didn't do the homework
