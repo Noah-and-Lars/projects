@@ -249,6 +249,9 @@ The optional launch-site model from the library is not used.
   cloud, the trail, the cloud layer and the cameras of shots 11-15 (used by `edit.py`).
 - `blender/space.py`: part 3, space: booster burn-out and separation, the separation motors, the
   Earth from high up and the cameras of shots 16-19 (used by `edit.py`).
+- `blender/pit.py`: the exhaust pit in detail for the wait (shot 8, looking down the hole): wall
+  panels, deflector plates, deck puddles and grate, bounce light, hot spots, sparks, steam and depth
+  haze. Shown only in shots marked `"pit": True`; nothing simulated.
 - `SOUND.md`: the sound-effects plan, shot by shot, with the sync frames.
 - `CAPTION.md`: the caption draft, the pinned comment and posting notes (waiting for the person's OK).
 - `HANDOVER.md`: the render chat's working state, rules, commands and lessons.

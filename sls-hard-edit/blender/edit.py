@@ -16,6 +16,7 @@ import numpy as np
 from mathutils import Vector, Matrix
 import climb
 import space
+import pit
 
 BPM = 150.0                    # stand-in until the real song's tempo is measured
 FPS_OUT = 30
@@ -164,7 +165,7 @@ SHOTS = [
     # hole behind them; no ice and no deluge drops (seen from above they fall toward the lens,
     # cannot streak, and read as pale paper flakes)
     {"name": "the wait", "beats": 5, "speed": lambda u: 1.0, "cam": cam_boom4, "mist": 0.0, "spray": 0.0,
-     "plume": 1.0, "soot": 0.9, "ice": {"keep": 0.0},
+     "plume": 1.0, "soot": 0.9, "ice": {"keep": 0.0}, "pit": True,      # "pit": the pit's detail (pit.py)
      "view": lambda S, t: {"to": (0.0, 0.0, -1.0), "r": 7.0, "soft": 8.0, "bubble": (8.0, 20.0), "fire": 1.0}}
     if os.environ.get("SLS_WAIT", WAIT_VIEW) == "hole" else
     # the deck view: the deck hides the flames' lower part, so only their top 2-3 m shows, but at
@@ -1027,7 +1028,9 @@ def setup(S, c):
                 o.hide_render = True
         print("HIDDEN:", hide)
     c["tag"] = build_tag(S)
-    space.setup(S, _E(), c)                          # part 3: separation, the Earth (after all else exists)
+    # the pit's detail, for the wait only (SLS_NOPIT=1 leaves it out, for before/after stills)
+    c["pit"] = None if os.environ.get("SLS_NOPIT") else pit.build(S, c["info"])
+    space.setup(S, _E(), c)                         # part 3: separation, the Earth (after all else exists)
     c["line"] = timeline()
     animate(S, c, story_frames())
     CTX.update(c); CTX["S"] = S
@@ -1105,6 +1108,7 @@ def goto(frame):
     if c.get("sky") is not None:
         c["sky"].altitude = min(59000.0, max(10.0, loc.z)) if high else 10.0
     sc["haze_dist"] = sh.get("haze", 40000.0 if in_space else c["haze0"])
+    pit.update(c.get("pit"), bool(sh.get("pit")), t, loc)
     # part 3: the boosters' places (back on the rocket for every earlier frame), the Earth, the light
     space.update(_E(), c, tt, in_space, loc)
     if in_space:
