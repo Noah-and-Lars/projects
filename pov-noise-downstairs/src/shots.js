@@ -56,7 +56,7 @@ function track(t, keys) {
 // a prop's pose: { pos, quat }. A grip says where the palm sits in the prop's own frame.
 const GRIP = {
   phoneL: { p: V(-0.045, -0.062, -0.026), f: V(0.75, 0.66, 0), b: V(-0.1, 0, -1), curl: [0.55, 0.6, 0.65, 0.7, 0.2] },
-  racket: { p: V(-0.036, 0.11, 0.022), f: V(1, 0, 0.15), b: V(0, 0, 1), curl: [1.35, 1.4, 1.45, 1.5, 0.95] },
+  racket: { p: V(0.03, 0.11, -0.022), f: V(-1, 0.3, 0), b: V(0, 0, -1), curl: [1.35, 1.4, 1.45, 1.5, 0.95] },
 };
 function hold(pose, grip) {
   return { p: pose.pos.clone().add(grip.p.clone().applyQuaternion(pose.quat)), f: grip.f.clone().normalize().applyQuaternion(pose.quat), b: grip.b.clone().normalize().applyQuaternion(pose.quat), curl: grip.curl };
@@ -91,7 +91,7 @@ const mixPose = (A, B, x) => ({ pos: lerpV(A.pos, B.pos, x), quat: A.quat.clone(
 // the racket held ready in the right hand (raised = 1: lifted high, about to swing)
 function racketReady(cam, raised = 0, t = 0) {
   const shake = 0.004 * Math.sin(t * 31) * raised;
-  return { pos: cs(cam, lerp(0.16, 0.21, raised) + shake, lerp(-0.37, -0.2, raised), lerp(-0.4, -0.42, raised)), quat: camQ(cam).multiply(Q(lerp(-0.45, -0.15, raised), lerp(-0.2, -0.15, raised), lerp(-0.18, -0.12, raised))) };
+  return { pos: cs(cam, lerp(0.1, 0.15, raised) + shake, lerp(-0.33, -0.2, raised), lerp(-0.42, -0.42, raised)), quat: camQ(cam).multiply(Q(lerp(-0.45, -0.15, raised), lerp(-0.2, -0.15, raised), lerp(-0.36, -0.28, raised))) };
 }
 
 // ===================== the scenes =====================
