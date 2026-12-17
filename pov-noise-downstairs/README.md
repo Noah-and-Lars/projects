@@ -11,7 +11,7 @@ flashes. Strictly first person: your face is never shown (no mirrors or reflecti
 | 0-1 s | Dark bedroom at night, the head jolts on a THUD; title "POV: you're home alone and you hear a NOISE DOWNSTAIRS" | [ THUD ] |
 | 1-6 s | Frozen in bed, heartbeat. The phone comes up: 2:47 AM, "Home alone till 11 PM tomorrow! Pizza's in the fridge". A creak downstairs. You tap the torch button. | Home alone till 11 PM tomorrow. / [ creeeak ] / …so who is downstairs? |
 | 6-9 s | Torch on. Out of bed, the tennis racket off the drawers, the door creaks open. | Okay. I'm armed. |
-| 9-15 s | Down the stairs (12 steps, a creak on each). The kitchen light flickers through the opening at the bottom. | [ creak ] x3 / Why is EVERY step so loud?! / Hello? I have a racket. |
+| 9-15 s | (10.2-12.7 s: a small "FOLLOW FOR MORE" tag slides in top-left, the series' standing rule.) Down the stairs (12 steps, a creak on each). The kitchen light flickers through the opening at the bottom. | [ creak ] x3 / Why is EVERY step so loud?! / Hello? I have a racket. |
 | 15-18 s | The fridge door stands open; a huge shadow moves on the kitchen wall; a pan slides off the worktop: CLANG. | [ CLANG ] / On three. One… two… |
 | 18-23 s | You jump round the fridge door, racket high: Biscuit the cat, on the worktop, chewing your pizza, staring at you. Slow blink, a "mrrp", keeps chewing. | …BISCUIT?! / That was MY pizza. / [ chewing continues ] |
 | 23-24.6 s | "WHAT WOULD YOU HAVE GRABBED? 👇" over the dimmed shot of the cat. | |

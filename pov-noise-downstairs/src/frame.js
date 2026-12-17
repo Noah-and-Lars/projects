@@ -1,7 +1,7 @@
 // Draws one frame: the 3D view through your eyes, a soft glow, dark corners, blinks, then everything on top
 // (the title, plain subtitles, sound captions, the comment prompt).
 import { clamp, lerp, seg, ease, easeOut, text, textW, rr, wrap, BOXES } from './kit.js';
-import { SUBS, PROMPT, sceneAt, DURATION } from './timeline.js';
+import { SUBS, PROMPT, FOLLOW, sceneAt, DURATION } from './timeline.js';
 import { shotAt } from './shots.js';
 
 const W = 1080, H = 1920, MIDX = 475;          // words are centred on the part of the screen clear of Instagram's buttons
@@ -68,6 +68,22 @@ function promptCard(ctx, t) {
   ctx.restore();
 }
 
+// "FOLLOW FOR MORE": a small plate that slides in from the left and fades out
+function followTag(ctx, t) {
+  if (t < FOLLOW.t || t >= FOLLOW.end) return;
+  const inn = easeOut(seg(t, FOLLOW.t, FOLLOW.t + 0.35)), out = seg(t, FOLLOW.end - 0.35, FOLLOW.end);
+  const a = inn * (1 - out);
+  const size = 34, tw = textW(ctx, FOLLOW.text, size, 800, 1), w = tw + 108, h = 72, x = 48 - (1 - inn) * 40, y = 120;
+  ctx.save(); ctx.globalAlpha = a;
+  ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 5;
+  rr(ctx, x, y, w, h, 36, 'rgba(16,18,34,0.84)');
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(x + 38, y + h / 2, 20, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1d1b2e'; ctx.fillRect(x + 29, y + h / 2 - 3, 18, 6); ctx.fillRect(x + 35, y + h / 2 - 9, 6, 18);
+  text(ctx, FOLLOW.text, x + 72, y + h / 2 + 1, { size, weight: 800, color: '#ffffff', align: 'left', spacing: 1 });
+  ctx.restore();
+}
+
 // eyelids for quick blinks: black closing in from the top and bottom
 function lids(ctx, o) {
   if (o >= 0.999) return;
@@ -88,7 +104,7 @@ function lids(ctx, o) {
   ctx.restore();
 }
 
-export function overlays(ctx, t) { title(ctx, t); subtitle(ctx, t); promptCard(ctx, t); }
+export function overlays(ctx, t) { title(ctx, t); followTag(ctx, t); subtitle(ctx, t); promptCard(ctx, t); }
 
 // ---------------- the picture ----------------
 export function drawFrame(ctx, t, opts, world) {
