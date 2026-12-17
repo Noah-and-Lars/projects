@@ -27,6 +27,9 @@ the order of the video. The person chose it: the hall first, the logo second, th
 The exhaust close-up took the place of the front in the rain (same pictures 428-539, same five
 beats) and sits right after the ignition, so the engine is running in it. The front shot's pictures
 are kept in `front_rain`; `shots.EXHAUST_SHOT = False` brings the shot back.
+The exhaust is shown closer than it was rendered (`CLOSER` in `finish/finish.py`: 1.25 to 1.3 times,
+a slow push in, sharpened back a little, then the grain on top), so its tip sits lower in the
+picture and the black ground below it is gone. That costs no rendering; `previews/exhaust-closer.jpg`.
 Older clips that are no longer used: `s1_v2`, `rear_rain`, `s4_6` (flat puddles, dust that stood
 still), `s1_full` (old badge and paint), `s3_full` (the car slides).
 

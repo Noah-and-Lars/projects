@@ -27,7 +27,7 @@ SHOTS = [                       # first beat, exposure, gain, saturation
     (6.0, 0.0, (1.00, 1.00, 1.00), 1.00),       # shot 2
     (12.0, 0.0, (0.95, 1.00, 1.10), 0.80),      # shot 3: the yard lamps are very orange
     (15.0, 0.0, (1.00, 1.00, 1.00), 1.00),      # badge and ignition
-    (19.0, 0.0, (1.00, 1.00, 1.00), 1.00),      # the exhaust (the front in the rain had: 0.97, 1.00, 1.05, colour 0.90)
+    (19.0, 0.18, (1.00, 1.00, 1.00), 1.00),     # the exhaust, a little brighter so its thin vapour shows (the front in the rain had: 0.97, 1.00, 1.05, colour 0.90)
     (24.0, 0.0, (1.00, 1.00, 1.00), 1.00),      # the rear in the rain
     (29.0, 0.0, (1.00, 1.00, 1.00), 1.00),      # shot 6 and the loop: the same hall as shot 1
 ]
@@ -54,6 +54,12 @@ GRAIN_SIZE = 0.65               # softness in pixels
 CALM = []                       # for the front in the rain: (428, 539, 1380, 1500, 7)
 CALM_FOR = 5
 CALM_KEEP = 0.22
+
+# A shot that is shown closer than it was rendered (costs no rendering): first and last picture, then
+# for the first and for the last picture the part that fills the screen: its left edge, its top edge
+# and its width, as shares of the rendered picture. In between it glides evenly: a slow push in.
+CLOSER = [(428, 539, (0.118, 0.0, 0.800), (0.165, 0.0, 0.769))]     # the exhaust: the tip lower in the picture, the black ground below it gone
+CLOSER_CRISP = 0.30             # enlarging softens a little: this much is sharpened back
 
 LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
 
@@ -160,6 +166,31 @@ def calm(picture, source, frame):
     return picture
 
 
+def stretch(img, start, size, axis):
+    """Along one axis, `size` pixels from `start` on are spread over the whole length (bicubic)."""
+    n = img.shape[axis]
+    s = start + (np.arange(n) + 0.5) * size / n - 0.5
+    i = np.floor(s).astype(np.int64)
+    t = (s - i).astype(np.float32)
+    weights = (((-t + 2) * t - 1) * t / 2, ((3 * t - 5) * t * t + 2) / 2, ((-3 * t + 4) * t + 1) * t / 2, (t - 1) * t * t / 2)
+    shape = [1, 1, 1]
+    shape[axis] = n
+    return sum(np.take(img, np.clip(i + k - 1, 0, n - 1), axis=axis) * w.reshape(shape) for k, w in enumerate(weights))
+
+
+def closer(picture, frame):
+    """Shows a part of the picture full size (see CLOSER)."""
+    for first, last, a, b in CLOSER:
+        if first <= frame <= last:
+            h, w = picture.shape[:2]
+            s = (frame - first) / float(max(last - first, 1))
+            left, top, wide = (a[k] + (b[k] - a[k]) * s for k in range(3))
+            big = stretch(stretch(picture, top * h, wide * h, 0), left * w, wide * w, 1)
+            big = big + CLOSER_CRISP * (big - soft(big, 0.9 / wide))
+            return np.clip(big, 0.0, 1.0).astype(np.float32)
+    return picture
+
+
 def finish(picture, frame):
     """picture: h x w x 3, 0..1 as on screen. Returns the finished picture, the same kind."""
     h, w = picture.shape[:2]
@@ -216,7 +247,7 @@ def write(path, picture):
 
 def one(job):
     source, target, frame = job
-    write(target + ".part.png", finish(calm(read(source), source, frame), frame))
+    write(target + ".part.png", finish(closer(calm(read(source), source, frame), frame), frame))
     os.replace(target + ".part.png", target)
     return frame
 
