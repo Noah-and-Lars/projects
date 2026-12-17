@@ -102,3 +102,17 @@ The car taught us: parked/standing machines + weather + light beams look great; 
 - POV: you wave back at someone who wasn't waving at you
 - POV: you try to plug in a USB on the first try
 - POV: you're the only one who didn't do the homework
+
+## Escalating POVs and "what if"s (17 Dec 2026, the style the person likes)
+- POV: you fall into the ocean from a cruise ship at night
+- POV: you hold your breath as long as you can (the timer and what your body does)
+- POV: you're the last person awake on Earth
+- POV: you win the lottery and spend it in 24 hours
+- POV: your phone hits 0% in a city you don't know, at night
+- What if you fell into a black hole (what you'd see)
+- What if the Moon disappeared tonight
+- What if you only drank energy drinks for a week
+- POV: the plane's oxygen masks drop
+- POV: you're in the lift when the cable snaps
+- POV: you wake up and everyone has vanished
+- POV: you eat the world's hottest chilli
