@@ -11,6 +11,7 @@ export const WIN = { x0: -1.45, x1: -0.15, y0: 0.6, y1: 2.2 };       // a tall f
 export const DOOR = { x0: 0.8, x1: 1.7, y1: 2.05, peepY: 1.6 };       // front door (south wall)
 export const TABLE = { x: 0, z: -0.42, y: 0.76, w: 1.9, d: 0.9 };
 export const YARD_LIGHT = [-0.8, 2.25, 9.7];
+export const HALL = { x0: -0.45, x1: 0.45, doorH: 2.1, w: 1.4, len: 6.6, h: 2.4 };   // the doorway in the far wall and the hall behind it
 export const PHONE_BASE = [0.36, TABLE.y, -0.06];
 
 const PXM = 256;
@@ -85,7 +86,7 @@ function chair(parent, x, z, rotY) {
 function kitchen(root) {
   const g = group(root);
   const { X0, X1, Z0, Z1, H } = K;
-  wallPlane(g, 'back', H, (c, w, h) => paper(c, w, h));
+  wallPlane(g, 'back', H, (c, w, h) => { paper(c, w, h); c.clearRect(HALL.x0 - X0, h - HALL.doorH, HALL.x1 - HALL.x0, HALL.doorH + 0.01); });
   wallPlane(g, 'left', H, (c, w, h) => paper(c, w, h));
   wallPlane(g, 'right', H, (c, w, h) => paper(c, w, h));
   wallPlane(g, 'front', H, (c, w, h) => {
@@ -128,7 +129,8 @@ function kitchen(root) {
   // a tablecloth runner, slightly above the wood
   rb(TABLE.w + 0.06, 0.006, 0.36, '#a89f92', 0, TABLE.y - 0.001, 0, tb, 0.002);
   // three places across the table, facing you, and yours
-  for (const x of [-0.56, 0, 0.56]) { plate(g, x, TABLE.z - 0.26, true, PI); chair(g, x, TABLE.z - 0.68, PI); }
+  const chairs = [];
+  for (const x of [-0.56, 0, 0.56]) { plate(g, x, TABLE.z - 0.26, true, PI); chairs.push(chair(g, x, TABLE.z - 0.68, PI)); }
   plate(g, 0, TABLE.z + 0.27, true, 0);
   // dishes in the middle: a casserole, bread, salt and pepper, the candle
   const mid = group(g, 0, TABLE.y, TABLE.z + 0.02);
@@ -216,7 +218,34 @@ function kitchen(root) {
   L.porch = new THREE.PointLight('#c4cdda', 0, 4, 1.6); L.porch.position.set(2.4, 0.7, 3.3); g.add(L.porch);
   L.radio = new THREE.PointLight('#ffb54a', 0, 1.6, 1.8); L.radio.position.set(X0 + 0.5, 1.1, 0.55); g.add(L.radio);
   L.phone = new THREE.PointLight('#bfffd0', 0, 1.8, 1.8); g.add(L.phone);
-  return { g, L, clock: { hHour, hMin, hSec }, flame, dial, bulb, halo, baseLed, base };
+  // the yard light's cold spill into the room, just inside the window (used once you are up and by the door)
+  L.spill = new THREE.PointLight('#b4c4dc', 0, 7, 1.1); L.spill.position.set(-0.5, 1.7, 0.9); g.add(L.spill);
+  // ---------- the hall behind the far wall ----------
+  // Either its door is shut (a plain door in the wall), or it stands open on a long dark hall. Half way down,
+  // cold light comes in from the side through a boarded-up opening, so whatever stands there is only lit in bands.
+  const hdt = windowTrim(g, HALL.x1 - HALL.x0, HALL.doorH, '#e2d8c4'); hdt.position.set(0, HALL.doorH / 2, Z0 + 0.04);
+  const hallDoor = group(g, 0, 0, Z0 - 0.03);
+  rb(HALL.x1 - HALL.x0, HALL.doorH, 0.05, '#6d4d34', 0, 0, 0, hallDoor, 0.008);
+  for (const [py, ph] of [[0.15, 0.8], [1.1, 0.85]]) for (const s of [-1, 1]) rb(0.3, ph, 0.012, '#5d4330', s * 0.19, py, 0.028, hallDoor, 0.006);
+  ball(0.028, '#c9a24a', 0.33, 1.0, 0.055, hallDoor, 1);
+  const hall = group(g);
+  const hz0 = Z0 - HALL.len, hw = HALL.w / 2, gap = [-4.5, -5.9];
+  const dark = (col) => new THREE.MeshLambertMaterial({ color: new THREE.Color(col), side: THREE.DoubleSide });
+  const slab = (w, h, d, col, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), dark(col)); m.position.set(x, y, z); hall.add(m); return m; };
+  slab(HALL.w, 0.04, HALL.len, '#3a3027', 0, -0.02, Z0 - HALL.len / 2);                       // floor
+  slab(HALL.w, 0.04, HALL.len, '#57534a', 0, HALL.h + 0.02, Z0 - HALL.len / 2);               // ceiling
+  slab(0.04, HALL.h, HALL.len, '#6b6452', hw + 0.02, HALL.h / 2, Z0 - HALL.len / 2);          // right wall
+  slab(0.04, HALL.h, Z0 - gap[0], '#6b6452', -hw - 0.02, HALL.h / 2, (Z0 + gap[0]) / 2);      // left wall, before the opening
+  slab(0.04, HALL.h, gap[1] - hz0, '#6b6452', -hw - 0.02, HALL.h / 2, (gap[1] + hz0) / 2);    // ...and after it
+  slab(HALL.w, HALL.h, 0.04, '#5d5647', 0, HALL.h / 2, hz0 - 0.02);                           // end wall
+  slab(0.7, 1.9, 0.03, '#3d2c20', 0.1, 0.95, hz0 + 0.02);                                     // a door at the far end
+  // boards nailed across the opening: they break the light into bands
+  for (const [y, hgt, tilt] of [[0.35, 0.22, 0.04], [0.82, 0.16, -0.07], [1.22, 0.2, 0.05], [1.6, 0.13, -0.03], [1.93, 0.2, 0.08], [2.25, 0.16, -0.05]]) { const b2 = slab(0.03, hgt, gap[0] - gap[1] + 0.3, '#2a2019', -hw - 0.03, y, (gap[0] + gap[1]) / 2); b2.rotation.x = tilt; }
+  hall.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  L.hall = new THREE.SpotLight('#c9d4e4', 0, 0, 0.5, 0.6, 0.3);
+  L.hall.position.set(-3.2, 1.75, -4.2); L.hall.target.position.set(0.14, 1.25, -5.0); g.add(L.hall, L.hall.target);
+  L.hall.castShadow = true; L.hall.shadow.mapSize.set(1024, 1024); L.hall.shadow.bias = -0.0008; L.hall.shadow.camera.near = 0.5; L.hall.shadow.camera.far = 12; L.hall.shadow.radius = 3;
+  return { g, L, clock: { hHour, hMin, hSec }, flame, dial, bulb, halo, baseLed, base, hall, hallDoor, chairs };
 }
 
 // ================= THE FARM FROM THE ROAD =================

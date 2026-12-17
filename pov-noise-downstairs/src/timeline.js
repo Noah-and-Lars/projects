@@ -31,6 +31,9 @@ export const SUBS = [
   { t: 21.4, end: 22.95, text: '[ chewing continues ]', sfx: true },
 ];
 
+// The follow tag (standing rule): about halfway, 2.5 s, top-left, while you are on the stairs
+export const FOLLOW = { t: 10.2, end: 12.7, text: 'FOLLOW FOR MORE' };
+
 // The comment prompt at the end
 export const PROMPT = { t: 23.05, end: 24.6, lines: ['WHAT WOULD YOU', 'HAVE GRABBED? 👇'] };
 

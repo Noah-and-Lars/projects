@@ -19,9 +19,9 @@ export const sceneAt = (t) => SCENES.find((s) => t >= s.t && t < s.end) ?? SCENE
 // Spoken lines (synthesised in tools/sound.js) and their subtitles. who: a small tag above the words.
 export const LINES = [
   { id: 'radio1', who: 'RADIO', t: 0.35, end: 4.6, text: 'BrightHarvest reminds you: after the horn, nobody is outside.' },
-  { id: 'mom', who: 'MOM', t: 7.6, end: 10.3, text: 'Honey, I\'m outside. Open the door. It\'s cold.' },
+  { id: 'mom', who: 'MOM', t: 7.45, end: 11.3, text: 'Honey, I\'m outside. Open the door. It\'s cold.' },
   { id: 'door', who: 'AT THE DOOR', t: 18.7, end: 20.9, text: 'You never let me in anymore.' },
-  { id: 'radio2', who: 'RADIO', t: 21.35, end: 24.75, text: 'If a loved one knocks after the horn, remember: you have already said goodbye.' },
+  { id: 'radio2', who: 'RADIO', t: 21.3, end: 25.7, text: 'If a loved one knocks after the horn, remember: you have already said goodbye.' },
   { id: 'whisper', who: 'YOUR VOICE', t: 26.05, end: 27.4, text: 'I\'m already inside.' },
 ];
 

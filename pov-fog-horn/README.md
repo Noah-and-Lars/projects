@@ -1,5 +1,7 @@
 # POV horror: The Fog Horn
 
+**Dropped by the person, 17 Dec 2026.** (Last state: draft 1 with sound, and a 13 s "down the hall" test scene in `src/shots.js` / `tools/sound-hall.js`.)
+
 A ~32.5 s vertical POV horror short (1080x1920, 30 fps). Hollow Creek County, 1989. A made-up food company,
 BrightHarvest Co., runs the radio. After the fog horn, nobody is outside... but Mom is calling from the porch.
 
@@ -25,7 +27,9 @@ own blocky style. No logos or UI from any game. Everything is made by code in th
 
 ## The monster
 
-- Body: tall (about 2.8 m), thin, near-black blocks; long thin arms, long thin fingers; a hinged jaw (only ever seen as a shadow).
+- Body: tall (about 2.8 m), thin, near-black. Not blocks (the person asked for the shadow to be the creature's own
+  shape): rounded bone-like limbs with knobby joints, a rib cage, a ridge of vertebrae, long jointed fingers, and
+  the same head as the printed face, so its shadow shows skull, brow, nose, lips and the long hanging jaw.
 - Face: a flat card in front of the head (the one deliberate exception to blocky faces) carrying a PRINTED face.
   The approved face ("A", after nine design rounds with the person's reference photos; techniques only, nothing
   copied): a human head sculpted in 3D as a distance field in a shader (`src/faceprint.js`: skull, brow, nose
@@ -42,9 +46,25 @@ own blocky style. No logos or UI from any game. Everything is made by code in th
 
 ## Rules kept
 
-No blood or gore (implied only), 13+. No player face anywhere. Words clear of the right 12% and bottom 18%.
-Flashes: the jump scare is one brightness jump up and one down (the face is kept mostly dark); counted by `tools/check.js`.
+No gore, 13+. The trails from the eyes print grey, never red (the person chose the black-and-white face).
+No player face anywhere: in the phone reflection you are a dark hood with a pure black opening.
+Words clear of the right 12% and bottom 18%.
+Flashes: none on purpose except the jump scare, which is one brightness step up (the face) and one down (the cut
+to black); `tools/check.js` counts them. The loop back to the start is one more step.
 Sound effects and synthesised voices only, no music (the song is added on Instagram).
+
+## Sound
+
+`tools/voices.py` makes the five spoken lines with Piper (free offline text-to-speech; the voice models are
+public downloads and are not in this repository): an older man for the BrightHarvest radio, a woman for Mom
+on the phone, the same woman lower and slower for the voice at the door, and a whisper (a voice with its pitch
+removed) for "I'm already inside". Each line is paced to fit its window in `src/timeline.js`.
+`tools/sound.js` makes everything else from maths and mixes it: the fog horn (near at the start, distant under
+the end card), fog and room air, the wall clock, the phone's trill and clicks, radio crackle, the porch
+light's click and hum, three soft slow crunches, a gentle tape glitch, the jump scare's hit, and the creature's
+signature: a low hum with soft, slow, never-quite-regular clicks whenever it is near, and BONES: dry cracks,
+knuckle-pop runs and creaks each time it moves (arm rising, jaw opening, leaning in at the peephole, behind you). 14-16 s is near silence;
+the frozen stare is complete silence. Levelled to about -16 LUFS, peak under -1.5 dBFS.
 
 ## Code
 
@@ -58,9 +78,17 @@ Sound effects and synthesised voices only, no music (the song is added on Instag
 | `src/shots.js` | What happens at time t: camera, hands, phone, monster pose, face, lights, fog. |
 | `src/stage.js` | Puts a moment onto the 3D world; renders the phone reflection and the peephole fish-eye. |
 | `src/frame.js` | One frame: old-tape look (blur, wobble, grain, scan lines, dark corners), grades (cold kitchen, black-and-white faces), jump scare, freeze, end card, subtitles. |
-| `tools/render.js` | `stills`, `at <t...>`, `debug <t...>`, `preview`, `final`. `ONLY=<regex>` renders some stills. |
+| `tools/render.js` | `stills`, `at <t...>`, `debug <t...>`, `face`, `preview`, `final`, `sound` (new sound on the rendered picture). `ONLY=<regex>` renders some stills. |
+| `tools/voices.py`, `tools/sound.js` | The spoken lines and the soundtrack (see Sound). |
+| `tools/check.js`, `tools/flicker.py` | Format, loudness, flashes, no red; flicker on layered flat things. |
 
-Set-up in a cloud session: `npm install --no-save three@0.170` (Chromium and Playwright are already there).
+Set-up in a cloud session: `npm install --no-save three@0.170` (Chromium and Playwright are already there);
+for the voices `pip install piper-tts numpy` and the five voice models named in `tools/voices.py`.
+
+    python3 tools/voices.py <folder with voice models>   # out/voice/*.wav
+    node tools/sound.js                                  # out/sound.wav
+    node tools/render.js final                           # out/final.mp4 (about 12 minutes)
+    node tools/check.js && python3 tools/flicker.py
 
 ## Licences
 

@@ -15,6 +15,7 @@ precision highp float;
 varying vec2 vUv;
 uniform vec2 uRes; uniform float uSeed, uK, uAmb, uOpen, uSmile, uPinSize, uVhs, uDist, uTan, uVRoll, uTy;
 uniform vec2 uPins, uShift; uniform vec3 uRot, uLight;
+uniform float uNoNeck;
 uniform float uCrack, uSoft, uMelt, uGhost, uStretch, uSwirl, uDeform, uErase, uPinStretch, uPixel, uStip, uLong, uEyes, uLid, uIris, uBleed, uRed, uSkin; uniform vec2 uGaze;
 
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -141,7 +142,8 @@ float head(vec3 p){
   nk = smin(nk, sdCap(q, vec3(0.012, -0.13, 0.02), vec3(0.03, -0.27, 0.004), 0.008), 0.014);   // tendons
   float sh = sdCap(p, vec3(-0.17, -0.33, -0.05), vec3(0.17, -0.33, -0.05), 0.055);
   sh = smin(sh, sdCap(q, vec3(0.01, -0.285, 0.006), vec3(0.15, -0.275, -0.02), 0.009), 0.014);  // collarbones
-  d = smin(d, smin(nk, sh, 0.03), 0.02);
+  if (uNoNeck < 0.5) d = smin(d, smin(nk, sh, 0.03), 0.02);
+  else d = smax(d, -(p.y + 0.16), 0.03);                             // cut off under the jaw: the body's own neck carries it
   if (uBleed > 0. && p.y < -0.004 && p.z > 0.) d = smin(d, strings(p), 0.0022);
   return d * SC * (uBleed > 0. ? 0.6 : 0.75);
 }
@@ -289,7 +291,7 @@ export function createFacePrint(renderer) {
   const U = {
     uRes: { value: new THREE.Vector2(1, 1) }, uSeed: { value: 0 }, uK: { value: 1 }, uAmb: { value: 0.1 }, uOpen: { value: 0.5 }, uSmile: { value: 0.3 },
     uPinSize: { value: 1 }, uVhs: { value: 1 }, uDist: { value: 1.6 }, uTan: { value: 0.2875 }, uVRoll: { value: 0 }, uTy: { value: 0 },
-    uCrack: { value: 1 }, uSoft: { value: 0 }, uMelt: { value: 0 }, uGhost: { value: 0 }, uStretch: { value: 0 }, uSwirl: { value: 0 }, uDeform: { value: 1 }, uErase: { value: 0 }, uPinStretch: { value: 1 }, uPixel: { value: 1 }, uStip: { value: 0 }, uLong: { value: 0.3 }, uEyes: { value: 1 }, uLid: { value: 1.25 }, uIris: { value: 0.8 }, uGaze: { value: new THREE.Vector2(0, 0) }, uBleed: { value: 0 }, uRed: { value: 0 }, uSkin: { value: 1 },
+    uNoNeck: { value: 0 }, uCrack: { value: 1 }, uSoft: { value: 0 }, uMelt: { value: 0 }, uGhost: { value: 0 }, uStretch: { value: 0 }, uSwirl: { value: 0 }, uDeform: { value: 1 }, uErase: { value: 0 }, uPinStretch: { value: 1 }, uPixel: { value: 1 }, uStip: { value: 0 }, uLong: { value: 0.3 }, uEyes: { value: 1 }, uLid: { value: 1.25 }, uIris: { value: 0.8 }, uGaze: { value: new THREE.Vector2(0, 0) }, uBleed: { value: 0 }, uRed: { value: 0 }, uSkin: { value: 1 },
     uPins: { value: new THREE.Vector2(1, 1) }, uShift: { value: new THREE.Vector2(0, 0) }, uRot: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3(-0.75, 0.75, 0.55) },
   };
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false });
@@ -309,7 +311,7 @@ export function createFacePrint(renderer) {
     lastKey[which] = key;
     U.uRes.value.set(rt.width, rt.height); U.uSeed.value = F.seed % 977; U.uK.value = F.k; U.uAmb.value = F.amb; U.uOpen.value = F.open; U.uSmile.value = F.smile;
     U.uPins.value.set(F.pins[0], F.pins[1]); U.uPinSize.value = F.pinSize; U.uVhs.value = F.vhs; U.uRot.value.set(F.yaw, F.pitch, F.roll); U.uLight.value.set(...F.light);
-    U.uCrack.value = F.crack; U.uSoft.value = F.soft; U.uMelt.value = F.melt; U.uGhost.value = F.ghost; U.uStretch.value = F.stretch; U.uSwirl.value = F.swirl; U.uDeform.value = F.deform; U.uErase.value = F.erase; U.uPinStretch.value = F.pinStretch; U.uPixel.value = F.pixel; U.uStip.value = F.stip; U.uLong.value = F.long; U.uEyes.value = F.eyes; U.uLid.value = F.lid; U.uIris.value = F.iris; U.uGaze.value.set(F.gaze[0], F.gaze[1]); U.uBleed.value = F.bleed; U.uRed.value = F.red; U.uSkin.value = F.skin;
+    U.uNoNeck.value = F.noNeck ?? 0; U.uCrack.value = F.crack; U.uSoft.value = F.soft; U.uMelt.value = F.melt; U.uGhost.value = F.ghost; U.uStretch.value = F.stretch; U.uSwirl.value = F.swirl; U.uDeform.value = F.deform; U.uErase.value = F.erase; U.uPinStretch.value = F.pinStretch; U.uPixel.value = F.pixel; U.uStip.value = F.stip; U.uLong.value = F.long; U.uEyes.value = F.eyes; U.uLid.value = F.lid; U.uIris.value = F.iris; U.uGaze.value.set(F.gaze[0], F.gaze[1]); U.uBleed.value = F.bleed; U.uRed.value = F.red; U.uSkin.value = F.skin;
     U.uDist.value = view.dist; U.uTan.value = view.tan; U.uShift.value.set(view.cx ?? 0, view.cy ?? 0); U.uVRoll.value = view.roll ?? 0; U.uTy.value = view.ty ?? 0;
     const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
     renderer.setClearColor(0x000000, 0);

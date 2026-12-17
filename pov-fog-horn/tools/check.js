@@ -1,8 +1,9 @@
 // Checks a finished video before it is sent to anyone.
 //   node tools/check.js [file]      (default: out/final.mp4)
 // 1. the file format Instagram wants   2. loudness and peak
-// 3. FLASHES: counts full-screen flashes in every one-second window (limit: 3; this video aims for 2 or fewer)
-// 4. how much of the screen is ever strong red (the alarm wash must stay a tint)
+// 3. FLASHES: counts full-screen brightness steps and flashes in every one-second window (limit: 3 a second;
+//    this video means to have none except the one jump scare: a step up when the face appears, a step down
+//    at the cut to black)
 import { execFileSync, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,8 +57,9 @@ let worst = 0, worstAt = 0;
 for (let f0 = 0; f0 < frames; f0++) { const c = flashes.filter((f) => f >= f0 && f < f0 + FPS).length + flashes.filter((f) => f + frames >= f0 && f + frames < f0 + FPS).length; if (c > worst) { worst = c; worstAt = f0; } }
 say(worst <= 3, `most full-screen flashes in any one second: ${worst} (at ${(worstAt / FPS).toFixed(2)} s). Limit 3.`);
 console.log(`      ${steps.length} big brightness steps and ${flashes.length} flashes in the whole video, at: ${flashes.map((f) => (f / FPS).toFixed(2)).join(' ')}`);
-// ---- 4. red ----
+// ---- 4. red ---- (the face prints grey: there must be no strong red anywhere)
 const maxRed = Math.max(...red);
-console.log(`      largest share of the screen that is ever strong red: ${(maxRed * 100).toFixed(1)}% (info: the alarm tint is steady, the small alarm light blinks)`);
+say(maxRed < 0.01, `largest share of the screen that is ever strong red: ${(maxRed * 100).toFixed(2)}% (must stay under 1%)`);
+console.log(`      brightness steps at: ${steps.map((x) => `${(x.f / FPS).toFixed(2)}${x.dir > 0 ? '+' : '-'}`).join(' ')}`);
 console.log(ok ? '\nAll checks passed.' : '\nSOMETHING FAILED - see above.');
 process.exit(ok ? 0 : 1);

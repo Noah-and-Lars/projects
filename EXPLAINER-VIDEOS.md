@@ -45,11 +45,13 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `race-car-hard-edit/` | Machines at Full Power #2: the race car | 26 s hard edit timed to an Instagram song ("addiction (Slowed)", 174.8 BPM) that is added in the app; the file itself has sound effects only. A made-up open-wheel car (number 62), detailed engine cutaway, 20-person pit crew, a real-looking circuit. Approved after four drafts. |
 | `pov-launch-day/` | POV: launch day (POV series #1) | 32 s, approved. First-person from a made-up crewed capsule: 3D cockpit, gloved hands flicking switches, a real 3D world outside, a pressure failure, one flash, then black and the two lines. No music: synthesised roar, radio, clicks, alarms. |
 | `pov-1-hour-sleep/` | POV: you only slept 1 hour a night (POV series #2) | 26 s, approved first draft. Soft, warm blocky low-poly 3D, first person through your own eyes in a cosy flat (bedroom, kitchen, bathroom); hoodie sleeves and bare hands, tiredness shown on screen, regular subtitles, two checked fact cards, a bouncy synthesised tune that slows and wobbles. |
+| `pov-fog-horn/` | POV horror: The Fog Horn | ~32.5 s, draft with sound (not yet approved). The person's own brief: Hollow Creek County 1989, a made-up food company on the radio, a thing at the door with Mom's voice. Built from the 1-hour-sleep engine. A farmhouse kitchen, a wall shadow, a peephole, a face in the phone's reflection, one jump scare and a frozen stare. Synthesised voices (offline), sound effects only. |
 | `pov-snooze/` | POV: you hit snooze 3 times every morning (POV series #3) | 25 s, a sequel built from `pov-1-hour-sleep/` (same room, hands, phone, look, subtitles). Lying in bed, the hand slams SNOOZE three times; then a time-lapse of 65 years outside the window (days, seasons, holidays, a growing city) while a corner counter adds up the snoozed time; reveal "8 MONTHS OF YOUR LIFE"; the alarm rings again and loops into frame 0. Effects-only sound (song added in Instagram). |
 | `card-tap-explainer/` | What happens when you tap your card? | 24 s, approved first draft. A made-up contactless card tapped on a made-up reader in a café; the card turns see-through (coil and chip), the reader's field powers it (too far vs close enough, with gauges), a one-time code panel, a model town for the trip to the bank with a real-time stopwatch. Plain blocky faces. |
 | `face-unlock-explainer/` | How does face unlock work? | 24 s, approved first draft. A blocky person in a bedroom at night; a made-up phone (no logo) whose top edge holds dot projector, infrared camera, flood light and front camera; dots that trace the face, the infrared view, a colour depth map, a locked vault in the main chip, a flat photo that fails and an identical twin that gets in. Says "face unlock" on screen, never a brand. |
 | `entanglement-explainer/` | Opposite ends of the universe: they still know (quantum entanglement) | 25 s, posted 15 Dec 2026. Two glowing photons burst apart across a spiral galaxy; up close, faint turning polarisation arrows; a split screen (Earth / light-years away) with a slotted light filter each: vertical gets through, horizontal is blocked, "INSTANTLY"; two lists of arrows that look random until compared; "PROVEN. NOBEL PRIZE 2022. STILL NO ONE KNOWS WHY." Eerie theremin music. Keeps the tracker bar (the galaxy video drops it, as an experiment). |
 | `galaxy-collision-explainer/` | A giant galaxy is heading for us. Will it hit? (Milky Way and Andromeda) | 25 s, posted 16 Dec 2026. Andromeda rising over blocky wooded hills and a lit cabin; both galaxies as particle models (barred Milky Way, tilted Andromeda with companions); a real restricted simulation of the crash (tidal tails, one giant galaxy); two stars passing (gap counter); the night sky changing; the time withheld until WHEN? 4,500,000,000 YEARS ... OR MAYBE NEVER, and a fact box with both sides (2025 study 50/50, 2026 studies about 90%). Eerie drone music, no drums. **No tracker bar** (experiment). Facts to re-check on posting day. |
+| `pov-noise-downstairs/` | POV: you're home alone and you hear a noise downstairs (POV series #4) | 25 s, approved 17 Dec 2026. Built from `pov-1-hour-sleep/`: night bedroom, torch from the phone, a tennis racket, 12 creaky stairs, a flickering kitchen light, a huge cat shadow thrown by the fridge light, the pan's CLANG, then Biscuit the blocky cat chewing your pizza. Sound effects only (-21 LUFS), song added in Instagram. |
 | `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
@@ -388,6 +390,68 @@ A 40-second final render takes about a minute and a half.
   to -12 LUFS; the effects-only copy to -20 LUFS.
 - Renders fast (about 6 minutes for 26 s at full size): three small rooms, one shadow light at a time.
 
+## Learned on POV: The Fog Horn (horror)
+
+- **The monster's face took nine rounds, and the method had to change.** Painting a face in 2D (shapes and soft
+  blobs on a canvas) was rejected again and again: "moon", "smiley", "cartoonish", "a horrible drawing". What
+  worked: **sculpt the head in 3D and print it.** `src/faceprint.js` ray-marches a distance-field head in a
+  shader (ellipsoids and capsules joined smoothly: skull, brow, nose, lips, cheekbones, ears, neck), lights it
+  with one hard light and real shadows, then prints the result as black-and-white dots with scan lines. Real
+  bone and shadow came for free; every later request (thicker, more human, real eyes, trails from the eyes) was a
+  few lines.
+- **What the person asked for, in order** (so the next horror face starts further along): only a little of it
+  lit; no outline; grain like a bad photocopy; then a long stretched face; then "something that tried to be
+  human and failed" (too deformed: it stopped reading as a face); then "more human features and structure";
+  then real eyes instead of dots; then trails from the eyes. **A human face that is slightly wrong beat every
+  alien one.** Eyes held open too wide and staring into the lens did most of the work.
+- **References are for techniques.** The person sent creepypasta-style images. Each round listed what was taken
+  from each (stipple, 1-bit dither, scan lines, hard side light, low resolution) and copied no character.
+- **Blood**: the brief said none. The person asked for bleeding eyes; both a grey and a red version were shown,
+  with a note that red changes their own rule and may limit reach. They chose grey. Offer the choice, say the cost.
+- **Show experiments four at a time** on one sheet with letters. "I like A" ended a discussion that single
+  pictures had not.
+- **Shadows should be the creature's own shape.** A body of boxes made a boxy shadow ("make sure the shadow isn't
+  blocky"). The body is now rounded bones with knobby joints and the same head as the face, so the profile on
+  the wall has a skull, brow, nose and chin. For a readable shadow: a far, level light, the figure side-on close
+  to the window, a tall window, `PCFShadowMap` with a modest `shadow.radius` (soft but fingers survive).
+- **A flat card in front of a stooped body gets hidden by its own chest**, and a face off-centre in a fish-eye
+  lens gets cut by the rim. Anchor the body by where the face must be (`cardAt`) and keep it near the lens centre.
+- **A mirror in a hand-held phone looks up past your head**, not at what is behind you at eye level. Hold the
+  phone up facing the eyes; the thing behind then shows half hidden beside the hood. Strictly first person: the
+  reflection of "you" is a hood with a pure black opening.
+- **Dark shots go fully black on a phone.** The kitchen had to be "much darker and colder" and yet the door shot
+  rendered as nothing. One named light per shot that explains itself (a candle; cold spill from the yard light)
+  fixed both. Look at stills at phone size.
+- **Voices offline**: Piper (free neural speech, `pip install piper-tts`) with public voice models gives usable
+  radio, phone and through-a-door voices once filtered; a whisper is the same speech with its pitch removed
+  (keep each band's loudness, replace the voice with noise). Pace each line to its window; give lines room
+  (two were rushed until their windows grew).
+- **A signature sound** (a low hum with slow uneven clicks, and bone cracks when it moves) ties every appearance
+  together; real silence (zeros) under a frozen face is stronger than any sting.
+- **Flashes**: a jump scare is one brightness step up and one down. Keep the face mostly dark and count the
+  steps (`tools/check.js` prints each one and fails on any strong red).
+- The face prints are slow (a few seconds each in software rendering): reuse the print while nothing about the
+  face changes (grain at 10 a second, not 30). A 32 s final takes about 16 minutes.
+
+## Learned on POV: noise downstairs
+
+- **Hands holding a long handle**: the grip's finger direction decides which way the forearm leaves the hand. With
+  the fingers pointing across the handle towards the middle of the screen, the arm (from a shoulder at the bottom
+  right) bent the wrist sideways; the person spotted it on the stairs. Point the fingers so the forearm runs back
+  towards its shoulder, keep the thumb up the handle, and keep the hand in frame or the racket looks like it floats.
+- **A torch that reads**: aim the phone's light at what you look at (`phoneAim` in `shots.js`), dim it when a wall is
+  close (it turns white), and point it at the floor when a shadow on a wall must stay dark.
+- **A shadow that sells the scare**: a spot light inside the open fridge, close to the cat and far from the wall,
+  throws a shadow about four times the cat's size. Only the cat, the pan and the pizza box cast it.
+- **Loop join**: a head jolt on frame 0 must start from zero offset (use `sin`, not `cos`), or the cut from the last
+  frame jumps.
+- **Safe-area check for every frame**: `node tools/render.js safe` records every word box drawn and fails anything
+  right of x 950 or below y 1574; it caught a prompt whose pop-in poked past the edge for two frames.
+- **Sound balance by measurement**: a cat "mrrp" made of resonators came out louder than the pan's clang; check each
+  effect's level against the moment before it, not only the overall LUFS.
+- **Copy the project's `.gitignore`** when copying a project: the first commit here carried `node_modules` and
+  `out/` (removed in the next commits, but they stay in history).
+
 ## Learned on the card tap video
 
 - **An everyday object, opened up, again** (the person asked for more "like the vacuum one"): one striking
@@ -526,6 +590,23 @@ A 40-second final render takes about a minute and a half.
 - **Galaxy pixels twinkle in slow zooms** (one-pixel points moving less than a pixel), as in the entanglement video.
   It was left in the still night-sky shots and read as stars twinkling; hold wide galaxy shots still if it bothers.
 
+## Learned on POV: snooze
+
+- **Approved on the first draft.** Built in one sitting by copying `pov-1-hour-sleep/` and keeping its look, hands,
+  phone and subtitles; only the room layout, the story and the sound were new.
+- **Copy the project's `.gitignore` too** (`node_modules`, `out/`). It is a hidden file, so `cp -r src tools ...`
+  missed it and the first commit carried the renders (about 70 MB, removed in the next commit, still in history).
+  Run `git status --short | head` before every commit of a new project.
+- **Time-lapse outside a window flashes**: days and nights at 1-10 a second over a window that fills the frame broke
+  the 3-flashes-a-second rule (11 at worst). Fix in `src/outside.js`: each frame blends a quarter second of moments
+  (a long shutter), spread evenly over the hours of the day (and over the seasons in the decades). Without the
+  spreading, the moments sometimes all landed on the same hour and single frames jumped to night or day.
+- **Loop by construction**: the last 3 s and the first 8 s are one take in "loop time" (`loopT` in `timeline.js`), so
+  frame 0 is mid-slam and the alarm sound runs from the end of the file into the start.
+- **Eyes shut = black frames**: keep each one to about half a second; the first draft had 2.5 s of black in 8 s.
+- **A phone lying flat reads badly**: make it bigger (x1.45), put it near the table edge closest to you, give it one
+  huge button, and keep the resting arm just below the frame so it does not fill the shot.
+
 ## What the first Instagram numbers showed
 
 The account is live (a "Reel creator" professional account) and the robot vacuum and red
@@ -571,3 +652,10 @@ team videos are posted. Early figures, from small samples (under 100 views each)
 
 `node tools/instagram.js` copies the video and a cover picture into `instagram-ready/`.
 Then send both files in the chat with a short caption suggestion and three upload steps.
+
+## Standing rule (17 Dec 2026): mid-video follow tag
+Every new POV/story video (NOT the cinematics: car, rocket, jet and other wordless Blender edits) gets a small "FOLLOW FOR MORE" tag about halfway through (around 40-55% of its length, when about half
+the viewers are still watching), shown for 2-3 s in a top corner (top-left preferred), clear of the right 12% and
+bottom 18%. Small, clean, matching the video's style (a soft fade or slide in and out; no flash, no sound), never
+covering the main subject. Wording: "FOLLOW FOR MORE" (or "FOLLOW FOR PART 2" when a part 2 is planned). Reason:
+reels get shares and full watches but almost no follows.

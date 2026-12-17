@@ -3,7 +3,7 @@
 // the end card.
 import { clamp, lerp, seg, ease, easeOut, hash, text, textW, rr, wrap } from './kit.js';
 import { LINES, END, END_OUT, JUMP, FREEZE, EYES, sceneAt, DURATION } from './timeline.js';
-import { shotAt } from './shots.js';
+import { shotAt, hallShot } from './shots.js';
 
 const W = 1080, H = 1920, MIDX = 475;          // words centred on the part of the screen clear of Instagram's buttons
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -102,7 +102,7 @@ function tape(ctx, src, t, grade) {
   t1.filter = grade === 'mono' ? 'grayscale(1) contrast(1.25) brightness(1.05) blur(0.9px)' : grade === 'cold' ? 'saturate(0.62) contrast(1.06) blur(1px)' : 'saturate(0.85) blur(1px)';
   t1.drawImage(src, 0, 0, W, H); t1.restore();
   if (grade === 'cold') {
-    t1.save(); t1.globalCompositeOperation = 'soft-light'; t1.fillStyle = 'rgba(70,96,140,0.55)'; t1.fillRect(0, 0, W, H); t1.restore();
+    t1.save(); t1.globalCompositeOperation = 'soft-light'; t1.fillStyle = 'rgba(60,92,150,0.7)'; t1.fillRect(0, 0, W, H); t1.restore();
   }
   // faint wobble: thin strips shifted sideways by a slow wave (a couple of pixels)
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
@@ -116,6 +116,7 @@ function tape(ctx, src, t, grade) {
 export function drawFrame(ctx, t, opts, world) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.filter = 'none';
+  if (opts.test === 'hall') { const S = hallShot(t); world.stage.render(S); tape(ctx, world.renderer.domElement, t, 'cold'); filmLook(ctx, t, 1); return; }
   const sc = sceneAt(t);
   if (sc.id === 'black') { endCard(ctx, t, world); filmLook(ctx, t, 0.6); return; }
   if (t >= JUMP[0] && t < FREEZE[1]) { closeUp(ctx, t, world); filmLook(ctx, t < FREEZE[0] ? t : FREEZE[0], 1.6, true); return; }

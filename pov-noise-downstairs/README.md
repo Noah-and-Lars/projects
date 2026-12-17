@@ -11,7 +11,7 @@ flashes. Strictly first person: your face is never shown (no mirrors or reflecti
 | 0-1 s | Dark bedroom at night, the head jolts on a THUD; title "POV: you're home alone and you hear a NOISE DOWNSTAIRS" | [ THUD ] |
 | 1-6 s | Frozen in bed, heartbeat. The phone comes up: 2:47 AM, "Home alone till 11 PM tomorrow! Pizza's in the fridge". A creak downstairs. You tap the torch button. | Home alone till 11 PM tomorrow. / [ creeeak ] / …so who is downstairs? |
 | 6-9 s | Torch on. Out of bed, the tennis racket off the drawers, the door creaks open. | Okay. I'm armed. |
-| 9-15 s | Down the stairs (12 steps, a creak on each). The kitchen light flickers through the opening at the bottom. | [ creak ] x3 / Why is EVERY step so loud?! / Hello? I have a racket. |
+| 9-15 s | (10.2-12.7 s: a small "FOLLOW FOR MORE" tag slides in top-left, the series' standing rule.) Down the stairs (12 steps, a creak on each). The kitchen light flickers through the opening at the bottom. | [ creak ] x3 / Why is EVERY step so loud?! / Hello? I have a racket. |
 | 15-18 s | The fridge door stands open; a huge shadow moves on the kitchen wall; a pan slides off the worktop: CLANG. | [ CLANG ] / On three. One… two… |
 | 18-23 s | You jump round the fridge door, racket high: Biscuit the cat, on the worktop, chewing your pizza, staring at you. Slow blink, a "mrrp", keeps chewing. | …BISCUIT?! / That was MY pizza. / [ chewing continues ] |
 | 23-24.6 s | "WHAT WOULD YOU HAVE GRABBED? 👇" over the dimmed shot of the cat. | |
@@ -25,7 +25,12 @@ The big shadow is real: a spot light inside the fridge throws the cat's shadow a
   every word box in every frame.
 - At most 3 full-screen flashes a second: `node tools/check.js` measures it (the draft has none).
 - Sound effects only, all synthesised (`tools/sound.js`), no music: the song is added in Instagram. The track is
-  levelled to about -20 LUFS so the song sits on top.
+  levelled to about -21 LUFS so the song sits on top; true peak about -7.6 dBFS, no clipping.
+- The loop joins: frame 0 starts the head jolt from rest, so the last frame and frame 0 differ no more than two
+  still frames; the jolt shows from frame 1.
+- Sound checked by measurement, not by ear: each effect's start lands within 0.03 s of its cue (the creaks swell in
+  over about 0.1-0.2 s); loudest are the thud, the clang and the reveal's record-scratch (about -14 dB), then the
+  cat's "mrrp" (-16 dB). The cat's bites land exactly when its jaw closes.
 
 ## Code
 

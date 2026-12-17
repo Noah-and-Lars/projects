@@ -56,7 +56,7 @@ function track(t, keys) {
 // a prop's pose: { pos, quat }. A grip says where the palm sits in the prop's own frame.
 const GRIP = {
   phoneL: { p: V(-0.045, -0.062, -0.026), f: V(0.75, 0.66, 0), b: V(-0.1, 0, -1), curl: [0.55, 0.6, 0.65, 0.7, 0.2] },
-  racket: { p: V(-0.036, 0.11, 0.022), f: V(1, 0, 0.15), b: V(0, 0, 1), curl: [1.35, 1.4, 1.45, 1.5, 0.95] },
+  racket: { p: V(0.03, 0.11, -0.022), f: V(-1, 0.3, 0), b: V(0, 0, -1), curl: [1.35, 1.4, 1.45, 1.5, 0.95] },
 };
 function hold(pose, grip) {
   return { p: pose.pos.clone().add(grip.p.clone().applyQuaternion(pose.quat)), f: grip.f.clone().normalize().applyQuaternion(pose.quat), b: grip.b.clone().normalize().applyQuaternion(pose.quat), curl: grip.curl };
@@ -91,7 +91,7 @@ const mixPose = (A, B, x) => ({ pos: lerpV(A.pos, B.pos, x), quat: A.quat.clone(
 // the racket held ready in the right hand (raised = 1: lifted high, about to swing)
 function racketReady(cam, raised = 0, t = 0) {
   const shake = 0.004 * Math.sin(t * 31) * raised;
-  return { pos: cs(cam, lerp(0.16, 0.21, raised) + shake, lerp(-0.37, -0.2, raised), lerp(-0.4, -0.42, raised)), quat: camQ(cam).multiply(Q(lerp(-0.45, -0.15, raised), lerp(-0.2, -0.15, raised), lerp(-0.18, -0.12, raised))) };
+  return { pos: cs(cam, lerp(0.1, 0.15, raised) + shake, lerp(-0.33, -0.2, raised), lerp(-0.42, -0.42, raised)), quat: camQ(cam).multiply(Q(lerp(-0.45, -0.15, raised), lerp(-0.2, -0.15, raised), lerp(-0.36, -0.28, raised))) };
 }
 
 // ===================== the scenes =====================
@@ -103,9 +103,9 @@ function bedCam(t, still = false) {
   if (!still) {
     // the jolt of the THUD: the head snaps up and towards the door, already moving on frame 0
     const j = Math.exp(-t * 4.5);
-    cam.pitch += 0.07 * j * Math.cos(t * 13);
+    cam.pitch += 0.07 * j * Math.sin(t * 13);         // sin: zero offset on frame 0 (so the loop joins), already moving
     cam.yaw += 0.035 * j * Math.sin(t * 11);
-    cam.pos.y += 0.03 * j * Math.cos(t * 13);
+    cam.pos.y += 0.03 * j * Math.sin(t * 13);
   }
   return cam;
 }
@@ -124,7 +124,7 @@ function bed(t, S) {
   S.phoneUI = { mode: t < 5.55 ? 'lock' : 'torchBtn', t, press: bump(t, 5.8, 5.85, 5.95, 6.0), notif: easeOut(seg(t, 1.55, 1.85)) };
   S.light = { bed: { hemi: 1.3, moon: 0.9, night: 0.55 }, phone: 0.03 };
   S.torch = 0; S.bedDoor = 0.32;
-  S.fx.vignette = 0.42 + 0.06 * Math.max(0, Math.sin((t - 0.5) * 2 * Math.PI / 0.75));
+  S.fx.vignette = 0.42 + 0.06 * seg(t, 0.5, 0.8) * Math.max(0, Math.sin((t - 0.5) * 2 * Math.PI / 0.75));
 }
 
 function getup(t, S) {
@@ -286,8 +286,10 @@ function loop(t, S) {
   cam.pitch = ref.pitch; cam.yaw = ref.yaw; cam.pos.copy(ref.pos);
   headMotion(cam, t - 25, 0.004);
   S.cam = cam; S.room = 'bed';
-  S.R = restR(cam); S.L = { hide: true };
-  S.light = { bed: { hemi: 1.3, moon: 0.9, night: 0.55 }, phone: 0 };
+  S.R = restR(cam);
+  const ph = phoneLow(cam); S.props.phone = ph; S.L = hold(ph, GRIP.phoneL);          // same as frame 0
+  S.phoneUI = { mode: 'lock', t, press: 0, notif: 0 };
+  S.light = { bed: { hemi: 1.3, moon: 0.9, night: 0.55 }, phone: 0.03 };
   S.torch = 0; S.bedDoor = 0.32;
   S.fx.vignette = 0.42;
 }

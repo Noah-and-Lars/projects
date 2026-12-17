@@ -27,7 +27,8 @@ It can't be messaged from here: the person relays (give them a paste-ready messa
 3. Clouds (`clouds.py`, `CLOUDS.md`): deck, shot 6 slab and tower plates are built. No HDRI exists
    above clouds, so none is used. The CC0 cumulus photos are downloaded into `<models>/clouds/`; 3 of 4 are
    used. Without that folder the towers are skipped.
-4. Shot 7 cloud-card wipe, title text (first 0.5 s, clear of the right 12 % and bottom 18 %).
+4. Title text is done (`title.py`, checked). The shot 7 cloud-card wipe is probably not needed: the C-17 enters
+   the deck at frame 494, inside shot 6, so shot 7 only shows its smoke sinking. Decide at the stills.
 5. Worst-frame tests per shot, then the night render when High Command books the card.
 
 ## Gotchas
