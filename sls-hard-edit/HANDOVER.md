@@ -17,9 +17,26 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   High Command's fallback did not apply. Smoke made no difference (`wait-diag4` matches). The deck
   view's plumes came out as short stubs, weaker than the hole view. Sheet:
   `previews/part1-wait-hole-vs-deck.jpg` (hole 306/330/354, then deck 330). No more rounds on it.
-- **Part 1 full render started 04:19** (all 456 frames, frozen code copy, `C:\renders\sls-part1-v3`).
-  At ~25 s a frame it ends around 7:30-8 am, later than planned because the car held the card until
-  04:12. Frames already rendered are skipped, so it can be stopped and resumed later.
+- **Part 1 rendered: 04:19-12:15, 456 of 456 frames, 7 h 56 min (63 s a frame on average; poof 4
+  98 s, the wait 82 s, deluge 42 s).** Frozen code copy, `C:\renders\sls-part1-v3\frames`. The frame
+  check marked 9 jumps, all at the cuts (as expected); no smoke-only frames; the least detailed
+  frame (132) is poof 2's smoke rolling over the engines, as meant.
+- **The pit (17 Dec, the person: "inside the pit looks extremely plain").** New `blender/pit.py`,
+  shown only in shots with `"pit": True` (the wait's hole view, frames 301-360), so no other frame
+  changes. Ray tests from the wait's camera: the trench floor is out of sight; what shows is the
+  deflector (30% of the picture), the deck strip in front of the hole (13%) and the walls (8%). Added:
+  refractory wall panels (seams, chips, soot streaks, burn near the plumes, bolts with rust runs,
+  thin water streams), steel deflector plates (rivet rows, scorched and heat-tinted, blistered paint,
+  damp patches, small flickering hot spots under the plumes), deck puddles, a drain grate, a bolted
+  lip and debris, flickering blue bounce lights, sparks, faint steam among the beams and a dark haze
+  that thickens with depth. Six stills to get it right (`C:\renders\pit-after1..5`, then `pit-after`):
+  a pale glossy deflector and a scattering haze washed out the plumes, and over-large hot spots read
+  as clouds mirrored in the floor (found by hiding one piece at a time: `SLS_HIDE` now also works on
+  the pit's pieces). Sheet: `previews/part1-wait-pit-before-after.jpg`. The wait's 60 frames are being
+  rendered again with the repo code (old ones kept in `C:\renders\sls-part1-v3\wait-before-pit`);
+  then encode and send.
+- "FOLLOW FOR MORE" tag: not on the cinematics (the person's correction); the SLS edit keeps only
+  its series tag.
 - Meanwhile processor-only work: the full-detail bake `poof250`, then part 2 prep.
 - **Paused 19:15-19:20 (the person gaming), resumed at 19:20 ("rocket: resume"; the car renders
   first again).** The card-poll loop was stopped before it rendered anything, then restarted. Tonight's
