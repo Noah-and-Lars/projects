@@ -1,5 +1,7 @@
 # POV horror: The Fog Horn
 
+**Dropped by the person, 17 Dec 2026.** (Last state: draft 1 with sound, and a 13 s "down the hall" test scene in `src/shots.js` / `tools/sound-hall.js`.)
+
 A ~32.5 s vertical POV horror short (1080x1920, 30 fps). Hollow Creek County, 1989. A made-up food company,
 BrightHarvest Co., runs the radio. After the fog horn, nobody is outside... but Mom is calling from the porch.
 
