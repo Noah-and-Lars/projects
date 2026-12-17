@@ -194,16 +194,18 @@ function h72(t, S) {
   const cam = look(BED_EYE(), LAMP_AT());
   headMotion(cam, t, 0.85);
   S.cam = cam; S.room = 'bed';
-  const wake = easeIO(seg(t, 16.3, 16.65));
-  const wave = seg(t, 16.65, 16.8) * (1 - seg(t, 18.2, 18.45));
-  const w = Math.sin((t - 16.65) * 2 * PI * 1.55) * wave;
+  // the lamp wakes up (16.25-16.75), then waves like an arm: base and lower arm still, the upper arm swings
+  // side to side and the shade tips with it. It looks at you a little from the side, so the tipping shows.
+  const wake = easeIO(seg(t, 16.25, 16.75));
+  const wave = easeIO(seg(t, 16.7, 16.95)) * (1 - easeIO(seg(t, 18.05, 18.4)));
+  const w = Math.sin((t - 16.7) * 2 * PI * 1.4) * wave;
   const listen = seg(t, 18.4, 18.8);
-  const nodL = 0.25 * Math.sin((t - 18.4) * 2 * PI * 0.8) * listen;
+  const nodL = 0.2 * Math.sin((t - 18.4) * 2 * PI * 0.8) * listen;
   S.lampPose = {
-    j1y: lerp(0.5, -0.25, wake) + 0.1 * w, j1x: lerp(-0.35, -0.12, wake), j1z: 0.5 * w,
-    j2x: lerp(1.25, 0.55, wake), j2z: -0.15 * w,
-    j3x: lerp(0.6, -0.55, wake) + 0.12 * Math.abs(w) + 0.08 * nodL, j3z: 0.35 * w,
-    look: wake, lookAt: cam.pos.clone(), nod: 0.6 * w + nodL, tilt: 0.3 * listen,
+    j1y: lerp(0.5, -0.1, wake), j1x: lerp(-0.35, -0.1, wake), j1z: 0.04 * w,
+    j2x: lerp(1.25, 0.5, wake), j2z: 0.55 * w,
+    j3x: lerp(0.6, -0.5, wake) + 0.06 * nodL, j3z: 0.15 * w,
+    look: 0.8 * easeIO(seg(t, 16.15, 16.4)), lookAt: cam.pos.clone().add(V(-0.35, 0.05, 0)), nod: 0.1 * Math.abs(w) + nodL, tilt: 0.6 * w + 0.25 * listen,
   };
   // you wave first (a small, calm "hi"), then talk with your hand
   const wv = seg(t, 16.05, 16.2) * (1 - seg(t, 16.75, 16.95));

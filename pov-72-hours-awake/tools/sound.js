@@ -135,7 +135,7 @@ creak(CUES.shadow[0] + 1.3, 0.8, 50, 110, 0.3, { muffle: 1500, bodies: [420, 980
 // HOUR 72: you wave, the lamp creaks awake, squeaks as it waves, gives a happy little blip; a calm heartbeat
 rustle(CUES.wave - 0.05, 0.4, 0.3, 0.25);
 creak(CUES.lampWake, 0.35, 90, 220, 0.5, { bodies: [900, 2100, 3500] });
-for (let t = CUES.lampWave[0] + 0.08; t < CUES.lampWave[1]; t += 0.5 / 1.55) creak(t, 0.12, 180, 260, 0.22, { bodies: [1100, 2400, 3800] });
+for (let t = CUES.lampWave[0] + 0.08; t < CUES.lampWave[1]; t += 0.5 / 1.4) creak(t, 0.12, 180, 260, 0.22, { bodies: [1100, 2400, 3800] });
 blip(CUES.lampWave[0] + 0.1, 700, 1050, 0.1, 0.16, 0.25); blip(CUES.lampWave[0] + 0.22, 900, 1400, 0.12, 0.16, 0.25);
 heartbeat(16.2, 20.8, 0.85, 0.2);
 // fade everything with the picture: down into the microsleep and back, and down at the end
