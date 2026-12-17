@@ -30,6 +30,10 @@ are kept in `front_rain`; `shots.EXHAUST_SHOT = False` brings the shot back.
 The exhaust is shown closer than it was rendered (`CLOSER` in `finish/finish.py`: 1.25 to 1.3 times,
 a slow push in, sharpened back a little, then the grain on top), so its tip sits lower in the
 picture and the black ground below it is gone. That costs no rendering; `previews/exhaust-closer.jpg`.
+Rain that fell between the lens and the car showed in that shot as blood-red blurred bars, each for
+one picture only (the worst in pictures 499 and 525): flashes. `WIPE` in `finish/finish.py` takes out
+what is wide and there for a single picture; the biggest jump in brightness from one picture to the
+next went from 0.019 to 0.005. If the shot is rendered again: keep the rain away from the lens.
 Older clips that are no longer used: `s1_v2`, `rear_rain`, `s4_6` (flat puddles, dust that stood
 still), `s1_full` (old badge and paint), `s3_full` (the car slides).
 

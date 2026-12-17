@@ -61,6 +61,15 @@ CALM_KEEP = 0.22
 CLOSER = [(428, 539, (0.118, 0.0, 0.800), (0.165, 0.0, 0.769))]     # the exhaust: the tip lower in the picture, the black ground below it gone
 CLOSER_CRISP = 0.30             # enlarging softens a little: this much is sharpened back
 
+# Rain that falls between the lens and the car shows as a blurred bar in one picture only, blood red
+# in the rear lamps' light: a flash. In these shots (first and last picture), whatever is brighter than
+# in both the picture before and the picture after, and wider than WIPE_WIDE pixels, is replaced by
+# what those two pictures show. Thin things that come and go (rain further away, glints on drops) and
+# faint flicker (rain mirrored in the paint) are left alone.
+WIPE = [(428, 539)]
+WIPE_WIDE = 16
+WIPE_FROM = 0.05                # how much brighter (0..1 as on screen) it has to be; from twice that it goes completely
+
 LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
 
 
@@ -191,6 +200,43 @@ def closer(picture, frame):
     return picture
 
 
+def wide_flash(picture, before, after):
+    """Where the picture has something wide that neither neighbour has: 0..1 for every pixel."""
+    more = (picture - np.maximum(before, after)).max(axis=2)
+    h, w = more.shape
+    small = np.maximum(more[:h // 4 * 4, :w // 4 * 4].reshape(h // 4, 4, w // 4, 4).mean(axis=(1, 3)), 0.0)
+
+    def grown(a, times, pick):
+        for _ in range(times):
+            big = np.pad(a, 1, mode="edge")
+            a = pick.reduce([big[1:-1, 1:-1], big[:-2, 1:-1], big[2:, 1:-1], big[1:-1, :-2], big[1:-1, 2:]])
+        return a
+
+    n = max(1, int(round(WIPE_WIDE / 8.0)))
+    wide = grown(grown(small, n, np.minimum), n + 3, np.maximum)      # narrow things vanish, wide ones get their size back and a margin
+    if wide.max() < WIPE_FROM:
+        return None
+    wide = np.clip(soft(np.clip(wide / WIPE_FROM - 1.0, 0.0, 1.0)[:, :, None], 1.5)[:, :, 0] * 1.5, 0.0, 1.0)
+    sy = np.clip((np.arange(h) + 0.5) / 4.0 - 0.5, 0, wide.shape[0] - 1.001)
+    sx = np.clip((np.arange(w) + 0.5) / 4.0 - 0.5, 0, wide.shape[1] - 1.001)
+    iy, ix = sy.astype(int), sx.astype(int)
+    fy, fx = (sy - iy)[:, None], (sx - ix)[None, :]
+    rows = wide[iy] * (1 - fy) + wide[iy + 1] * fy
+    return rows[:, ix] * (1 - fx) + rows[:, ix + 1] * fx
+
+
+def wipe(picture, source, frame):
+    """Takes out a wide bar that is there for one picture only (see WIPE)."""
+    for first, last in WIPE:
+        if first < frame < last:
+            before, after = (read(os.path.join(os.path.dirname(source), "f_%04d.png" % (frame + k))) for k in (-1, 1))
+            mask = wide_flash(picture, before, after)
+            if mask is not None:
+                calm_one = np.minimum((before + after) / 2.0, np.minimum(before, after) + 0.03)     # a bar in a neighbour must not come along
+                picture = (picture + (np.minimum(calm_one, picture) - picture) * mask[:, :, None]).astype(np.float32)
+    return picture
+
+
 def finish(picture, frame):
     """picture: h x w x 3, 0..1 as on screen. Returns the finished picture, the same kind."""
     h, w = picture.shape[:2]
@@ -247,7 +293,7 @@ def write(path, picture):
 
 def one(job):
     source, target, frame = job
-    write(target + ".part.png", finish(closer(calm(read(source), source, frame), frame), frame))
+    write(target + ".part.png", finish(closer(wipe(calm(read(source), source, frame), source, frame), frame), frame))
     os.replace(target + ".part.png", target)
     return frame
 
