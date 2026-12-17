@@ -1,9 +1,33 @@
-# POV: sneeze (paused, waiting for a new brief)
+# POV: what if your sneeze was 100 km/h?
 
-**Status (17 Dec 2026): paused.** A first version ("you sneeze while driving at 100 km/h") was built but
-not rendered or sent: the person meant a different idea, *the sneeze itself is about as fast as 100 km/h*.
-The code in `src/` and `tools/` is that driving draft (car, motorway, traffic, hands on the wheel, metre
-counter, effects-only sound). It can be reused or dropped once the new brief arrives.
+A ~25 s vertical "what if" joke for Instagram (POV series): a quiet classroom, a tickle, and three
+sneezes at 100 km/h that wreck the room. It is openly a what-if (the title says so); the real numbers come
+at the end. Built from `pov-1-hour-sleep/` (hands, soft blocky look, subtitles, render and check tools) and
+the sound tools of `pov-noise-downstairs/`. Sound effects only (no music: the song is added in Instagram).
+
+| Time | What happens |
+| --- | --- |
+| 0-2 s | Title "WHAT IF YOUR SNEEZE WAS 100 KM/H?" over a quiet maths lesson, the teacher writing on the board |
+| 2-5 s | "Oh no… not now…", "ah… ah… AHHH…": eyes squint, head tips back, the class turns round to look |
+| 5.2 s | AH-CHOO! An air ring and white air specks blast forward; papers fly; the big hair in front is blown flat; a speed sign: SNEEZE SPEED 100 KM/H |
+| 8-10 s | "…sorry." then "ah… AH—" and AH-CHOOOO! (x2): books fly, the door is torn off into the corridor |
+| 11-13.6 s | FOLLOW FOR MORE (top-left). "AH— no no no—", AH-CHOOOOOO!! (x3): the recoil rolls you and your chair to the back of the room, into the beanbags; car alarms outside |
+| 13.7-16 s | "…bless me?" The teacher walks down the aisle towards you |
+| 16-19.4 s | BREAKING NEWS: LOCAL STUDENT SNEEZES, SCHOOL EVACUATED. The teacher holds out tissues with shaking hands |
+| 19.5-23.9 s | REAL LIFE: REAL SNEEZES ARE ABOUT 15-60 KM/H (lab cameras: the air puff about 16 km/h; TV tests about 60 km/h). Then WHAT WOULD YOU BLOW AWAY FIRST? 👇 |
+| 23.9-25 s | "ah… ah…" again, the teacher throws up her hands, a blink, and the loop starts over |
+
+Rules kept: no face for you (POV), plain blocky faces for everyone else, no snot (the blast is white air), no
+injuries, no words in the right 12% or bottom 18%, no full-screen flashes, no brands.
+
+How it works: `src/timeline.js` (all times), `src/room.js` (classroom, people, effects), `src/people.js` (blocky
+people and poses), `src/shots.js` (your head, hands, eyelids), `src/stage.js` (flying papers/books/door as
+simple physics from each sneeze's arrival time, everyone's pose), `src/frame.js` (words), `tools/sound.js`.
+Commands: `npm run stills`, `npm run final` (sound + video), `npm run check`.
+
+The on-screen real-speed line "ABOUT 15-60 KM/H" spans the two most solid measurements below (Tang 2013's
+air puff, about 16 km/h; MythBusters, 56-63 km/h). The fastest parts of a sneeze may be quicker (Bourouiba:
+up to about 10-30 m/s), so the card says "about".
 
 ## Facts about sneeze speed (checked, with sources)
 
@@ -35,12 +59,11 @@ tiny droplets".
 
 Not checked: the exact wording inside the JAMA paper (read through summaries), the "40,000 droplets" source.
 
-## Notes from the paused driving draft (for reuse)
-- Built from `pov-1-hour-sleep/` (hands, soft blocky look, subtitles, render and check tools) and the
-  sound tools of `pov-noise-downstairs/`.
+## Notes from the first, dropped idea (driving while sneezing)
+- The first brief was "you sneeze while driving at 100 km/h"; the person meant this what-if instead. That code was removed (it is in git history, commit 04ef1ee).
 - Facts it used: 100 km/h = 27.8 m/s; a sneeze can shut the eyes for up to about 1 s (a reflex; how long varies);
   28 m / 4.5 m per car = about 6 car lengths (average new car in Europe is about 4.4 m: Inovev 2022 4.36 m,
   https://inovev.com/index.php/ja/market-analyses/category-blog/14964-2023-10-2). Distance claims online
   vary widely (e.g. https://www.directauto.com/learning-center/driving-laws-and-safety/sneezing-while-driving).
-- Two clocks (`tauOf` in `src/timeline.js`): about 8 s of black screen stand for one real second; the loop
+- (In that commit) two clocks: about 8 s of black screen stand for one real second; the loop
   is closed in real time, and traffic "wraps" only while the eyes are shut, so nothing pops on screen.

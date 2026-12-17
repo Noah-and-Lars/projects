@@ -1,14 +1,14 @@
 // The sound, made from maths only (no samples, no recorded voice, NO MUSIC: the song is added in Instagram).
-// The road (engine hum, tyre roar, wind) all the way through, cars whooshing past, a sniff, three
-// breaths in ("ah... ah... AHHH"), the AH-CHOO, a soft tick for every metre driven blind and a heartbeat,
-// a gasp, the brakes and tyres, the truck's air brakes and rumble up close, soft hits for the words.
+// A quiet classroom (room hum, a clock, the teacher's marker), the tickle, "ah... ah... AHHH" (a made-up
+// voice from a buzz and vowel filters), three AH-CHOOs with a whoomp of air, papers fluttering, books
+// thudding, the door torn off and crashing in the corridor, your chair rolling back into the beanbags,
+// car alarms outside, footsteps, the shaking tissue box, a news "dun-dun" and soft pops for the words.
 //   node tools/sound.js  ->  out/sound.wav (about -21 LUFS, so a song added in the app sits on top)
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { DURATION, CUES, tauOf, speedAt, gapAt, distAt, brakeAt, counterAt, T_SHUT, T_OPEN, C0, C1, LENGTHS } from '../src/timeline.js';
-import { TRAFFIC, relOf } from '../src/world.js';
+import { DURATION, CUES, BLASTS, ROLL, TEACHER, BANNER } from '../src/timeline.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SR = 48000, N = Math.round(DURATION * SR);
@@ -53,101 +53,86 @@ function voice(t0, dur, v, { f0 = [170, 230], F = [800, 1200, 2500], breath = 0.
 function pop(t0, v, f = 620) { const i0 = S(t0); let ph = 0; for (let k = 0; k < S(0.1); k++) { const x = k / S(0.1); ph += (f + 500 * x) / SR; add(i0 + k, Math.sin(2 * Math.PI * ph) * Math.sin(Math.PI * x) * v); } }
 function hit(t0, v) { let ph = 0; const i0 = S(t0); for (let k = 0; k < S(0.9); k++) { const fr = 38 + 70 * Math.exp(-k / (SR * 0.05)); ph += fr / SR; add(i0 + k, Math.sin(2 * Math.PI * ph) * Math.exp(-k / (SR * 0.32)) * v); } noise(t0, 0.05, v * 0.3, lp(2500), (x) => Math.exp(-x * 5)); }
 
-// ================= the road, all the way through =================
-// speed (km/h) at every sample, from the same clocks as the picture
-{
-  const tyre = bp(120, 700), tyre2 = lp(180), wind = bp(700, 3500), wind2 = bp(2500, 7000), rumble = lp(90);
-  const tL = [bp(120, 700), bp(700, 3500)];
-  let ph = 0, gust = 0;
-  for (let i = 0; i < N; i++) {
-    const t = i / SR, tau = tauOf(t), v = speedAt(tau) * 3.6, k = v / 100;
-    const blind = t > T_SHUT && t < T_OPEN ? 1 : 0;
-    // engine: a low hum whose pitch follows the speed, a bit louder as you speed back up
-    const rpm = 28 + 30 * k; ph += rpm / SR;
-    const eng = (Math.sin(2 * Math.PI * ph) * 0.5 + Math.sin(4 * Math.PI * ph) * 0.3 + Math.sin(6 * Math.PI * ph + 0.5) * 0.15) * 0.05 * (0.6 + 0.5 * k);
-    gust += 0.00003 * (rnd() - gust * 0.4);
-    const r = rnd();
-    const road = (tyre(r) * 0.22 + tyre2(r) * 0.5 + rumble(rnd()) * 0.35) * k * k;
-    const air = (wind(rnd()) * (0.05 + Math.abs(gust) * 0.6) + wind2(rnd()) * 0.012) * k * k;
-    // during the blind second the sound carries on, a touch closer and more muffled (you are inside your sneeze)
-    const m = blind ? 0.85 : 1;
-    add(i, (eng + road * m + air * (blind ? 0.5 : 1)) * 1.6, 0);
-    add(i, tL[0](rnd()) * 0.04 * k, -0.6); add(i, tL[1](rnd()) * 0.012 * k, 0.6);   // a little width
-  }
-}
-// cars passing close by: a whoosh as each one goes past your window (left lane on the left, right lane on the right)
-{
-  const dt = 1 / 120;
-  for (const c of TRAFFIC) {
-    if (c.lane === 0) continue;
-    let prev = null;
-    for (let t = 0; t < DURATION; t += dt) {
-      if (t > T_SHUT && t < T_OPEN) { prev = null; continue; }
-      const tau = tauOf(t), rel = relOf(c, distAt(tau), tau, gapAt(tau)) + (c.oncoming ? 0 : 2.4);
-      if (prev !== null && Math.sign(prev) !== Math.sign(rel) && Math.abs(prev - rel) < 30) {
-        const pan = c.lane === -1 ? -0.6 : c.lane === 1 ? 0.6 : -0.8, far = c.oncoming ? 0.35 : 1;
-        const f1 = bp(250, 1800), f2 = lp(300);
-        noise(t - 0.35, 0.8, 0.5 * far, (x) => f1(x) * 0.8 + f2(x) * 1.2, (x) => Math.pow(Math.sin(Math.PI * x), 3), pan);
-      }
-      prev = rel;
-    }
-  }
-}
+function rustle(t0, dur, v, pan = 0) { const f = bp(600, 5000); let am = 0; noise(t0, dur, v, (x) => { am += 0.002 * (Math.abs(rnd()) - am); return f(x) * (0.3 + 3 * am); }, (x) => Math.sin(Math.PI * x), pan); }
+function whoosh(t0, dur, v, pan = 0) { const f1 = bp(300, 1400), f2 = bp(1200, 5000); noise(t0, dur, v, (x) => f1(x) * 0.8 + f2(x) * 0.6, (x) => Math.sin(Math.PI * x) ** 2, pan); }
+const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
-// ================= the sneeze =================
-// two sniffs (the tickle)
-for (const t of CUES.sniff) { const f = bp(900, 5000), n = reso(2600, 4); noise(t, 0.22, 0.35, (x) => f(x) + n(x) * 0.5, (x) => Math.sin(Math.PI * x) ** 2 * (1 - 0.4 * x)); }
-// "ah... ah... AHHH": a breath in, then a rising voiced "ah", each bigger
-CUES.ah.forEach((t, j) => {
-  const big = [0.5, 0.75, 1.0][j];
-  noise(t - 0.05, 0.35 + 0.1 * j, 0.25 * big, bp(500, 4000), (x) => Math.sin(Math.PI * x));          // breath in
-  voice(t + 0.12, [0.55, 0.75, 0.8][j], 0.12 * big, { f0: [190 + 20 * j, 260 + 50 * j], F: [780, 1180, 2500], breath: 0.55 - 0.1 * j, attack: 0.4, release: 0.15 });
+// ================= the room =================
+// a quiet room hum and air, a ticking clock (until the door goes), then the outside comes in a bit louder
+{
+  const f = lp(220), w = bp(200, 1200);
+  for (let i = 0; i < N; i++) { const t = i / SR; add(i, f(rnd()) * 0.16 + w(rnd()) * 0.04 * (t > CUES.door ? 1.8 : 1) + Math.sin(2 * Math.PI * 100 * t) * 0.012); }
+  for (let t = 0.3; t < DURATION; t += 1) { if (t > CUES.door - 0.5 && t < 16) continue; tone(t, 3200, 0.02, 0.12, 0.004, -0.3); tone(t, 1500, 0.03, 0.1, 0.006, -0.3); }
+}
+// the teacher's marker squeaking on the board
+{
+  const R = reso(2900, 25), R2 = reso(4100, 30);
+  for (const [a, b] of [[0.0, 0.7], [0.95, 1.8], [2.1, 2.7], [3.0, 3.6]]) for (let i = S(a); i < S(b); i++) {
+    const t = i / SR, x = seg(t, a, b), env = Math.sin(Math.PI * x) * (0.6 + 0.4 * Math.sin(t * 23));
+    const r = rnd(); add(i, (R(r) + R2(r) * 0.6) * env * 1.3, 0.25);
+  }
+}
+// ================= you =================
+// the tickle: two little sniffs
+for (const t of CUES.tickle) { const f = bp(900, 5000), n = reso(2600, 4); noise(t, 0.2, 0.32, (x) => f(x) + n(x) * 0.5, (x) => Math.sin(Math.PI * x) ** 2 * (1 - 0.4 * x)); }
+// "ah... ah... AHHH": a breath in, then a rising voiced "ah"; bigger each time within a build-up
+{
+  const groups = [[2.85, 3.65, 4.5], [8.15, 8.8], [11.05, 11.7], [23.95, 24.4]];
+  for (const g of groups) g.forEach((t, j) => {
+    const big = 0.5 + 0.5 * (j / Math.max(1, g.length - 1));
+    noise(t - 0.05, 0.3 + 0.1 * j, 0.22 * big, bp(500, 4000), (x) => Math.sin(Math.PI * x));
+    voice(t + 0.1, 0.5 + 0.12 * j, 0.11 * big, { f0: [190 + 25 * j, 255 + 45 * j], F: [780, 1180, 2500], breath: 0.55 - 0.1 * j, attack: 0.4, release: 0.15 });
+  });
+}
+// the three AH-CHOOs: "ch", "OO", and a huge whoomp of air rushing away, bigger each time
+BLASTS.forEach((t, k) => {
+  const big = [1, 1.2, 1.4][k];
+  noise(t - 0.03, 0.12, 1.3 * big, hp(2500), (x) => Math.exp(-x * 2.5));                                  // "ch"
+  voice(t + 0.05, 0.36 + 0.06 * k, 0.3 * big, { f0: [330, 210], F: [330, 900, 2300], breath: 0.4, attack: 0.05, release: 0.6 });
+  { let ph = 0; const i0 = S(t); for (let j = 0; j < S(0.9); j++) { const f = 34 + 60 * Math.exp(-j / (SR * 0.06)); ph += f / SR; add(i0 + j, Math.sin(2 * Math.PI * ph) * Math.exp(-j / (SR * 0.25)) * 0.9 * big); } }   // the boom
+  const w1 = bp(150, 1600), w2 = bp(1500, 6000);
+  noise(t + 0.02, 1.4 + 0.3 * k, 0.9 * big, (x) => w1(x) + w2(x) * 0.4, (x) => Math.pow(1 - x, 2) * Math.min(1, x * 30));   // the wind
+  // papers fluttering everywhere for a few seconds after
+  for (let j = 0; j < 26; j++) { const tt = t + 0.1 + 2.6 * hash(j * 3.7 + k) ** 1.6, pan = hash(j * 9.1 + k) * 1.4 - 0.7; rustle(tt, 0.25 + 0.3 * hash(j + k * 5), 0.26 * (1 - 0.5 * seg(tt, t, t + 3)), pan); }
+  // the class gasps (a soft breathy "oh" from many voices)
+  for (let j = 0; j < 5; j++) voice(t + 0.25 + 0.05 * j, 0.45, 0.025, { f0: [210 + 40 * j, 180 + 30 * j], F: [600, 1000, 2500], breath: 0.7, attack: 0.2, release: 0.4, pan: j * 0.35 - 0.7 });
 });
-// AH-CHOO: a sharp "ch" burst, then a short loud "oo", the head jerking forward
+// books landing on the floor after sneezes 2 and 3
+for (const t0 of [BLASTS[1], BLASTS[2]]) for (let j = 0; j < 9; j++) { const t = t0 + 0.55 + 1.1 * hash(j * 2.2 + t0); thump(t, 0.32, 120 + 60 * hash(j), 0.04, 1500, hash(j * 5.5) * 1.2 - 0.6); noise(t, 0.05, 0.12, bp(1000, 5000), (x) => Math.exp(-x * 6), hash(j * 5.5) * 1.2 - 0.6); }
+// the door: hinges snap, it flies and crashes in the corridor, a clatter
 {
-  const t = CUES.choo;
-  noise(t - 0.02, 0.12, 1.4, hp(2500), (x) => Math.exp(-x * 2.5));                                    // "ch"
-  noise(t, 0.4, 0.5, bp(300, 3000), (x) => Math.exp(-x * 4));                                         // the blast of air
-  voice(t + 0.06, 0.38, 0.32, { f0: [320, 210], F: [330, 900, 2300], breath: 0.4, attack: 0.05, release: 0.6 });   // "oo"
-  thump(t + 0.03, 0.4, 90, 0.05, 900);
+  const t = CUES.door;
+  for (const d of [0, 0.05]) { noise(t + d, 0.06, 0.8, bp(1500, 7000), (x) => Math.exp(-x * 5), 0.6); tone(t + d, 2400, 0.08, 0.2, 0.02, 0.6); }
+  thump(t + 0.62, 1.0, 70, 0.12, 900, 0.7); noise(t + 0.62, 0.5, 0.5, bp(200, 3000), (x) => Math.exp(-x * 5), 0.7);
+  for (let j = 0; j < 5; j++) thump(t + 0.75 + j * 0.11 * (1 - j * 0.1), 0.35 * (1 - j * 0.15), 110, 0.04, 1200, 0.7);
 }
-// eyes shut: a soft tick for every metre counted (rising a little), a heartbeat getting faster
+// your chair rolling back on its wheels, then the soft FLOOMP into the beanbags
 {
-  let last = 0;
-  for (let t = C0; t < C1 + 0.01; t += 1 / 600) { const m = Math.floor(counterAt(t) * 27.8 + 1e-6); if (m > last) { last = m; tone(t, 1300 + m * 18, 0.03, 0.12, 0.008); tone(t, 2600 + m * 36, 0.02, 0.04, 0.004); } }
-  tone(C1, 1900, 0.25, 0.22, 0.08); tone(C1, 2850, 0.25, 0.12, 0.06);                                 // the counter lands on 28 m
+  const [a, b] = CUES.roll, f = bp(80, 600), rat = bp(1500, 5000);
+  for (let i = S(a); i < S(b); i++) { const t = i / SR, x = seg(t, a, b), v = 1 - x * x; add(i, (f(rnd()) * 1.2 + rat(rnd()) * 0.15 * (Math.sin(t * 120) > 0.6 ? 1 : 0.2)) * v * 0.9); }
+  whoosh(a, 0.9, 0.9);
+  thump(CUES.beanbag, 0.9, 55, 0.12, 350); noise(CUES.beanbag, 0.5, 0.35, bp(300, 3000), (x) => Math.exp(-x * 4));       // floomp
+  noise(CUES.beanbag + 0.1, 0.8, 0.12, bp(2000, 8000), (x) => Math.sin(Math.PI * x) * (1 - x));                         // beans settling
 }
-heartbeat(CUES.heart[0], CUES.heart[1], 0.72, 0.42, 0.7);
-// the truck's air brakes far ahead (a quiet hiss when its lights come on)
-noise(CUES.brakeLights, 0.5, 0.06, bp(2500, 8000), (x) => Math.sin(Math.PI * Math.min(1, x * 3)) * (1 - x));
-
-// ================= eyes open: gasp, brakes, tyres =================
-noise(CUES.gasp, 0.35, 0.5, bp(600, 5000), (x) => Math.sin(Math.PI * x) * (1 - 0.5 * x));               // a sharp breath in
-voice(CUES.gasp + 0.05, 0.25, 0.06, { f0: [300, 420], F: [700, 1700, 2600], breath: 0.8, attack: 0.3, release: 0.4 });
-thump(CUES.thunk, 0.55, 75, 0.06, 600);                                                                 // foot slams the pedal
-tone(CUES.thunk + 0.08, 1700, 0.04, 0.15, 0.01); tone(CUES.thunk + 0.08, 700, 0.06, 0.12, 0.02);       // the seatbelt locks
-// tyre squeal: a few narrow, wobbling resonances driven by noise, loudest while braking hardest; ABS pulses
+// car alarms outside (muffled by the windows): a two-tone wail and a whoop, fading before the facts
 {
-  const [a, b] = CUES.squeal, R = [reso(1350, 60), reso(1720, 70), reso(2400, 50)];
-  for (let i = S(a); i < S(b); i++) {
-    const t = i / SR, br = brakeAt(tauOf(t)), env = seg(t, a, a + 0.08) * (1 - seg(t, b - 0.5, b)) * Math.min(1, br * 1.6);
-    const abs = 0.75 + 0.25 * Math.sign(Math.sin(2 * Math.PI * 14 * t));
-    const x = rnd();
-    add(i, (R[0](x) + R[1](x) * 0.7 + R[2](x) * 0.4) * env * abs * 7, 0.05);
+  const t0 = CUES.alarms, t1 = 19.4, f = lp(1800);
+  let ph1 = 0, ph2 = 0;
+  for (let i = S(t0); i < S(t1); i++) {
+    const t = i / SR, u = t - t0, env = seg(t, t0, t0 + 0.1) * (1 - seg(t, t1 - 1.2, t1));
+    const f1 = Math.floor(u * 2.2) % 2 ? 960 : 780; ph1 += f1 / SR;
+    const f2 = 600 + 500 * ((u * 1.6) % 1); ph2 += f2 / SR;
+    const sq = (p) => (p % 1 < 0.5 ? 1 : -1);
+    add(i, f(sq(ph1) * 0.6 + Math.sin(2 * Math.PI * ph2) * 0.5 * (u > 0.7 ? 1 : 0)) * 0.05 * env, -0.75);
   }
 }
-// the truck up close: its engine and tyres rumble louder the nearer it is (from the front)
-{
-  const f = lp(140), g = bp(200, 900);
-  for (let i = S(T_OPEN); i < S(21); i++) { const t = i / SR, gap = gapAt(tauOf(t)), near = clamp((24 - gap) / 18); add(i, (f(rnd()) * 0.9 + g(rnd()) * 0.15 + Math.sin(2 * Math.PI * 41 * t) * 0.04) * near * 0.8); }
-}
-noise(16.9, 0.6, 0.12, bp(2500, 8000), (x) => Math.sin(Math.PI * Math.min(1, x * 4)) * (1 - x));        // the truck's air brakes again, right in front
-noise(17.7, 1.1, 0.12, bp(300, 2000), (x) => Math.sin(Math.PI * x));                                   // you breathe out
-
+// the teacher's footsteps
+for (const [a, b] of [TEACHER.walk1, TEACHER.walk2]) for (let t = a + 0.15; t < b; t += Math.PI / 9) { thump(t, 0.36, 95, 0.035, 900, 0.1); noise(t, 0.05, 0.09, bp(800, 3000), (x) => Math.exp(-x * 5), 0.1); }
+// the tissue box shaking in the teacher's hand
+for (let t = TEACHER.offer; t < 23.9; t += 0.075) noise(t, 0.05, 0.16 * (0.6 + 0.4 * hash(t)), bp(1500, 6000), (x) => Math.sin(Math.PI * x), 0.15);
 // ================= the words =================
-hit(CUES.payoff + 0.25, 0.7); hit(CUES.payoff + 0.55, 0.5);
-for (let i = 0; i < 6; i++) pop(LENGTHS.t + 0.25 + i * 0.12, 0.16, 560 + i * 60);
-pop(CUES.ask, 0.28, 520);
+for (const [d, f] of [[0, 523], [0.16, 392], [0.32, 659]]) { tone(BANNER.t + d, f, 0.35, 0.16, 0.12); tone(BANNER.t + d, f * 2, 0.3, 0.05, 0.08); }   // a news "dun-dun-DUN"
+pop(CUES.fact, 0.22, 600); pop(CUES.ask, 0.26, 520);
 
 // ================= level and write (same as the other POV videos) =================
 const TAPS = 63, FC = 15000 / SR, KER = Array.from({ length: TAPS }, (_, i) => { const x = i - (TAPS - 1) / 2; const s = x === 0 ? 2 * FC : Math.sin(2 * Math.PI * FC * x) / (Math.PI * x); return s * (0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (TAPS - 1))); });

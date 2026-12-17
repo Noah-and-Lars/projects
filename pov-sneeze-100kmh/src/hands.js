@@ -50,14 +50,14 @@ function curlHand(h, c) {
   h.thumb[0].rotation.set(-c[4] * 0.35, 0, h.m * (0.65 - c[4] * 0.5)); h.thumb[1].rotation.x = -c[4] * 0.6;
 }
 
-// legs in pyjama trousers, for when you sit or lie down
+// your legs in jeans, for when you sit
 function legs() {
   const g = group(null);
-  const PJ = '#8fa8d8';
+  const PJ = '#4a5f8a';                                   // jeans
   const parts = [];
   for (const s of [-1, 1]) {
     const thigh = limb(0.42, 0.15, PJ), shin = limb(0.42, 0.13, PJ);
-    const foot = rb(0.1, 0.07, 0.24, '#f2b134', 0, -0.035, 0.08, null, 0.03);
+    const foot = rb(0.1, 0.08, 0.26, '#f4f4f0', 0, -0.04, 0.08, null, 0.03);   // trainers
     g.add(thigh, shin, foot); parts.push({ s, thigh, shin, foot });
   }
   return { g, parts };
