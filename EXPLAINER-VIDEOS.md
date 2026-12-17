@@ -652,3 +652,10 @@ team videos are posted. Early figures, from small samples (under 100 views each)
 
 `node tools/instagram.js` copies the video and a cover picture into `instagram-ready/`.
 Then send both files in the chat with a short caption suggestion and three upload steps.
+
+## Standing rule (17 Dec 2026): mid-video follow tag
+Every new video gets a small "FOLLOW FOR MORE" tag about halfway through (around 40-55% of its length, when about half
+the viewers are still watching), shown for 2-3 s in a top corner (top-left preferred), clear of the right 12% and
+bottom 18%. Small, clean, matching the video's style (a soft fade or slide in and out; no flash, no sound), never
+covering the main subject. Wording: "FOLLOW FOR MORE" (or "FOLLOW FOR PART 2" when a part 2 is planned). Reason:
+reels get shares and full watches but almost no follows.
