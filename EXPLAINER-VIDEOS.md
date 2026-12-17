@@ -51,6 +51,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `face-unlock-explainer/` | How does face unlock work? | 24 s, approved first draft. A blocky person in a bedroom at night; a made-up phone (no logo) whose top edge holds dot projector, infrared camera, flood light and front camera; dots that trace the face, the infrared view, a colour depth map, a locked vault in the main chip, a flat photo that fails and an identical twin that gets in. Says "face unlock" on screen, never a brand. |
 | `entanglement-explainer/` | Opposite ends of the universe: they still know (quantum entanglement) | 25 s, posted 15 Dec 2026. Two glowing photons burst apart across a spiral galaxy; up close, faint turning polarisation arrows; a split screen (Earth / light-years away) with a slotted light filter each: vertical gets through, horizontal is blocked, "INSTANTLY"; two lists of arrows that look random until compared; "PROVEN. NOBEL PRIZE 2022. STILL NO ONE KNOWS WHY." Eerie theremin music. Keeps the tracker bar (the galaxy video drops it, as an experiment). |
 | `galaxy-collision-explainer/` | A giant galaxy is heading for us. Will it hit? (Milky Way and Andromeda) | 25 s, posted 16 Dec 2026. Andromeda rising over blocky wooded hills and a lit cabin; both galaxies as particle models (barred Milky Way, tilted Andromeda with companions); a real restricted simulation of the crash (tidal tails, one giant galaxy); two stars passing (gap counter); the night sky changing; the time withheld until WHEN? 4,500,000,000 YEARS ... OR MAYBE NEVER, and a fact box with both sides (2025 study 50/50, 2026 studies about 90%). Eerie drone music, no drums. **No tracker bar** (experiment). Facts to re-check on posting day. |
+| `pov-noise-downstairs/` | POV: you're home alone and you hear a noise downstairs (POV series #4) | 25 s, approved 17 Dec 2026. Built from `pov-1-hour-sleep/`: night bedroom, torch from the phone, a tennis racket, 12 creaky stairs, a flickering kitchen light, a huge cat shadow thrown by the fridge light, the pan's CLANG, then Biscuit the blocky cat chewing your pizza. Sound effects only (-21 LUFS), song added in Instagram. |
 | `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
@@ -431,6 +432,25 @@ A 40-second final render takes about a minute and a half.
   steps (`tools/check.js` prints each one and fails on any strong red).
 - The face prints are slow (a few seconds each in software rendering): reuse the print while nothing about the
   face changes (grain at 10 a second, not 30). A 32 s final takes about 16 minutes.
+
+## Learned on POV: noise downstairs
+
+- **Hands holding a long handle**: the grip's finger direction decides which way the forearm leaves the hand. With
+  the fingers pointing across the handle towards the middle of the screen, the arm (from a shoulder at the bottom
+  right) bent the wrist sideways; the person spotted it on the stairs. Point the fingers so the forearm runs back
+  towards its shoulder, keep the thumb up the handle, and keep the hand in frame or the racket looks like it floats.
+- **A torch that reads**: aim the phone's light at what you look at (`phoneAim` in `shots.js`), dim it when a wall is
+  close (it turns white), and point it at the floor when a shadow on a wall must stay dark.
+- **A shadow that sells the scare**: a spot light inside the open fridge, close to the cat and far from the wall,
+  throws a shadow about four times the cat's size. Only the cat, the pan and the pizza box cast it.
+- **Loop join**: a head jolt on frame 0 must start from zero offset (use `sin`, not `cos`), or the cut from the last
+  frame jumps.
+- **Safe-area check for every frame**: `node tools/render.js safe` records every word box drawn and fails anything
+  right of x 950 or below y 1574; it caught a prompt whose pop-in poked past the edge for two frames.
+- **Sound balance by measurement**: a cat "mrrp" made of resonators came out louder than the pan's clang; check each
+  effect's level against the moment before it, not only the overall LUFS.
+- **Copy the project's `.gitignore`** when copying a project: the first commit here carried `node_modules` and
+  `out/` (removed in the next commits, but they stay in history).
 
 ## Learned on the card tap video
 
