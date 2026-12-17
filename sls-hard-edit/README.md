@@ -255,7 +255,8 @@ The optional launch-site model from the library is not used.
 - `SOUND.md`: the sound-effects plan, shot by shot, with the sync frames.
 - `CAPTION.md`: the caption draft, the pinned comment and posting notes (waiting for the person's OK).
 - `HANDOVER.md`: the render chat's working state, rules, commands and lessons.
-- `tools/encode.py`: joins rendered frames into an MP4 with Blender's own encoder.
+- `tools/encode.py`: joins rendered frames into an MP4 with Blender's own encoder (an optional 4th
+  argument `HIGH` makes a smaller copy for sending; the default is near-lossless).
 - `tools/check_frames.py`: measures every frame of a clip, flags smoke-only frames and jumps.
 - `tools/preview.py`: makes one small preview picture (a JPG under 400 KB, at most 1600 px wide).
 - `previews/`: one small contact sheet per step, so the other chats can see progress by pulling
