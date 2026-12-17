@@ -95,12 +95,13 @@ export function buildMonster(scene, print) {
   ell(0.052 * SC, 0.034 * SC * LONG, 0.054 * SC, BODY2, ...jp(0, -0.084, 0.014), jaw);
   ell(0.024 * SC, 0.024 * SC, 0.024 * SC, BODY2, ...jp(0, -0.104, 0.05), jaw);       // chin
   ell(0.02 * SC, 0.007 * SC, 0.011 * SC, BODY2, ...jp(0, -0.079, 0.08), jaw);        // lower lip
+  const headMeshes = []; head.traverse((o) => { if (o.isMesh) headMeshes.push(o); });
   const fc = card(print);
   fc.mesh.position.set(0, 0.18, 0.36); head.add(fc.mesh);            // well in front, so the stooped chest never hides the chin
   const shoulders = { L: V(0.22, 0.36, 0), R: V(-0.22, 0.36, 0) };       // in chest space (+x is the monster's left)
   const arms = { L: buildArm(scene), R: buildArm(scene) };
   root.traverse((o) => { if (o.isMesh && o !== fc.mesh) { o.castShadow = true; o.receiveShadow = true; } });
-  for (const a of Object.values(arms)) for (const part of [a.upper, a.fore, a.hand]) part.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  for (const a of Object.values(arms)) for (const part of [a.upper, a.fore, a.hand]) part.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   fc.mesh.castShadow = false;        // seen edge-on in the shadow shot; the skull and jaw make the shadow
 
   const tmp = new THREE.Vector3();
@@ -130,6 +131,7 @@ export function buildMonster(scene, print) {
       const only = !!P.cardOnly;
       root.traverse((o) => { if (o.isMesh && o !== fc.mesh) o.visible = !only; });
       for (const A of Object.values(arms)) A.upper.visible = A.fore.visible = A.hand.visible = !only;
+      if (P.hideHead) for (const m of headMeshes) m.visible = false;       // the printed face stands in for the modelled head
       root.position.copy(P.pos); root.rotation.set(0, P.rotY ?? 0, 0);
       const knee = P.knee ?? 0.08;
       legs.forEach((l) => { l.th.rotation.x = -knee * 0.6 + (P.stoop ?? 0) * 0.15; l.sh.rotation.x = knee * 1.2; });
@@ -155,6 +157,8 @@ export function buildMonster(scene, print) {
       return { mouth };
     },
     paint(F) { print.toCard(F); },
+    // pale: its skin can be seen (grey, like the printed face); otherwise near black (a shadow-caster only)
+    skin(pale) { M(BODY, { flatShading: false }).color.set(pale ? '#75736d' : BODY); M(BODY2, { flatShading: false }).color.set(pale ? '#827f79' : BODY2); },
     set visible(v) { root.visible = v; arms.L.upper.visible = arms.L.fore.visible = arms.L.hand.visible = v; arms.R.upper.visible = arms.R.fore.visible = arms.R.hand.visible = v; },
   };
 }

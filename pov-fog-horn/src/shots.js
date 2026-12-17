@@ -232,6 +232,49 @@ function kitchenLight(S, t, phase) {
   S.fog = { col: '#050506', d: 0.05 };
 }
 
+// ===================== TEST: "down the hall" (one continuous shot, no cuts) =====================
+// You sit at the table. The door in the far wall stands open on a dark hall. As cold light creeps in from the
+// side, the tall thin figure is already standing there: stooped under the ceiling, lit only in bands (the rest
+// of it lost in the dark), its long fingers hanging by its knees, its face on you. Then its neck snaps over.
+export const HALL_TEST = { len: 13, lightIn: [2.2, 5.2], snap1: 9.5, snap2: 11.3 };
+export function hallShot(t) {
+  const H = HALL_TEST;
+  const S = { t, scene: { id: 'hall' }, monster: null, face: null, phonePose: null, self: null, refl: null, fov: 72, glitch: 0, hall: true, room: 'kitchen' };
+  // the camera hardly moves: you are frozen in your chair; a very slow lean and stare (no glances, no cuts)
+  const push = easeIO(seg(t, 1.5, 10.5));
+  const cam = look(SEAT.clone().add(V(0, 0.01, -0.05).multiplyScalar(push)), lerpV(V(0.02, 1.0, -2.2), V(0.12, 1.42, -5.0), easeIO(seg(t, 0.3, 4.5))));
+  cam.yaw += 0.0025 * vnoise(t * 0.5 + 3); cam.pitch += 0.002 * vnoise(t * 0.45 + 11) + 0.0015 * Math.sin(t * 1.3);
+  // a flinch when the neck goes
+  for (const ts of [H.snap1, H.snap2]) if (t >= ts) { const u = t - ts; cam.pitch += 0.012 * Math.exp(-u * 7) * Math.sin(u * 26); cam.pos.z += 0.012 * (1 - Math.exp(-u * 9)) * Math.exp(-u * 1.2); }
+  S.cam = cam; S.fov = lerp(72, 28, push);
+  S.R = onTable(1, 1); S.L = onTable(-1, 1);
+  S.phonePose = baseCradle(); S.lcd = { lit: 0, lines: null };
+  // the light in the hall
+  const lit = easeIO(seg(t, H.lightIn[0], H.lightIn[1])) * (1 + 0.05 * vnoise(t * 5));
+  const flick = 1 + 0.06 * vnoise(t * 7) + 0.03 * vnoise(t * 19);
+  S.light = { kitchen: { hemi: 0.07, candle: 0.3 * flick, yard: 0, porch: 0, radio: 0, phone: 0, spill: 0, hall: 3.0 * lit } };
+  S.flame = true; S.fog = { col: '#030305', d: 0.045 };
+  // the figure
+  const s1 = t >= H.snap1 ? 1 - Math.exp(-(t - H.snap1) * 38) + 0.22 * Math.exp(-(t - H.snap1) * 9) * Math.sin((t - H.snap1) * 34) : 0;      // snaps over, rings
+  const s2 = t >= H.snap2 ? 1 - Math.exp(-(t - H.snap2) * 38) + 0.18 * Math.exp(-(t - H.snap2) * 9) * Math.sin((t - H.snap2) * 30) : 0;
+  const sway = 0.012 * Math.sin(t * 0.6);
+  const twitch = bump(t, H.snap1, H.snap1 + 0.06, H.snap1 + 0.2, H.snap1 + 0.7) + bump(t, H.snap2 + 0.15, H.snap2 + 0.22, H.snap2 + 0.5, H.snap2 + 1.2);
+  S.monster = {
+    pale: true, hideHead: true,
+    // (placed by its face: the head has to clear the hall ceiling, so it crouches into the floor's dark)
+    cardAt: V(0.14 + sway, 1.86, -4.7), pos: V(0.14, 0, -5.0), rotY: 0.06, stoop: 0.42 + 0.03 * s2, neck: 0.35, knee: 0.55,
+    turn: 0.04 + 0.1 * s1 - 0.16 * s2, tilt: 0.1 + 0.62 * s1 + 0.3 * s2, nod: -0.72 + 0.12 * s2, jaw: 0,
+    // arms hang a little bent and uneven, fingers long and loose; they clench when the neck goes
+    arms: { L: { wrist: (m) => m.clone().add(V(0.33, -1.22, -0.2)), fdir: V(0.05, -1, 0.18), curl: 0.1 + 0.5 * twitch, fingers: [1, 1] },
+            R: { wrist: (m) => m.clone().add(V(-0.3, -1.38, -0.1)), fdir: V(-0.08, -1, 0.1), curl: 0.14 + 0.35 * twitch, fingers: [1, 1] } },
+  };
+  S.face = { k: 1.15 * Math.round(lit * 20) / 20, amb: 0.03, light: [-0.8, 0.35, 0.5], open: 0.35 + 0.4 * s1 + 0.15 * s2, smile: 0.7, seed: Math.floor(t * 10) };
+  S.body = { pos: cam.pos.clone(), quat: Q(0, cam.yaw, 0) };
+  const secs = 47 * 60 + 12 + Math.floor(t);
+  S.clock = [21, secs / 60, secs % 60];
+  return S;
+}
+
 export function shotAt(t) {
   const sc = sceneAt(t);
   const S = { t, scene: sc, monster: null, face: null, phonePose: null, self: null, refl: null, fov: 72, glitch: 0 };

@@ -55,6 +55,17 @@ if (mode === 'stills') {
   console.log('wrote out/face.png');
 } else if (mode === 'debug') {
   for (const t of process.argv.slice(3).map(Number)) console.log(t, JSON.stringify(await page.evaluate((tt) => window.debugState(tt), t)));
+} else if (mode === 'test') {
+  // node tools/render.js test hall  -> out/test-hall.mp4 (a test scene on its own; sound from out/test-hall.wav if there)
+  const name = process.argv[3] ?? 'hall', len = Number(process.env.LEN ?? 13);
+  const outFile = O(`test-${name}-picture.mp4`);
+  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-', '-crf', '19', '-preset', 'medium', '-profile:v', 'high', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', outFile], { stdio: ['pipe', 'inherit', 'inherit'] });
+  for (let f = 0; f < Math.round(len * FPS); f++) {
+    const buf = png(await page.evaluate(([n, nm]) => window.renderTime(n, { test: nm }), [f / FPS, name]));
+    if (!ff.stdin.write(buf)) await new Promise((r) => ff.stdin.once('drain', r));
+  }
+  ff.stdin.end(); await new Promise((r) => ff.on('close', r));
+  if (fs.existsSync(O(`test-${name}.wav`))) { await mux(outFile, O(`test-${name}.wav`), O(`test-${name}.mp4`)); console.log(`wrote out/test-${name}.mp4`); } else console.log(`wrote ${path.relative(root, outFile)} (no sound)`);
 } else if (mode === 'sound') {
   await mux(O('picture.mp4'), O('sound.wav'), O('final.mp4'));
   console.log('new sound on out/final.mp4');

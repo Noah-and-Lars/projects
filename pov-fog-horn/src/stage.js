@@ -61,6 +61,8 @@ export function buildStage(renderer) {
   function apply(S) {
     // which place
     K.g.visible = S.room === 'kitchen'; F.g.visible = S.room === 'farm';
+    K.hall.visible = !!S.hall; K.hallDoor.visible = !S.hall;
+    K.chairs[1].visible = !S.hall;                                 // the middle chair is pulled away when the hall door stands open (a clear view down it)
     // fog
     const fg = S.fog ?? { col: '#000000', d: 0.05 };
     scene.fog.color.set(fg.col); scene.fog.density = fg.d; scene.background.set(fg.col);
@@ -69,7 +71,7 @@ export function buildStage(renderer) {
     if (Lk) {
       const L = K.L;
       L.hemi.intensity = Lk.hemi; L.candle.intensity = Lk.candle * Math.PI; L.yard.intensity = Lk.yard * Math.PI;
-      L.porch.intensity = Lk.porch * Math.PI; L.spill.intensity = (Lk.spill ?? 0) * Math.PI; L.radio.intensity = Lk.radio * Math.PI; L.phone.intensity = Lk.phone * Math.PI;
+      L.porch.intensity = Lk.porch * Math.PI; L.spill.intensity = (Lk.spill ?? 0) * Math.PI; L.hall.intensity = (Lk.hall ?? 0) * Math.PI; L.hall.castShadow = (Lk.hall ?? 0) > 0.001; L.radio.intensity = Lk.radio * Math.PI; L.phone.intensity = Lk.phone * Math.PI;
       L.yard.castShadow = Lk.yard > 0.001; L.candle.castShadow = Lk.candle > 0.001;
       K.flame.visible = !!S.flame;
       const on = Lk.yard > 0.001 || Lk.porch > 0;
@@ -87,7 +89,7 @@ export function buildStage(renderer) {
     }
     // the monster
     mon.visible = !!S.monster;
-    if (S.monster) { mon.pose(S.monster); if (S.face) mon.paint(S.face); }
+    if (S.monster) { mon.skin(!!S.monster.pale); mon.pose(S.monster); if (S.face) mon.paint(S.face); }
     ph.mat.uniforms.seed.value = Math.floor((S.t ?? 0) * 30) % 97;
     // camera
     const cam = S.cam;

@@ -3,7 +3,7 @@
 // the end card.
 import { clamp, lerp, seg, ease, easeOut, hash, text, textW, rr, wrap } from './kit.js';
 import { LINES, END, END_OUT, JUMP, FREEZE, EYES, sceneAt, DURATION } from './timeline.js';
-import { shotAt } from './shots.js';
+import { shotAt, hallShot } from './shots.js';
 
 const W = 1080, H = 1920, MIDX = 475;          // words centred on the part of the screen clear of Instagram's buttons
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -116,6 +116,7 @@ function tape(ctx, src, t, grade) {
 export function drawFrame(ctx, t, opts, world) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.filter = 'none';
+  if (opts.test === 'hall') { const S = hallShot(t); world.stage.render(S); tape(ctx, world.renderer.domElement, t, 'cold'); filmLook(ctx, t, 1); return; }
   const sc = sceneAt(t);
   if (sc.id === 'black') { endCard(ctx, t, world); filmLook(ctx, t, 0.6); return; }
   if (t >= JUMP[0] && t < FREEZE[1]) { closeUp(ctx, t, world); filmLook(ctx, t < FREEZE[0] ? t : FREEZE[0], 1.6, true); return; }
