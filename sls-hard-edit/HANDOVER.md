@@ -32,9 +32,15 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   that thickens with depth. Six stills to get it right (`C:\renders\pit-after1..5`, then `pit-after`):
   a pale glossy deflector and a scattering haze washed out the plumes, and over-large hot spots read
   as clouds mirrored in the floor (found by hiding one piece at a time: `SLS_HIDE` now also works on
-  the pit's pieces). Sheet: `previews/part1-wait-pit-before-after.jpg`. The wait's 60 frames are being
-  rendered again with the repo code (old ones kept in `C:\renders\sls-part1-v3\wait-before-pit`);
-  then encode and send.
+  the pit's pieces). Sheet: `previews/part1-wait-pit-before-after.jpg`.
+- **Part 1 is finished (17 Dec, 16:07) and waits for the person's OK.** The wait's 60 frames were
+  rendered again with the repo code and the pit (12:48-16:05 with a pause for the person, 92 s a
+  frame; old ones kept in `C:\renders\sls-part1-v3\wait-before-pit`). Frame check over all 456: the
+  only jumps are the 9 cuts, and the restart after the pause (316 to 317) is smooth. Master
+  `C:\renders\sls-part1-v3.mp4` (near-lossless, 30 MB); the copy sent to the person is
+  `sls-part1-v3-send.mp4` (`encode.py ... 30 HIGH`, 20 MB, to stay under the 30 MB send limit).
+  Sheet: `previews/part1-final.jpg` (one frame every 12, i.e. every beat). Blender closed after; the
+  car renders next.
 - "FOLLOW FOR MORE" tag: not on the cinematics (the person's correction); the SLS edit keeps only
   its series tag.
 - Meanwhile processor-only work: the full-detail bake `poof250`, then part 2 prep.
