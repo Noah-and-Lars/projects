@@ -68,3 +68,16 @@ cockpit as the missile locks on; POV: you're on the launch pad when the countdow
 - **POV: you hit snooze 3 times every morning** (the person's idea, 16 Dec): the counter reveal. 3 x 5 min = 15 min a day
   = about 91 hours a year (nearly 4 days) = about 8 months over 65 years. Shown as a counter racing up while the alarm keeps
   going off; payoff "8 MONTHS OF YOUR LIFE"; end question "how many times do you snooze? 👇". A sequel to "1 hour sleep".
+
+## More 3D cinematic ideas (17 Dec 2026)
+The car taught us: parked/standing machines + weather + light beams look great; vehicles driving are hard.
+- **Space Shuttle in its hangar at night** (CC0 Discovery scan in MODEL-LIBRARY): light beams, mist, workers' lamps; the car formula.
+- **Earthrise**: a lunar lander on the Moon's surface as the Earth rises over the horizon (ties in the planet sunrise).
+- **Fighter jet boneyard**: abandoned jets in the desert at sunset, dust blowing, one canopy still reflecting the sun.
+- **Steam locomotive at a foggy night station**: steam, lamps, wet platform, the whistle.
+- **Submarine in the deep**: lights cutting through dark water, particles, a whale shadow passing.
+- **Mars rover in a dust storm**: the storm rolling in, the rover's lights on.
+- **Motorbike in a neon garage**: rain on the window, neon reflections on the tank.
+- **F1 car in the pit garage**: the tyre change frozen mid-air, sparks and smoke hanging.
+- **Lighthouse in a storm**: waves smashing, the beam sweeping through rain.
+- **Black hole fly-by** and **galaxy fly-over** (models in MODEL-LIBRARY).
