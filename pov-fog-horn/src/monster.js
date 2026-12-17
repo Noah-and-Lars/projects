@@ -138,12 +138,17 @@ export function buildMonster(scene, print) {
       hips.position.y = 1.36 - 0.1 * knee;
       spine.rotation.x = (P.stoop ?? 0) * 0.45;
       chest.rotation.x = (P.stoop ?? 0) * 0.55;
-      neck.rotation.x = (P.neck ?? 0);
-      head.rotation.set(P.nod ?? 0, P.turn ?? 0, P.tilt ?? 0, 'YXZ');
       jaw.rotation.x = 0.1 + (P.jaw ?? 0) * 0.6;
+      // cardAt: move the whole body so the face lands exactly there (easier than placing the feet). The body is
+      // placed from the pose WITHOUT the neck snap, so a snap bends the neck instead of dragging the body around.
+      if (P.cardAt) {
+        neck.rotation.set(P.neck ?? 0, 0, 0); head.rotation.set(P.nod ?? 0, P.turn ?? 0, P.tilt ?? 0, 'YXZ'); root.updateMatrixWorld(true);
+        const cw = new THREE.Vector3(); fc.mesh.getWorldPosition(cw); root.position.add(P.cardAt.clone().sub(cw));
+      }
+      // neckRoll: the neck itself bends sideways from the shoulders (a snap), the head going with it, still attached
+      neck.rotation.set(P.neck ?? 0, 0, P.neckRoll ?? 0, 'XYZ');
+      head.rotation.set(P.nod ?? 0, P.turn ?? 0, (P.tilt ?? 0) + (P.headRoll ?? 0), 'YXZ');
       root.updateMatrixWorld(true);
-      // cardAt: move the whole body so the face lands exactly there (easier than placing the feet)
-      if (P.cardAt) { const cw = new THREE.Vector3(); fc.mesh.getWorldPosition(cw); root.position.add(P.cardAt.clone().sub(cw)); root.updateMatrixWorld(true); }
       const mouth = fc.mesh.localToWorld(V(0, -0.15, 0.02 - 0.115));       // (the shadow's hand target stays where it was approved)
       for (const side of ['L', 'R']) {
         const A = arms[side], a = P.arms?.[side] ?? {};

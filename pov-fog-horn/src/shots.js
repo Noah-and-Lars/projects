@@ -263,12 +263,15 @@ export function hallShot(t) {
     pale: true, hideHead: true,
     // (placed by its face: the head has to clear the hall ceiling, so it crouches into the floor's dark)
     cardAt: V(0.14 + sway, 1.86, -4.7), pos: V(0.14, 0, -5.0), rotY: 0.06, stoop: 0.42 + 0.03 * s2, neck: 0.35, knee: 0.55,
-    turn: 0.04 + 0.1 * s1 - 0.16 * s2, tilt: 0.1 + 0.62 * s1 + 0.3 * s2, nod: -0.72 + 0.12 * s2, jaw: 0,
+    // the snap: the NECK bends over sideways from the shoulders (first sharply, then further), the head hanging
+    // off it towards the shoulder at a wrong angle, still facing you
+    turn: 0.04 + 0.06 * s1 - 0.08 * s2, tilt: 0.06, nod: -0.72 + 0.1 * s2, jaw: 0,
+    neckRoll: -(0.62 * s1 + 0.28 * s2), headRoll: -(0.22 * s1 + 0.12 * s2),
     // arms hang a little bent and uneven, fingers long and loose; they clench when the neck goes
     arms: { L: { wrist: (m) => m.clone().add(V(0.33, -1.22, -0.2)), fdir: V(0.05, -1, 0.18), curl: 0.1 + 0.5 * twitch, fingers: [1, 1] },
             R: { wrist: (m) => m.clone().add(V(-0.3, -1.38, -0.1)), fdir: V(-0.08, -1, 0.1), curl: 0.14 + 0.35 * twitch, fingers: [1, 1] } },
   };
-  S.face = { k: 1.15 * Math.round(lit * 20) / 20, amb: 0.03, light: [-0.8, 0.35, 0.5], open: 0.35 + 0.4 * s1 + 0.15 * s2, smile: 0.7, seed: Math.floor(t * 10) };
+  S.face = { noNeck: 1, k: 1.15 * Math.round(lit * 20) / 20, amb: 0.03, light: [-0.8, 0.35, 0.5], open: 0.35 + 0.4 * s1 + 0.15 * s2, smile: 0.7, seed: Math.floor(t * 10) };
   S.body = { pos: cam.pos.clone(), quat: Q(0, cam.yaw, 0) };
   const secs = 47 * 60 + 12 + Math.floor(t);
   S.clock = [21, secs / 60, secs % 60];
