@@ -81,3 +81,15 @@ The car taught us: parked/standing machines + weather + light beams look great; 
 - **F1 car in the pit garage**: the tyre change frozen mid-air, sparks and smoke hanging.
 - **Lighthouse in a storm**: waves smashing, the beam sweeping through rain.
 - **Black hole fly-by** and **galaxy fly-over** (models in MODEL-LIBRARY).
+
+## More relatable POVs (17 Dec 2026)
+- POV: "just one more reel" at 11 pm, and it's suddenly 3 am (meta: the viewer is doing it right now)
+- POV: you wake up 1 minute before your alarm
+- POV: you step on Lego in the dark
+- POV: "I'll start my homework at 9:00" (9:01, 9:15, 9:30...)
+- POV: you forgot your headphones on a 10-hour flight
+- POV: you open your bank app after the weekend
+- POV: your toast lands butter side down
+- POV: you have 2 minutes to get to class
+- POV: the microwave beeps at 3 am and the whole house wakes up
+- POV: your phone falls toward your face in bed
