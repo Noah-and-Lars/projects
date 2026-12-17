@@ -116,3 +116,17 @@ The car taught us: parked/standing machines + weather + light beams look great; 
 - POV: you're in the lift when the cable snaps
 - POV: you wake up and everyone has vanished
 - POV: you eat the world's hottest chilli
+
+## Extreme challenge POVs (17 Dec 2026, after the energy-drinks idea)
+- POV: you only eat fast food for 30 days
+- POV: you don't use your phone for 30 days
+- POV: you drink 10 coffees in one day
+- POV: you live in total darkness for a week
+- POV: you don't speak for a month
+- POV: you only eat candy for a week
+- POV: you walk 100,000 steps in one day
+- POV: you go 7 days without a shower
+- POV: you drink 6 litres of water a day for a month
+- POV: you stare at a screen for 16 hours a day for a year
+- POV: you sleep 14 hours a day for a month
+- POV: you never take a day off from the gym for a year
