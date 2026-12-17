@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { FPS } from './timeline.js';
 import { drawFrame, BOXES } from './frame.js';
-import { STILLS } from './stills.js';
+import { STILLS, DEBUG } from './stills.js';
 import { buildStage } from './stage.js';
 
 THREE.ColorManagement.enabled = false;
@@ -23,6 +23,7 @@ const shot = () => canvas.toDataURL('image/png');
 window.renderTime = (t, o = {}) => { drawFrame(ctx, t, o, world); return shot(); };
 window.renderFrame = (n) => window.renderTime(n / FPS);
 window.stillNames = Object.keys(STILLS);
+for (const [k, v] of Object.entries(DEBUG)) STILLS[k] = v;
 window.renderStill = (name) => { const [t, o] = STILLS[name]; drawFrame(ctx, t, o, world); return shot(); };
 // safe-area check: draw only the words at time t and return every box that was drawn
 window.boxesAt = (t) => { BOXES.on = true; BOXES.list = []; drawFrame(ctx, t, { overlayOnly: true }, world); BOXES.on = false; return BOXES.list; };

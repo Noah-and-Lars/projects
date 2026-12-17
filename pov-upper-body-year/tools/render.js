@@ -37,7 +37,8 @@ const mux = (video, wav, dst) => new Promise((res) => spawn('ffmpeg', ['-y', '-l
 
 if (mode === 'stills') {
   fs.mkdirSync(O('stills'), { recursive: true });
-  for (const name of await page.evaluate(() => window.stillNames)) {
+  const names = process.env.ONLY ? process.env.ONLY.split(',') : await page.evaluate(() => window.stillNames);
+  for (const name of names) {
     fs.writeFileSync(O(`stills/${name}.png`), png(await page.evaluate((k) => window.renderStill(k), name)));
     console.log('wrote', `out/stills/${name}.png`);
   }

@@ -1,13 +1,14 @@
 // The sound, made from maths only (no samples, no voice, NO MUSIC: the song is added in Instagram).
-// A thud downstairs, your heartbeat, the phone, the torch click, the bed, footsteps, the racket, the door,
-// a creak on every stair, the buzzing kitchen light, the fridge hum, the cat chewing, the pan's CLANG and
-// rattle, the swing, a little "mrrp", a pop for the comment prompt. Timings come from CUES in src/timeline.js.
+// Gym room tone and distant clanks, the bar off the hooks, breaths on every rep, the pull-up bar, dumbbell
+// clinks, a throbbing ache, a ticking clock at night, the shoulder TWINGE, the bar slammed back, the marker
+// squeaking, a flex "shing", a slide whistle as you look down, the stamp, pops for the end lines.
+// Timings come from CUES and the rep lists in src/timeline.js.
 //   node tools/sound.js  ->  out/sound.wav (about -21 LUFS, so a song added in the app sits on top)
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { DURATION, CUES, STEPS, flicker } from '../src/timeline.js';
+import { DURATION, CUES, SCENES, REPS1, REPS3, REPS6, PULLS, CURLS } from '../src/timeline.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SR = 48000, N = Math.round(DURATION * SR);
@@ -58,101 +59,68 @@ function heartbeat(t0, t1, period, v, grow = 0) {
 function whoosh(t0, dur, v, pan = 0) { const f1 = bp(300, 1400), f2 = bp(1200, 5000); noise(t0, dur, v, (x) => f1(x) * 0.8 + f2(x) * 0.6, (x) => Math.sin(Math.PI * x) ** 2, pan); }
 function rustle(t0, dur, v, pan = 0) { const f = bp(600, 5000); let am = 0; noise(t0, dur, v, (x) => { am += 0.002 * (Math.abs(rnd()) - am); return f(x) * (0.3 + 3 * am); }, (x) => Math.sin(Math.PI * x), pan); }
 function click(t0, v, pan = 0) { tone(t0, 2200, 0.02, v, 0.003, pan); tone(t0, 900, 0.04, v * 0.7, 0.008, pan); }
-// a metal pan: inharmonic ringing partials plus the hit
+// a metal hit: inharmonic ringing partials plus the hit (plates, the bar, hooks)
 function metal(t0, v, scale = 1, pan = 0, dur = 1.6) {
   const P = [[430, 1, 0.9], [1043, 0.65, 0.7], [1810, 0.5, 0.5], [2650, 0.32, 0.35], [3930, 0.22, 0.25], [5120, 0.12, 0.15]];
   for (const [f, a, d] of P) tone(t0, f * scale * (1 + 0.003 * rnd()), dur * d * 1.5, v * a, d * 0.35, pan);
   noise(t0, 0.05, v * 1.2, hp(2500), (x) => Math.exp(-x * 6), pan);
 }
-// chewing: a wet click and a crunch per bite
-function chew(t0, v, muffle = 8000, pan = 0) {
-  const f = bp(1200, 6000), o = lp(muffle);
-  noise(t0, 0.09, v, (x) => o(f(x) * (Math.abs(rnd()) > 0.75 ? 2.5 : 0.6)), (x) => Math.exp(-x * 3.5), pan);
-  thump(t0 + 0.01, v * 0.35, 140, 0.03, Math.min(muffle, 900), pan);
-}
-// a little cat trill: a voiced sound, pitch up and down, fluttering, through two "throat" resonances
-function mrrp(t0, v, pan = 0.1) {
-  const i0 = S(t0), dur = 0.48, F1 = reso(850, 6), F2 = reso(2300, 8), F3 = reso(3400, 10);
-  let ph = 0;
-  for (let k = 0; k < S(dur); k++) {
-    const x = k / S(dur);
-    const f0 = 380 + 180 * Math.sin(Math.PI * Math.min(1, x * 1.6)) - 60 * x;
-    ph += f0 / SR;
-    let src = 0; for (let h = 1; h <= 12; h++) src += Math.sin(2 * Math.PI * ph * h) / h;
-    const trill = 0.35 + 0.65 * Math.abs(Math.sin(2 * Math.PI * 26 * x * dur)) * (x < 0.4 ? 1 : 0.3);
-    const env = Math.min(1, x * 12) * Math.pow(1 - x, 1.4);
-    add(i0 + k, (F1(src) * 1.2 + F2(src) * 0.9 + F3(src) * 0.4) * trill * env * v * 6, pan);
-  }
-}
+// a breath out through the teeth (effort), no voice: shaped noise
+function breath(t0, dur, v, bright = 1, pan = 0) { const f = bp(500 * bright, 3200 * bright); noise(t0, dur, v, f, (x) => Math.sin(Math.PI * Math.min(1, x * 1.3)) ** 0.7 * (1 - 0.4 * x)); }
+// a sweep (slide whistle): a sine whose pitch glides from f0 to f1, with a little vibrato
+function sweep(t0, dur, f0, f1, v, pan = 0) { const i0 = S(t0); let ph = 0; for (let k = 0; k < S(dur); k++) { const x = k / S(dur); ph += (f0 * Math.pow(f1 / f0, x) * (1 + 0.012 * Math.sin(k / SR * 2 * Math.PI * 6))) / SR; add(i0 + k, Math.sin(2 * Math.PI * ph) * Math.sin(Math.PI * Math.min(1, x * 6)) * (1 - 0.3 * x) * v, pan); } }
+function pop(t0, v = 0.3) { const i0 = S(t0); let ph = 0; for (let k = 0; k < S(0.12); k++) { const x = k / S(0.12); ph += (520 + 500 * x) / SR; add(i0 + k, Math.sin(2 * Math.PI * ph) * Math.sin(Math.PI * x) * v); } }
 
 // ================= the sounds, in order =================
-// room tone: a faint hiss and the hum of a quiet house at night (all the way through, quieter on the black)
-{ const f = lp(260), w = bp(150, 900); let gust = 0; for (let i = 0; i < N; i++) { const t = i / SR; gust += 0.00002 * (rnd() - gust * 0.5); add(i, (f(rnd()) * 0.05 + w(rnd()) * (0.012 + Math.abs(gust) * 0.4)) * (t > CUES.loopCut ? 0.7 : 1)); } }
-// 0: THUD downstairs (the cat jumping down off something), muffled through the floor
-thump(CUES.thud, 1.0, 58, 0.16, 260);
-thump(CUES.thud + 0.11, 0.35, 75, 0.08, 300);
-// heartbeat while you freeze (speeding up a little), and again before "three"
-heartbeat(CUES.heart[0], CUES.heart[1], 0.74, 0.38, 0.4);
-heartbeat(CUES.heart2[0], CUES.heart2[1], 0.52, 0.34, 0.6);
-// the phone comes up (sleeve rustle), the creak downstairs, the torch
-rustle(CUES.phoneUp - 0.1, 0.35, 0.25, -0.2);
-creak(CUES.creak1, 0.75, 70, 140, 0.55, { muffle: 900, bodies: [260, 610, 1150] });
-click(CUES.torchTap, 0.4, -0.15);
-click(CUES.torchOn, 0.8, -0.15); tone(CUES.torchOn, 4200, 0.05, 0.12, 0.01, -0.15); thump(CUES.torchOn, 0.25, 160, 0.02, 2000, -0.15);
-// out of bed: duvet rustle, the bed springs, footsteps, the racket, the bedroom door
-rustle(CUES.bedGetUp, 0.75, 0.45, 0.1);
-creak(CUES.bedGetUp + 0.2, 0.35, 160, 260, 0.18, { bodies: [520, 1300, 2600] });
-for (const t of CUES.footsteps) { thump(t, 0.3, 90, 0.05, 600); noise(t, 0.08, 0.05, bp(800, 3000), (x) => Math.exp(-x * 5)); }
-tone(CUES.racket, 1600, 0.05, 0.3, 0.012, 0.3); thump(CUES.racket, 0.45, 180, 0.03, 1500, 0.3); rustle(CUES.racket - 0.05, 0.25, 0.4, 0.3);
-whoosh(CUES.racketWhoosh, 0.3, 0.7, 0.3);
-creak(CUES.door, 0.85, 70, 170, 2.0, { bodies: [300, 760, 1500] });
-// the stairs: a foot and a creak on every step, each a bit different and louder further down
-STEPS.forEach((t, j) => {
-  thump(t + 0.02, 0.34, 85, 0.05, 700);
-  const loud = 0.28 + 0.28 * (j / 11) + (j === 2 ? 0.25 : 0) + (j === 9 ? 0.2 : 0);
-  const r0 = 50 + ((j * 37) % 5) * 14, r1 = r0 + 40 + ((j * 13) % 4) * 25;
-  creak(t + 0.04, 0.26 + ((j * 7) % 3) * 0.07, r0, r1, loud, { bodies: [300 + ((j * 53) % 4) * 40, 800 + ((j * 29) % 3) * 90, 1600] });
-});
-for (const t of [14.85, 17.15, 17.6]) { thump(t, 0.22, 95, 0.04, 600); }
-// the fridge hum (you are in the house now), louder near the kitchen
-{ const f = lp(200); for (let i = S(CUES.fridgeHum[0]); i < S(CUES.fridgeHum[1]); i++) { const t = i / SR, near = 0.35 + 0.65 * seg(t, 12, 15.2), env = seg(t, 9.0, 9.3) * (1 - seg(t, 22.8, 23.0) * 0.6); add(i, (Math.sin(2 * Math.PI * 50 * t) * 0.03 + Math.sin(2 * Math.PI * 100 * t) * 0.022 + f(rnd()) * 0.08) * near * env, 0.25); } }
-// the kitchen light: a mains buzz while it is on, a tick each time it switches
-{
-  const f = bp(90, 2500); let last = 0;
-  for (let i = S(CUES.flicker[0] - 0.05); i < S(CUES.flicker[1] + 0.05); i++) {
-    const t = i / SR, on = flicker(t);
-    const saw = ((t * 100) % 1) * 2 - 1;
-    add(i, f(saw) * on * 0.38 * (0.4 + 0.6 * seg(t, 12, 15)), -0.1);
-    if ((on > 0.1) !== (last > 0.1)) { tone(t, 3100, 0.015, 0.08, 0.003, -0.1); }
-    last = on;
-  }
+const sceneOf = (t) => SCENES.find((s) => t >= s.t && t < s.end) ?? SCENES[SCENES.length - 1];
+// gym room tone (a fan, the lights' hum) everywhere except the bedroom, which gets a quieter night hush
+{ const f = lp(300), w = bp(200, 1200); for (let i = 0; i < N; i++) { const t = i / SR, sc = sceneOf(t); const gym = sc.id !== 'bed';
+  add(i, gym ? f(rnd()) * 0.07 + w(rnd()) * 0.018 + Math.sin(2 * Math.PI * 100 * t) * 0.006 : f(rnd()) * 0.035); } }
+// distant clanks of other people's weights in the gym
+for (let t = 0.7, j = 0; t < DURATION; t += 1.1 + ((j * 37) % 7) * 0.13, j++) { const sc = sceneOf(t); if (sc.id === 'bed' || (t > 16 && t < 18)) continue; metal(t, 0.035, 0.7 + ((j * 13) % 5) * 0.08, ((j * 29) % 9) / 9 - 0.5, 0.6); }
+// cuts between scenes: a small swish
+for (const sc of SCENES.slice(1)) if (sc.id !== 'payoff') whoosh(sc.t - 0.12, 0.22, 0.28);
+// ---- day 1 bench: grab, unrack, one rep ----
+rustle(CUES.grab - 0.1, 0.2, 0.25); click(CUES.grab, 0.25);
+metal(CUES.unrack, 0.22, 1.25, 0, 0.6); thump(CUES.unrack, 0.25, 120, 0.04, 900);
+for (const [a, b] of REPS1) breath(a + (b - a) * 0.5, (b - a) * 0.5, 0.12);
+// the day counter ticks while it races (month 1 montage)
+{ let last = -1; for (let t = CUES.ticks[0]; t < CUES.ticks[1]; t += 1 / 30) { const sc = sceneOf(t); const d = Array.isArray(sc.day) ? Math.round(sc.day[0] + (sc.day[1] - sc.day[0]) * (t - sc.t) / (sc.end - sc.t)) : sc.day; if (d !== last) { tone(t, 2600, 0.02, 0.05, 0.004, -0.3); last = d; } } }
+// ---- pull-ups ----
+for (const [a, b] of PULLS) { creak(a + 0.05, 0.3, 90, 160, 0.12, { bodies: [900, 2100, 3400] }); breath(a + 0.08, (b - a) * 0.6, 0.1); }
+// ---- curls ----
+metal(CUES.dumbbell, 0.12, 1.6, 0.3, 0.4);
+for (const [a, b] of CURLS) breath(a + 0.05, (b - a) * 0.6, 0.08, 1.1);
+// ---- month 3: grinding reps, long strained breaths, a throb on the aches ----
+for (const [a, b] of REPS3) { breath(a + (b - a) * 0.45, (b - a) * 0.55, 0.17, 0.8); }
+heartbeat(CUES.ache[0], CUES.ache[1], 0.92, 0.22, 0.2);
+// ---- night: a ticking clock, the phone lighting up ----
+for (let t = CUES.clock[0] + 0.15; t < CUES.clock[1]; t += 0.5) { tone(t, 3200, 0.01, 0.045, 0.003, 0.4); thump(t, 0.04, 400, 0.01, 3000, 0.4); }
+tone(CUES.phone, 1400, 0.08, 0.06, 0.03, 0.1);
+// ---- month 6: the rep, the TWINGE, the bar slammed back on the hooks ----
+for (const [a] of REPS6) breath(a + 0.1, 0.4, 0.1);
+{ // a twang: a low plucked string bending down, and a crunch
+  const i0 = S(CUES.twinge); let ph = 0;
+  for (let k = 0; k < S(0.5); k++) { const x = k / S(0.5); ph += (190 * (1 - 0.45 * x)) / SR; const s = Math.sin(2 * Math.PI * ph) + 0.5 * Math.sin(4 * Math.PI * ph) + 0.25 * Math.sin(6 * Math.PI * ph); add(i0 + k, s * Math.exp(-x * 5) * 0.32); }
+  noise(CUES.twinge, 0.08, 0.35, bp(900, 5000), (x) => Math.exp(-x * 4));
+  thump(CUES.twinge, 0.35, 70, 0.05, 600);
 }
-// the cat eating behind the fridge door (muffled), the swipe, the CLANG, the pan rattling down
-// bites land when the jaw closes in the picture: |sin(pi * rate * t)| = 0, i.e. at t = n / rate
-for (let n = Math.ceil(14.6 * 3.2); n / 3.2 < 18.1; n++) { const t = n / 3.2; chew(t, 0.22 * (0.6 + 0.4 * seg(t, 14.6, 16)), 1800, 0.3); }
-noise(CUES.clang - 0.33, 0.14, 0.2, bp(500, 3000), (x) => Math.sin(Math.PI * x), 0.25);          // the pan scrapes off the worktop
-metal(CUES.clang, 0.62, 1, 0.2, 1.8);
-thump(CUES.clang, 0.6, 110, 0.06, 1200, 0.2);
-{ let t = CUES.clang + 0.2, gap = 0.17, a = 0.22; while (gap > 0.022 && t < CUES.clang + 1.7) { metal(t, a, 1.18, 0.2, 0.25); t += gap; gap *= 0.84; a *= 0.88; } }
-// the jump round the door: a swish of the racket; then the cat
-whoosh(CUES.swing, 0.32, 1.2, 0.35);
-// the reveal sting: the chewing stops dead and a comic record-scratch lands as the cat turns to stare
-{
-  const i0 = S(CUES.cat + 0.05);
-  for (const [d, len, up] of [[0, 0.11, 1], [0.13, 0.16, -1]]) {
-    const j0 = i0 + S(d); let y1 = 0, y2 = 0;
-    for (let k = 0; k < S(len); k++) {
-      const x = k / S(len), f = up > 0 ? 450 + 2700 * x * x : 3000 - 2600 * Math.sqrt(x);          // a band that sweeps up, then down
-      const r = Math.exp(-Math.PI * f / (5 * SR)), c = 2 * r * Math.cos(2 * Math.PI * f / SR);
-      const y = rnd() * (1 - r) + c * y1 - r * r * y2; y2 = y1; y1 = y;
-      add(j0 + k, y * Math.sin(Math.PI * x) * 2.4, 0.05);
-    }
-  }
-}
-for (let n = Math.ceil(20.9 * 2.2); n / 2.2 < CUES.loopCut - 0.1; n++) { const t = n / 2.2; if (t > CUES.mrrp - 0.1 && t < CUES.mrrp + 0.5) continue; chew(t, t > 23.0 ? 0.28 : 0.5, 9000, 0.1); }
-mrrp(CUES.mrrp, 0.075);
-// the comment prompt pops in
-{ const i0 = S(CUES.promptPop); let ph = 0; for (let k = 0; k < S(0.12); k++) { const x = k / S(0.12); ph += (520 + 500 * x) / SR; add(i0 + k, Math.sin(2 * Math.PI * ph) * Math.sin(Math.PI * x) * 0.3); } }
+metal(CUES.rackSlam, 0.4, 1.1, 0, 1.0); thump(CUES.rackSlam, 0.5, 90, 0.06, 1000);
+// ---- the whiteboard: marker squeaks (drawing the line down, then the circle) ----
+{ const f = bp(2500, 6500); let ph = 0; for (let i = S(12.72); i < S(CUES.pointDown + 0.4); i++) { const t = i / SR; const on = (t < CUES.pointDown ? 1 : (t > CUES.pointDown + 0.05 ? 1 : 0)) * (0.5 + 0.5 * Math.sin(t * 37)); ph += (2900 + 500 * Math.sin(t * 11)) / SR; add(i, (f(rnd()) * 0.6 + Math.sin(2 * Math.PI * ph) * 0.25) * on * 0.09, 0.15); } }
+click(CUES.pointDown + 0.5, 0.15, 0.15);
+// ---- day 365 ----
+whoosh(CUES.flex - 0.15, 0.3, 0.5);
+for (const f of [2093, 2637, 3136]) tone(CUES.flex + 0.05, f, 0.6, 0.06, 0.18);          // a bright "shing" on the flex
+sweep(CUES.slide, 0.42, 1700, 260, 0.22);                                                  // looking down: slide whistle
+thump(CUES.stamp, 0.6, 60, 0.08, 700); noise(CUES.stamp, 0.05, 0.2, bp(300, 2000), (x) => Math.exp(-x * 5));
+for (let t = 16.65; t < 17.95; t += 0.11) { tone(t, 900 + 200 * Math.sin(t * 7), 0.03, 0.04, 0.008, 0.05); }   // knees knocking
+whoosh(CUES.shadowFlex - 0.1, 0.3, 0.4);
+for (const f of [1568, 2093, 2637]) tone(CUES.shadowFlex + 0.05, f, 0.5, 0.05, 0.15);
+for (const t of CUES.promptPop) pop(t, 0.28);
+// ---- reset: lie back down on the bench, reach for the bar (loops into the grab at frame 0) ----
+thump(CUES.lieBack, 0.3, 80, 0.06, 700); creak(CUES.lieBack + 0.05, 0.25, 120, 200, 0.08, { bodies: [500, 1200, 2400] });
+rustle(25.6, 0.35, 0.2);
 
 // ================= level and write =================
 const TAPS = 63, FC = 15000 / SR, KER = Array.from({ length: TAPS }, (_, i) => { const x = i - (TAPS - 1) / 2; const s = x === 0 ? 2 * FC : Math.sin(2 * Math.PI * FC * x) / (Math.PI * x); return s * (0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (TAPS - 1))); });

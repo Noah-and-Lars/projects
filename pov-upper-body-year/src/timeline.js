@@ -1,82 +1,74 @@
 // Single source of truth for timing. Picture and sound both read this file.
 export const FPS = 30;
-export const DURATION = 25;          // seconds; the last frames are the dark bedroom again, so the video loops
+export const DURATION = 26;          // seconds; the last shot (lying back on the bench) loops into frame 0
 
-// Scenes. Hard cuts happen only where the set changes (bedroom -> stairs, prompt -> bedroom).
+// Scenes (hard cuts between them). day: the corner counter; arm: arm size (1 = day 1); plates: a side on the bar
 export const SCENES = [
-  { id: 'bed', t: 0, end: 6.0, set: 'bed' },          // THUD, freeze, phone: home alone, 2:47 AM, a creak
-  { id: 'getup', t: 6.0, end: 9.0, set: 'bed' },      // torch on, out of bed, grab the racket, open the door
-  { id: 'down', t: 9.0, end: 18.0, set: 'house' },    // down the creaky stairs, the kitchen light flickers, a shadow behind the fridge door
-  { id: 'reveal', t: 18.0, end: 23.0, set: 'house' }, // the cat on the counter, the pan on the floor, chewing your pizza
-  { id: 'prompt', t: 23.0, end: 24.6, set: 'house' }, // "WHAT WOULD YOU HAVE GRABBED?"
-  { id: 'loop', t: 24.6, end: DURATION, set: 'bed' }, // back in the dark bedroom (the first frame follows)
+  { id: 'bench1', t: 0, end: 2.3, day: 1, arm: 1.0, plates: 1 },
+  { id: 'pull', t: 2.3, end: 3.75, day: [6, 14], arm: [1.05, 1.13] },
+  { id: 'curl', t: 3.75, end: 5.4, day: [16, 30], arm: [1.15, 1.32] },
+  { id: 'bench3', t: 5.4, end: 8.2, day: 90, arm: 1.5, plates: 3 },
+  { id: 'bed', t: 8.2, end: 10.0, day: 91, arm: 1.52 },
+  { id: 'bench6', t: 10.0, end: 12.0, day: 180, arm: 1.62, plates: 3 },
+  { id: 'board', t: 12.0, end: 15.0, day: 183, arm: 1.62 },
+  { id: 'payoff', t: 15.0, end: 24.6, day: 365, arm: 2.25 },
+  { id: 'reset', t: 24.6, end: DURATION, day: 365, arm: 2.25, plates: 3 },
 ];
 export const sceneAt = (t) => SCENES.find((s) => t >= s.t && t < s.end) ?? SCENES[SCENES.length - 1];
+const lerpRange = (v, sc, t) => (Array.isArray(v) ? v[0] + (v[1] - v[0]) * Math.min(1, Math.max(0, (t - sc.t) / (sc.end - sc.t))) : v);
+export const dayAt = (t) => { const sc = sceneAt(t); return Math.round(lerpRange(sc.day, sc, t)); };
+export const armAt = (t) => { const sc = sceneAt(t); return lerpRange(sc.arm, sc, t); };
 
-// Subtitles: your thoughts (white) and the sounds (yellow, in brackets) for people watching with the sound off.
-// `rate`: words appear one after another at that many seconds a word.
+// Plain inner-thought subtitles. rate: words appear one by one.
 export const SUBS = [
-  { t: 0.0, end: 1.15, text: '[ THUD ]', sfx: true },
-  { t: 2.35, end: 3.95, text: 'Home alone till 11 PM tomorrow.' },
-  { t: 4.0, end: 4.75, text: '[ creeeak ]', sfx: true },
-  { t: 4.8, end: 6.4, text: '…so who is downstairs?' },
-  { t: 7.6, end: 8.95, text: 'Okay. I\'m armed.' },
-  { t: 9.45, end: 11.6, text: '[\u00a0creak\u00a0]  [\u00a0creak\u00a0]  [\u00a0CREAK\u00a0]', sfx: true, rate: 0.55 },
-  { t: 11.8, end: 13.9, text: 'Why is EVERY step so loud?!' },
-  { t: 14.05, end: 15.9, text: 'Hello? I have a racket.' },
-  { t: 16.35, end: 17.0, text: '[ CLANG ]', sfx: true },
-  { t: 17.05, end: 17.98, text: 'On three. One… two…', rate: 0.24 },
-  { t: 18.55, end: 19.95, text: '…BISCUIT?!' },
-  { t: 20.1, end: 21.25, text: 'That was MY pizza.' },
-  { t: 21.4, end: 22.95, text: '[ chewing continues ]', sfx: true },
+  { t: 0.35, end: 2.25, text: 'No rest days. No leg day. Let\'s GO.' },
+  { t: 3.85, end: 5.35, text: 'Month 1… I\'m getting HUGE.' },
+  { t: 5.75, end: 8.15, text: 'Why does everything ache? All the time?' },
+  { t: 8.5, end: 9.95, text: '…and why can\'t I sleep?' },
+  { t: 10.95, end: 11.95, text: 'OW. My shoulder.' },
+  { t: 12.3, end: 14.95, text: 'Wait… I\'m getting WEAKER?' },
+  { t: 15.25, end: 16.25, text: 'Day 365. Look at these ARMS.' },
+  { t: 16.95, end: 17.95, text: '…oh no.' },
+  { t: 18.3, end: 20.3, text: 'My legs never grew. Everything else did.', top: true },
 ];
 
-// The follow tag (standing rule): about halfway, 2.5 s, top-left, while you are on the stairs
-export const FOLLOW = { t: 10.2, end: 12.7, text: 'FOLLOW FOR MORE' };
+// Fact cards (checked facts; sources in the README)
+export const FACTS = [
+  { t: 6.0, end: 8.15, y: 300, head: 'REAL FACT', lines: ['Muscles grow while', 'you REST, not while', 'you lift.'] },
+  { t: 12.55, end: 14.95, y: 420, head: 'REAL FACT', lines: ['Train hard with no', 'recovery for months and', 'you can get WEAKER.'] },
+];
+// a label that points at the sore shoulder
+export const OUCH = { t: 10.62, end: 11.95, text: 'OVERUSE' };
+// the comic stamp when you look down
+export const STAMP = { t: 16.55, end: 18.1, text: 'CHICKEN LEGS', small: '(exaggerated, obviously)' };
+// "FOLLOW FOR MORE" about halfway (42-52% of the video), top-left under the day counter
+export const FOLLOW = { t: 11.0, end: 13.6, text: 'FOLLOW FOR MORE' };
+// end lines over the dimmed shot of your shadow
+export const END = { t: 20.5, end: 24.6, lines: [{ t: 20.55, text: ['REST DAYS ARE', 'PART OF TRAINING.'] }, { t: 21.9, text: ['DO YOU SKIP', 'LEG DAY? 👇'] }] };
 
-// The comment prompt at the end
-export const PROMPT = { t: 23.05, end: 24.6, lines: ['WHAT WOULD YOU', 'HAVE GRABBED? 👇'] };
-
-// Eyelids: 1 = open. Keys [t, open]; eased between them. Only quick blinks here (you are wide awake).
+// Blinks / eyes: 1 = open. Keys [t, open]
 export const LIDS = [
-  [0, 1], [3.1, 1], [3.17, 0.15], [3.26, 1], [17.6, 1], [17.67, 0.25], [17.78, 1], [DURATION, 1],
+  [0, 1], [8.2, 1], [8.2, 0.7], [8.6, 0.85], [9.2, 0.85], [9.4, 0.4], [9.6, 0.85], [10.0, 0.85], [10.0, 1],
+  [10.62, 1], [10.66, 0.55], [10.85, 1], [DURATION, 1],
 ];
 
-// The stairs: you step down one step at each of these times (12 steps from the landing to the floor)
-export const STEPS = Array.from({ length: 12 }, (_, i) => +(9.5 + i * 0.43).toFixed(3));
+// Bench reps: [down-start, up-end] times (bar at the chest at the middle)
+export const REPS1 = [[0.95, 1.95]];
+export const REPS3 = [[5.55, 6.85], [6.95, 8.15]];        // month 3: slow grinding reps
+export const REPS6 = [[10.05, 10.62]];                     // month 6: the twinge at the bottom-to-up turn
+export const PULLS = [[2.45, 3.05], [3.1, 3.7]];
+export const CURLS = [[3.85, 4.35], [4.4, 4.9], [4.95, 5.4]];
 
 // Sound cues (tools/sound.js reads these)
 export const CUES = {
-  thud: 0.03,                       // the noise downstairs (frame 0)
-  heart: [0.5, 6.2],                // heartbeat while you freeze
-  phoneUp: 1.25,
-  creak1: 4.0,                      // a floorboard downstairs
-  torchTap: 5.85,                   // tap the torch button
-  torchOn: 6.0,                     // click, light
-  bedGetUp: 6.25,                   // duvet rustle, bed springs
-  footsteps: [6.95, 7.4, 8.55, 8.95],
-  racket: 7.62,                     // grab the racket off the drawers
-  racketWhoosh: 8.0,
-  door: 8.3,                        // the bedroom door creaks open
-  stairs: STEPS,                    // one creak a step, louder further down
-  flicker: [12.2, 15.6],            // the kitchen light buzzing and ticking
-  fridgeHum: [9.0, 23.0],
-  clang: 16.38,                     // the pan hits the floor
-  heart2: [15.0, 18.0],
-  swing: 18.05,                     // you jump round the door, racket up
-  cat: 18.25,                       // the cat turns to look at you
-  chew: [18.2, 25.0],
-  mrrp: 21.3,
-  promptPop: 23.05,
-  loopCut: 24.6,
+  grab: 0.18, unrack: 0.6, rack1: 2.05,
+  pullCreak: [2.5, 3.15], dumbbell: 3.8, curlClink: [4.33, 4.88],
+  bench3Grunt: [6.2, 7.5], ache: [5.6, 10.0], rack3: null,
+  clock: [8.2, 10.0], phone: 8.3,
+  twinge: 10.62, rackSlam: 10.95,
+  marker: [12.4, 14.8], pointDown: 13.55,
+  flex: 15.05, slide: 16.25, stamp: 16.55, scratch: 17.0,
+  shadowFlex: 18.2, promptPop: [20.55, 21.9],
+  lieBack: 24.65, loopGrab: 25.9,
+  ticks: [2.3, 5.4],
 };
-
-// the kitchen light: buzzes and flickers while you are on the stairs, then dies (picture and sound both use this)
-const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-export function flicker(t) {
-  if (t < 12.2 || t > 15.7) return 0;
-  const k = Math.floor(t * 12);
-  const on = hash(k * 1.7) > 0.45 ? 1 : 0;
-  const burst = (t > 12.2 && t < 13.3) || (t > 14.0 && t < 14.9) || (t > 15.3 && t < 15.7);
-  return burst ? 0.35 * on + 0.05 : 0.04 * (hash(k) > 0.5 ? 1 : 0);
-}

@@ -1,10 +1,11 @@
-// Your own arms (hoodie sleeves) and bare blocky hands, plus the things you hold: phone, mug, cereal box,
-// toothbrush, rubber duck. A two-bone arm runs from a shoulder below the view to the wrist; each finger
-// curls by pose. shots.js says where each palm is and which way it faces; this file only builds and poses.
+// Your own arms (bare, T-shirt sleeves) and blocky hands, plus the things you hold: phone, dumbbell, marker.
+// A two-bone arm runs from a shoulder below the view to the wrist; each finger curls by pose. The arms GROW
+// with S.arm (1 on day 1); sore spots glow red (S.ache). shots.js says where each palm is and which way it
+// faces; this file only builds and poses.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { M, GLOW, rb, cy, ball, group } from './geo.js';
-import { mugMesh } from './flat.js';
+import { dumbbellMesh } from './flat.js';
 import { lerp } from './kit.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -13,20 +14,24 @@ export const CURL = { // [index, middle, ring, little, thumb] curl (0 straight .
   flat: [0.05, 0.05, 0.08, 0.1, 0.15], phone: [1.05, 1.1, 1.15, 1.2, 0.15], wave: [0.0, 0.0, 0.05, 0.1, 0.25], fist: [1.5, 1.55, 1.55, 1.6, 1.1],
   pinch: [0.8, 1.2, 1.35, 1.45, 0.7], limp: [0.5, 0.6, 0.65, 0.7, 0.4],
 };
-const SK = '#f0bd95', SKd = '#e2a57d', HO = '#f0a63a', CUFF = '#d98d26';
+const SK = '#f0bd95', SKd = '#e2a57d', TEE = '#5c8ecb', BAND = '#e5484d';
 
 function limb(len, w, col) { const g = new RoundedBoxGeometry(w, w * 0.92, len, 2, w * 0.32); g.translate(0, 0, len / 2); return new THREE.Mesh(g, M(col)); }
 
 function buildHand(side) {
   const m = side === 'R' ? 1 : -1;
   const root = group(null);
-  const upper = limb(0.31, 0.13, HO), fore = limb(0.27, 0.12, HO);
+  const upper = limb(0.31, 0.12, SK), fore = limb(0.27, 0.105, SK);
+  // the biceps: a fatter block along the upper arm, and the forearm's bulge near the elbow
+  const bi = rb(0.13, 0.13, 0.17, SK, 0, -0.065, 0.15, upper, 0.05);
+  rb(0.115, 0.11, 0.1, SK, 0, -0.055, 0.06, fore, 0.04);
+  // T-shirt sleeve at the shoulder end
+  const sleeve = rb(0.148, 0.142, 0.13, TEE, 0, -0.071, 0.04, upper, 0.05);
   root.add(upper, fore);
   // hand: local +y = fingers, +z = back of the hand, -z = palm; thumb on the -x side for the right hand
   const hand = group(root);
-  const cuff = rb(0.105, 0.07, 0.085, CUFF, 0, -0.085, 0, hand, 0.025);       // ribbed sleeve cuff over the wrist
-  for (let i = 0; i < 3; i++) rb(0.108, 0.008, 0.088, '#c97f1f', 0, -0.075 + i * 0.02, 0, hand, 0.003);
-  rb(0.06, 0.05, 0.045, SK, 0, -0.03, 0, hand, 0.015);                       // wrist
+  const band = rb(0.085, 0.062, 0.075, BAND, 0, -0.1, 0, hand, 0.02);          // a sweatband over the wrist
+  rb(0.062, 0.075, 0.046, SK, 0, -0.055, 0, hand, 0.015);                      // wrist
   rb(0.086, 0.1, 0.034, SK, 0, 0, 0, hand, 0.014);                           // palm
   const fingers = [];
   const xs = [-0.031, -0.0105, 0.0105, 0.031], lens = [0.042, 0.047, 0.044, 0.034];
@@ -44,7 +49,10 @@ function buildHand(side) {
   const t2 = group(t1, 0, 0.04, 0);
   rb(0.022, 0.034, 0.022, SK, 0, 0, 0, t2, 0.008);
   const hold = group(hand, 0, 0.05, -0.017);                                  // the palm centre, where held things go
-  return { root, upper, fore, hand, fingers, thumb: [t1, t2], m, hold };
+  // sore spots: soft red glows at the shoulder end and the elbow (scaled and faded by S.ache)
+  const glowMat = () => new THREE.MeshBasicMaterial({ color: '#ff3b30', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+  const aches = [ball(0.07, glowMat(), 0, 0, 0, root, 2), ball(0.06, glowMat(), 0, 0, 0, root, 2)];
+  return { root, upper, fore, hand, fingers, thumb: [t1, t2], m, hold, sleeve, aches };
 }
 
 function curlHand(h, c) {
@@ -64,57 +72,18 @@ function phone() {
   rb(0.03, 0.008, 0.004, '#3d424c', 0.0, 0.03, -0.006, g, 0.002);            // camera bump on the back
   return { g, cv, tex, light };
 }
-function cereal() {
-  const g = group(null);
-  const cv = document.createElement('canvas'); cv.width = 200; cv.height = 280; const c = cv.getContext('2d');
-  c.fillStyle = '#f6a23c'; c.fillRect(0, 0, 200, 280);
-  c.fillStyle = '#e8574b'; c.fillRect(0, 0, 200, 70);
-  c.fillStyle = '#fff'; c.font = '800 38px Inter'; c.textAlign = 'center'; c.fillText('LOOPS', 100, 50);
-  c.fillStyle = '#ffffff'; c.beginPath(); c.ellipse(100, 200, 70, 34, 0, 0, Math.PI * 2); c.fill();
-  c.fillStyle = '#5c8ecb'; c.beginPath(); c.ellipse(100, 205, 70, 30, 0, 0, Math.PI); c.fill();
-  for (const [x, y, col] of [[70, 185, '#e8574b'], [100, 178, '#f2d14b'], [130, 188, '#7cc6a4'], [88, 196, '#b48ad6'], [118, 198, '#e8574b']]) { c.strokeStyle = col; c.lineWidth = 8; c.beginPath(); c.arc(x, y, 9, 0, Math.PI * 2); c.stroke(); }
-  c.fillStyle = '#fff'; c.font = '700 18px Inter'; c.fillText('crunchy oat rings', 100, 100);
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.NoColorSpace;
-  const front = new THREE.MeshLambertMaterial({ map: tex });
-  const side = M('#e8574b');
-  const geo = new THREE.BoxGeometry(0.2, 0.28, 0.07); geo.translate(0, 0.14, 0);
-  const box = new THREE.Mesh(geo, [side, side, side, side, front, front]); box.scale.setScalar(0.88); g.add(box);
+function marker() {
+  const g = group(null);                                                    // along +y, tip at +y
+  cy(0.011, 0.011, 0.11, '#f4f6f8', 0, -0.055, 0, g, 8);
+  cy(0.012, 0.012, 0.04, '#3f7bd9', 0, -0.075, 0, g, 8);                     // cap on the back end
+  cy(0.004, 0.008, 0.018, '#2b2f38', 0, 0.055, 0, g, 6);                     // tip
   return { g };
 }
-function toothbrush() {
-  const g = group(null);                                                    // along +x, bristles at the +x end facing +y
-  rb(0.17, 0.012, 0.016, '#5c8ecb', 0.06, -0.006, 0, g, 0.005).rotation.z = 0;
-  rb(0.03, 0.014, 0.012, '#ffffff', 0.13, 0.004, 0, g, 0.003);
-  const foam = group(g, 0.13, 0.016, 0);
-  for (const [x, z] of [[-0.01, 0], [0.01, 0.005], [0, -0.006]]) ball(0.009, '#ffffff', x, 0, z, foam, 0);
-  return { g, foam };
-}
-function duck() {
-  const g = group(null);
-  rb(0.09, 0.06, 0.07, '#ffd43b', 0, -0.03, 0, g, 0.025); rb(0.05, 0.05, 0.05, '#ffd43b', 0.03, 0.02, 0, g, 0.02); rb(0.025, 0.012, 0.03, '#f08a4b', 0.065, 0.035, 0, g, 0.004);
-  ball(0.006, '#2d2a32', 0.05, 0.055, 0.02, g, 0); ball(0.006, '#2d2a32', 0.05, 0.055, -0.02, g, 0);
-  return { g };
-}
-// legs in pyjama trousers, for when you sit or lie down
-function legs() {
-  const g = group(null);
-  const PJ = '#8fa8d8';
-  const parts = [];
-  for (const s of [-1, 1]) {
-    const thigh = limb(0.42, 0.15, PJ), shin = limb(0.42, 0.13, PJ);
-    const foot = rb(0.1, 0.07, 0.24, '#f2b134', 0, -0.035, 0.08, null, 0.03);
-    g.add(thigh, shin, foot); parts.push({ s, thigh, shin, foot });
-  }
-  return { g, parts };
-}
-
 export function buildHands(scene) {
   const H = { R: buildHand('R'), L: buildHand('L') };
   scene.add(H.R.root, H.L.root);
-  const P = { phone: phone(), mug: { g: mugMesh('#f2b134') }, cereal: cereal(), brush: toothbrush(), duck: duck() };
-  const mugCols = ['#f2b134', '#5c8ecb', '#e56b6f', '#7cc6a4'];
+  const P = { phone: phone(), dumbbell: { g: dumbbellMesh(null, 0.9) }, marker: marker() };
   for (const k of Object.keys(P)) scene.add(P[k].g);
-  const LG = legs(); scene.add(LG.g);
   scene.traverse((o) => { if (o.isMesh && (P.phone.g === o.parent || H.R.root === o || H.L.root === o)) o.castShadow = true; });
   for (const h of [H.R, H.L]) h.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   for (const k of Object.keys(P)) P[k].g.traverse((o) => { if (o.isMesh && o.material.isMeshLambertMaterial) { o.castShadow = true; o.receiveShadow = true; } });
@@ -137,25 +106,39 @@ export function buildHands(scene) {
     h.upper.position.copy(sh); h.upper.lookAt(elbow);
     h.fore.position.copy(elbow); h.fore.lookAt(wj);
     h.fore.scale.z = elbow.distanceTo(wj) / L2;
+    return elbow;
   }
   const tmpM = new THREE.Matrix4();
-  // S: { body: {pos, quat}, R/L: {p, f, b, curl, hide}, props: {name: {hand, off, rot} | {pos, quat} }, legs }
+  // S: { body: {pos, quat}, R/L: {p, f, b, curl, hide, sh (shoulder, world)}, props: {name: {hand, off, rot} | {pos, quat} },
+  //      arm (size: 1 = day 1), sleeve (false = tank top), ache: {R: [shoulder, elbow], L: [...]} glow 0..1 }
   return {
     P,
+    H,
+    // where a sore spot is in the world: 'R0' = right shoulder end, 'R1' = right elbow
+    acheWorld(key) { const g = H[key[0]].aches[Number(key[1])]; return g.visible ? g.getWorldPosition(new THREE.Vector3()) : g.position.clone(); },
     pose(S) {
       const bq = S.body.quat, bp = S.body.pos;
       const toW = (x, y, z) => V(x, y, z).applyQuaternion(bq).add(bp);
+      const k = S.arm ?? 1;
       for (const side of ['R', 'L']) {
         const h = H[side], st = S[side];
         h.root.visible = !!st && !st.hide;
         if (!h.root.visible) continue;
-        const sh = toW(h.m * 0.2, -0.3, 0.1);
-        const pole = V(h.m * 0.9, -1, 0.25).applyQuaternion(bq);
-        place(h, sh, st, st.curl, pole);
+        // bigger arms: thicker upper arm (most), forearm (less), hand (a little)
+        h.upper.scale.set(k, k, 1); h.fore.scale.set(lerp(1, k, 0.75), lerp(1, k, 0.75), 1);
+        h.hand.scale.setScalar(lerp(1, k, 0.22));
+        h.sleeve.visible = S.sleeve !== false;
+        const sw = 0.2 + 0.06 * (k - 1);
+        const sh = st.sh ? st.sh.clone() : toW(h.m * sw, -0.3, 0.1);
+        const pole = (st.pole ?? V(h.m * 0.9, -1, 0.25).applyQuaternion(bq)).clone();
+        const elbow = place(h, sh, st, st.curl, pole);
         h.hand.updateMatrixWorld(true);
+        const a = S.ache?.[side] ?? [0, 0];
+        h.aches[0].position.copy(sh.clone().lerp(elbow, 0.12)); h.aches[1].position.copy(elbow);
+        h.aches.forEach((g, i) => { g.visible = a[i] > 0.01; g.material.opacity = 0.55 * a[i]; g.scale.setScalar(k * (0.8 + 0.5 * a[i])); });
       }
-      for (const k of Object.keys(P)) {
-        const g = P[k].g, ps = S.props?.[k];
+      for (const name of Object.keys(P)) {
+        const g = P[name].g, ps = S.props?.[name];
         g.visible = !!ps;
         if (!ps) continue;
         if (ps.hand) {
@@ -166,21 +149,7 @@ export function buildHands(scene) {
           tmpM.decompose(g.position, g.quaternion, g.scale);
         } else { g.position.copy(ps.pos); g.quaternion.copy(ps.quat ?? new THREE.Quaternion()); g.scale.setScalar(1); }
       }
-      if (S.mugCol) P.mug.g.children[0].material = M(S.mugCol);
-      if (P.brush.foam) P.brush.foam.visible = !!S.props?.brush?.foam;
-      // legs
-      LG.g.visible = !!S.legs;
-      if (S.legs) {
-        for (const p of LG.parts) {
-          const hip = toW(p.s * 0.1, S.legs.hipY, S.legs.hipZ);
-          const knee = hip.clone().add(S.legs.thigh.clone().applyQuaternion(S.legs.q)).add(V(p.s * 0.1 * S.legs.spread, 0, 0).applyQuaternion(S.legs.q));
-          const foot = knee.clone().add(S.legs.shin.clone().applyQuaternion(S.legs.q));
-          p.thigh.position.copy(hip); p.thigh.lookAt(knee); p.thigh.scale.z = hip.distanceTo(knee) / 0.42;
-          p.shin.position.copy(knee); p.shin.lookAt(foot); p.shin.scale.z = knee.distanceTo(foot) / 0.42;
-          p.foot.position.copy(foot); p.foot.quaternion.copy(S.legs.q);
-        }
-      }
-      return { mugCols };
+      return {};
     },
   };
 }

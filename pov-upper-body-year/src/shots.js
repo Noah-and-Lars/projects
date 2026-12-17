@@ -1,14 +1,13 @@
-// What you see at any moment t: where your head is and looks, where each hand is and what it holds,
-// what the room is doing (fridge door, lamp, coffee), the lights, and how tired the picture looks.
-// Everything is a function of t only, so any frame can be drawn on its own.
+// What you see at any moment t: where your head is and looks, where each hand is and what it holds, the
+// bar, the lights, aches and blinks. Everything is a function of t only, so any frame can be drawn on its own.
 import * as THREE from 'three';
 import { clamp, lerp, seg, ease, easeIO, easeIn, easeOut, bump, vnoise, hash } from './kit.js';
-import { sceneAt, LIDS, COFFEE_CYCLES, FPS } from './timeline.js';
-import { ROOM_AT } from './flat.js';
+import { sceneAt, armAt, LIDS, REPS1, REPS3, REPS6, PULLS, CURLS, FPS, CUES } from './timeline.js';
+import { ROOM_AT, BENCH, PULLBAR, BOARD, PAYOFF, GYM } from './flat.js';
 import { CURL } from './hands.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const BD = V(...ROOM_AT.bed), K = V(...ROOM_AT.kitchen), BA = V(...ROOM_AT.bath);
+const BD = V(...ROOM_AT.bed), GY = V(...ROOM_AT.gym);
 const Q = (x, y, z, order = 'YXZ') => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, order));
 const lerpV = (a, b, x) => a.clone().lerp(b, x);
 const nlerp = (a, b, x) => a.clone().lerp(b, x).normalize();
@@ -19,20 +18,16 @@ export function lidsAt(t) {
   if (t1 <= t0) return b;
   return lerp(a, b, easeIO(seg(t, t0, t1)));
 }
-
 // camera from a position and a point to look at; yaw 0 looks down -z
 function look(pos, at, roll = 0) {
   const d = at.clone().sub(pos);
   return { pos: pos.clone(), yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)), roll };
 }
 const camQ = (c) => Q(c.pitch, c.yaw, c.roll);
-
-// ---- hands: a target is { p (palm centre), f (finger direction), b (back of the hand direction), curl } ----
 function mixT(A, B, x, arc = 0.05) {
   const p = lerpV(A.p, B.p, x).addScaledVector(V(0, 1, 0), Math.sin(Math.PI * x) * Math.min(arc, A.p.distanceTo(B.p) * 0.3));
-  return { p, f: nlerp(A.f, B.f, x), b: nlerp(A.b, B.b, x), curl: A.curl.map((v, k) => lerp(v, B.curl[k], x)) };
+  return { ...B, p, f: nlerp(A.f, B.f, x), b: nlerp(A.b, B.b, x), curl: A.curl.map((v, k) => lerp(v, B.curl[k], x)) };
 }
-// keys: [[t, fn(t) -> target], ...]; eased between neighbours, each side evaluated at the current time
 function track(t, keys) {
   let i = 0; while (i < keys.length - 2 && keys[i + 1][0] <= t) i++;
   const [t0, fa] = keys[i], [t1, fb] = keys[i + 1];
@@ -40,257 +35,277 @@ function track(t, keys) {
   if (x <= 0) return fa(t); if (x >= 1) return fb(t);
   return mixT(fa(t), fb(t), x);
 }
-// a prop's pose: { pos, quat }. A grip says where the palm sits in the prop's own frame.
-const GRIP = {
-  mug: { p: V(0.082, 0.05, 0), f: V(0, -0.15, -1), b: V(1, 0.1, 0), curl: CURL.grip },
-  phone: { p: V(0.045, -0.06, -0.028), f: V(-0.75, 0.66, 0), b: V(0.1, 0, -1), curl: [0.55, 0.6, 0.65, 0.7, 0.2] },
-  cereal: { p: V(0.105, 0.11, 0.0), f: V(0, 0.15, -1), b: V(1, 0, 0), curl: [1.0, 1.05, 1.1, 1.15, 0.5] },
-  brush: { p: V(0.01, 0.004, -0.026), f: V(0, 1, 0), b: V(0, 0, -1), curl: CURL.fist },
-  duck: { p: V(0, -0.075, 0.0), f: V(1, 0, 0.3), b: V(0, -1, 0), curl: [0.7, 0.75, 0.8, 0.85, 0.5] },
-};
-function hold(pose, grip) {
-  return { p: pose.pos.clone().add(grip.p.clone().applyQuaternion(pose.quat)), f: grip.f.clone().normalize().applyQuaternion(pose.quat), b: grip.b.clone().normalize().applyQuaternion(pose.quat), curl: grip.curl };
-}
-// a fingertip on a point, finger pointing along f: palm = tip - f * 0.125
-const touch = (tip, f, b, curl = CURL.point) => ({ p: tip.clone().addScaledVector(f.clone().normalize(), -0.125), f: f.clone().normalize(), b: b.clone().normalize(), curl });
-
-// in front of the face: camera-space point -> world
 const cs = (cam, x, y, z) => V(x, y, z).applyQuaternion(camQ(cam)).add(cam.pos);
 const csDir = (cam, x, y, z) => V(x, y, z).applyQuaternion(camQ(cam)).normalize();
-// hands resting just out of view
-const restR = (cam) => ({ p: cs(cam, 0.24, -0.62, -0.12), f: csDir(cam, 0, 0.2, -1), b: csDir(cam, 0.4, 1, 0), curl: CURL.relax });
-const restL = (cam) => ({ p: cs(cam, -0.24, -0.62, -0.12), f: csDir(cam, 0, 0.2, -1), b: csDir(cam, -0.4, 1, 0), curl: CURL.relax });
-
-// natural head motion: breathing, small drifts; more sway (and a droop) the more tired you are
-function headMotion(cam, t, tired, speed = 1) {
-  const a = 0.008 + 0.03 * tired;
-  cam.yaw += a * vnoise(t * 0.7 * speed + 3) + 0.004 * vnoise(t * 2.3 * speed);
-  cam.pitch += a * 0.7 * vnoise(t * 0.6 * speed + 11) - 0.03 * tired + 0.004 * Math.sin(t * 1.7 * speed);
-  cam.roll += 0.02 * tired * vnoise(t * 0.5 + 21);
-  cam.pos.y += 0.006 * Math.sin(t * 1.6 * speed);
+function headMotion(cam, t, amt = 1, speed = 1) {
+  cam.yaw += 0.008 * amt * vnoise(t * 0.7 * speed + 3) + 0.003 * amt * vnoise(t * 2.3 * speed);
+  cam.pitch += 0.006 * amt * vnoise(t * 0.6 * speed + 11) + 0.003 * amt * Math.sin(t * 1.7 * speed);
   return cam;
 }
+// a short shake (effort, a jolt)
+function shake(cam, t, a, f = 31) { cam.yaw += a * vnoise(t * f + 5) * 0.6; cam.pitch += a * vnoise(t * f + 17); cam.roll += a * 0.5 * vnoise(t * f + 29); }
 
-// ===================== the scenes =====================
-function alarm(t, S) {
-  const up = easeIO(seg(t, 1.5, 2.0));
-  const pos = lerpV(BD.clone().add(V(-0.6, 0.86, -1.84)), BD.clone().add(V(-0.56, 1.2, -1.5)), up);
-  const cam = look(pos, BD.clone().add(V(-0.42, lerp(0.45, 0.6, up), 0.9)));
-  cam.pitch += 0.08 * (1 - easeOut(seg(t, 0, 0.3)));          // the jolt of waking
-  headMotion(cam, t, 0);
+// ===================== the bench =====================
+const RACK = () => GY.clone().add(V(0, BENCH.rackY + 0.014, BENCH.rackZ));
+const TOP = () => GY.clone().add(V(0, 1.17, BENCH.pressZ));
+const CHEST = () => GY.clone().add(V(0, 0.77, BENCH.pressZ + 0.04));
+const GRIPX = 0.21;
+// bar height along a rep: 0 = locked out, 1 = at the chest
+function repDepth(t, reps, stall = 0) {
+  for (const [a, b] of reps) {
+    if (t < a || t > b) continue;
+    const u = (t - a) / (b - a);
+    if (u < 0.45) return easeIO(u / 0.45);
+    let up = (u - 0.45) / 0.55;
+    if (stall) up = up < 0.5 ? up * (1 - stall * 0.6) : lerp(0.5 * (1 - stall * 0.6), 1, (up - 0.5) / 0.5);  // grinding up
+    return 1 - easeIO(up);
+  }
+  return 0;
+}
+// hand on the bar: fingers point up over the bar, back of the hand faces your face
+function onBar(bar, side, k = 1) {
+  const f = V(0, 1, 0.2).normalize(), b = V(0, 0.2, -1).normalize();
+  const at = bar.clone().add(V(side * GRIPX * (1 + 0.08 * (k - 1)), 0, 0));
+  return { p: at.addScaledVector(f, -0.045).addScaledVector(b, 0.024), f, b, curl: CURL.grip };
+}
+const benchCam = (t, amt = 1) => {
+  const cam = look(GY.clone().add(V(0, 0.63, -0.36)), GY.clone().add(V(0, 1.5, 0.9)));
+  headMotion(cam, t, amt);
+  return cam;
+};
+const SG = { R: -1, L: 1 };                       // lying or hanging facing +z: your right hand is on the -x side
+const shoulders = (k) => ({ R: GY.clone().add(V(-0.2 - 0.06 * (k - 1), 0.54, 0.05)), L: GY.clone().add(V(0.2 + 0.06 * (k - 1), 0.54, 0.05)) });
+const LIE_POLE = (side) => V(side * 1, -0.6, 0.4);
+// the arms reaching up towards the racked bar (frame 0 and the end of the loop)
+function reachBar(side, x) {
+  const on = onBar(RACK(), side);
+  return { ...on, p: on.p.clone().add(V(side * 0.05, -0.2, 0.12).multiplyScalar(1 - x)), curl: CURL.relax.map((v, i) => lerp(v, CURL.grip[i], easeIn(x))) };
+}
+
+function benchScene(t, S, sc) {
+  const k = S.arm;
+  const cam = benchCam(t);
+  let bar;
+  if (sc.id === 'bench1') {
+    const un = easeIO(seg(t, CUES.unrack, 0.95));
+    const d = repDepth(t, REPS1);
+    bar = lerpV(RACK(), TOP(), un).add(V(0, 0.04 * Math.sin(Math.PI * un), 0));
+    bar = lerpV(bar, CHEST(), d);
+    const grabbed = seg(t, 0, CUES.grab);
+    for (const side of ['R', 'L']) {
+      const s = SG[side];
+      S[side] = t < CUES.grab ? reachBar(s, 0.55 + 0.45 * easeOut(grabbed)) : onBar(bar, s, k);
+    }
+    cam.pitch -= 0.06 * d;
+  } else if (sc.id === 'bench3') {
+    const d = repDepth(t, REPS3, 0.9);
+    const wob = 0.012 * Math.sin(t * 23) * bump(t, 6.2, 6.4, 6.8, 6.85) + 0.014 * Math.sin(t * 27) * bump(t, 7.4, 7.6, 8.0, 8.1);
+    bar = lerpV(TOP(), CHEST(), d).add(V(0, wob, 0));
+    for (const side of ['R', 'L']) S[side] = onBar(bar.clone().add(V(0, side === 'R' ? wob * 0.8 : -wob * 0.6, 0)), SG[side], k);
+    shake(cam, t, 0.006 * (bump(t, 6.1, 6.4, 6.8, 6.9) + bump(t, 7.3, 7.6, 8.0, 8.15)));
+    cam.pitch -= 0.05 * d;
+    const p = 0.5 + 0.5 * Math.sin(t * 7);
+    S.ache = { R: [0.6 + 0.4 * p, 0.5 + 0.4 * p], L: [0.55 + 0.4 * p, 0.45 + 0.4 * p] };
+  } else if (sc.id === 'bench6') {
+    // one rep down; at the turn a sharp twinge in the right shoulder, the bar sags, then you rack it fast
+    const tw = CUES.twinge;
+    const d = t < tw ? repDepth(t, [[REPS6[0][0], tw + (tw - REPS6[0][0]) * 1.2]]) : 0;
+    const down = t < tw ? lerpV(TOP(), CHEST(), d) : null;
+    if (t < tw) bar = down;
+    else {
+      const atTw = lerpV(TOP(), CHEST(), repDepth(tw - 1e-3, [[REPS6[0][0], tw + (tw - REPS6[0][0]) * 1.2]]));
+      const sag = atTw.clone().add(V(-0.05, -0.05, 0));
+      const x = easeOut(seg(t, tw, tw + 0.08)), r = easeIO(seg(t, tw + 0.08, CUES.rackSlam));
+      bar = lerpV(atTw, sag, x).lerp(RACK(), r);
+      bar.y += 0.03 * Math.sin(Math.PI * r);
+    }
+    for (const side of ['R', 'L']) S[side] = onBar(bar, SG[side], k);
+    // after racking, the right hand lets go and drops (it hurts)
+    if (t > CUES.rackSlam + 0.1) S.R = mixT(onBar(RACK(), -1, k), { p: GY.clone().add(V(-0.32, 0.62, 0.38)), f: V(0.2, 0.2, 1).normalize(), b: V(0, 1, 0), curl: CURL.limp }, easeIO(seg(t, CUES.rackSlam + 0.1, CUES.rackSlam + 0.5)));
+    const j = Math.exp(-Math.max(0, t - tw) * 7) * (t > tw ? 1 : 0);
+    shake(cam, t, 0.03 * j, 40);
+    cam.roll += 0.06 * j;
+    S.ache = { R: [clamp(t > tw ? 1.6 * Math.exp(-(t - tw) * 1.2) + 0.6 : 0.3), 0.35], L: [0.3, 0.3] };
+    S.ouchAt = 'R0';
+  } else if (sc.id === 'reset') {
+    // you lie back down; the huge arms come up to the bar (loops to frame 0)
+    const x = easeIO(seg(t, CUES.lieBack, 26));
+    const settle = 1 - easeOut(seg(t, CUES.lieBack, CUES.lieBack + 0.5));
+    cam.pitch -= 0.25 * settle; cam.pos.y += 0.06 * settle;
+    bar = RACK();
+    for (const side of ['R', 'L']) S[side] = reachBar(SG[side], 0.55 * x);
+  }
+  S.cam = cam; S.room = 'gym';
+  S.props.barbell = { pos: bar, quat: new THREE.Quaternion() };
+  S.lying = true;
+  S.plates = sc.plates ?? 2;
+  const sh = shoulders(k);
+  for (const side of ['R', 'L']) if (S[side] && !S[side].hide) { S[side].sh = sh[side]; S[side].pole = LIE_POLE(SG[side]); }
+  S.light = { gym: { hemi: 0.95, sun: 2.0, fill: 0.55, spot: 0 } };
+}
+
+// ===================== pull-ups =====================
+function pullScene(t, S) {
+  const P = PULLBAR, k = S.arm;
+  let up = 0;
+  for (const [a, b] of PULLS) if (t >= a && t <= b) up = Math.sin(Math.PI * easeIO((t - a) / (b - a)));
+  const eye = GY.clone().add(V(P.x, P.y - 0.64 + 0.52 * up, P.z - 0.36));
+  const cam = look(eye, eye.clone().add(V(0, lerp(1.05, 0.3, up), 1)));
+  headMotion(cam, t, 1.5, 1.6);
+  S.cam = cam; S.room = 'gym';
+  const bar = GY.clone().add(V(P.x, P.y, P.z));
+  const f = V(0, 1, 0.25).normalize(), b = V(0, 0.25, -1).normalize();
+  for (const side of ['R', 'L']) {
+    const s = SG[side];
+    const at = bar.clone().add(V(s * 0.22, 0, 0));
+    S[side] = { p: at.addScaledVector(f, -0.045).addScaledVector(b, 0.024), f, b, curl: CURL.grip };
+    S[side].sh = eye.clone().add(V(s * (0.2 + 0.06 * (k - 1)), -0.25, 0.02));
+    S[side].pole = V(s, -0.8, -0.1);
+  }
+  S.body = { pos: eye, quat: Q(0, cam.yaw, 0) };
+  S.light = { gym: { hemi: 0.95, sun: 2.0, fill: 0.55, spot: 0 } };
+  S.squat = 0.5 - 0.5 * Math.cos((t - 2.3) * 2 * Math.PI / 1.3);
+}
+
+// ===================== curls (looking down at your right arm) =====================
+function curlScene(t, S) {
+  const k = S.arm;
+  const eye = GY.clone().add(V(-2.85, 1.66, -0.55));
+  const bq = Q(0, Math.PI / 2, 0);                       // facing the dumbbell rack (-x)
+  const B = (x, y, z) => V(x, y, z).applyQuaternion(bq);
+  const cam = look(eye, eye.clone().add(B(0.3, -1.3, -0.75)));
+  headMotion(cam, t, 0.8);
+  S.cam = cam; S.room = 'gym';
+  let a = 0;
+  for (const [s, e] of CURLS) if (t >= s && t <= e) a = Math.sin(Math.PI * easeIO((t - s) / (e - s)));
+  const sh = eye.clone().add(B(0.2 + 0.06 * (k - 1), -0.32, 0.06));
+  const elbow = sh.clone().add(B(0.02, -0.3, -0.02));
+  const ang = lerp(0.45, 2.05, a);                      // forearm angle from straight down, swinging forward and up
+  const fdir = B(0, -Math.cos(ang), -Math.sin(ang)).normalize();
+  const side = B(1, 0, 0);
+  const bdir = new THREE.Vector3().crossVectors(side, fdir).normalize();     // back of the hand faces down at the bottom
+  const p = elbow.clone().addScaledVector(fdir, 0.39);
+  S.R = { p, f: fdir, b: bdir.negate(), curl: CURL.grip, sh, pole: B(0.3, -0.4, 1) };
+  S.L = { hide: true };
+  S.props.dumbbell = { hand: 'R', off: [0, 0.0, -0.028], rot: [0, 0, 0] };
+  S.light = { gym: { hemi: 0.95, sun: 2.0, fill: 0.55, spot: 0 } };
+  S.squat = 0.5 - 0.5 * Math.cos((t - 2.3) * 2 * Math.PI / 1.3);
+}
+
+// ===================== month 3: awake at night =====================
+function bedScene(t, S) {
+  const cam = look(BD.clone().add(V(-0.56, 1.0, -1.62)), BD.clone().add(V(-0.42, 1.1, 0.6)));
+  cam.pitch += 0.25;
+  headMotion(cam, t, 1.2, 0.6);
   S.cam = cam; S.room = 'bed';
-  const ring = t < 1.45;
-  const buzz = ring ? 0.0025 : 0;
-  const f = Math.round(t * FPS);
-  const ph = {
-    pos: cs(cam, lerp(0.035, 0.09, up) + buzz * (hash(f) - 0.5) * 2, lerp(-0.085, -0.28, up) + buzz * (hash(f + 7) - 0.5) * 2, lerp(-0.31, -0.34, up)),
-    quat: camQ(cam).multiply(Q(lerp(-0.26, -0.6, up), -0.1, 0.05)),
-  };
+  const ph = { pos: cs(cam, 0.05, 0.0, -0.33), quat: camQ(cam).multiply(Q(-0.1, -0.12, 0.05)) };
   S.props.phone = ph;
-  S.R = hold(ph, GRIP.phone);
-  const stop = cs(cam, 0.03, -0.06, -0.3);
-  const tipAt = ph.pos.clone().add(V(0.0, -0.056, 0.006).applyQuaternion(ph.quat));   // the STOP button on the screen
-  const fIn = csDir(cam, 0.35, 0.55, -1), bUp = csDir(cam, -0.3, 0.5, 0.6);
-  S.L = track(t, [[0, restL], [1.05, () => restL(cam)], [1.34, () => touch(tipAt.clone().add(csDir(cam, 0, 0, 1).multiplyScalar(0.02)), fIn, bUp)], [1.45, () => touch(tipAt, fIn, bUp)], [1.75, () => restL(cam)]].map(([k, fn]) => [k, () => fn(cam)]));
-  S.phoneUI = { ring, t, stopPress: bump(t, 1.38, 1.44, 1.5, 1.6) };
-  S.light = { bed: { hemi: 0.6, hemiSky: '#a6b2e0', hemiGround: '#4a3f55', moon: 0.42, lamp: 0, fill: 0 }, phone: ring ? 0.035 + 0.01 * Math.sin(t * 25) : 0.025 };
-  S.legs = null;
+  const g = { p: V(0.045, -0.06, -0.028), f: V(-0.75, 0.66, 0), b: V(0.1, 0, -1), curl: [0.55, 0.6, 0.65, 0.7, 0.2] };
+  S.R = { p: ph.pos.clone().add(g.p.clone().applyQuaternion(ph.quat)), f: g.f.clone().normalize().applyQuaternion(ph.quat), b: g.b.clone().normalize().applyQuaternion(ph.quat), curl: g.curl };
+  S.L = { p: cs(cam, -0.2, -0.42, -0.36), f: csDir(cam, 0.3, 0.4, -1), b: csDir(cam, -0.3, 1, 0.3), curl: CURL.relax };
+  S.body = { pos: cam.pos.clone(), quat: Q(-0.5, cam.yaw, 0) };
+  S.phoneUI = { time: '3:12', t };
+  const p = 0.5 + 0.5 * Math.sin(t * 6);
+  S.ache = { R: [0.5 + 0.4 * p, 0.45 + 0.4 * p], L: [0.5 + 0.4 * p, 0.45 + 0.35 * p] };
+  S.light = { bed: { hemi: 0.55, hemiSky: '#a6b2e0', hemiGround: '#4a3f55', moon: 0.42, lamp: 0, fill: 0 }, phone: 0.03 };
 }
 
-function coffee(t, S) {
-  const cam = look(K.clone().add(V(0.22, 1.62, -0.78)), K.clone().add(V(0.28, 1.02, -1.42)));
-  // hyper: quick little head moves, a glance at each new mug
-  headMotion(cam, t, 0, 2.2);
-  const slot = (k) => K.clone().add(V(0.6 + k * 0.14, 0.94, -1.43));
-  const rack = (k) => K.clone().add(V(0.08 - k * 0.13, 0.94, -1.34));
-  const under = K.clone().add(V(0.3, 0.98, -1.38));
-  const mugQ = Q(0, 0.25, 0);
-  let k = COFFEE_CYCLES.findLastIndex((c) => t >= c); if (k < 0) k = 0;
-  const c = COFFEE_CYCLES[k], u = t - c;
-  // where the mug in hand is during cycle k
-  let pose;
-  const drinkPose = () => ({ pos: cs(cam, -0.02, -0.2, -0.3), quat: camQ(cam).multiply(Q(0.55, 0.5, 0)) });
-  if (u < 0.12) pose = { pos: rack(k), quat: mugQ };
-  else if (u < 0.3) pose = { pos: lerpV(rack(k), under, easeIO(seg(u, 0.12, 0.3))).add(V(0, 0.05 * Math.sin(Math.PI * seg(u, 0.12, 0.3)), 0)), quat: mugQ };
-  else if (u < 0.7) pose = { pos: under.clone(), quat: mugQ };
-  else if (u < 1.0) {
-    const D = drinkPose(), x = easeIO(seg(u, 0.7, 0.85));
-    pose = { pos: lerpV(under, D.pos, x), quat: mugQ.clone().slerp(D.quat, x) };
-  } else {
-    const D = drinkPose(), x = easeIO(seg(u, 1.0, 1.15));
-    pose = { pos: lerpV(D.pos, slot(k), x).add(V(0, 0.06 * Math.sin(Math.PI * x), 0)), quat: D.quat.clone().slerp(mugQ, x) };
+// ===================== month 6: the bench graph on the whiteboard =====================
+export const GRAPH = [50, 60, 65, 67, 64, 55];                 // kg per month (made up; shape is the point)
+export const boardUV = (m, kg) => [0.17 + (m - 1) * 0.142, 0.84 - (kg - 40) / 35 * 0.66];
+const boardW = (u, v) => GY.clone().add(V(BOARD.x - BOARD.w / 2 + u * BOARD.w, BOARD.y + BOARD.h / 2 - v * BOARD.h, GYM.Z0 + 0.06));
+function boardScene(t, S) {
+  const step = easeIO(seg(t, 12.15, 12.6)), back = easeIO(seg(t, 14.0, 14.6));
+  const far = GY.clone().add(V(BOARD.x, 1.62, GYM.Z0 + 1.75)), near = GY.clone().add(V(BOARD.x + 0.2, 1.64, GYM.Z0 + 0.95));
+  const pos = lerpV(lerpV(far, near, step), far.clone().add(V(0, 0, -0.1)), back);
+  const cam = look(pos, lerpV(GY.clone().add(V(BOARD.x, BOARD.y - 0.02, GYM.Z0)), GY.clone().add(V(BOARD.x + 0.18, BOARD.y - 0.06, GYM.Z0)), step * (1 - back)));
+  headMotion(cam, t, 0.8);
+  cam.pitch -= 0.03 * bump(t, 13.6, 13.8, 14.3, 14.6);
+  S.cam = cam; S.room = 'gym';
+  // the marker draws month 5 -> month 6 (down, in red), then circles the last point
+  const draw = seg(t, 12.7, CUES.pointDown);
+  const circ = seg(t, CUES.pointDown + 0.05, CUES.pointDown + 0.4);
+  S.graph = { draw, circ };
+  const [u5, v5] = boardUV(5, GRAPH[4]), [u6, v6] = boardUV(6, GRAPH[5]);
+  let u = lerp(u5, u6, easeIO(draw)), v = lerp(v5, v6, easeIO(draw));
+  if (circ > 0) { const a = circ * Math.PI * 2; u = u6 + 0.04 * Math.sin(a); v = v6 - 0.055 * Math.cos(a) + 0.055; }
+  const tip = boardW(u, v);
+  const lift = 1 - bump(t, 12.6, 12.7, 13.95, 14.05);
+  const tipAt = tip.clone().add(V(0, 0, 0.012 + 0.06 * lift));
+  // pen in the right hand, held like a pen: tip forward into the board
+  const pq = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), V(-0.15, -0.2, -1).normalize());
+  const pen = { pos: tipAt.clone().addScaledVector(V(0, 1, 0).applyQuaternion(pq), -0.062), quat: pq };
+  S.props.marker = pen;
+  const f = V(-0.25, 0.1, -1).normalize(), b = V(0.25, 1, 0.1).normalize();
+  const draws = t > 12.55 && t < 14.15;
+  const rest = { p: cs(cam, 0.24, -0.6, -0.15), f: csDir(cam, 0, 0.2, -1), b: csDir(cam, 0.4, 1, 0), curl: CURL.fist };
+  const penHold = { p: tipAt.clone().add(V(0.035, -0.03, 0.105)), f, b, curl: CURL.pinch };
+  S.R = track(t, [[12.0, () => rest], [12.25, () => rest], [12.6, () => penHold], [14.1, () => penHold], [14.5, () => rest], [15, () => rest]]);
+  if (!draws) S.props.marker = { hand: 'R', off: [0, 0.03, -0.02], rot: [-1.2, 0, 0] };
+  S.L = { hide: true };
+  S.light = { gym: { hemi: 0.95, sun: 2.0, fill: 0.55, spot: 0 } };
+  S.ache = { R: [0.35 + 0.15 * Math.sin(t * 6), 0.2], L: [0, 0] };
+}
+
+// ===================== day 365: the payoff =====================
+function payoffScene(t, S) {
+  const k = S.arm, eye = GY.clone().add(V(...PAYOFF.cam));
+  const bodyYaw = Math.PI;                                      // facing +z (the front wall)
+  const bq = Q(0, bodyYaw, 0), B = (x, y, z) => V(x, y, z).applyQuaternion(bq);
+  // where you look: the right biceps, then DOWN, then the wall with your shadow
+  const lookArm = eye.clone().add(B(0.8, 0.02, -0.28));
+  const lookDown = eye.clone().add(B(0.02, -1.72, 0.05));
+  const lookWall = GY.clone().add(V(PAYOFF.cam[0] + 0.05, 1.32, PAYOFF.wallZ));
+  const toDown = easeIO(seg(t, 16.1, 16.5)), toWall = easeIO(seg(t, 18.05, 18.55));
+  let at = lerpV(lerpV(lookArm, lookDown, toDown), lookWall, toWall);
+  const lean = 0.44 * toDown * (1 - toWall);
+  const pos = eye.clone().add(B(0.03 * toDown * (1 - toWall), -0.12 * toDown * (1 - toWall), -lean));
+  const cam = look(pos, at);
+  headMotion(cam, t, 0.7);
+  shake(cam, t, 0.004 * bump(t, CUES.flex, CUES.flex + 0.05, 15.4, 15.6));
+  S.cam = cam; S.room = 'gym';
+  S.body = { pos: eye.clone(), quat: bq };
+  S.me = { pos: eye.clone().add(B(0, 0, 0.02)), yaw: bodyYaw, wobble: bump(t, 16.6, 16.8, 17.7, 18.0) };
+  S.sleeve = false;
+  // arms: double-biceps flex (pumping), then hanging while you look down, then flexing for the shadow
+  const flexAmt = 1 - bump(t, 16.0, 16.35, 18.0, 18.4);
+  const pump = 0.5 + 0.5 * Math.sin((t - 15) * 7.5);
+  const shW = 0.2 + 0.06 * (k - 1) + 0.12;
+  for (const side of ['R', 'L']) {
+    const s = side === 'R' ? 1 : -1;
+    const sh = eye.clone().add(B(s * shW, -0.3, 0.02));
+    const elbow = sh.clone().add(B(s * 0.29, 0.03 + 0.03 * pump, -0.1));
+    const flex = { p: elbow.clone().add(B(-s * 0.07 * (1 + 0.5 * pump), 0.37, 0.03)), f: B(-s * 0.3, 1, 0).normalize(), b: B(s, 0.3, -0.25).normalize(), curl: CURL.fist };
+    const hang = { p: sh.clone().add(B(s * 0.1, -0.62, -0.08)), f: B(0, -1, -0.05).normalize(), b: B(s, 0, 0).normalize(), curl: CURL.relax };
+    S[side] = mixT(hang, flex, flexAmt, 0.02);
+    S[side].sh = sh; S[side].pole = flexAmt > 0.5 ? B(s, -0.15, -0.1) : B(s, -0.5, 0.4);
   }
-  const placed = u >= 1.15;
-  if (!placed) S.props.mug = pose;
-  S.mugCol = S.MUGS[k];
-  S.counterMugs = COFFEE_CYCLES.map((cc, j) => (t >= cc + 1.15 || j < k ? { pos: slot(j), col: S.MUGS[j] } : null)).filter(Boolean);
-  S.rackMugs = COFFEE_CYCLES.map((cc, j) => (j > k ? { pos: rack(j), col: S.MUGS[j] } : null)).filter(Boolean);
-  // drinking tips the head back a little
-  cam.pitch += 0.18 * bump(u, 0.72, 0.85, 0.95, 1.05);
-  S.cam = cam; S.room = 'kitchen';
-  const holdNow = () => hold(pose, GRIP.mug);
-  const nextRack = () => hold({ pos: rack(Math.min(k + 1, 2)), quat: mugQ }, GRIP.mug);
-  const end = k === COFFEE_CYCLES.length - 1;
-  if (!placed) S.R = holdNow();
-  else if (!end) S.R = mixT(hold({ pos: slot(k), quat: mugQ }, GRIP.mug), nextRack(), easeIO(seg(u, 1.15, 1.3)), 0.08);
-  else S.R = mixT(hold({ pos: slot(k), quat: mugQ }, GRIP.mug), { ...restR(cam), curl: CURL.relax }, easeIO(seg(u, 1.15, 1.35)), 0.04);
-  // left hand: resting on the worktop edge, presses the machine's button each cycle
-  const btn = K.clone().add(V(0.39, 1.355, -1.312));
-  const restOnTop = { p: K.clone().add(V(-0.12, 0.985, -1.02)), f: V(0.3, -0.1, -1).normalize(), b: V(0, 1, 0.1).normalize(), curl: CURL.relax };
-  const fIn = V(-0.1, 0.2, -1), bUp = V(-0.2, 1, 0.2);
-  S.L = track(u, [[0, () => restOnTop], [0.2, () => restOnTop], [0.31, () => touch(btn.clone().add(V(0, 0, 0.03)), fIn, bUp)], [0.36, () => touch(btn, fIn, bUp)], [0.5, () => restOnTop], [2, () => restOnTop]]);
-  const pour = bump(u, 0.42, 0.44, 0.66, 0.7);
-  S.coffee = { stream: pour, btn: bump(u, 0.33, 0.36, 0.38, 0.42) };
-  S.light = { kitchen: { hemi: 1.25, sun: 3.4, fill: 0.9, fridge: 0 } };
-  S.fridgeDoor = 0;
-  S.props.cereal = { pos: K.clone().add(V(-0.38, 0.94, -1.56)), quat: Q(0, 0.35, 0) };
+  S.light = { gym: { hemi: 0.85, sun: 0.9, fill: 0.5, spot: 5.5 } };
+  S.dimEnd = ease(seg(t, 20.4, 20.7));
+  const zoom = easeOut(seg(t, 16.45, 16.75)) * (1 - easeIO(seg(t, 18.0, 18.4)));
+  S.fov = lerp(82, 68, zoom);
 }
 
-function fridge(t, S) {
-  const push = easeIO(seg(t, 8.1, 11.0));
-  const pos = lerpV(K.clone().add(V(1.32, 1.38, -0.5)), K.clone().add(V(1.42, 1.18, -0.74)), push);
-  const cam = look(pos, K.clone().add(V(lerp(1.38, 1.44, push), lerp(0.72, 0.6, push), -1.45)), 0.1 * ease(seg(t, 8.4, 9.4)) - 0.04 * ease(seg(t, 9.9, 10.6)));
-  headMotion(cam, t, 0.35);
-  S.cam = cam; S.room = 'kitchen';
-  const ang = 1.95 * easeOut(seg(t, 6.15, 6.8));
-  S.fridgeDoor = ang;
-  // the handle on the door, in the world
-  const hinge = K.clone().add(V(1.78, 0, -1.12));
-  const qd = Q(0, ang, 0);
-  const handle = hinge.clone().add(V(-0.7, 1.07, 0.11).applyQuaternion(qd));
-  const grab = { p: handle.clone().add(V(0.02, 0, 0.035).applyQuaternion(qd)), f: V(-1, 0, -0.15).applyQuaternion(qd).normalize(), b: V(0, 0, 1).applyQuaternion(qd), curl: CURL.grip };
-  S.L = track(t, [[6.0, () => ({ ...grab, p: grab.p.clone().add(V(-0.05, -0.08, 0.1)), curl: CURL.relax })], [6.12, () => grab], [6.62, () => grab], [6.95, () => restL(cam)], [11, () => restL(cam)]]);
-  // the cereal box: in your hand, then onto the shelf
-  const shelf = { pos: K.clone().add(V(1.44, 0.435, -1.47)), quat: Q(0, -0.08, 0) };
-  const inHand = { pos: cs(cam, 0.03, -0.3, -0.48), quat: camQ(cam).multiply(Q(0.15, -0.3, -0.05)) };
-  const above = { pos: shelf.pos.clone().add(V(0, 0.05, 0.22)), quat: shelf.quat };
-  let box;
-  if (t < 7.1) box = inHand;
-  else if (t < 7.5) { const x = easeIO(seg(t, 7.1, 7.5)); box = { pos: lerpV(inHand.pos, above.pos, x), quat: inHand.quat.clone().slerp(above.quat, x) }; }
-  else { const x = easeIO(seg(t, 7.5, 7.75)); box = { pos: lerpV(above.pos, shelf.pos, x), quat: above.quat }; }
-  S.props.cereal = box;
-  const let_go = { ...hold(shelf, GRIP.cereal), p: hold(shelf, GRIP.cereal).p.add(V(0.05, 0.02, 0.18)), curl: CURL.relax };
-  S.R = track(t, [[6.0, () => hold(box, GRIP.cereal)], [7.75, () => hold(box, GRIP.cereal)], [7.95, () => let_go], [8.3, () => restR(cam)], [11, () => restR(cam)]]);
-  S.cereal = 'fridge';
-  S.light = { kitchen: { hemi: 1.0, sun: 2.0, fill: 0.75, fridge: 0.6 * seg(ang, 0, 1) } };
-}
-
-function mirror(t, S) {
-  const sat = t >= 13.65;
-  let cam;
-  if (!sat) {
-    const nod = easeIn(seg(t, 12.0, 13.15));
-    cam = look(BA.clone().add(V(0.0, 1.6 - 0.05 * nod, -0.56)), BA.clone().add(V(0.0, 1.42 - 0.3 * nod, -1.46)), 0.06 * nod);
-    headMotion(cam, t, 0.55);
-    // brushing: quick side to side, slowing down as the eyes close
-    const slow = 1 - nod;
-    const ph = (t - 11) * 26 * (1 - 0.5 * nod * nod);
-    const wig = 0.014 * Math.sin(ph) * (0.3 + 0.7 * slow);
-    const brush = { pos: cs(cam, 0.07 + wig, -0.16 - 0.05 * nod, -0.27), quat: camQ(cam).multiply(new THREE.Quaternion().setFromUnitVectors(V(1, 0, 0), V(-0.25, 0.35, 0.9).normalize())) };
-    S.props.brush = { ...brush, foam: true };
-    S.R = hold(brush, GRIP.brush);
-    S.L = { p: BA.clone().add(V(-0.2, 0.92, -1.0)), f: V(0.2, -0.15, -1).normalize(), b: V(0, 1, 0.1).normalize(), curl: CURL.relax };
-    S.selfFoam = true;
-    S.legs = null;
-  } else {
-    // you wake up sitting on the edge of the bath, holding the rubber duck
-    const jolt = Math.exp(-(t - 13.65) * 6) * Math.sin((t - 13.65) * 40);
-    const drop = bump(t, 15.0, 15.5, 15.6, 15.7);
-    cam = look(BA.clone().add(V(-0.6, 1.16 + 0.01 * jolt - 0.04 * drop, -0.2)), BA.clone().add(V(0.2, 0.42 - 0.3 * drop, -1.15)), -0.04 + 0.03 * jolt);
-    cam.yaw += 0.03 * jolt;
-    headMotion(cam, t, 0.6);
-    const duck = { pos: cs(cam, 0.07, -0.17, -0.32), quat: camQ(cam).multiply(Q(0.2, 2.0, 0)) };
-    S.props.duck = duck;
-    S.R = hold(duck, GRIP.duck);
-    S.L = { p: cs(cam, -0.2, -0.5, -0.3), f: csDir(cam, 0.1, -0.4, -1), b: csDir(cam, -0.2, 1, 0.3), curl: CURL.relax };
-    // the toothbrush now lies on the bath rim, where the duck was
-    S.props.brush = { pos: BA.clone().add(V(-0.6, 0.575, 0.12)), quat: Q(0, 0.6, Math.PI / 2, 'XYZ'), foam: false };
-    S.duckOnBath = false;
-    // legs: sitting, thighs forward, shins down to the floor
-    const by = cam.yaw;
-    S.legs = { hipY: -0.6, hipZ: 0.02, q: Q(0, by, 0), thigh: V(0, -0.04, -0.42), shin: V(0, -0.5, -0.05), spread: 1 };
-    S.selfFoam = false;
-  }
-  S.cam = cam; S.room = 'bath';
-  S.light = { bath: { hemi: 0.85, bar: 0.9, top: 0.7 } };
-}
-
-function lampScene(t, S) {
-  const cam = look(BD.clone().add(V(0.42, 1.5, -0.95)), BD.clone().add(V(0.8, 1.2, -2.0)), 0);
-  headMotion(cam, t, 0.85);
-  S.cam = cam; S.room = 'bed';
-  // the lamp wakes up, looks at you and waves
-  const wake = easeIO(seg(t, 16.7, 17.15));
-  const wave = seg(t, 17.15, 17.35) * (1 - seg(t, 19.2, 19.45));
-  const w = Math.sin((t - 17.15) * 2 * Math.PI * 1.55) * wave;
-  S.lampPose = {
-    j1y: lerp(0.5, -0.25, wake) + 0.1 * w, j1x: lerp(-0.35, -0.12, wake), j1z: 0.5 * w,
-    j2x: lerp(1.25, 0.55, wake), j2z: -0.15 * w,
-    j3x: lerp(0.6, -0.55, wake) + 0.12 * Math.abs(w), j3z: 0.35 * w + 0.25 * ease(seg(t, 19.4, 19.9)) * (1 - seg(t, 20.3, 20.7)),
-    look: wake, lookAt: cam.pos.clone(), nod: 0.6 * w, tilt: 0.3 * ease(seg(t, 19.4, 19.9)),
-  };
-  // you wave back, slowly and unsure
-  const wv = seg(t, 18.95, 19.2) * (1 - seg(t, 20.25, 20.5));
-  const back = Math.sin((t - 18.95) * 2 * Math.PI * 0.9) * wv;
-  const waveT = () => {
-    const rot = Q(0, 0, -0.28 * back);
-    return { p: cs(cam, 0.13, -0.15, -0.5), f: csDir(cam, 0, 1, 0).applyQuaternion(rot), b: csDir(cam, 0, 0, 1), curl: CURL.wave };
-  };
-  S.R = track(t, [[16, () => restR(cam)], [18.5, () => restR(cam)], [18.95, waveT], [20.25, waveT], [20.7, () => restR(cam)]]);
-  S.L = restL(cam); S.L.hide = true;
-  S.light = { bed: { hemi: 0.75, hemiSky: '#ffe0b8', hemiGround: '#5a4650', moon: 0.5, lamp: 0.4, fill: 0.5 }, phone: 0 };
-}
-
-function pillow(t, S) {
-  const turn = easeIO(seg(t, 20.7, 21.15));
-  const fall = easeIn(seg(t, 21.1, 21.62));
-  const p0 = BD.clone().add(V(0.42, 1.5, -0.95)), p1 = BD.clone().add(V(0.15, 1.45, -1.0)), p2 = BD.clone().add(V(-0.14, 0.92, -1.72));
-  let pos = lerpV(p0, p1, turn); pos = lerpV(pos, p2, fall);
-  const bounce = t > 21.62 ? 0.025 * Math.exp(-(t - 21.62) * 9) * Math.sin((t - 21.62) * 30) : 0;
-  pos.y += bounce;
-  const lookA = lerpV(BD.clone().add(V(0.8, 1.2, -2.0)), BD.clone().add(V(-0.15, 0.7, -1.95)), turn);
-  const cam = look(pos, lookA, 0.25 * fall);
-  cam.pitch = lerp(cam.pitch, -1.2, fall);
-  if (fall < 1) headMotion(cam, t, 0.9);
-  S.cam = cam; S.room = 'bed';
-  // arms flop down onto the bed either side
-  const flopR = { p: BD.clone().add(V(0.22, 0.7, -1.62)), f: V(0.1, 0, -1).normalize(), b: V(0, 1, 0), curl: CURL.limp };
-  const flopL = { p: BD.clone().add(V(-0.5, 0.7, -1.58)), f: V(-0.1, 0, -1).normalize(), b: V(0, 1, 0), curl: CURL.limp };
-  S.R = track(t, [[20.7, () => restR(cam)], [21.3, () => restR(cam)], [21.62, () => flopR], [23, () => flopR]]);
-  S.L = track(t, [[20.7, () => restL(cam)], [21.3, () => restL(cam)], [21.62, () => flopL], [23, () => flopL]]);
-  S.lampPose = { j1y: -0.25, j1x: -0.12, j1z: 0, j2x: 0.55, j2z: 0, j3x: -0.55, j3z: 0, look: 1 - turn, lookAt: cam.pos.clone(), nod: 0, tilt: 0.3 };
-  S.light = { bed: { hemi: 0.75, hemiSky: '#ffe0b8', hemiGround: '#5a4650', moon: 0.5, lamp: 0.4, fill: 0.5 }, phone: 0 };
-}
-
-// ---- how tired the picture looks ----
+// ---- how the picture looks ----
 function look2(t, sc) {
-  const tired = sc.tired;
   return {
-    tired,
-    vignette: 0.25 + 0.55 * tired,
-    blur: sc.id === 'alarm' || sc.id === 'coffee' ? 0 : 3 + 9 * tired,
-    sat: sc.id === 'coffee' ? 1.18 : lerp(1.05, 0.78, tired),
-    hue: sc.id === 'lamp' ? 28 * Math.sin((t - 16) * 1.3) * seg(t, 16.6, 17.4) : 0,
-    wobble: sc.id === 'lamp' ? 10 * seg(t, 16.5, 17.5) : sc.id === 'pillow' ? 10 * (1 - seg(t, 20.7, 21.4)) : 0,
+    vignette: sc.id === 'bed' ? 0.65 : sc.id === 'payoff' ? 0.45 : 0.3,
+    sat: sc.id === 'bed' ? 0.85 : 1.08,
     lids: lidsAt(t),
   };
 }
 
-export const MUGS = ['#f4efe4', '#5c8ecb', '#e56b6f', '#7cc6a4'];
 export function shotAt(t) {
   const sc = sceneAt(t);
-  const S = { t, scene: sc, props: {}, MUGS, light: {}, cereal: 'counter', fridgeDoor: 0, duckOnBath: true };
-  if (sc.id === 'alarm') alarm(t, S);
-  else if (sc.id === 'coffee') coffee(t, S);
-  else if (sc.id === 'fridge') fridge(t, S);
-  else if (sc.id === 'mirror') mirror(t, S);
-  else if (sc.id === 'lamp') lampScene(t, S);
-  else if (sc.id === 'pillow') pillow(t, S);
-  else S.room = null;
-  if (S.cam) S.body = { pos: S.cam.pos.clone(), quat: Q(0, S.cam.yaw, 0) };
-  if (sc.id === 'alarm' && S.cam) S.body.quat = Q(-0.5, S.cam.yaw, 0);
-  if (sc.id === 'pillow' && S.cam) S.body.quat = Q(Math.min(0, S.cam.pitch * 0.7), S.cam.yaw, 0);
-  if (!S.cereal) S.cereal = 'counter';
+  const S = { t, scene: sc, props: {}, light: {}, arm: armAt(t), squat: 0.6 };
+  if (sc.id.startsWith('bench') || sc.id === 'reset') benchScene(t, S, sc);
+  else if (sc.id === 'pull') pullScene(t, S);
+  else if (sc.id === 'curl') curlScene(t, S);
+  else if (sc.id === 'bed') bedScene(t, S);
+  else if (sc.id === 'board') boardScene(t, S);
+  else if (sc.id === 'payoff') payoffScene(t, S);
+  if (S.cam && !S.body) S.body = { pos: S.cam.pos.clone(), quat: camQ(S.cam) };
+  if (!S.graph) S.graph = { draw: 1, circ: 1 };
   S.fx = look2(t, sc);
   return S;
 }
