@@ -7,8 +7,8 @@ The texts and the video are ready. Nothing is posted before the final OK on the 
 It waits in the dark. Then it wakes up in the rain. 🌧️ Sound on.
 
 🌑 An abandoned warehouse at night
-🔑 One press of the start button
 🌧️ A Koenigsegg CC850, alone in the rain
+🔑 One press of the start button
 🔁 Watch the end: it loops
 
 What should wait in the dark next? 👇

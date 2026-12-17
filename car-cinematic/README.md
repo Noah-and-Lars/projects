@@ -24,8 +24,10 @@ looked like the car sliding forwards and then backwards.
 
 ## Status
 
-**17 December 2026: the first full video is done** (`<render folder>/car_cinematic_full.mp4`, all
-720 pictures with the sound). The person then asked for changes, which are being rendered:
+**18 December 2026: the second full video is done** (`<render folder>/car_cinematic_v2.mp4`; the first
+one of 17 December is kept as `car_cinematic_full.mp4`). It has the changes the person asked for
+after the first one. Still to do: the final OK on the video (and whether the exhaust shot is
+rendered again, closer), then posting it with [CAPTION.md](CAPTION.md). The changes:
 
 - A new order (`finish/edit.py`): hall, logo, along the side, rear in the rain, ignition, exhaust,
   wheel, hall with the lights going out, loop. The sound follows the order by itself.
@@ -41,6 +43,15 @@ looked like the car sliding forwards and then backwards.
   Before and after: `previews/water-before-after.jpg` (top row before, bottom row after).
 - **Dust that floats**: in the last hall shot every speck goes its own way (`stage._own_ways`). As
   one block that drifted together it looked frozen in mid-air.
+
+Times for the 427 new pictures on an RTX 3060 Ti: exhaust 129 s a picture, the others 37 to 54 s;
+8 hours in all. Checked: every clip steady, the last picture runs on into picture 0, every cut
+of the MP4 on its picture, no flash of a single picture left, sound 24.00 s at -21 LUFS.
+Contact sheet: `previews/full-video-v2.jpg`.
+
+Lesson: rain between the lens and the car, in the red light of the rear lamps, gave wide red bars
+for one picture each in the exhaust close-up. They are taken out in the finishing step (`WIPE`); in
+a close-up keep the rain away from the lens.
 
 Lesson: what is seen through a pane that bends light (the hot air) is not lit by lamps that are
 linked to the car only, unless the pane is in their list too.

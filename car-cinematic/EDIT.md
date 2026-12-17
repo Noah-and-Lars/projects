@@ -67,13 +67,15 @@ When all clips are rendered (`--check` says what is still missing):
 
 It checks every picture, gives the new ones the finishing look, calculates the sound, joins all of
 it in Blender's window (which closes by itself) and checks the result: 720 pictures, 1080x1920,
-24 s, with sound. The video is `<render folder>/car_cinematic_full.mp4`.
+24 s, with sound. The video is `<render folder>/car_cinematic_full.mp4` (`--name` gives it another name).
 
 It renders nothing, but it opens Blender and works the processor hard for some minutes.
 
 Done on 17 December 2026 with all 720 pictures of the first order (about 8 minutes): every cut fell
 on its picture, the only sudden light changes were the planned ones, and the last picture ran on
 into picture 0.
+Done again on 18 December 2026 with the order above (`--name car_cinematic_v2.mp4`, so the first
+video stays): the same checks passed.
 
 ## If the song has another tempo
 
