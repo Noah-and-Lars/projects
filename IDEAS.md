@@ -68,3 +68,65 @@ cockpit as the missile locks on; POV: you're on the launch pad when the countdow
 - **POV: you hit snooze 3 times every morning** (the person's idea, 16 Dec): the counter reveal. 3 x 5 min = 15 min a day
   = about 91 hours a year (nearly 4 days) = about 8 months over 65 years. Shown as a counter racing up while the alarm keeps
   going off; payoff "8 MONTHS OF YOUR LIFE"; end question "how many times do you snooze? 👇". A sequel to "1 hour sleep".
+
+## More 3D cinematic ideas (17 Dec 2026)
+The car taught us: parked/standing machines + weather + light beams look great; vehicles driving are hard.
+- **Space Shuttle in its hangar at night** (CC0 Discovery scan in MODEL-LIBRARY): light beams, mist, workers' lamps; the car formula.
+- **Earthrise**: a lunar lander on the Moon's surface as the Earth rises over the horizon (ties in the planet sunrise).
+- **Fighter jet boneyard**: abandoned jets in the desert at sunset, dust blowing, one canopy still reflecting the sun.
+- **Steam locomotive at a foggy night station**: steam, lamps, wet platform, the whistle.
+- **Submarine in the deep**: lights cutting through dark water, particles, a whale shadow passing.
+- **Mars rover in a dust storm**: the storm rolling in, the rover's lights on.
+- **Motorbike in a neon garage**: rain on the window, neon reflections on the tank.
+- **F1 car in the pit garage**: the tyre change frozen mid-air, sparks and smoke hanging.
+- **Lighthouse in a storm**: waves smashing, the beam sweeping through rain.
+- **Black hole fly-by** and **galaxy fly-over** (models in MODEL-LIBRARY).
+
+## More relatable POVs (17 Dec 2026)
+- POV: "just one more reel" at 11 pm, and it's suddenly 3 am (meta: the viewer is doing it right now)
+- POV: you wake up 1 minute before your alarm
+- POV: you step on Lego in the dark
+- POV: "I'll start my homework at 9:00" (9:01, 9:15, 9:30...)
+- POV: you forgot your headphones on a 10-hour flight
+- POV: you open your bank app after the weekend
+- POV: your toast lands butter side down
+- POV: you have 2 minutes to get to class
+- POV: the microwave beeps at 3 am and the whole house wakes up
+- POV: your phone falls toward your face in bed
+- (in build, 17 Dec) POV: microwave at 3 AM (`pov-microwave-3am/`)
+- POV: you try to leave the group call quietly
+- POV: you pretend to be asleep when your parents check on you
+- POV: you hear your name from the other room
+- POV: the teacher says "pick a partner"
+- POV: you reply "you too" to "happy birthday"
+- POV: you wave back at someone who wasn't waving at you
+- POV: you try to plug in a USB on the first try
+- POV: you're the only one who didn't do the homework
+
+## Escalating POVs and "what if"s (17 Dec 2026, the style the person likes)
+- POV: you fall into the ocean from a cruise ship at night
+- POV: you hold your breath as long as you can (the timer and what your body does)
+- POV: you're the last person awake on Earth
+- POV: you win the lottery and spend it in 24 hours
+- POV: your phone hits 0% in a city you don't know, at night
+- What if you fell into a black hole (what you'd see)
+- What if the Moon disappeared tonight
+- What if you only drank energy drinks for a week
+- POV: the plane's oxygen masks drop
+- POV: you're in the lift when the cable snaps
+- POV: you wake up and everyone has vanished
+- POV: you eat the world's hottest chilli
+
+## Extreme challenge POVs (17 Dec 2026, after the energy-drinks idea)
+- POV: you only eat fast food for 30 days
+- POV: you don't use your phone for 30 days
+- POV: you drink 10 coffees in one day
+- POV: you live in total darkness for a week
+- POV: you don't speak for a month
+- POV: you only eat candy for a week
+- POV: you walk 100,000 steps in one day
+- POV: you go 7 days without a shower
+- POV: you drink 6 litres of water a day for a month
+- POV: you stare at a screen for 16 hours a day for a year
+- POV: you sleep 14 hours a day for a month
+- POV: you never take a day off from the gym for a year

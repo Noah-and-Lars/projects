@@ -1,0 +1,14 @@
+{
+  "name": "pov-microwave-3am",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "stills": "node tools/render.js stills",
+    "preview": "node tools/render.js preview",
+    "sound": "node tools/sound.js",
+    "final": "node tools/sound.js && node tools/render.js final",
+    "check": "node tools/check.js",
+    "instagram": "node tools/instagram.js"
+  }
+}
