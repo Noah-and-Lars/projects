@@ -30,6 +30,7 @@ SHOT1_STILL_AT = 2.0 / 3.0     # share of the shot after which it is exactly at 
 LIGHTS_FLICK = 1.5             # beat of the short first flicker
 LIGHTS_ON = 2.0                # beat on which the headlights come on for good
 DUST_DRIFT = (0.012, 0.016, -0.010)    # metres per second the dust floats
+DUST_PACE = 2.5                # shot 6: how much faster than in still air every speck goes its own way (at 1 it reads as frozen)
 
 # Shot 2 (beats 6 to 12): a long lens glides forward along the car's right side at door-handle
 # height, between the car and the window wall. Places are in metres: where the camera is, the
@@ -108,6 +109,27 @@ FRONT_LAMPS = 0.8
 FRONT_SKY = {"at": (-2.6, -3.6, 3.2), "aim": (-0.3, -0.8, 0.6), "size": (4.2, 1.4), "power": 170.0, "color": (0.80, 0.89, 1.0)}   # a soft cool light that only the car sees
 FRONT_SIDE = {"at": (-4.6, 0.6, 1.9), "aim": (-0.9, 0.2, 0.5), "size": (5.0, 0.7), "power": 130.0, "color": (0.80, 0.89, 1.0)}    # a long strip beside it: one clean line of light along the doors
 RAIN_LIGHT = 1100.0            # watts of a lamp behind the car that only the falling rain sees: streaks against the dark
+# The exhaust (beats 19 to 24, in place of the front): very close, the engine runs. Vapour drifts from
+# the two pipes, the air over them shimmers, rain drops hiss on the hot rim. Set EXHAUST_SHOT = False for the front.
+EXHAUST_SHOT = True
+EXHAUST = (19.0, 24.0)
+EXHAUST_LENS = 45.0
+EXHAUST_FSTOP = 2.4
+EXHAUST_FROM = {"camera": (0.76, 2.82, 0.245), "aim": (0.030, 2.13, 0.280), "focus": (0.090, 2.165, 0.335)}
+EXHAUST_TO = {"camera": (0.53, 2.63, 0.262), "aim": (0.015, 2.13, 0.272), "focus": (0.085, 2.165, 0.335)}
+EXHAUST_EXPOSURE = 0.5
+EXHAUST_LAMPS = 0.25
+EXHAUST_PLATE = 0.60           # how much of its white the plate above the exhaust keeps in this shot: else it outshines the exhaust
+EXHAUST_RED = {"at": (0.80, 2.95, 0.42), "aim": (0.0, 2.15, 0.31), "size": (0.16, 0.70), "power": 5.0, "color": (1.0, 0.045, 0.015)}      # the glow of the tail lights
+EXHAUST_RIM = {"at": (-0.60, 3.05, 0.30), "aim": (0.0, 2.15, 0.31), "size": (0.10, 0.80), "power": 12.0, "color": (0.74, 0.86, 1.0)}      # a soft cool edge from the other side
+EXHAUST_TOP = {"at": (-0.1, 2.9, 1.7), "aim": (0.0, 2.15, 0.40), "size": (1.2, 0.5), "power": 1.0, "color": (0.74, 0.86, 1.0)}
+EXHAUST_KEY = {"at": (0.62, 3.10, 0.55), "aim": (0.0, 2.15, 0.30), "size": (0.5, 0.5), "power": 30.0, "color": (0.80, 0.90, 1.0)}        # soft light from the camera's side: the exhaust is black
+EXHAUST_OWN = (                # small lamps: name, place, aim (None: shines all round), cone in degrees, watts, colour, lights the vapour?, mirrors in gloss?
+    ("Vapour", (-0.42, 2.52, 0.10), (0.0, 2.36, 0.30), 30.0, 12.0, (0.74, 0.86, 1.0), True, False),      # from low on the far side: the vapour against the light, and it misses the plate
+    ("Heat", (0.0, 1.90, 0.305), None, 0.0, 6.0, (1.0, 0.36, 0.10), True, True),                       # a faint warm light deep inside
+    ("GroundL", (0.72, 2.36, 0.66), (0.40, 3.0, 0.0), 95.0, 60.0, (1.0, 0.03, 0.01), False, False),      # the rear lamps' red on the wet ground
+    ("GroundR", (-0.72, 2.36, 0.66), (-0.40, 3.0, 0.0), 95.0, 60.0, (1.0, 0.03, 0.01), False, False),
+)
 # The rear in the rain (beats 24 to 29): the tail lights glow, the camera draws back and rises.
 REAR = (24.0, 29.0)
 REAR_LENS = 46.0
@@ -520,8 +542,8 @@ def beams(state, tag, f0, f1, aim):
                 fc.update()
 
 
-def sky_light(state, tag, f0, f1, spec):
-    """A large soft light riding with the car that lights nothing but the car."""
+def sky_light(state, tag, f0, f1, spec, skip=()):
+    """A large soft light riding with the car that lights nothing but the car (and not its parts named in `skip`)."""
     car = state["car"]
     light = bpy.data.lights.new(tag + "_Sky", "AREA")
     light.shape = "RECTANGLE"
@@ -535,9 +557,10 @@ def sky_light(state, tag, f0, f1, spec):
     ob.visible_camera = False
     ob.visible_volume_scatter = False
     lit = bpy.data.collections.new(tag + "_CarOnly")
-    for o in list(car["body"].values()) + list(car["wheels"].values()):
-        lit.objects.link(o)
-    for name in ("beads", "nose_drops", "running"):          # the drops on it need their highlights too
+    for part, o in list(car["body"].items()) + list(car["wheels"].items()):
+        if part not in skip:
+            lit.objects.link(o)
+    for name in ("beads", "nose_drops", "running", "pipe_drops", "diffuser_drops", "tail_drops", "hot_air"):      # the drops on it need their highlights too; and what is seen through the hot air is lit like the rest
         if state.get("outside", {}).get(name):
             lit.objects.link(state["outside"][name])
     ob.light_linking.receiver_collection = lit
@@ -783,6 +806,13 @@ def shot1(state):
         for f, seconds in ((0, 0.0), (loop - 0.01, (loop - 0.01) / FPS), (loop, (loop - end) / FPS), (end, 0.0)):
             key(dust, "location", f, tuple(d * seconds for d in DUST_DRIFT))
         straight(dust)
+    floor = next((m.node_tree for m in bpy.data.materials if m.node_tree and m.node_tree.nodes.get("HallTime")), None)
+    if floor:                                        # the rings on the hall's puddles: the same trick, so they run through the loop
+        clock = floor.nodes["HallTime"].outputs[0]
+        loop, end = frame(LOOP[0]), frame(TOTAL_BEATS)
+        for f, seconds in ((0, 0.0), (loop - 0.01, (loop - 0.01) / FPS), (loop, (loop - end) / FPS), (end, 0.0)):
+            key(clock, "default_value", f, seconds)
+        straight(floor)
     sc.frame_set(f0)
     return {"camera": ob, "frames": (f0, f1 - 1), "lights_on": on}
 
@@ -944,6 +974,58 @@ def front(state):
     sky_light(state, "FrontSide", f0, f1, FRONT_SIDE)
     sheen(state, "Front", f0, eyes, FRONT_ROUND, ROAD_SHEEN * 1.6)
     rain_light(state, "Front", f0, f1, (33.0, 11.5, 4.5), (41.0, 5.5, 1.2), RAIN_LIGHT)
+    return {"camera": cam, "frames": (f0, f1 - 1)}
+
+
+def exhaust(state):
+    """The exhaust, very close, with the engine running: a slow slide and push towards it."""
+    f0, f1 = frame(EXHAUST[0]), frame(EXHAUST[1])
+    root = state["car"]["root"]
+    park_in_rain(state, f0)
+    cam = glide("Exhaust", f0, f1, EXHAUST_LENS, EXHAUST_FSTOP, EXHAUST_FROM, EXHAUST_TO, rides=root)
+    cam.data.clip_start = 0.02
+    exposure(f0, EXHAUST_EXPOSURE)
+    beams(state, "Exhaust", f0, f1, FRONT_BEAMS)
+    fog(state, [(0, None), (f0, FRONT_FOG), (f1, None)])
+    lamp_level(state, f0, EXHAUST_LAMPS)
+    sky_light(state, "ExhaustRed", f0, f1, EXHAUST_RED)
+    for tag, spec in (("ExhaustRim", EXHAUST_RIM), ("ExhaustTop", EXHAUST_TOP), ("ExhaustKey", EXHAUST_KEY)):
+        sky_light(state, tag, f0, f1, spec, skip=("ManufacturerPlate",))        # the white plate would burn out: only the red reaches it
+    for name in ("pipe_drops", "diffuser_drops", "tail_drops", "exhaust_air", "hot_air"):
+        switch(state, name, [(0, False), (f0, True), (f1, False)])
+    tree = state["car"]["body"]["ManufacturerPlate"].data.materials[0].node_tree
+    skin = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+    if skin.inputs["Base Color"].is_linked:
+        dim = tree.nodes.new("ShaderNodeVectorMath")
+        dim.operation = "SCALE"
+        tree.links.new(skin.inputs["Base Color"].links[0].from_socket, dim.inputs[0])
+        tree.links.new(dim.outputs[0], skin.inputs["Base Color"])
+        for f, v in ((0, 1.0), (f0, EXHAUST_PLATE), (f1, 1.0)):
+            key(dim.inputs["Scale"], "default_value", f, v)
+        jumps(tree, 0)
+    sc = bpy.context.scene                                  # the vapour is worked out the quick way: it looks the same and takes half the time
+    for f, v in ((0, False), (f0, True), (f1, False)):
+        sc.cycles.volume_biased = v
+        sc.cycles.keyframe_insert("volume_biased", frame=f)
+    for fc in fcurves(sc):
+        if fc.data_path == "cycles.volume_biased":
+            for k in fc.keyframe_points:
+                k.interpolation = "CONSTANT"
+            fc.update()
+    for name, at, aim, cone, watts, colour, in_vapour, in_gloss in EXHAUST_OWN:
+        lamp = bpy.data.lights.new("Exhaust_" + name, "SPOT" if aim else "POINT")
+        lamp.color, lamp.shadow_soft_size = colour, 0.05
+        if aim:
+            lamp.spot_size, lamp.spot_blend = math.radians(cone), 1.0
+        ob = bpy.data.objects.new("Exhaust_" + name, lamp)
+        bpy.context.scene.collection.objects.link(ob)
+        ob.parent, ob.location = root, at
+        if aim:
+            ob.rotation_euler = (Vector(aim) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
+        ob.visible_camera, ob.visible_volume_scatter, ob.visible_glossy = False, in_vapour, in_gloss
+        for f, v in ((0, 0.0), (f0, watts), (f1, 0.0)):
+            key(lamp, "energy", f, v)
+        jumps(lamp, 0)
     return {"camera": cam, "frames": (f0, f1 - 1)}
 
 
@@ -1146,6 +1228,14 @@ def shot6(state):
         switch(state, name, [(f0, False)])
     rain_drops(state, [(f0, False)])
     headlight_switch(state, [(out - 1, 1.0), (out + 1, 0.0)])
+    dust = state.get("dust")
+    if dust:                                         # every speck floats its own way here; as one block it looked frozen
+        ways = dust.modifiers["DustWays"].node_group
+        half = (f1 - f0) / 2.0 / FPS
+        seconds = ways.nodes["Seconds"].outputs[0]
+        for f, s in ((f0 - 0.01, 0.0), (f0, -half * DUST_PACE), (f1 - 0.01, half * DUST_PACE), (f1, 0.0)):
+            key(seconds, "default_value", f, s)
+        straight(ways)
     return {"camera": cam, "frames": (f0, f1 - 1), "lights_out": out}
 
 

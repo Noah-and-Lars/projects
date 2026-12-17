@@ -22,28 +22,13 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from edit import BEATS, BPM, FPS, SHOTS, cuts, film_order, frame
+
 BLENDER_DIR = os.path.join(HERE, "..", "blender")
 SOUND_SCRIPT = os.path.join(HERE, "..", "sound", "make_sound.py")
 
-BPM, FPS, BEATS = 80.0, 30, 32          # BPM: the same as in blender/shots.py (checked below)
 WIDTH, HEIGHT = 1080, 1920
-
-# The edit list: shot, first beat, beat it ends on, folder with its pictures (in <render folder>/clips)
-EDIT = [
-    ("1 hall, headlights on", 0.0, 6.0, "s1_v2"),
-    ("2 along the side", 6.0, 12.0, "s2_full"),
-    ("3 parked wheel in the rain", 12.0, 15.0, "s3_v2"),
-    ("badge", 15.0, 17.0, "badge_ignition"),
-    ("ignition", 17.0, 19.0, "badge_ignition"),
-    ("front in the rain", 19.0, 24.0, "front_rain"),
-    ("rear in the rain", 24.0, 29.0, "rear_rain"),
-    ("6 hall, lights out", 29.0, 31.0, "s4_6"),
-    ("loop, runs into frame 0", 31.0, 32.0, "s4_6"),
-]
-
-
-def frame(beat):
-    return int(round(beat * 60.0 / BPM * FPS))          # as in blender/shots.py
 
 
 def whole_png(path):
@@ -71,7 +56,7 @@ def spans(frames):
 
 
 def same_bpm():
-    for path in (os.path.join(BLENDER_DIR, "shots.py"), os.path.join(HERE, "finish.py"), SOUND_SCRIPT):
+    for path in (os.path.join(BLENDER_DIR, "shots.py"), os.path.join(HERE, "finish.py")):
         with open(path, encoding="utf-8") as f:
             found = re.search(r"^BPM(?:, FPS)? = ([\d.]+)", f.read(), re.M)
         if not found or float(found.group(1)) != BPM:
@@ -79,18 +64,17 @@ def same_bpm():
 
 
 def show_list():
-    print("%-28s %-11s %-9s %7s   %-15s %s" % ("shot", "beats", "frames", "count", "seconds", "clip folder"))
-    for name, a, b, folder in EDIT:
-        first, last = frame(a), frame(b) - 1
-        print("%-28s %-11s %-9s %7d   %-15s %s" % (name, "%g-%g" % (a, b), "%d-%d" % (first, last), last - first + 1,
-                                                  "%.2f-%.2f" % (first / FPS, (last + 1) / FPS), folder))
+    print("%-28s %-15s %-9s %7s   %s" % ("shot", "seconds", "pictures", "count", "clip folder"))
+    for key, first, count, place in cuts():
+        print("%-28s %-15s %-9s %7d   %s" % (SHOTS[key][0], "%.2f-%.2f" % (place / FPS, (place + count) / FPS),
+                                             "%d-%d" % (first, first + count - 1), count, SHOTS[key][3]))
     print("total: %d frames, %.2f s" % (frame(BEATS), frame(BEATS) / FPS))
 
 
 def sources(clips):
     """The file of every frame of the video, and a report of what is missing."""
     files, complete = {}, True
-    for name, a, b, folder in EDIT:
+    for name, a, b, folder, _ in SHOTS.values():
         missing = []
         for f in range(frame(a), frame(b)):
             path = os.path.join(clips, folder, "f_%04d.png" % f)
@@ -183,7 +167,7 @@ def inside_blender(film, target, sound):
     import bpy
     sys.path.insert(0, os.path.abspath(BLENDER_DIR))
     import shoot
-    shoot.video(film, target, fps=FPS, sound=sound)
+    shoot.video(film, target, fps=FPS, sound=sound, names=["f_%04d.png" % f for f in film_order()])
     bpy.app.timers.register(lambda: bpy.ops.wm.quit_blender() and None, first_interval=1.0)
 
 

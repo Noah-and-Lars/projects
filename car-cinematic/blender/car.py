@@ -233,7 +233,7 @@ def debrand(parts):
     return done
 
 
-SMOOTH_PARTS = ("Paint",)     # body parts whose surface is rebuilt smoother for mirror-like reflections
+SMOOTH_PARTS = ("Paint", "Coloured")     # body parts whose surface is rebuilt smoother for mirror-like reflections
 SMOOTH_LEVELS = 2             # how often each face is split (2 = 16 times as many faces)
 SMOOTH_SHARP = 32.0           # degrees: a fold sharper than this stays a crisp edge
 

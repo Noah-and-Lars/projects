@@ -224,11 +224,12 @@ def clip(folder, first, last, percent=100, force=False, note="done.txt"):
     print("RENDER started", folder, "frames", first, "to", last, flush=True)
 
 
-def video(folder, out_path, fps=30, sound=None):
+def video(folder, out_path, fps=30, sound=None, names=None):
     """Joins the numbered pictures in `folder` into one MP4 file (no graphics card needed).
     Done in a throw-away scene, so the real scene is not touched. With `sound` (a wav file as
-    long as the pictures) the film gets that sound."""
-    names = sorted(n for n in os.listdir(folder) if n.startswith("f_") and n.endswith(".png"))
+    long as the pictures) the film gets that sound. `names`: the pictures in the order of the film
+    (else all of them, by number)."""
+    names = names or sorted(n for n in os.listdir(folder) if n.startswith("f_") and n.endswith(".png"))
     if not names:
         raise FileNotFoundError("no frames in " + folder)
     first = bpy.data.images.load(os.path.join(folder, names[0]))

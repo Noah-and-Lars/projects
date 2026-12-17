@@ -3,47 +3,54 @@
 32 beats at the stand-in of 80 beats per minute = 720 pictures at 30 per second = 24.00 s.
 One beat is 0.75 s, or 22.5 pictures. All cuts are hard cuts; the last picture runs on into picture 0.
 
-The list that the computer uses stands at the top of `finish/join.py`; this page explains it
+The list that the computer uses is `finish/edit.py` (`ORDER`); the joining and the sound both read it,
+so shots can change places without rendering anything again. This page explains it
 (`join.py --list` prints the table below with the numbers of the moment).
+
+A picture keeps the number it was rendered with (its place in `blender/shots.py`); the table is in
+the order of the video. The person chose it: the hall first, the logo second, the side third.
 
 ## Shots
 
-| Shot | Beats | Pictures (first-last) | Count | Time (s) | Clip folder |
-| --- | --- | --- | --- | --- | --- |
-| 1 hall, headlights on | 0-6 | 0-134 | 135 | 0.00-4.50 | `s1_v2` |
-| 2 along the side | 6-12 | 135-269 | 135 | 4.50-9.00 | `s2_full` |
-| 3 parked wheel in the rain | 12-15 | 270-337 | 68 | 9.00-11.27 | `s3_v2` |
-| Badge | 15-17 | 338-381 | 44 | 11.27-12.73 | `badge_ignition` |
-| Ignition | 17-19 | 382-427 | 46 | 12.73-14.27 | `badge_ignition` |
-| Front in the rain | 19-24 | 428-539 | 112 | 14.27-18.00 | `front_rain` |
-| Rear in the rain | 24-29 | 540-651 | 112 | 18.00-21.73 | `rear_rain` |
-| 6 hall, lights out | 29-31 | 652-697 | 46 | 21.73-23.27 | `s4_6` |
-| Loop, shot 1's camera | 31-32 | 698-719 | 22 | 23.27-24.00 | `s4_6` |
+| Shot | Time in the video (s) | Pictures as rendered | Count | Clip folder |
+| --- | --- | --- | --- | --- |
+| 1 hall, headlights on | 0.00-4.50 | 0-134 | 135 | `open_v3` |
+| Badge | 4.50-5.97 | 338-381 | 44 | `badge_ignition` |
+| 2 along the side | 5.97-10.47 | 135-269 | 135 | `s2_full` |
+| Rear in the rain | 10.47-14.20 | 540-651 | 112 | `rear_v2` |
+| Ignition | 14.20-15.73 | 382-427 | 46 | `badge_ignition` |
+| Exhaust, close up | 15.73-19.47 | 428-539 | 112 | `exhaust` |
+| 3 parked wheel in the rain | 19.47-21.73 | 270-337 | 68 | `s3_v2` |
+| 6 hall, lights out | 21.73-23.27 | 652-697 | 46 | `out_v2` |
+| Loop, shot 1's camera | 23.27-24.00 | 698-719 | 22 | `loop_v2` |
 
-Left out: the driving shots (pictures 428-651 in `s4_6`). The car stays parked in the whole video.
-Do not use either: `s1_full` (old badge and paint, jumps at the loop) and `s3_full` (the car slides).
+The exhaust close-up took the place of the front in the rain (same pictures 428-539, same five
+beats) and sits right after the ignition, so the engine is running in it. The front shot's pictures
+are kept in `front_rain`; `shots.EXHAUST_SHOT = False` brings the shot back.
+Older clips that are no longer used: `s1_v2`, `rear_rain`, `s4_6` (flat puddles, dust that stood
+still), `s1_full` (old badge and paint), `s3_full` (the car slides).
 
 ## Where the sounds land
 
-The picture can only change on a whole picture, so it may be up to 0.02 s away from the sound.
+`sound/make_sound.py` places every sound from the edit list, so they follow a new order by
+themselves. The picture can only change on a whole picture, so it may be up to 0.02 s away from
+the sound.
 
-| Beat | Time (s) | Picture | What is heard |
-| --- | --- | --- | --- |
-| 0-12 | 0.00-9.00 | 0-269 | Rain on the roof, dull, from inside the hall |
-| 1.5 | 1.13 | 34 | Soft click: the headlights flicker |
-| 2 | 1.50 | 45 | Click: the headlights are on |
-| 12-17 | 9.00-12.75 | 270-381 | Rain outside, bright and close (wheel and badge) |
-| 14 | 10.50 | 315 | Soft click: brake lights |
-| 16 | 12.00 | 360 | A breath of air as the light glides over the badge |
-| 17-19 | 12.75-14.25 | 382-427 | Inside the car: the rain is dull again |
-| 18 | 13.50 | 405 | Loudest click: the instruments light up; the needle's hum |
-| 18.1-18.5 | 13.56-13.88 | 407-416 | Starter |
-| **18.5** | **13.88** | **416** | **The engine starts**, revs up until beat 18.7 |
-| 19 | 14.25 | 428 | Cut to the yard: rain outside, the engine settles down to idling by beat 20.4 |
-| 24 | 18.00 | 540 | Cut to the rear: the idling engine is louder, close to the exhausts |
-| 29 | 21.75 | 652 | Hall: engine idling, rain on the roof again |
-| 30.5 | 22.88 | 686 | Click: all lights out, the engine stops |
-| 31-31.7 | 23.21-23.79 | 696-714 | Three small ticks of cooling metal, then back to the start |
+| Time (s) | What is heard |
+| --- | --- |
+| 0.00-10.47 | Rain on the roof, dull, from inside the hall (hall, badge in the yard: bright rain, side) |
+| 1.13, 1.50 | Soft click, then click: the headlights flicker and come on |
+| 5.25 | A breath of air as the light glides over the badge |
+| 10.47-14.20 | Rain outside, bright and close (rear) |
+| 14.20-15.73 | Inside the car: the rain is dull again |
+| 14.95 | Loudest click: the instruments light up; the needle's hum |
+| 15.03-15.33 | Starter |
+| **15.33** | **The engine starts**, revs up, then settles down to idling |
+| 15.73-19.47 | Exhaust close-up: the idling engine at its loudest |
+| 19.47-21.73 | Wheel in the rain: idling, a little further away; soft click of the brake lights at 20.97 |
+| 21.73 | Hall: engine idling, rain on the roof again |
+| 22.88 | Click: all lights out, the engine stops |
+| 23.21-23.79 | Three small ticks of cooling metal, then back to the start |
 
 ## The join: one command
 
@@ -57,11 +64,12 @@ it in Blender's window (which closes by itself) and checks the result: 720 pictu
 
 It renders nothing, but it opens Blender and works the processor hard for some minutes.
 
-Done on 17 December 2026 with all 720 pictures (about 8 minutes): every cut falls on its picture, the
-only sudden light changes are the planned ones, and the last picture runs on into picture 0.
+Done on 17 December 2026 with all 720 pictures of the first order (about 8 minutes): every cut fell
+on its picture, the only sudden light changes were the planned ones, and the last picture ran on
+into picture 0.
 
 ## If the song has another tempo
 
-`BPM` is set in `blender/shots.py`, `finish/finish.py`, `finish/join.py` and `sound/make_sound.py`
+`BPM` is set in `blender/shots.py`, `finish/finish.py` and `finish/edit.py`
 (`join.py` stops if they differ). Another tempo gives every shot another length, so the clips
 would have to be rendered again: pick the song first if the cuts must be exactly on its beat.

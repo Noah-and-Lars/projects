@@ -24,10 +24,28 @@ looked like the car sliding forwards and then backwards.
 
 ## Status
 
-**17 December 2026: all 720 pictures are rendered and joined with the sound** into
-`<render folder>/car_cinematic_full.mp4`. The car stands still in the whole video; only the camera
-and the weather move. Still to do: the final OK on the video, then posting it with
-[CAPTION.md](CAPTION.md).
+**17 December 2026: the first full video is done** (`<render folder>/car_cinematic_full.mp4`, all
+720 pictures with the sound). The person then asked for changes, which are being rendered:
+
+- A new order (`finish/edit.py`): hall, logo, along the side, rear in the rain, ignition, exhaust,
+  wheel, hall with the lights going out, loop. The sound follows the order by itself.
+- An **exhaust close-up** (`shots.exhaust`, `outside.exhaust_air`) in place of the front in the
+  rain: low from the rear corner, the plate and a tail light above the black exhaust, thin vapour,
+  a faint warm light inside, rain beads. The exhaust is black on black, so it needs a soft light
+  from the camera's side; lamps meant only for the vapour must miss the white plate above it.
+  The vapour costs most of the time (about 2 minutes per picture); Cycles' quicker ("biased")
+  way of working out volumes is keyed on for this shot only and looks the same.
+- **Water with detail** instead of flat mirrors: ragged rims, damp borders, a dust film, trembling
+  and drip rings in the hall (`stage.wet_floor`); uneven rims, shallow and deep water, cracks, an
+  oil film, gusts, fine wrinkles and leaves in the yard (`outside.ground`, `outside.leaves`).
+  Before and after: `previews/water-before-after.jpg` (top row before, bottom row after).
+- **Dust that floats**: in the last hall shot every speck goes its own way (`stage._own_ways`). As
+  one block that drifted together it looked frozen in mid-air.
+
+Lesson: what is seen through a pane that bends light (the hot air) is not lit by lamps that are
+linked to the car only, unless the pane is in their list too.
+
+The car stands still in the whole video; only the camera and the weather move.
 
 To make it again: each shot is a clip of its own (`shoot.clips`: Cycles keeps the motion blur a clip
 starts with) with `shoot.quality(**shoot.ANIMATION_STEADIER)`, about 45 to 55 s per picture on an

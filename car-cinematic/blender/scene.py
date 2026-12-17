@@ -99,7 +99,7 @@ def step_shots(o, state, say):
     print("    badge: frames %d to %d" % state["badge"]["frames"], flush=True)
     state["ignition"] = shots.ignition(state)
     print("    ignition: frames %d to %d, instruments on at frame %d" % (state["ignition"]["frames"] + (state["ignition"]["on"],)), flush=True)
-    for tag in (("shot4a", "shot4b", "shot5") if shots.DRIVING else ("front", "rear")) + ("shot6",):
+    for tag in (("shot4a", "shot4b", "shot5") if shots.DRIVING else ("exhaust" if shots.EXHAUST_SHOT else "front", "rear")) + ("shot6",):
         state[tag] = getattr(shots, tag)(state)
         print("    %s: frames %d to %d" % ((tag,) + state[tag]["frames"]), flush=True)
     state["loop"] = shots.loop(state)

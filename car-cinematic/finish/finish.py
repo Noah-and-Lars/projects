@@ -27,7 +27,7 @@ SHOTS = [                       # first beat, exposure, gain, saturation
     (6.0, 0.0, (1.00, 1.00, 1.00), 1.00),       # shot 2
     (12.0, 0.0, (0.95, 1.00, 1.10), 0.80),      # shot 3: the yard lamps are very orange
     (15.0, 0.0, (1.00, 1.00, 1.00), 1.00),      # badge and ignition
-    (19.0, 0.0, (0.97, 1.00, 1.05), 0.90),      # the front in the rain
+    (19.0, 0.0, (1.00, 1.00, 1.00), 1.00),      # the exhaust (the front in the rain had: 0.97, 1.00, 1.05, colour 0.90)
     (24.0, 0.0, (1.00, 1.00, 1.00), 1.00),      # the rear in the rain
     (29.0, 0.0, (1.00, 1.00, 1.00), 1.00),      # shot 6 and the loop: the same hall as shot 1
 ]
@@ -46,6 +46,14 @@ FRINGE = 1.1                    # pixels red and blue part in the corners (0 in 
 
 GRAIN = 0.013                   # strength in finished brightness (0..1)
 GRAIN_SIZE = 0.65               # softness in pixels
+
+# Water close to the camera: the rings of the rain flash up as white spots that last one or a few
+# pictures. Light that is not there for CALM_FOR pictures in a row keeps only CALM_KEEP of its brightness.
+# (first and last picture of the shot, from which row down, row from which it works fully, how many
+# pixels a light may wander from one picture to the next and still count as the same one)
+CALM = []                       # for the front in the rain: (428, 539, 1380, 1500, 7)
+CALM_FOR = 5
+CALM_KEEP = 0.22
 
 LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
 
@@ -114,6 +122,44 @@ def glow(lin):
     return np.maximum(rows[:, ix] * (1 - fx) + rows[:, ix + 1] * fx, 0.0)
 
 
+def spread(grey, reach):
+    """The brightest value within `reach` pixels around every pixel, worked out at a quarter of the size."""
+    h, w = grey.shape
+    small = grey[:h // 4 * 4, :w // 4 * 4].reshape(h // 4, 4, w // 4, 4).max(axis=(1, 3))
+    for _ in range(max(1, int(round(reach / 4.0)))):
+        big = np.pad(small, 1, mode="edge")
+        small = np.maximum.reduce([big[1:-1, 1:-1], big[:-2, 1:-1], big[2:, 1:-1], big[1:-1, :-2], big[1:-1, 2:]])
+    small = soft(small[:, :, None], 1.5)[:, :, 0]
+    sy = np.clip((np.arange(h) + 0.5) / 4.0 - 0.5, 0, small.shape[0] - 1.001)
+    sx = np.clip((np.arange(w) + 0.5) / 4.0 - 0.5, 0, small.shape[1] - 1.001)
+    iy, ix = sy.astype(int), sx.astype(int)
+    fy, fx = (sy - iy)[:, None], (sx - ix)[None, :]
+    rows = small[iy] * (1 - fy) + small[iy + 1] * fy
+    return rows[:, ix] * (1 - fx) + rows[:, ix + 1] * fx
+
+
+def calm(picture, source, frame):
+    """Holds down the white spots that flash up on the water for a moment (see CALM)."""
+    for first, last, top, full, reach in CALM:
+        if not first <= frame <= last:
+            continue
+        here = picture[top:] @ LUMA
+        seen = {0: here}
+        for k in range(max(first - frame, 1 - CALM_FOR), min(last - frame, CALM_FOR - 1) + 1):
+            if k:
+                grey = read(os.path.join(os.path.dirname(source), "f_%04d.png" % (frame + k)))[top:] @ LUMA
+                seen[k] = spread(grey, reach * abs(k))
+        runs = [np.minimum.reduce([seen[k] for k in range(s, s + CALM_FOR)])
+                for s in range(1 - CALM_FOR, 1) if s in seen and s + CALM_FOR - 1 in seen]
+        lasting = np.minimum(np.maximum.reduce(runs) + 0.02, here)
+        share = (lasting + CALM_KEEP * (here - lasting)) / np.maximum(here, 1e-4)
+        share = np.clip(1.0 - spread(1.0 - share, 8), 0.0, 1.0)        # the whole spot goes down, its edge too
+        down = np.clip((np.arange(top, picture.shape[0]) - top) / float(full - top), 0, 1)[:, None]
+        picture = picture.copy()
+        picture[top:] *= (1.0 - (1.0 - share) * down)[:, :, None]
+    return picture
+
+
 def finish(picture, frame):
     """picture: h x w x 3, 0..1 as on screen. Returns the finished picture, the same kind."""
     h, w = picture.shape[:2]
@@ -170,7 +216,7 @@ def write(path, picture):
 
 def one(job):
     source, target, frame = job
-    write(target + ".part.png", finish(read(source), frame))
+    write(target + ".part.png", finish(calm(read(source), source, frame), frame))
     os.replace(target + ".part.png", target)
     return frame
 

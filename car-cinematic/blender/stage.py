@@ -57,6 +57,10 @@ BIG_PUDDLE = (12.6, 5.4, 2.6, 1.7)   # x, y, half-length, half-width: in front o
 DUST_IN_BEAMS = 3600          # specks floating inside the light beams
 DUST_ELSEWHERE = 250          # a few in the dark, so the air is not empty there
 DUST_SIZE = 0.0017            # typical radius of a speck in metres
+DUST_WIND = (0.020, 0.030, -0.020)    # floating dust (shot 6), metres per second: the draught through the hall,
+DUST_EDDY = 0.022             # each of six slow eddies,
+DUST_OWN = 0.018              # every speck's own way,
+DUST_SWAY = 0.007             # and how many metres it sways
 DUST_BOX = ((4.0, 0.3, 0.05), (16.0, 9.0, 4.8))
 DUST_FREE = [((4.8, 1.6, 0.2), (9.6, 3.2, 1.3))]   # no specks here: right in front of the lens of shot 2 they are big blurred blobs
 
@@ -68,6 +72,9 @@ GLASS_HOLE_SIZE = 0.40        # typical radius of a hole in metres
 GLASS_SEED = 4                # another number = the holes in other places
 WINDOW_WALL = ((-2.6, 1.5), (16.7, 5.2), 0.05)   # south windows: (x, z) of two opposite corners, and their y
 
+DRIPS = [(12.1, 5.0), (13.6, 6.1), (11.2, 6.0), (14.1, 4.6), (12.9, 5.75), (9.2, 3.1), (5.0, 5.0), (4.4, 4.2)]     # x, y: where the leaking roof drips on the hall floor
+DRIP_EVERY = 1.9              # seconds between two drops at one place
+PUDDLE_FILM = 0.085           # roughness of the dust lying on parts of the hall's puddles (clean water: 0.015)
 PUDDLE_CLEAR = 0.85           # share of the rocks and cardboard in the big puddle that is moved to its edge
 
 EXPOSURE = 0.5                # overall brightness of the picture, in stops
@@ -233,7 +240,9 @@ def frosted_glass(mat, bsdf):
 
 def wet_floor(mat, bsdf):
     """Puddles: random ones all over the hall plus one big one in front of the car. Where the
-    floor is under water it is darker and mirror-smooth, elsewhere it is damp concrete."""
+    floor is under water it is darker and smooth, with a dust film on parts of it, faint ripples and
+    rings where the roof drips; round every puddle the concrete is dark and damp, elsewhere drier.
+    The rings run with the node "HallTime" (seconds, keyed by shots.shot1 so that the loop fits)."""
     nt = mat.node_tree
     N, L = nt.nodes.new, nt.links.new
     geo = N("ShaderNodeNewGeometry")
@@ -248,7 +257,35 @@ def wet_floor(mat, bsdf):
     ramp.interpolation_type = "SMOOTHSTEP"
     ramp.inputs["From Min"].default_value = PUDDLE_AMOUNT
     ramp.inputs["From Max"].default_value = PUDDLE_AMOUNT + 0.035
-    L(noise.outputs[0], ramp.inputs["Value"])
+
+    def math(op, a, b=None, c=None):
+        m = N("ShaderNodeMath"); m.operation = op
+        for k, v in enumerate((a, b, c)):
+            if hasattr(v, "is_output"):
+                L(v, m.inputs[k])
+            elif v is not None:
+                m.inputs[k].default_value = v
+        return m.outputs[0]
+
+    def soft_step(v, lo, hi, to_lo=0.0, to_hi=1.0):
+        m = N("ShaderNodeMapRange"); m.interpolation_type = "SMOOTHSTEP"
+        L(v, m.inputs["Value"])
+        for name, x_ in (("From Min", lo), ("From Max", hi), ("To Min", to_lo), ("To Max", to_hi)):
+            m.inputs[name].default_value = x_
+        return m.outputs["Result"]
+
+    def clouds(scale, detail=4.0, rough_=0.6, stretch=(1.0, 1.0, 1.0), shift=(0.0, 0.0, 0.0), w=None):
+        t = N("ShaderNodeTexNoise"); p = N("ShaderNodeMapping")
+        p.inputs["Scale"].default_value, p.inputs["Location"].default_value = stretch, shift
+        L(geo.outputs["Position"], p.inputs["Vector"])
+        if w is not None:
+            t.noise_dimensions = "4D"; L(w, t.inputs["W"])
+        L(p.outputs[0], t.inputs["Vector"])
+        t.inputs["Scale"].default_value, t.inputs["Detail"].default_value, t.inputs["Roughness"].default_value = scale, detail, rough_
+        return t.outputs[0]
+
+    grit = math("SUBTRACT", clouds(4.5, 5.0, 0.65), 0.5)                 # humps in the concrete: ragged rims, small dry islands
+    L(math("MULTIPLY_ADD", grit, 0.10, noise.outputs[0]), ramp.inputs["Value"])
 
     # the big puddle: an oval with a wobbly edge
     x, y, rx, ry = BIG_PUDDLE
@@ -273,7 +310,8 @@ def wet_floor(mat, bsdf):
     oval.inputs["From Max"].default_value = 1.38
     oval.inputs["To Min"].default_value = 1.0
     oval.inputs["To Max"].default_value = 0.0
-    L(add.outputs[0], oval.inputs["Value"])
+    reach = math("MULTIPLY_ADD", grit, 0.55, add.outputs[0])
+    L(reach, oval.inputs["Value"])
 
     wet = N("ShaderNodeMath"); wet.operation = "MAXIMUM"
     L(ramp.outputs["Result"], wet.inputs[0]); L(oval.outputs["Result"], wet.inputs[1])
@@ -282,13 +320,49 @@ def wet_floor(mat, bsdf):
     rough.inputs["To Min"].default_value = 0.55     # damp concrete
     rough.inputs["To Max"].default_value = 0.015    # standing water
     L(wet.outputs[0], rough.inputs["Value"])
-    L(rough.outputs["Result"], bsdf.inputs["Roughness"])
+    # the damp border: from the water's edge some way out; and how deep the water is (0 at its edge)
+    soaked = math("MAXIMUM", soft_step(noise.outputs[0], PUDDLE_AMOUNT - 0.005, PUDDLE_AMOUNT + 0.085, 1.0, 0.0),
+                  soft_step(add.outputs[0], 1.32, 1.62, 1.0, 0.0))
+    deep = math("MAXIMUM", soft_step(noise.outputs[0], PUDDLE_AMOUNT - 0.07, PUDDLE_AMOUNT + 0.01, 1.0, 0.0),
+                soft_step(reach, 1.02, 1.34, 1.0, 0.0))
+    dust = soft_step(clouds(1.7, 6.0, 0.68, (1.0, 0.5, 1.0), (3.0, 7.0, 0.0)), 0.46, 0.66)
+    film = math("ADD", math("MULTIPLY", dust, PUDDLE_FILM), math("MULTIPLY", math("SUBTRACT", 1.0, deep), 0.07))
+    dry = math("MULTIPLY", rough.outputs["Result"], math("SUBTRACT", 1.0, math("MULTIPLY", soaked, 0.42)))
+    L(math("MULTIPLY_ADD", wet.outputs[0], film, dry), bsdf.inputs["Roughness"])
+
+    # ripples: the water trembles a little, and the roof drips into it
+    time = N("ShaderNodeValue"); time.name = time.label = "HallTime"
+    tremble = clouds(7.0, 2.0, 0.5, w=math("MULTIPLY", time.outputs[0], 0.55))
+    rings = None
+    for k, (px, py) in enumerate(DRIPS):
+        from_ = N("ShaderNodeVectorMath"); from_.operation = "DISTANCE"
+        flat = N("ShaderNodeVectorMath"); flat.operation = "MULTIPLY"; flat.inputs[1].default_value = (1.0, 1.0, 0.0)
+        L(geo.outputs["Position"], flat.inputs[0]); L(flat.outputs[0], from_.inputs[0]); from_.inputs[1].default_value = (px, py, 0.0)
+        age = math("FLOORED_MODULO", math("ADD", time.outputs[0], 0.37 * k + 0.21 * (k % 3)), DRIP_EVERY)
+        off = math("SUBTRACT", from_.outputs["Value"], math("MULTIPLY", age, 0.26))              # metres from the ring's front
+        body = math("EXPONENT", math("MULTIPLY", math("MULTIPLY", off, off), -1.0 / 0.045 ** 2))
+        fade = math("POWER", math("MAXIMUM", math("SUBTRACT", 1.0, math("DIVIDE", age, DRIP_EVERY)), 0.0), 1.8)
+        ring = math("MULTIPLY", math("MULTIPLY", math("SINE", math("MULTIPLY", off, 2 * np.pi / 0.036)), body), fade)
+        rings = ring if rings is None else math("ADD", rings, ring)
+
+    def bump(height, metres, strength, normal=None):
+        b = N("ShaderNodeBump"); b.inputs["Distance"].default_value = metres
+        L(height, b.inputs["Height"]); L(strength, b.inputs["Strength"])
+        if normal is not None:
+            L(normal, b.inputs["Normal"])
+        return b.outputs[0]
+
+    under = bsdf.inputs["Normal"].links[0].from_socket if bsdf.inputs["Normal"].is_linked else None
+    relief = bump(grit, 0.02, math("MULTIPLY", math("SUBTRACT", 1.0, wet.outputs[0]), 0.35), under)
+    relief = bump(rings, 0.0011, wet.outputs[0], relief)
+    L(bump(tremble, 0.0016, math("MULTIPLY", wet.outputs[0], 0.30), relief), bsdf.inputs["Normal"])
 
     if bsdf.inputs["Base Color"].is_linked:
         tex = bsdf.inputs["Base Color"].links[0].from_socket
         dark = N("ShaderNodeMix"); dark.data_type = "RGBA"; dark.blend_type = "MULTIPLY"
         dark.inputs[7].default_value = (0.30, 0.31, 0.33, 1.0)   # colour B
-        L(wet.outputs[0], dark.inputs[0]); L(tex, dark.inputs[6])  # factor, colour A
+        L(math("MAXIMUM", math("MULTIPLY_ADD", deep, 0.35, math("MULTIPLY", wet.outputs[0], 0.62)), math("MULTIPLY", soaked, 0.60)), dark.inputs[0])
+        L(tex, dark.inputs[6])                       # factor (deep water darkest; at the rim the concrete shows through), colour A
         L(dark.outputs[2], bsdf.inputs["Base Color"])
     bsdf.inputs["Specular IOR Level"].default_value = 0.5
 
@@ -527,6 +601,56 @@ def in_a_beam(points):
     return lit
 
 
+def _own_ways(ob, points, rng):
+    """Lets every speck float its own way: slow eddies that carry neighbours along together, a little
+    way of its own, and a gentle sway. The node "Seconds" says how far along it is; at 0 every
+    speck is at its place (a shot that wants floating dust keys it, see shots.shot6)."""
+    n = len(points)
+    go = np.tile(np.array(DUST_WIND, dtype=np.float64), (n, 1))
+    for _ in range(6):                                       # eddies: waves across the hall, each 1 to 3 m long
+        way = rng.normal(0, 1, 3); way /= np.linalg.norm(way)
+        push = np.cross(way, rng.normal(0, 1, 3)); push /= np.linalg.norm(push)
+        go += np.sin(points @ way * 2 * np.pi / rng.uniform(1.0, 3.0) + rng.uniform(0, 2 * np.pi))[:, None] * push * DUST_EDDY
+    go += rng.normal(0.0, DUST_OWN, (n, 3))
+    sway = rng.normal(0.0, DUST_SWAY, (n, 3))
+    phase = rng.uniform(0, 2 * np.pi, n)
+    for name, kind, field, data in (("go", "FLOAT_VECTOR", "vector", go), ("sway", "FLOAT_VECTOR", "vector", sway), ("phase", "FLOAT", "value", phase)):
+        ob.data.attributes.new(name, kind, "POINT").data.foreach_set(field, np.repeat(data, 6, axis=0).astype(np.float32).ravel())
+
+    g = bpy.data.node_groups.new("DustWays", "GeometryNodeTree")
+    g.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    g.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    N, L = g.nodes.new, g.links.new
+
+    def stored(name, kind):
+        a = N("GeometryNodeInputNamedAttribute"); a.data_type = kind
+        a.inputs["Name"].default_value = name
+        return a.outputs[0]
+
+    def math(op, a, b=None):
+        m = N("ShaderNodeMath"); m.operation = op
+        for k, v in enumerate((a, b)):
+            if hasattr(v, "is_output"):
+                L(v, m.inputs[k])
+            elif v is not None:
+                m.inputs[k].default_value = v
+        return m.outputs[0]
+
+    def times(vector, factor):
+        m = N("ShaderNodeVectorMath"); m.operation = "SCALE"
+        L(vector, m.inputs[0]); L(factor, m.inputs["Scale"])
+        return m.outputs[0]
+
+    sec = N("ShaderNodeValue"); sec.name = "Seconds"; sec.outputs[0].default_value = 0.0
+    turn = stored("phase", "FLOAT")
+    swing = math("SUBTRACT", math("SINE", math("ADD", math("MULTIPLY", sec.outputs[0], 2.4), turn)), math("SINE", turn))
+    add = N("ShaderNodeVectorMath"); add.operation = "ADD"
+    L(times(stored("go", "FLOAT_VECTOR"), sec.outputs[0]), add.inputs[0]); L(times(stored("sway", "FLOAT_VECTOR"), swing), add.inputs[1])
+    gin, gout, move = N("NodeGroupInput"), N("NodeGroupOutput"), N("GeometryNodeSetPosition")
+    L(gin.outputs[0], move.inputs["Geometry"]); L(add.outputs[0], move.inputs["Offset"]); L(move.outputs[0], gout.inputs[0])
+    ob.modifiers.new("DustWays", "NODES").node_group = g
+
+
 def dust(car_parts, seed=7):
     """Dust floating in the air: fine specks, nearly all of them inside the light beams, where
     they catch the light. Only a few are left in the dark."""
@@ -560,6 +684,7 @@ def dust(car_parts, seed=7):
     b.inputs["Base Color"].default_value = (0.9, 0.88, 0.84, 1.0)
     b.inputs["Roughness"].default_value = 0.9
     me.materials.append(mat)
+    _own_ways(ob, points, rng)
     print("    dust: %d specks in the beams, %d elsewhere" % (min(int(lit.sum()), DUST_IN_BEAMS), n - min(int(lit.sum()), DUST_IN_BEAMS)), flush=True)
     return ob
 

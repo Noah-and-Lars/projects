@@ -26,6 +26,10 @@ RIPPLE_SCALE = 9.0            # ripples on the wet ground, per metre
 RIPPLE_HEIGHT = 0.0022        # metres
 RING_HEIGHT = 0.0011          # metres: the rings where rain drops hit the puddles
 RIPPLE_SPEED = 2.2
+WATER_FILM = 0.10             # roughness of the dusty, oily film that lies on parts of the puddles (clean water: 0.014)
+CRACK_SIZE = 0.75             # cracks in the asphalt: plates per metre
+LEAF_AREAS = [((33.5, 0.5), (45.5, 11.0), 1.5), ((26.0, 3.2), (37.0, 11.2), 1.3)]     # (x, y) corners, fallen leaves per m2: the front and the rear shot
+LEAF_CLEAR = [((38.0, 7.55), 1.05, 2.35), ]     # the parked car: middle, half width (y), half length (x): no leaves under it
 NOSE = (0.0, -2.085, 0.476)   # the badge, in the car's own coordinates
 ROAD_RAIN_PER_M3 = 12.0
 ROAD_RAIN_FRAMES = 19         # frames after which the streaming rain starts over
@@ -68,6 +72,11 @@ FAR_LIGHT_COLORS = [(1.0, 0.55, 0.20), (1.0, 0.55, 0.20), (1.0, 0.62, 0.30), (0.
 FAR_LIGHT_SEED = 11
 
 BEADS_PER_M2 = 1400           # water drops standing on every square metre of the car
+EXHAUST = (0.0, 2.15, 0.315)  # the middle of the exhaust's rim, in the car's own coordinates (its tail is at +Y)
+EXHAUST_SPEED = 0.34          # metres per second the vapour drifts back
+EXHAUST_VAPOUR = 5.0          # how thick it is, per metre
+EXHAUST_PUFF = 55.0           # and a puff of steam when it starts
+EXHAUST_HITS = [(-0.128, 0.352), (0.095, 0.386), (-0.030, 0.388), (0.126, 0.345), (-0.092, 0.268), (0.060, 0.240), (0.030, 0.389), (-0.085, 0.386)]     # (x, z) on the rim
 BEAD_SIZE = 0.0026            # typical radius in metres
 # The drops on the moving car: how many per square metre, typical radius, speed over the paint when
 # the car does 15 m/s (metres per second), length of their way (metres), how much they sag on the sides
@@ -227,8 +236,20 @@ def ground():
 
     # how wet: 1 = standing water, 0 = damp
     pools = m.noise(m.place(), 0.33, 4.0, 0.55, 0.5)
+    uneven = m.math("SUBTRACT", m.noise(m.place(shift=(4.0, 9.0, 0.0)), 2.6, 4.0, 0.6), 0.5)      # humps a hand or an arm wide: ragged rims, small islands
+    pools = m.math("ADD", pools, m.math("MULTIPLY", uneven, 0.085))
     low = m.math("SUBTRACT", pools, m.math("MULTIPLY", m.math("SUBTRACT", height, 0.5), m.math("MULTIPLY", near, 0.016)))   # stones stick out at the rims
     water = m.ramp(low, GROUND_PUDDLES + 0.045, GROUND_PUDDLES - 0.005)
+    deep = m.ramp(low, GROUND_PUDDLES + 0.005, GROUND_PUDDLES - 0.075)                             # 0 at the rim: there the stones show through
+    soaked = m.ramp(low, GROUND_PUDDLES + 0.115, GROUND_PUDDLES + 0.035)                           # the dark damp border round every puddle
+    bent = m.N("ShaderNodeVectorMath"); bent.operation = "ADD"
+    wander = m.N("ShaderNodeTexNoise"); wander.inputs["Scale"].default_value = 1.6; wander.inputs["Detail"].default_value = 4.0
+    m.L(m.place(), wander.inputs["Vector"])
+    shake = m.N("ShaderNodeVectorMath"); shake.operation = "SCALE"; shake.inputs["Scale"].default_value = 0.55
+    m.L(wander.outputs["Color"], shake.inputs[0]); m.L(m.place(), bent.inputs[0]); m.L(shake.outputs[0], bent.inputs[1])
+    plates = m.N("ShaderNodeTexVoronoi"); plates.voronoi_dimensions = "2D"; plates.feature = "DISTANCE_TO_EDGE"
+    m.L(bent.outputs[0], plates.inputs["Vector"]); plates.inputs["Scale"].default_value = CRACK_SIZE
+    crack = m.math("MULTIPLY", m.ramp(plates.outputs[0], 0.011, 0.002), m.ramp(m.noise(m.place(shift=(2.0, 0.0, 0.0)), 0.5, 2.0), 0.44, 0.56))
     streaks = m.ramp(m.noise(m.place((0.10, 1.9, 1.0), (7.0, 3.0, 0.0)), 1.0, 5.0, 0.6), 0.50, 0.68)
     fine = m.noise(m.place((0.5, 1.0, 1.0)), 5.5, 6.0, 0.65)
     drier = m.math("MULTIPLY", streaks, m.ramp(fine, 0.34, 0.62))
@@ -252,7 +273,11 @@ def ground():
     shade = m.math("MULTIPLY", m.mix(patch, 0.55, 1.5), m.mix(near, 1.0, m.mix(stone, 0.45, 1.75)))
     shade = m.math("MULTIPLY", shade, m.mix(m.math("MULTIPLY", near, 0.8), 1.0, m.mix(height, 0.35, 1.25)))
     shade = m.math("MULTIPLY", shade, m.mix(drier, 1.0, 1.9))
-    shade = m.math("MULTIPLY", shade, m.mix(water, 1.0, 0.45))
+    shade = m.math("MULTIPLY", shade, m.mix(deep, 1.0, 0.45))
+    shade = m.math("MULTIPLY", shade, m.mix(m.math("MULTIPLY", soaked, damp), 1.0, 0.60))
+    shade = m.math("MULTIPLY", shade, m.mix(crack, 1.0, 0.25))
+    stain = m.ramp(m.noise(m.place(shift=(6.0, 1.0, 0.0)), 0.9, 5.0, 0.62), 0.42, 0.66)             # old oil and dirt
+    shade = m.math("MULTIPLY", shade, m.mix(stain, 1.25, 0.55))
     tint = m.N("ShaderNodeCombineColor")
     for k, c in enumerate(GROUND_COLOR):
         m.L(m.math("MULTIPLY", shade, c), tint.inputs[k])
@@ -260,10 +285,21 @@ def ground():
 
     rough = m.mix(drier, m.mix(fine, 0.14, 0.30), 0.46)
     rough = m.math("ADD", rough, m.math("MULTIPLY", m.math("SUBTRACT", 1.0, near), 0.05))     # far away the stones' relief is in the roughness
-    m.L(m.mix(water, rough, 0.018), skin.inputs["Roughness"])
+    blotch = m.noise(m.place(shift=(1.0, 8.0, 0.0)), 3.4, 6.0, 0.68)                               # the wet skin on the stones is thick here, thin there
+    rough = m.math("ADD", rough, m.math("MULTIPLY", m.ramp(blotch, 0.44, 0.62), 0.24))
+    rough = m.mix(m.math("MULTIPLY", soaked, damp), rough, m.math("MULTIPLY", rough, 0.75))
+    old = m.noise(m.place((0.06, 1.0, 1.0), (0.0, 3.0, 0.0)), 2.1, 3.0, 0.5)                       # where wheels have always rolled: long, smooth, uneven bands
+    rough = m.math("SUBTRACT", rough, m.math("MULTIPLY", m.ramp(old, 0.54, 0.64), 0.07))
+    film = m.ramp(m.noise(m.place((1.0, 0.45, 1.0), (5.0, 5.0, 0.0)), 1.5, 6.0, 0.66, 1.2), 0.47, 0.66)
+    surface = m.math("ADD", m.mix(film, 0.014, WATER_FILM), m.math("MULTIPLY", m.math("SUBTRACT", 1.0, deep), 0.05))
+    rough = m.math("MAXIMUM", rough, 0.10)
+    m.L(m.mix(water, rough, surface), skin.inputs["Roughness"])
 
     # relief: stones where no water stands; on the water rings, wherever a drop hits
-    relief = m.bump(height, 0.0030, m.math("MULTIPLY", m.math("MULTIPLY", damp, near), m.mix(drier, 0.32, 0.70)))
+    bare = m.math("MAXIMUM", damp, m.math("MULTIPLY", m.math("SUBTRACT", 1.0, deep), 0.35))         # in the shallow rim the stones still lift the water a little
+    relief = m.bump(height, 0.0034, m.math("MULTIPLY", m.math("MULTIPLY", bare, near), m.mix(drier, 0.42, 0.78)))
+    relief = m.bump(uneven, 0.030, m.math("MULTIPLY", damp, 0.55), relief)                           # the road itself is not flat
+    relief = m.bump(m.math("SUBTRACT", 1.0, crack), 0.004, m.math("MULTIPLY", damp, 0.8), relief)
     time = m.keyed("Rain", 0.0, 1.0)
     rings = None
     for k, (per_metre, seconds) in enumerate(((5.2, 0.62), (6.1, 0.77), (7.3, 0.53))):
@@ -284,10 +320,69 @@ def ground():
     far = m.N("ShaderNodeCameraData").outputs["View Distance"]
     seen = m.math("MULTIPLY", m.ramp(far, 15.0, 4.0), m.mix(water, 0.12, 1.0))
     ringed = m.bump(rings, RING_HEIGHT, seen, relief)
-    calm = m.bump(waves.outputs[0], RIPPLE_HEIGHT, m.mix(water, 0.45, 0.60), ringed)
+    gust = m.ramp(m.noise(m.place((1.0, 0.6, 1.0), (0.0, 12.0, 0.0)), 0.75, 3.0), 0.36, 0.64)       # the wind ruffles some parts and leaves others
+    calm = m.bump(waves.outputs[0], RIPPLE_HEIGHT, m.math("MULTIPLY", m.mix(water, 0.45, 0.60), m.mix(gust, 0.45, 1.5)), ringed)
+    little = m.N("ShaderNodeTexNoise"); little.noise_dimensions = "4D"                               # fine wrinkles on top, only where one can see them
+    little.inputs["Scale"].default_value = 34.0; little.inputs["Detail"].default_value = 1.5
+    m.L(m.place((1.0, 0.55, 1.0)), little.inputs["Vector"]); m.L(m.math("MULTIPLY", time, 3.1), little.inputs["W"])
+    calm = m.bump(little.outputs[0], 0.0007, m.math("MULTIPLY", m.math("MULTIPLY", water, gust), m.ramp(far, 13.0, 4.0)), calm)
     m.L(calm, skin.inputs["Normal"])
     skin.inputs["Specular IOR Level"].default_value = 0.5
     ob.data.materials.append(mat)
+    return ob
+
+
+def leaves(seed=71):
+    """Fallen leaves and bits of bark on the wet road, stuck to it or floating: they give the water a
+    scale and break up its even parts. Denser in drifts, none under the car."""
+    rng = np.random.default_rng(seed)
+    spots = []
+    for (x0, y0), (x1, y1), per_m2 in LEAF_AREAS:
+        n = int((x1 - x0) * (y1 - y0) * per_m2 * 2.2)
+        at = np.column_stack([rng.uniform(x0, x1, n), rng.uniform(y0, y1, n)])
+        drift = sum(np.sin(at @ rng.normal(0, 1.6, 2) + rng.uniform(0, 6.3)) for _ in range(4)) / 4.0      # drifts about 2 m across
+        spots.append(at[rng.uniform(0, 1, n) < np.clip(0.45 + 0.9 * drift, 0.04, 1.0)])
+    spots = np.concatenate(spots)
+    for (cx, cy), half_y, half_x in LEAF_CLEAR:
+        spots = spots[~((np.abs(spots[:, 0] - cx) < half_x) & (np.abs(spots[:, 1] - cy) < half_y))]
+    outline = np.array([(0.0, -0.62), (0.03, -0.46), (0.20, -0.30), (0.30, -0.05), (0.25, 0.18), (0.12, 0.38), (0.0, 0.54)])     # right half of a leaf, stalk first
+    verts, faces, tone = [], [], []
+    for x, y in spots:
+        size, turn = rng.uniform(0.032, 0.085), rng.uniform(0, 2 * np.pi)
+        wide, curl, lean = rng.uniform(0.6, 1.25), rng.uniform(0.02, 0.16), rng.normal(0, 0.05, 2)
+        c, s = np.cos(turn), np.sin(turn)
+        first = len(verts)
+        for k, side in ((0.0, 0), (1.0, 1), (-1.0, 2)):
+            for u, v in outline:
+                px, py = u * k * wide * size * rng.uniform(0.9, 1.1), v * size
+                z = 0.0065 + curl * (px * px + 0.35 * py * py) / size + abs(lean[0] * px + lean[1] * py)
+                verts.append((x + c * px - s * py, y + s * px + c * py, z))
+        m = len(outline)
+        for side in (1, 2):
+            for i in range(m - 1):
+                a, b, d, e = first + i, first + i + 1, first + side * m + i + 1, first + side * m + i
+                faces.append((a, e, d, b) if side == 1 else (a, b, d, e))
+                tone.append(None)
+        tone[-2 * (m - 1):] = [rng.uniform(0, 1)] * (2 * (m - 1))
+    me = bpy.data.meshes.new("Leaves")
+    me.from_pydata(verts, [], faces)
+    me.attributes.new("tone", "FLOAT", "FACE").data.foreach_set("value", np.array(tone, np.float32))
+    me.polygons.foreach_set("use_smooth", np.ones(len(faces), dtype=bool))
+    ob = _link(bpy.data.objects.new("Leaves", me))
+    mat = bpy.data.materials.new("WetLeaf"); mat.use_nodes = True
+    nt = mat.node_tree; m = _Nodes(nt)
+    skin = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    t = m.N("ShaderNodeAttribute"); t.attribute_name = "tone"
+    ramp = m.N("ShaderNodeValToRGB"); m.L(t.outputs["Fac"], ramp.inputs[0])
+    e = ramp.color_ramp.elements
+    e[0].position, e[0].color = 0.0, (0.020, 0.012, 0.007, 1)
+    e[1].position, e[1].color = 1.0, (0.115, 0.058, 0.018, 1)
+    mid = e.new(0.55); mid.color = (0.055, 0.024, 0.010, 1)
+    m.L(ramp.outputs[0], skin.inputs["Base Color"])
+    skin.inputs["Roughness"].default_value = 0.32
+    skin.inputs["Coat Weight"].default_value = 0.5; skin.inputs["Coat Roughness"].default_value = 0.12
+    me.materials.append(mat)
+    print("    leaves: %d" % len(spots), flush=True)
     return ob
 
 
@@ -529,10 +624,11 @@ def rain(seed=5):
     return ob
 
 
-def fine_drops(car_parts, part, name, centre, reach, per_m2, size, seed, keep_off=0.0, below=None):
+def fine_drops(car_parts, part, name, centre, reach, per_m2, size, seed, keep_off=0.0, below=None, where=None):
     """Round, smooth drops for close-ups on one part of the car, within `reach` metres of
     `centre` (the car's own coordinates), none closer than `keep_off`. They stand on the surface
-    as it is rendered. Hang on the car, size 0 until a shot switches them on."""
+    as it is rendered. Hang on the car, size 0 until a shot switches them on. `where`: a test on
+    the places (n x 3, the car's own coordinates) that says which are allowed."""
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
     rng = np.random.default_rng(seed)
@@ -569,6 +665,8 @@ def fine_drops(car_parts, part, name, centre, reach, per_m2, size, seed, keep_of
     ok = (away < reach) & (away > keep_off + r)
     if below is not None:
         ok &= p[:, 2] > below
+    if where is not None:
+        ok &= where(p)
     order = np.flatnonzero(ok)[np.argsort(-r[ok])]                  # big ones first, none overlapping
     kept = []
     cell = {}
@@ -639,6 +737,92 @@ def fine_drops(car_parts, part, name, centre, reach, per_m2, size, seed, keep_of
     ob.scale = (0.0, 0.0, 0.0)
     print("    fine drops %s: %d" % (name, count), flush=True)
     return ob
+
+
+def exhaust_air(car_parts):
+    """What comes out of the running exhaust: thin warm vapour from both pipes that drifts back and
+    rises, small puffs of steam where rain drops hit the hot rim, and the shimmer of hot air. Hangs on
+    the car, size 0 until a shot switches it on. Also closes the pipes, which the model left open."""
+    root = car_parts["root"]
+    out = {}
+
+    def box(name, lo, hi):
+        corners = [(x, y, z) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
+        me = bpy.data.meshes.new(name)
+        me.from_pydata(corners, [], [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)])
+        ob = _link(bpy.data.objects.new(name, me))
+        ob.parent, ob.hide_select = root, True
+        mat = bpy.data.materials.new(name); mat.use_nodes = True; mat.node_tree.nodes.clear()
+        me.materials.append(mat)
+        return ob, _Nodes(mat.node_tree)
+
+    ob, m = box("PipeEnd", (-0.13, 1.70, 0.20), (0.13, 1.78, 0.42))
+    black = m.N("ShaderNodeBsdfDiffuse"); black.inputs[0].default_value = (0.004, 0.004, 0.004, 1.0)
+    m.L(black.outputs[0], m.N("ShaderNodeOutputMaterial").inputs["Surface"])
+
+    ob, m = box("ExhaustAir", (-0.34, 1.86, 0.14), (0.34, 2.72, 0.80))
+    ob.display_type, ob.visible_shadow = "BOUNDS", False
+    time = m.keyed("Seconds", 0.0, 1.0)
+    where = m.N("ShaderNodeTexCoord").outputs["Object"]
+    x, y, z = m.N("ShaderNodeSeparateXYZ"), None, None
+    m.L(where, x.inputs[0]); x, y, z = x.outputs
+    d = m.math("SUBTRACT", y, 2.085)                                        # metres behind the pipes
+    square = lambda v: m.math("MULTIPLY", v, v)
+    high = m.math("SUBTRACT", z, m.math("ADD", 0.315, m.math("MULTIPLY", square(m.math("MAXIMUM", d, 0.0)), 1.15)))
+    wide = square(m.math("ADD", 0.030, m.math("MULTIPLY", m.math("MAXIMUM", d, 0.0), 0.27)))
+    jets = None
+    for side in (-1.0, 1.0):
+        off = m.math("SUBTRACT", x, m.math("MULTIPLY", side, m.math("ADD", 0.052, m.math("MULTIPLY", d, 0.10))))
+        jet = m.math("EXPONENT", m.math("DIVIDE", m.math("ADD", square(off), square(high)), m.math("MULTIPLY", wide, -1.0)))
+        jets = jet if jets is None else m.math("ADD", jets, jet)
+    jets = m.math("MULTIPLY", jets, m.math("MULTIPLY", m.ramp(d, -0.20, -0.10), m.ramp(d, 0.60, 0.10)))
+    flow = m.N("ShaderNodeCombineXYZ")
+    m.L(m.math("MULTIPLY", time, -EXHAUST_SPEED), flow.inputs[1]); m.L(m.math("MULTIPLY", time, -0.45 * EXHAUST_SPEED), flow.inputs[2])
+    moved = m.N("ShaderNodeVectorMath"); m.L(where, moved.inputs[0]); m.L(flow.outputs[0], moved.inputs[1])
+    curls = m.N("ShaderNodeTexNoise"); curls.noise_dimensions = "4D"
+    curls.inputs["Scale"].default_value, curls.inputs["Detail"].default_value, curls.inputs["Distortion"].default_value = 11.0, 3.5, 0.9
+    m.L(moved.outputs[0], curls.inputs["Vector"]); m.L(m.math("MULTIPLY", time, 0.9), curls.inputs["W"])
+    wisps = m.ramp(curls.outputs[0], 0.47, 0.72)
+    thick = m.math("MULTIPLY", m.math("MULTIPLY", jets, wisps), EXHAUST_VAPOUR)
+    for k, (px, pz) in enumerate(EXHAUST_HITS):                                # a drop hits the hot rim: a puff that grows, rises and is gone
+        age = m.math("FRACT", m.math("ADD", m.math("DIVIDE", time, 0.83 + 0.11 * (k % 4)), 0.381 * k))
+        dx = m.math("SUBTRACT", x, px)
+        dy = m.math("SUBTRACT", y, m.math("ADD", 2.185, m.math("MULTIPLY", age, 0.035)))
+        dz = m.math("SUBTRACT", z, m.math("ADD", pz, m.math("MULTIPLY", age, 0.085)))
+        size = square(m.math("ADD", 0.005, m.math("MULTIPLY", age, 0.026)))
+        ball = m.math("EXPONENT", m.math("DIVIDE", m.math("ADD", m.math("ADD", square(dx), square(dy)), square(dz)), m.math("MULTIPLY", size, -1.0)))
+        fade = m.math("MULTIPLY", m.math("POWER", m.math("SUBTRACT", 1.0, age), 2.2), m.ramp(age, 0.0, 0.05))
+        thick = m.math("ADD", thick, m.math("MULTIPLY", m.math("MULTIPLY", m.math("MULTIPLY", ball, fade), m.mix(wisps, 0.5, 1.4)), EXHAUST_PUFF))
+    vapour = m.N("ShaderNodeVolumeScatter")
+    vapour.inputs["Color"].default_value = (0.96, 0.94, 0.92, 1.0)
+    vapour.inputs["Anisotropy"].default_value = 0.25
+    m.L(thick, vapour.inputs["Density"])
+    m.L(vapour.outputs[0], m.N("ShaderNodeOutputMaterial").inputs["Volume"])
+    ob.scale = (0.0, 0.0, 0.0)
+    out["exhaust_air"] = ob
+
+    me = bpy.data.meshes.new("HotAir")                                        # a pane of air that bends the light a little
+    me.from_pydata([(-0.22, 2.30, 0.20), (0.22, 2.30, 0.20), (0.22, 2.36, 0.66), (-0.22, 2.36, 0.66)], [], [(0, 1, 2, 3)])
+    ob = _link(bpy.data.objects.new("HotAir", me))
+    ob.parent, ob.hide_select, ob.visible_shadow = root, True, False
+    mat = bpy.data.materials.new("HotAir"); mat.use_nodes = True; mat.node_tree.nodes.clear()
+    me.materials.append(mat)
+    m = _Nodes(mat.node_tree)
+    time = m.keyed("Seconds", 0.0, 1.0)
+    where = m.N("ShaderNodeTexCoord").outputs["Object"]
+    rise = m.N("ShaderNodeCombineXYZ"); m.L(m.math("MULTIPLY", time, -0.42), rise.inputs[2])
+    moved = m.N("ShaderNodeVectorMath"); m.L(where, moved.inputs[0]); m.L(rise.outputs[0], moved.inputs[1])
+    shiver = m.N("ShaderNodeTexNoise"); shiver.noise_dimensions = "4D"
+    shiver.inputs["Scale"].default_value, shiver.inputs["Detail"].default_value = 26.0, 1.0
+    m.L(moved.outputs[0], shiver.inputs["Vector"]); m.L(m.math("MULTIPLY", time, 1.7), shiver.inputs["W"])
+    s = m.N("ShaderNodeSeparateXYZ"); m.L(where, s.inputs[0])
+    inside = m.math("MULTIPLY", m.ramp(m.math("ABSOLUTE", s.outputs[0]), 0.20, 0.07), m.math("MULTIPLY", m.ramp(s.outputs[2], 0.21, 0.30), m.ramp(s.outputs[2], 0.65, 0.42)))
+    bend = m.N("ShaderNodeBsdfRefraction"); bend.inputs["Roughness"].default_value, bend.inputs["IOR"].default_value = 0.0, 1.018
+    m.L(m.bump(shiver.outputs[0], 0.012, inside), bend.inputs["Normal"])
+    m.L(bend.outputs[0], m.N("ShaderNodeOutputMaterial").inputs["Surface"])
+    ob.scale = (0.0, 0.0, 0.0)
+    out["hot_air"] = ob
+    return out
 
 
 def beads(car_parts, seed=9):
@@ -1117,7 +1301,12 @@ def build(car_parts, road_speed=15.0):
             "road_rain": road_rain(car_parts, road_speed),
             "nose_drops": fine_drops(car_parts, "Paint", "NoseDrops", NOSE, NOSE_ROUND, 5200, 0.0019, 21, keep_off=0.031),
             "glass_drops": fine_drops(car_parts, "Window", "GlassDrops", (0.0, -0.75, 0.98), 0.95, 2600, 0.0021, 33, below=0.80),
-            "tread_spray": tread_spray(car_parts), "side_splash": side_splash(car_parts), "splashes": splashes(car_parts), "crowns": crowns()}
+            "leaves": leaves(), "tread_spray": tread_spray(car_parts), "side_splash": side_splash(car_parts), "splashes": splashes(car_parts), "crowns": crowns()}
+    tip = lambda p: (p[:, 1] > 2.115) & ((p[:, 2] < 0.235) | (p[:, 2] > 0.372) | (np.abs(p[:, 0]) > 0.118))      # on the metal's outside, not in the hot pipes
+    out["pipe_drops"] = fine_drops(car_parts, "Coloured", "PipeDrops", EXHAUST, 0.24, 5200, 0.0013, 81, where=tip)
+    out["diffuser_drops"] = fine_drops(car_parts, "Carbon1", "DiffuserDrops", EXHAUST, 0.42, 4200, 0.0017, 82, where=lambda p: p[:, 1] > 1.9)
+    out["tail_drops"] = fine_drops(car_parts, "Paint", "TailDrops", (0.0, 2.15, 0.50), 0.48, 4200, 0.0018, 83, where=lambda p: p[:, 1] > 1.95)
+    out.update(exhaust_air(car_parts))
     out["running"], ends = running_drops(car_parts)
     out["torn_off"] = torn_off(car_parts, ends)
     return out
