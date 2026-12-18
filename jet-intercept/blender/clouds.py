@@ -32,6 +32,10 @@ def _nodes(mat):
 DECK_CENTRE = (2500.0, 300.0)     # middle of the action (the C-17 flies x 0 .. 4800)
 DECK_HALF = 32000.0               # the shaped deck reaches this far; a flat plane under it goes on
 DECK_N = 460                      # vertices per side; spacing ~35 m in the middle, ~350 m at the far edge
+BILLOWS = ((0.018, 0.7), (0.06, 0.3))   # (Voronoi scale, bump weight): ~55 m and ~17 m round billows on the tops
+DECK_GLOW = 0.4                   # light scattered inside the cloud: lifts the shadow sides (round 4: hard blue shadows)
+DECK_TRANSLUCENT = 0.25           # share of light passing through the thin edges
+DECK_SMOOTH = 2                   # passes of neighbour averaging: rounds off the creases where domes meet
 
 
 def _domes(x, y, cell, r_lo, r_hi, h_lo, h_hi, seed):
@@ -70,6 +74,9 @@ def deck(size=200000.0):
     p, _ = _entry_point()
     w = np.clip((np.hypot(X - p.x, Y - p.y) - HOLLOW_R) / HOLLOW_EDGE, 0, 1)
     H = H * (w * w * (3 - 2 * w))
+    for _ in range(DECK_SMOOTH):              # soften the V-shaped creases between domes (hard shadow edges)
+        P = np.pad(H, 1, mode="edge")
+        H = (4 * H + P[:-2, 1:-1] + P[2:, 1:-1] + P[1:-1, :-2] + P[1:-1, 2:]) / 8.0
     Z = T.DECK_TOP - 110.0 + H
     hn = np.clip(H / 260.0, 0, 1)
     me = bpy.data.meshes.new("CloudDeck")
@@ -102,27 +109,53 @@ def deck(size=200000.0):
     h = N.new("ShaderNodeMath"); h.operation = "MULTIPLY_ADD"
     L.new(small.outputs["Fac"], h.inputs[0]); h.inputs[1].default_value = 0.45
     L.new(big.outputs["Fac"], h.inputs[2])
-    bump = N.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = 0.35
-    bump.inputs["Distance"].default_value = 15.0
-    L.new(h.outputs[0], bump.inputs["Height"]); L.new(bump.outputs[0], b.inputs["Normal"])
+    # fine fractal cauliflower detail on the tops (round 4 read as smooth snow drifts)
+    # round billows: smooth Voronoi cells (distance to the cell centre = a dome per cell), two sizes,
+    # warped by noise so they don't line up
+    warp = N.new("ShaderNodeTexNoise"); warp.inputs["Scale"].default_value = 0.01
+    warp.inputs["Detail"].default_value = 3
+    wv = N.new("ShaderNodeVectorMath"); wv.operation = "MULTIPLY_ADD"
+    L.new(warp.outputs["Color"], wv.inputs[0]); wv.inputs[1].default_value = (40, 40, 40)
+    L.new(tc.outputs["Object"], wv.inputs[2]); L.new(tc.outputs["Object"], warp.inputs["Vector"])
+    hf = h
+    for scale, weight in BILLOWS:
+        v = N.new("ShaderNodeTexVoronoi"); v.feature = "SMOOTH_F1"; v.inputs["Scale"].default_value = scale
+        L.new(wv.outputs[0], v.inputs["Vector"])
+        a = N.new("ShaderNodeMath"); a.operation = "MULTIPLY_ADD"
+        L.new(v.outputs["Distance"], a.inputs[0]); a.inputs[1].default_value = -weight
+        L.new(hf.outputs[0], a.inputs[2])
+        hf = a
+    bump = N.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = 0.8
+    bump.inputs["Distance"].default_value = 12.0
+    L.new(hf.outputs[0], bump.inputs["Height"]); L.new(bump.outputs[0], b.inputs["Normal"])
     # hollows darker and bluer than the tops: the mesh height ("h", 0 hollow .. 1 top) plus the noise
     ha = N.new("ShaderNodeAttribute"); ha.attribute_name = "h"
     hm = N.new("ShaderNodeMath"); hm.operation = "MULTIPLY_ADD"
     L.new(h.outputs[0], hm.inputs[0]); hm.inputs[1].default_value = 0.25
     L.new(ha.outputs["Fac"], hm.inputs[2])
     ramp = N.new("ShaderNodeValToRGB")
-    ramp.color_ramp.elements[0].position = 0.2; ramp.color_ramp.elements[0].color = (0.42, 0.5, 0.62, 1)
+    ramp.color_ramp.elements[0].position = 0.2; ramp.color_ramp.elements[0].color = (0.5, 0.55, 0.64, 1)
     ramp.color_ramp.elements[1].position = 0.8; ramp.color_ramp.elements[1].color = (0.9, 0.91, 0.92, 1)
     L.new(hm.outputs[0], ramp.inputs["Fac"])
-    # haze: blend the base colour toward the horizon tint with distance from the camera
+    # haze: blend the base colour toward the horizon tint with distance, starting close so the
+    # deck layers off into the distance
     cam = N.new("ShaderNodeCameraData")
-    far = N.new("ShaderNodeMapRange"); far.inputs["From Min"].default_value = 1500
-    far.inputs["From Max"].default_value = 25000; far.inputs["To Max"].default_value = 0.85
+    far = N.new("ShaderNodeMapRange"); far.inputs["From Min"].default_value = 500
+    far.inputs["From Max"].default_value = 14000; far.inputs["To Max"].default_value = 0.92
     L.new(cam.outputs["View Distance"], far.inputs["Value"])
     mix = N.new("ShaderNodeMix"); mix.data_type = "RGBA"
     L.new(far.outputs[0], mix.inputs["Factor"])
     L.new(ramp.outputs["Color"], mix.inputs["A"]); mix.inputs["B"].default_value = (*HAZE, 1)
     L.new(mix.outputs["Result"], b.inputs["Base Color"])
+    # a cloud is not a hard white surface: light scattered inside fills the shadow sides (a weak glow
+    # of its own colour) and shines through the thin edges (translucency)
+    L.new(mix.outputs["Result"], b.inputs["Emission Color"])
+    b.inputs["Emission Strength"].default_value = DECK_GLOW
+    tr = N.new("ShaderNodeBsdfTranslucent")
+    L.new(mix.outputs["Result"], tr.inputs["Color"]); L.new(bump.outputs[0], tr.inputs["Normal"])
+    ms = N.new("ShaderNodeMixShader"); ms.inputs["Fac"].default_value = DECK_TRANSLUCENT
+    L.new(b.outputs[0], ms.inputs[1]); L.new(tr.outputs[0], ms.inputs[2])
+    L.new(ms.outputs[0], N["Material Output"].inputs["Surface"])
     ob.data.materials.append(m)
     flat.data.materials.append(m)
     print("Deck: %d x %d shaped mesh, tops %.0f-%.0f m above the hollows" % (DECK_N, DECK_N, H.min(), H.max()))

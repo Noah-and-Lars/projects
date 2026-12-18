@@ -23,6 +23,7 @@ SUN_HEADING = 135.0             # degrees, from +X toward +Y: the cameras look +
 SUN_COLOUR = (1.0, 0.6, 0.22)   # orange-gold key
 HORIZON_TINT = (1.5, 0.8, 0.5)  # the sky multiplied by this at the horizon, fading out 0.3 up
 SUN_ENERGY = 5.0
+SUN_SOFT = 3.0                  # sun size, degrees: soft shadow edges on the clouds (0.6 cut hard snow-drift shadows)
 
 # reference layout (frame 1): the C-17 at the origin, the two fighters far behind-left
 LAYOUT = {"C17": (0, 0, 0), "Viper1": (-160, -45, -6), "Viper2": (-185, -80, -2)}
@@ -147,7 +148,7 @@ def build_world(sc):
     sc.collection.objects.link(sun)
     sun.data.energy = SUN_ENERGY
     sun.data.color = SUN_COLOUR
-    sun.data.angle = math.radians(0.6)
+    sun.data.angle = math.radians(SUN_SOFT)
     el, hd = math.radians(SUN_ELEVATION), math.radians(SUN_HEADING)
     d = Vector((math.cos(el) * math.cos(hd), math.cos(el) * math.sin(hd), math.sin(el)))   # toward the sun
     sun.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
