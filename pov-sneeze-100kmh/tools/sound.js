@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { DURATION, CUES, BLASTS, ROLL, TEACHER, BANNER } from '../src/timeline.js';
+import { DURATION, CUES, BLASTS, POWER, ROLL, TEACHER, BANNER } from '../src/timeline.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SR = 48000, N = Math.round(DURATION * SR);
@@ -84,21 +84,21 @@ for (const t of CUES.tickle) { const f = bp(900, 5000), n = reso(2600, 4); noise
     voice(t + 0.1, 0.5 + 0.12 * j, 0.11 * big, { f0: [190 + 25 * j, 255 + 45 * j], F: [780, 1180, 2500], breath: 0.55 - 0.1 * j, attack: 0.4, release: 0.15 });
   });
 }
-// the three AH-CHOOs: "ch", "OO", and a huge whoomp of air rushing away, bigger each time
+// the three AH-CHOOs: "ch", "OO", and a whoomp of air rushing away: a small one, a bigger one, a huge one
 BLASTS.forEach((t, k) => {
-  const big = [1, 1.2, 1.4][k];
+  const big = [0.4, 0.9, 1.5][k], voc = [0.55, 1, 1.25][k];
   noise(t - 0.03, 0.12, 1.3 * big, hp(2500), (x) => Math.exp(-x * 2.5));                                  // "ch"
-  voice(t + 0.05, 0.36 + 0.06 * k, 0.3 * big, { f0: [330, 210], F: [330, 900, 2300], breath: 0.4, attack: 0.05, release: 0.6 });
+  voice(t + 0.05, 0.3 + 0.08 * k, 0.3 * voc, { f0: [330, 210], F: [330, 900, 2300], breath: 0.4, attack: 0.05, release: 0.6 });
   { let ph = 0; const i0 = S(t); for (let j = 0; j < S(0.9); j++) { const f = 34 + 60 * Math.exp(-j / (SR * 0.06)); ph += f / SR; add(i0 + j, Math.sin(2 * Math.PI * ph) * Math.exp(-j / (SR * 0.25)) * 0.9 * big); } }   // the boom
   const w1 = bp(150, 1600), w2 = bp(1500, 6000);
   noise(t + 0.02, 1.4 + 0.3 * k, 0.9 * big, (x) => w1(x) + w2(x) * 0.4, (x) => Math.pow(1 - x, 2) * Math.min(1, x * 30));   // the wind
   // papers fluttering everywhere for a few seconds after
-  for (let j = 0; j < 26; j++) { const tt = t + 0.1 + 2.6 * hash(j * 3.7 + k) ** 1.6, pan = hash(j * 9.1 + k) * 1.4 - 0.7; rustle(tt, 0.25 + 0.3 * hash(j + k * 5), 0.26 * (1 - 0.5 * seg(tt, t, t + 3)), pan); }
+  for (let j = 0; j < [5, 24, 34][k]; j++) { const tt = t + 0.1 + [0.8, 2.6, 3][k] * hash(j * 3.7 + k) ** 1.6, pan = hash(j * 9.1 + k) * 1.4 - 0.7; rustle(tt, 0.25 + 0.3 * hash(j + k * 5), 0.26 * (1 - 0.5 * seg(tt, t, t + 3)), pan); }
   // the class gasps (a soft breathy "oh" from many voices)
-  for (let j = 0; j < 5; j++) voice(t + 0.25 + 0.05 * j, 0.45, 0.025, { f0: [210 + 40 * j, 180 + 30 * j], F: [600, 1000, 2500], breath: 0.7, attack: 0.2, release: 0.4, pan: j * 0.35 - 0.7 });
+  for (let j = 0; j < [2, 5, 5][k]; j++) voice(t + 0.25 + 0.05 * j, 0.45, [0.015, 0.025, 0.03][k], { f0: [210 + 40 * j, 180 + 30 * j], F: [600, 1000, 2500], breath: 0.7, attack: 0.2, release: 0.4, pan: j * 0.35 - 0.7 });
 });
 // books landing on the floor after sneezes 2 and 3
-for (const t0 of [BLASTS[1], BLASTS[2]]) for (let j = 0; j < 9; j++) { const t = t0 + 0.55 + 1.1 * hash(j * 2.2 + t0); thump(t, 0.32, 120 + 60 * hash(j), 0.04, 1500, hash(j * 5.5) * 1.2 - 0.6); noise(t, 0.05, 0.12, bp(1000, 5000), (x) => Math.exp(-x * 6), hash(j * 5.5) * 1.2 - 0.6); }
+for (const [t0, nb] of [[BLASTS[1], 4], [BLASTS[2], 11]]) for (let j = 0; j < nb; j++) { const t = t0 + 0.55 + 1.1 * hash(j * 2.2 + t0); thump(t, 0.32, 120 + 60 * hash(j), 0.04, 1500, hash(j * 5.5) * 1.2 - 0.6); noise(t, 0.05, 0.12, bp(1000, 5000), (x) => Math.exp(-x * 6), hash(j * 5.5) * 1.2 - 0.6); }
 // the door: hinges snap, it flies and crashes in the corridor, a clatter
 {
   const t = CUES.door;

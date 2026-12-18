@@ -2,7 +2,7 @@
 // and the words on top: title, subtitles, AH-CHOO!, the sneeze speed readout, the follow tag, the news
 // banner, the real numbers and the question.
 import { clamp, lerp, seg, ease, easeOut, text, textW, rr, wrap } from './kit.js';
-import { SUBS, CHOOS, READOUT, FOLLOW, BANNER, FACT, ASK, DURATION } from './timeline.js';
+import { SUBS, CHOOS, READOUT, FOLLOW, BANNER, FACT, ASK, SPEEDS, DURATION } from './timeline.js';
 import { shotAt } from './shots.js';
 
 const W = 1080, H = 1920, MIDX = 475;          // words centred on the part of the screen clear of Instagram's buttons
@@ -60,9 +60,9 @@ function subtitle(ctx, t) {
 function choo(ctx, t) {
   const c = CHOOS.find((x) => t >= x.t && t < x.end);
   if (!c) return;
-  const word = ['AH-CHOO!', 'AH-CHOOOO!', 'AH-CHOOOOOO!!'][c.n - 1];
+  const word = ['achoo.', 'AH-CHOOO!', 'AH-CHOOOOOO!!'][c.n - 1];   // small, bigger, huge
   const inn = easeOut(seg(t, c.t, c.t + 0.12)), out = seg(t, c.end - 0.3, c.end);
-  const F = fitSize(ctx, word, [140, 150, 160][c.n - 1], 900, 820);
+  const F = fitSize(ctx, word, [86, 140, 170][c.n - 1], 900, 840);
   const s = lerp(0.55, 1, inn);
   const shake = 12 * Math.exp(-(t - c.t) * 7) * Math.sin((t - c.t) * 55);
   ctx.save(); ctx.globalAlpha = inn * (1 - out);
@@ -78,7 +78,7 @@ function readout(ctx, t) {
   const r = READOUT.find((x) => t >= x.t && t < x.end);
   if (!r) return;
   const inn = easeOut(seg(t, r.t, r.t + 0.2)), out = seg(t, r.end - 0.25, r.end);
-  const v = Math.round(100 * easeOut(seg(t, r.t, r.t + 0.35)));
+  const v = Math.round(SPEEDS[r.n - 1] * easeOut(seg(t, r.t, r.t + 0.35)));
   const w = 560, h = 190, x = MIDX - w / 2, y = 250 - (1 - inn) * 30;
   ctx.save(); ctx.globalAlpha = inn * (1 - out);
   plate(ctx, x, y, w, h, 0.92, 28);

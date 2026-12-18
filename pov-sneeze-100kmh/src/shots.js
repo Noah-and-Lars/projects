@@ -3,7 +3,7 @@
 // stage.js from the same times. Everything is a function of t only.
 import * as THREE from 'three';
 import { clamp, lerp, seg, ease, easeIO, easeOut, bump, vnoise } from './kit.js';
-import { BLASTS, ROLL, TEACHER, BLINK, DURATION } from './timeline.js';
+import { BLASTS, POWER, ROLL, TEACHER, BLINK, DURATION } from './timeline.js';
 import { CURL } from './hands.js';
 import { DESK_Y } from './room.js';
 
@@ -29,11 +29,11 @@ export function lidsAt(t) {
 export const BUILDS = [[2.8, 5.2], [8.1, 9.4], [11.0, 12.4], [23.9, 26.0]];
 function headBack(t) {
   let p = 0;
-  for (const [a, b] of BUILDS) {
+  for (const [k, [a, b]] of BUILDS.entries()) {
     if (t < a || t > b + 0.9) continue;
     const x = seg(t, a, b);
     if (t < b) p += 0.06 * x + 0.025 * Math.sin(x * Math.PI * 3) * x;
-    else p += -0.18 * easeOut(seg(t, b, b + 0.08)) * (1 - ease(seg(t, b + 0.25, b + 0.9)));   // the CHOO: snap forward, come back up
+    else p += -[0.09, 0.18, 0.26, 0][k] * easeOut(seg(t, b, b + 0.08)) * (1 - ease(seg(t, b + 0.25, b + 0.9)));   // the CHOO: snap forward, come back up
   }
   return p;
 }
@@ -51,7 +51,7 @@ export function shotAt(t) {
   const rolling = t >= ROLL.t;
   // ----- camera -----
   const hb = headBack(t);
-  const kicks = BLASTS.reduce((acc, b) => acc + (t >= b ? Math.exp(-(t - b) * 6) * Math.sin((t - b) * 38) : 0), 0);
+  const kicks = BLASTS.reduce((acc, b, k) => acc + (t >= b ? [0.4, 1, 1.6][k] * Math.exp(-(t - b) * 6) * Math.sin((t - b) * 38) : 0), 0);
   const spin = rolling ? 0.2 * Math.sin(seg(t, ROLL.t, ROLL.end) * Math.PI * 1.6) * (1 - seg(t, ROLL.end - 0.2, ROLL.end + 0.4)) : 0;
   const land = t >= ROLL.end ? Math.exp(-(t - ROLL.end) * 5) * Math.sin((t - ROLL.end) * 18) : 0;
   const sink = 0.12 * ease(seg(t, ROLL.end, ROLL.end + 0.5));

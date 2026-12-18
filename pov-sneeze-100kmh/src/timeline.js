@@ -5,10 +5,12 @@
 export const FPS = 30;
 export const DURATION = 25;
 
-// the three sneezes (the "CHOO" moment) and how far the air front travels (100 km/h = 27.8 m/s)
+// the three sneezes (the "CHOO" moment)
 export const BLASTS = [5.2, 9.4, 12.4];
-export const AIR = 100 / 3.6;
 export const blastIndex = (t) => BLASTS.findLastIndex((b) => t >= b);
+// they start small and get stronger: how hard each one blows, and what the speed sign says
+export const POWER = [0.35, 0.8, 1.5];
+export const SPEEDS = [25, 60, 100];
 
 // your chair rolls backwards after sneeze 3, from the desk to the beanbags at the back
 export const ROLL = { t: 12.45, end: 13.55, dist: 4.0 };
@@ -21,7 +23,7 @@ export const SUBS = [
   { t: 2.8, end: 3.55, text: 'ah…', size: 54 },
   { t: 3.6, end: 4.4, text: 'ah… AH…', size: 64 },
   { t: 4.45, end: 5.15, text: 'AHHH…', size: 80 },
-  { t: 6.7, end: 8.0, text: '…sorry.' },
+  { t: 6.7, end: 8.0, text: '…that was a small one.' },
   { t: 8.1, end: 9.3, text: 'ah… AH—', size: 64 },
   { t: 11.0, end: 12.3, text: 'AH— no no no—', size: 60 },
   { t: 13.75, end: 15.3, text: '…bless me?' },
@@ -40,7 +42,7 @@ export const CUES = {
   tickle: [1.9, 2.4],
   ah: [2.85, 3.65, 4.5, 8.15, 8.8, 11.05, 11.7, 23.95, 24.4],
   choo: BLASTS,
-  door: BLASTS[1] + 0.24,
+  door: BLASTS[2] + 0.53,                // the air front reaches the door
   roll: [ROLL.t, ROLL.end],
   beanbag: ROLL.end,
   alarms: 12.75,

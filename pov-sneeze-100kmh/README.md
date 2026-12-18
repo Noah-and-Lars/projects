@@ -1,7 +1,7 @@
 # POV: what if your sneeze was 100 km/h?
 
 A ~25 s vertical "what if" joke for Instagram (POV series): a quiet classroom, a tickle, and three
-sneezes at 100 km/h that wreck the room. It is openly a what-if (the title says so); the real numbers come
+sneezes that start small and get stronger (25, 60, then 100 km/h) until they wreck the room. It is openly a what-if (the title says so); the real numbers come
 at the end. Built from `pov-1-hour-sleep/` (hands, soft blocky look, subtitles, render and check tools) and
 the sound tools of `pov-noise-downstairs/`. Sound effects only (no music: the song is added in Instagram).
 
@@ -9,9 +9,9 @@ the sound tools of `pov-noise-downstairs/`. Sound effects only (no music: the so
 | --- | --- |
 | 0-2 s | Title "WHAT IF YOUR SNEEZE WAS 100 KM/H?" over a quiet maths lesson, the teacher writing on the board |
 | 2-5 s | "Oh no… not now…", "ah… ah… AHHH…": eyes squint, head tips back, the class turns round to look |
-| 5.2 s | AH-CHOO! An air ring and white air specks blast forward; papers fly; the big hair in front is blown flat; a speed sign: SNEEZE SPEED 100 KM/H |
-| 8-10 s | "…sorry." then "ah… AH—" and AH-CHOOOO! (x2): books fly, the door is torn off into the corridor |
-| 11-13.6 s | FOLLOW FOR MORE (top-left). "AH— no no no—", AH-CHOOOOOO!! (x3): the recoil rolls you and your chair to the back of the room, into the beanbags; car alarms outside |
+| 5.2 s | A small "achoo.": a little puff of air, the papers on your desk flutter up, the big hair in front gets ruffled. Speed sign: SNEEZE SPEED 25 KM/H. "…that was a small one." |
+| 8-10 s | "ah… AH—" and AH-CHOOO! (x2, 60 KM/H): a bigger air ring, every paper in the room flies, the nearest books go, everyone's hair is blown flat |
+| 11-13.6 s | FOLLOW FOR MORE (top-left). "AH— no no no—", AH-CHOOOOOO!! (x3, 100 KM/H): the biggest blast, books everywhere, the door torn off into the corridor, the recoil rolls you and your chair to the back of the room into the beanbags; car alarms outside |
 | 13.7-16 s | "…bless me?" The teacher walks down the aisle towards you |
 | 16-19.4 s | BREAKING NEWS: LOCAL STUDENT SNEEZES, SCHOOL EVACUATED. The teacher holds out tissues with shaking hands |
 | 19.5-23.9 s | REAL LIFE: REAL SNEEZES ARE ABOUT 15-60 KM/H (lab cameras: the air puff about 16 km/h; TV tests about 60 km/h). Then WHAT WOULD YOU BLOW AWAY FIRST? 👇 |

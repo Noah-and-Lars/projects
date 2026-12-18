@@ -7,7 +7,7 @@ import { pose } from './people.js';
 import { buildHands } from './hands.js';
 import { M, GLOW } from './geo.js';
 import { camQ, teacherAt, VIS, EYE } from './shots.js';
-import { BLASTS, TEACHER, ROLL, CUES } from './timeline.js';
+import { BLASTS, POWER, TEACHER, ROLL, CUES } from './timeline.js';
 import { clamp, lerp, seg, ease, easeOut, easeIO, bump, hash } from './kit.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -21,12 +21,14 @@ const arrive = (b, p) => BLASTS[b] + p.distanceTo(MOUTH) / VIS;
 function kicksFor(item) {
   const out = [];
   BLASTS.forEach((b, i) => {
-    if (item.kind === 'book' && i === 0 && item.rest.z < -0.7) return;          // books stay put on sneeze 1 (except yours)
     const d = item.rest.distanceTo(MOUTH);
+    // sneeze 1 only lifts the papers on your own desk; sneeze 2 sends every paper and the nearest books; sneeze 3 everything
+    if (i === 0 && (item.kind === 'book' || d > 1.2)) return;
+    if (i === 1 && item.kind === 'book' && d > 3.2) return;
     const dir = item.rest.clone().sub(MOUTH).setY(0).normalize();
     const h = hash(item.seed * 3.3 + i);
-    const sp = (item.kind === 'paper' ? 7 : 7) / (1 + 0.22 * d) * (0.8 + 0.4 * h) * (i === 2 ? 0.6 : 1);
-    out.push({ t: arrive(i, item.rest), v: dir.multiplyScalar(sp).add(V(0, (item.kind === 'paper' ? 3.0 : 2.6) + 2.4 * hash(item.seed + i * 7), 0)), spin: V(hash(item.seed + 11 + i) - 0.5, hash(item.seed + 21 + i) - 0.5, hash(item.seed + 31 + i) - 0.5).multiplyScalar(item.kind === 'paper' ? 14 : 10) });
+    const sp = 7 / (1 + 0.22 * d) * (0.8 + 0.4 * h) * POWER[i];
+    out.push({ t: arrive(i, item.rest), v: dir.multiplyScalar(sp).add(V(0, ((item.kind === 'paper' ? 3.0 : 2.6) + 2.4 * hash(item.seed + i * 7)) * Math.min(1, 0.3 + 0.7 * POWER[i]), 0)), spin: V(hash(item.seed + 11 + i) - 0.5, hash(item.seed + 21 + i) - 0.5, hash(item.seed + 31 + i) - 0.5).multiplyScalar(item.kind === 'paper' ? 14 : 10) });
   });
   return out;
 }
@@ -90,9 +92,9 @@ export function buildStage(renderer) {
     myChair.g.position.z = S.roll; myChair.g.rotation.y = 0.6 * S.cam.yaw;
     // flying papers and books
     for (const it of R.loose) placeLoose(it, t);
-    // the door: blown off its hinges by sneeze 2, out into the corridor
+    // the door: blown off its hinges by sneeze 3, out into the corridor
     {
-      const ta = arrive(1, V(DOOR.x, 1, DOOR.z0 + 0.5)), dt = t - ta;
+      const ta = arrive(2, V(DOOR.x, 1, DOOR.z0 + 0.5)), dt = t - ta;
       if (dt <= 0) { R.door.position.set(DOOR.x, 0, DOOR.z0); R.door.rotation.set(0, 0, 0); }
       else {
         const tl = 0.62, a = Math.min(dt, tl);
@@ -108,11 +110,13 @@ export function buildStage(renderer) {
       let yaw = Math.atan2(-d.x, -d.z);
       if (Math.abs(yaw) > 2.4) yaw = (s.c === 0 ? -1 : s.c === 2 ? 1 : (i % 2 ? 1 : -1)) * Math.abs(yaw);   // turn round over the shoulder away from the wall
       const look = ease(seg(t, 2.9 + 0.11 * i, 3.4 + 0.11 * i));
-      const ta = arrive(0, head), blown = ease(seg(t, ta, ta + 0.12));
-      const push = BLASTS.reduce((acc, b, k) => acc + bump(t, arrive(k, head), arrive(k, head) + 0.08, arrive(k, head) + 0.25, arrive(k, head) + 0.7), 0);
-      const shield = BLASTS.reduce((acc, b, k) => Math.max(acc, bump(t, arrive(k, head) - 0.05, arrive(k, head) + 0.1, arrive(k, head) + 0.8, arrive(k, head) + 1.3)), 0);
+      // sneeze 1 only ruffles the hair of the kids nearest you; sneeze 2 blows everyone's flat
+      const near = clamp(1.6 - head.distanceTo(MOUTH) / 2.5), ta = arrive(0, head), tb = arrive(1, head);
+      const blown = 0.35 * near * ease(seg(t, ta, ta + 0.12)) * (1 - ease(seg(t, tb, tb + 0.12))) + ease(seg(t, tb, tb + 0.12));
+      const push = BLASTS.reduce((acc, b, k) => acc + POWER[k] * bump(t, arrive(k, head), arrive(k, head) + 0.08, arrive(k, head) + 0.25, arrive(k, head) + 0.7), 0);
+      const shield = BLASTS.reduce((acc, b, k) => (k === 0 ? acc : Math.max(acc, bump(t, arrive(k, head) - 0.05, arrive(k, head) + 0.1, arrive(k, head) + 0.8, arrive(k, head) + 1.3))), 0);
       const tw = clamp(yaw * 0.5, -1.25, 1.25), twist = tw * look, hy = clamp(yaw - tw, -1.45, 1.45) * look;
-      const surprise = Math.max(0.25 * look, blown);
+      const surprise = Math.max(0.25 * look, 0.6 * ease(seg(t, ta, ta + 0.15)), blown);
       const arms = [0, 1].map(() => ({ sh: [lerp(0.45, 2.3, shield), lerp(0.08, 0.35, shield)], el: lerp(1.0, 1.2, shield) }));
       const wind = head.clone().sub(MOUTH), windYaw = Math.atan2(wind.x, wind.z) - (twist + hy);   // wind direction seen from the head
       pose(P, { twist, headYaw: hy, headPitch: Math.atan2(d.y, Math.hypot(d.x, d.z)) * 0.6 * look, lean: -0.3 * push, surprise, blow: blown, windYaw, arms });
@@ -126,8 +130,8 @@ export function buildStage(renderer) {
       T.root.position.copy(at.pos);
       T.root.rotation.y = lerp(0, face, turn);
       const head = at.pos.clone().add(V(0, 1.7, 0));
-      const blown = ease(seg(t, arrive(0, head), arrive(0, head) + 0.12));
-      const push = BLASTS.reduce((acc, b, k) => acc + bump(t, arrive(k, head), arrive(k, head) + 0.1, arrive(k, head) + 0.3, arrive(k, head) + 0.9), 0);
+      const blown = ease(seg(t, arrive(1, head), arrive(1, head) + 0.12));             // too far for sneeze 1
+      const push = BLASTS.reduce((acc, b, k) => acc + (k === 0 ? 0 : POWER[k]) * bump(t, arrive(k, head), arrive(k, head) + 0.1, arrive(k, head) + 0.3, arrive(k, head) + 0.9), 0);
       const write = t < TEACHER.turn ? 1 : 0;
       const offer = seg(t, TEACHER.offer - 0.6, TEACHER.offer) * (1 - seg(t, 23.95, 24.15));
       const duck = ease(seg(t, 23.95, 24.25));                                          // you go "ah... ah..." again: the teacher ducks
@@ -143,7 +147,7 @@ export function buildStage(renderer) {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
     BLASTS.forEach((b, bi) => {
       const dt = t - b;
-      const big = [1, 1.25, 1.4][bi];
+      const big = [0.45, 1.0, 1.5][bi], np = [55, 140, 190][bi], nl = [6, 22, 36][bi];   // small, bigger, huge
       for (let k = 0; k < 3; k++) {
         const ring = R.rings[ri++], d = dt - 0.06 * k;
         ring.visible = d > 0 && d < 0.75;
@@ -152,13 +156,13 @@ export function buildStage(renderer) {
         ring.position.copy(MOUTH).addScaledVector(FWD, 0.3 + dist);
         ring.quaternion.setFromUnitVectors(V(0, 0, 1), FWD);
         ring.scale.setScalar((0.12 + 0.42 * dist) * big);
-        ring.material.opacity = 0.55 * (1 - seg(d, 0.2, 0.75)) * (k === 0 ? 1 : 0.6);
+        ring.material.opacity = 0.55 * (1 - seg(d, 0.2, 0.75)) * (k === 0 ? 1 : 0.6) * (bi === 0 ? 0.6 : 1);
       }
       for (let j = 0; j < 190; j++) {
         if (pi >= R.puffs.count) break;
         const h1 = hash(j * 1.7 + bi * 50), h2 = hash(j * 3.1 + bi * 70), h3 = hash(j * 5.3 + bi * 90);
         const d = dt - 0.1 * h3 * h3;
-        if (d <= 0 || d > 1.5) { m4.makeScale(0, 0, 0); R.puffs.setMatrixAt(pi++, m4); continue; }
+        if (j >= np || d <= 0 || d > 1.5) { m4.makeScale(0, 0, 0); R.puffs.setMatrixAt(pi++, m4); continue; }
         const a = h1 * PI * 2, c = 0.42 * Math.sqrt(h2) * big;
         const dir = V(Math.cos(a) * c, Math.sin(a) * c * 0.8, -1).normalize().applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 0, -1), FWD));
         const s0 = (7 + 11 * h3) * big, kd = 2.0;
@@ -169,7 +173,7 @@ export function buildStage(renderer) {
       for (let j = 0; j < 36; j++) {
         if (li >= R.lines.count) break;
         const h1 = hash(j * 2.9 + bi * 33), h2 = hash(j * 7.7 + bi * 44), d = dt - 0.08 * hash(j * 4.4 + bi);
-        if (d <= 0 || d > 0.5) { m4.makeScale(0, 0, 0); R.lines.setMatrixAt(li++, m4); continue; }
+        if (j >= nl || d <= 0 || d > 0.5) { m4.makeScale(0, 0, 0); R.lines.setMatrixAt(li++, m4); continue; }
         const a = h1 * PI * 2, rr = 0.15 + 0.5 * h2;
         const pos = MOUTH.clone().add(V(Math.cos(a) * rr, Math.sin(a) * rr * 0.7, 0)).addScaledVector(FWD, 0.5 + 16 * d);
         q.setFromUnitVectors(V(0, 0, 1), FWD);
