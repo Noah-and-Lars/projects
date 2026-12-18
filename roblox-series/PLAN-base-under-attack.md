@@ -156,9 +156,11 @@ The person builds this in a local Claude chat on their PC, connected to Roblox S
 1. **Read this whole file first.** Every rule above applies.
 2. **Check the models** in `C:\rocket-models\base-under-attack` with the checklist above, and report back
    in a short table: model, licence, passed or not, and why. Wait for the person's "go" before importing.
-2b. **Extract and stage the models** (the person's downloads may still be zipped): unzip each download
-   into its own folder under `C:\rocket-models\base-under-attack\extracted\<model name>` (keep the
-   licence file with it; never delete the original zips). After the checks pass and the person says go,
+2b. **Stage the models**: the person has already extracted them, one folder per model, directly in
+   `C:\rocket-models\base-under-attack` (18 Dec: alarm_light, ammo_crate, anti_aircraft_missle_system,
+   cargo_crate, f22_rapter_free, fire_alarm, fps_guns_4k_-_frag_granade, gun_crate, light_tower,
+   m84_stun_grenade_flashbang, military_barricades_walls, sandbags, weapons_crate). Don't move or delete
+   them. After the checks pass and the person says go,
    import each model into Studio **out of sight**: into a `ModelLibrary` folder in `ServerStorage`, one
    sub-folder per type (jet, enemy-planes, aa-vehicles, lights, guns, small-props, crates, base-stuff),
    split under 20K triangles per mesh, scaled to real size, markings painted out. Nothing from the library
