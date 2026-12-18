@@ -71,8 +71,11 @@ def setup_render(sc, res, samples):
     sc.render.use_motion_blur = True
     sc.render.motion_blur_shutter = 0.5
     sc.view_settings.view_transform = "AgX"
-    sc.view_settings.look = "AgX - Medium High Contrast" if "AgX - Medium High Contrast" in \
-        [l.identifier for l in type(sc.view_settings).bl_rna.properties["look"].enum_items] else "None"
+    sc.view_settings.exposure = -1.0           # sun on white cloud washed everything out at 0 (first stills)
+    try:                                       # the look list is only filled once AgX is set, so just try it
+        sc.view_settings.look = "AgX - Punchy"
+    except TypeError:
+        print("NOTE: AgX - Punchy look missing, no look used")
 
 
 def build_world(sc):

@@ -12,7 +12,7 @@ ENGINE_NOZZLE = Vector((-0.6, -14.2, 3.55))
 def frame_of(t):
     """First video frame showing world time t."""
     f = t * T.FPS + 1
-    return int(round(f if t <= T.T_HIT else f + T.HOLD))
+    return int(round(f if t <= T.T_HOLD else f + T.HOLD))
 
 
 def _rig(root):

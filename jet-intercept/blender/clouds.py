@@ -17,6 +17,7 @@ HAZE = (0.62, 0.72, 0.86)         # far-distance tint, close to the sky at the h
 KEY_LO, KEY_HI = 0.55, 0.85       # sky key: fully cloud below 55 % of the sky's blue-minus-red, fully sky above 85 %
 SINK = 0.35                       # part of each tower's height below the deck top (hides the cut bases)
 HOLE_MAX = 3                      # holes wider than about 2 x 3 x 4 = 24 px (at 2K) stay open: real sky
+PLATE_GLOW = 2.6                  # at 1.0 the photos read as dark grey scraps against the sunlit deck (first stills)
 SKIP = ("Cumulus_congestus_over_Gaseberg_1",)   # its cut-out falls apart into loose pieces
 
 
@@ -236,7 +237,7 @@ def _plate_material(img, haze):
     mix = N.new("ShaderNodeMix"); mix.data_type = "RGBA"
     mix.inputs["Factor"].default_value = haze
     L.new(tex.outputs["Color"], mix.inputs["A"]); mix.inputs["B"].default_value = (*HAZE, 1)
-    em = N.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = 1.0
+    em = N.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = PLATE_GLOW
     L.new(mix.outputs["Result"], em.inputs["Color"])
     tr = N.new("ShaderNodeBsdfTransparent")
     sh = N.new("ShaderNodeMixShader")
@@ -263,7 +264,7 @@ def towers(models, camera_name="ShotCam", count=14):
         img = imgs[i % len(imgs)]
         ang = 2 * math.pi * (i + 0.5 * RNG.random()) / count
         dist = 9000 + 7000 * RNG.random()
-        height = 1300 + 1400 * RNG.random()
+        height = 2600 + 2200 * RNG.random()
         w_px, h_px = img.size
         width = height * w_px / h_px
         base = Vector((centre.x + dist * math.cos(ang), centre.y + dist * math.sin(ang),
@@ -279,7 +280,7 @@ def towers(models, camera_name="ShotCam", count=14):
         ob = bpy.data.objects.new("Tower%02d" % i, me)
         bpy.context.scene.collection.objects.link(ob)
         ob.location = base
-        haze = min(0.75, 0.25 + (dist - 9000) / 7000 * 0.4)
+        haze = min(0.5, 0.15 + (dist - 9000) / 7000 * 0.3)
         me.materials.append(_plate_material(img, haze))
         for v in ("visible_shadow", "visible_diffuse", "visible_glossy", "visible_transmission",
                   "visible_volume_scatter"):

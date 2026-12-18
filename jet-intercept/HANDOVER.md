@@ -11,17 +11,21 @@ It can't be messaged from here: the person relays (give them a paste-ready messa
   gear up, rust-red insignia projected on, pilot bust, missile as its own object, the stray ground part hidden.
 - Story on the timeline (`timeline.py` + `animate.py`): all 630 frames keyed (planes, missile, torn
   engine, bay open/close with the model's own movement, pilot head turn, one shot camera with cuts).
-  The hit is at frame 343 (4-frame hold), ignition at frame 258. The C-17 goes into the deck from frame 494.
+  The hit is at frame 343; the 4-frame hold freezes on the fireball at 346-350, ignition at frame 258. The C-17 goes into the deck from frame 494.
 - Effects (`fx.py`): camera-facing puffs rebuilt each frame by a frame handler: missile flame and
   white trail, the fireball, the engine fire and black smoke to the end, 10 burning debris chunks,
   three keyed lights (ignition flash, hit flash, engine fire glow), the shot-3 cloud volume.
-- **Nothing has been rendered yet** (the car, then the rocket have the card). Everything above is checked
-  with numbers only (`check.py`-style runs: missile reaches the engine on the hit frame, cameras see their subjects).
+- First test stills done (18 Dec, `previews/intercept-first-stills.jpg`, 3-5.5 s a frame at 40 %, 32 samples on
+  the card). Round 2 fixed on the processor (`previews/intercept-stills-2-fixes.jpg`): exposure -1 with the
+  AgX Punchy look (the old look name never applied), cloud towers 2.6x brighter and bigger, fire glow 0.3x and
+  redder, and the hold now freezes on the fireball instead of the moment before it.
+- Look checks without the card: the scratch `probe.py` pattern (build, `cycles.device = "CPU"`, 15-25 % size,
+  16 samples) renders a frame in about 4 s on the processor.
 
 ## Next steps
-1. First card gap (High Command arranges it): the 8 test stills, then a few `--pick` frames per shot
-   (e.g. `--pick 40,90,150,200,250,300,345,370,450,560 --res 0.4 --samples 32`). Make a preview sheet
-   (JPG under 400 KB, max 1600 px wide) in `previews/` and push with a two-line status.
+1. Still wrong after round 2: shot 4b (frame 300) shows only cloud, no missile; shot 6 (450, 494) is a grey
+   haze wall; the pilot's helmet is a plain white ball (the person is fetching pilot models: check each licence);
+   the missile goes pure white in the ignition flash; the fireball is soft and see-through.
 2. Expect to tune by eye: light energies (`fx.build`), puff sizes and alpha, the pilot's position under
    the canopy, the insignia size/place, camera framings (`timeline.camera`), the shot 6 camera.
 3. Clouds (`clouds.py`, `CLOUDS.md`): deck, shot 6 slab and tower plates are built. No HDRI exists

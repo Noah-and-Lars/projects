@@ -11,13 +11,14 @@ import timeline as T
 import animate as A
 
 RNG = np.random.default_rng(7)
+GLOW_SCALE = 0.3      # the emitters' glow values blew out to pale pink-white under AgX; this keeps fire orange
 
 
 class Emitter:
     def __init__(self, t0, t1, rate, pos_fn, kind, life, size, vel_fn=None, spread=0.0, fire_len=0.3,
                  drag=1.2, lift=0.0, alpha=0.9, glow=40.0):
         self.kind, self.life, self.size, self.fire_len = kind, life, size, fire_len
-        self.drag, self.lift, self.alpha, self.glow = drag, lift, alpha, glow
+        self.drag, self.lift, self.alpha, self.glow = drag, lift, alpha, glow * GLOW_SCALE
         n = max(1, int((t1 - t0) * rate))
         self.tb = t0 + (np.arange(n) + RNG.random(n) * 0.6) / rate
         self.p0 = np.array([tuple(pos_fn(float(t))) for t in self.tb], np.float32)
@@ -79,7 +80,7 @@ def _material():
     L.new(col.outputs["Color"], b.inputs["Base Color"])
     b.inputs["Roughness"].default_value = 1.0
     L.new(m2.outputs[0], b.inputs["Alpha"])
-    b.inputs["Emission Color"].default_value = (1.0, 0.36, 0.08, 1)
+    b.inputs["Emission Color"].default_value = (1.0, 0.2, 0.025, 1)   # AgX pulls bright fire toward white: start redder
     em = N.new("ShaderNodeMath"); em.operation = "MULTIPLY"; L.new(emit.outputs["Fac"], em.inputs[0]); L.new(m1.outputs[0], em.inputs[1])
     L.new(em.outputs[0], b.inputs["Emission Strength"])
     return m
@@ -203,6 +204,7 @@ def build(ctx):
     glow = _light("EngineFire", (1.0, 0.45, 0.15), 3.0)
     ign = _light("FlashIgnite", (1.0, 0.7, 0.45), 0.3)
     f_ign = A.frame_of(T.T_IGNITE)
+    f_end = A.frame_of(T.T_HOLD) + T.HOLD + 1   # first frame after the hold: the flash fades from here
     for f in range(1, T.FRAMES + 1):
         t = T.world_t(f)
         for ob, path, spin in chunks:
@@ -211,7 +213,7 @@ def build(ctx):
             for p in ("location", "rotation_euler", "hide_render"):
                 ob.keyframe_insert(p, frame=f)
         flash.location = hit
-        flash.data.energy = 0 if f < f_hit else 1.2e7 * (1.0 if f < f_hit + T.HOLD else math.exp(-(f - f_hit - T.HOLD) / 5))
+        flash.data.energy = 0 if f < f_hit else 1.2e7 * (1.0 if f < f_end else math.exp(-(f - f_end) / 5))
         flash.keyframe_insert("location", frame=f); flash.data.keyframe_insert("energy", frame=f)
         glow.location = nozzle(t) + Vector((-6, 0, 0))
         glow.data.energy = 0 if f < f_hit else 4e5 * (0.8 + 0.2 * math.sin(f * 2.3) * math.sin(f * 0.7))

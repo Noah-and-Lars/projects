@@ -14,7 +14,8 @@ HOLD = 4                      # frames frozen at the hit
 T_BAY_OPEN = 7.65             # shot 4 starts 7.5
 T_DROP = 8.25
 T_IGNITE = 8.55               # flash 1
-T_HIT = 11.40                 # flash 2, the hold
+T_HIT = 11.40                 # flash 2
+T_HOLD = T_HIT + 0.10         # the 4-frame hold freezes here, 3 frames into the fireball (at T_HIT it is not born yet)
 T_ROLL = 12.6                 # the C-17 starts to roll onto its right wing
 T_BAY_CLOSE = 17.5            # shot 7: the lead fighter's doors close (model's own movement)
 T_BANK = 19.3                 # the fighters bank away
@@ -33,7 +34,7 @@ SHOTS = [("1", 1, 60), ("2", 61, 120), ("3", 121, 180), ("3b", 181, 225), ("4", 
 def world_t(frame):
     """World time (s) seen on a video frame (may be fractional, for motion blur)."""
     tv = (frame - 1) / FPS
-    hold_start = T_HIT
+    hold_start = T_HOLD
     if tv <= hold_start:
         return tv
     return max(hold_start, tv - HOLD / FPS)
