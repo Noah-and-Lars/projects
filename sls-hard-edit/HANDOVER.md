@@ -41,6 +41,26 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   `sls-part1-v3-send.mp4` (`encode.py ... 30 HIGH`, 20 MB, to stay under the 30 MB send limit).
   Sheet: `previews/part1-final.jpg` (one frame every 12, i.e. every beat). Blender closed after; the
   car renders next.
+- **18 Dec: the card is the rocket's** (the car video is finished; the jet chat's stills came first,
+  11:43-11:46). High Command's order: part 2 test stills, then part 2; then part 3 the same way.
+  The person's old note on the flat grey walls behind the engines in the poof close-ups waits for
+  a later pass.
+- **Part 2 test stills (11:49, half size, 7 s a frame)**: `previews/part2-test-stills.jpg` (480, 528,
+  576, 624, 672, then 480 and 528 with the coarse cloud hidden). Shots 13-15 work. **Shots 11 and 12
+  are plain haze: the coarse bake `climb100` is wrong**, not the cameras. Measured (`density_noise`
+  over 0.05): 5 million m3 at story file 360, then 125 million m3 two seconds later with the top at
+  508 m (the box is 520 m tall), half the box by 5 s after liftoff. The fine simulation's heat and
+  buoyancy, on 6-12 m cells, shoot the hot gas up the whole box. Clearing round the camera only
+  shows more glowing pink. `climb.py` now has `CLIMB_TUNE` (buoyancy `beta`, `heat`, `dens`) with a
+  test override `SLS_CLIMBTUNE`; quick low-resolution test bakes are measuring settings, then
+  `climb100` gets baked again. (Also: `SLS_HIDE` now also hides `ClimbSmoke`; `SLS_VIEW` tries
+  clearing values for test stills.)
+- **Part 3 test stills (12:00, half size, about 2 s a frame)**: `previews/part3-test-stills.jpg` (700,
+  745, 760, 790, 816, 830, 860). Shots 16-17 work. Shot 18: the Earth is a flat blue-grey wedge and
+  the limb a hard straight band (navy, then orange, then black). Shot 19 is nearly black (a small
+  rocket at 830, a dot at 860). Both get fixed before part 3 renders.
+- **Shot 18, Cycles or EEVEE** (`previews/part3-shot18-cycles-vs-eevee.jpg`, 775/795/815, Cycles left):
+  they look the same, and EEVEE is 3 times slower here (7.3 s against 2.3 s a frame). Cycles stays.
 - "FOLLOW FOR MORE" tag: not on the cinematics (the person's correction); the SLS edit keeps only
   its series tag.
 - Meanwhile processor-only work: the full-detail bake `poof250`, then part 2 prep.

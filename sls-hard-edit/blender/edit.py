@@ -11,7 +11,7 @@ Two clocks:
   simply looks at the world at one story time; a shot's "speed" says how fast story time runs.
 Because the camera is set afresh for every video frame, shots can overlap or jump in story time.
 """
-import bpy, bmesh, math, os, time
+import ast, bpy, bmesh, math, os, time
 import numpy as np
 from mathutils import Vector, Matrix
 import climb
@@ -1052,7 +1052,8 @@ def goto(frame):
         bpy.data.objects["Smoke"].hide_render = bool(sh.get("climb")) or in_space or bool(hidden)
     cs = c.get("climbsmoke")
     if cs:
-        cs.hide_render = not sh.get("climb")
+        test_hide = tuple(h for h in os.environ.get("SLS_HIDE", "").split(",") if h)
+        cs.hide_render = not sh.get("climb") or bool(test_hide and cs.name.startswith(test_hide))
         cs.data.frame_offset = min(climb.f30(t), climb.climb_frames()) - story_frame(t)
     sc.frame_set(story_frame(t))
     shot_cam = sh["cam"](S, u, t)
@@ -1086,6 +1087,8 @@ def goto(frame):
     smoke = bpy.data.materials.get("SmokeAndFire")
     if smoke:
         v = SHOTS[k]["view"](S, t) if "view" in SHOTS[k] else {}
+        if os.environ.get("SLS_VIEW"):              # for trying clearing values only: a dict literal
+            v = ast.literal_eval(os.environ["SLS_VIEW"])
         nodes = smoke.node_tree.nodes
         for i in range(3):
             nodes["CamPos"].inputs[i].default_value = loc[i]

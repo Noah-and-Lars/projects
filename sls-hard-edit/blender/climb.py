@@ -70,33 +70,53 @@ def f30(t):
     return int(round(t * CLIMB_FPS)) + 1
 
 
+# The coarse grid (6-12 m cells) needs gentler heat than the fine one: with the fine simulation's
+# values the hot gas shot to the top of the 520 m box within 2 s of the boosters lighting and filled
+# half of it by 5 s after liftoff (measured, climb100). BETA: how hard hot gas rises; HEAT and DENS
+# scale every source's temperature and smoke. SLS_CLIMBTUNE="beta=..,heat=..,dens=.." (test bakes only).
+CLIMB_TUNE = {"beta": 1.6, "heat": 1.0, "dens": 1.0}
+
+
+def _tune():
+    t = dict(CLIMB_TUNE)
+    for kv in os.environ.get("SLS_CLIMBTUNE", "").split(","):
+        if "=" in kv:
+            k, v = kv.split("="); t[k.strip()] = float(v)
+    return t
+
+
 def climb_sources(S, E, dom, info, ez):
     """The same pad sources as the fine simulation, keyed in this simulation's frames, plus the
     rocket's own exhaust following it up out of the box (fire low down, then the white column)."""
     d = dom.modifiers["Fluid"].domain_settings
     d.time_scale = 60.0 / CLIMB_FPS          # the world runs at 60 frames a second: each frame here is 1/30 s
     d.vorticity = 0.6
+    tune = _tune()
+    d.beta = tune["beta"]
+    print("CLIMB TUNE", tune)
+    def emit(name, size, loc, kind, dens, fuel, temp, *a, **k):
+        return S.emitter(name, size, loc, kind, dens * tune["dens"], fuel, temp * tune["heat"], *a, **k)
     srb = f30(E.SRB_T)
     for i, (x, y) in enumerate(info["engines"]):
-        S.emitter(f"FlowEngine{i}", (1.4, 2.2), (x, y, ez), "BOTH", 0.045, 0.3, 1.0, (0, 0, -65), start=f30(E.engine_time(i)))
+        emit(f"FlowEngine{i}", (1.4, 2.2), (x, y, ez), "BOTH", 0.045, 0.3, 1.0, (0, 0, -65), start=f30(E.engine_time(i)))
     bx, by = info["booster_x"], info["booster_y"]
     for sx in (-1, 1):
-        S.emitter(f"FlowSRB{sx}", (1.9, 2.4), (sx * bx, by, ez), "BOTH", 0.7, 1.0, 2.5, (0, 0, -85), start=srb)
-        S.emitter(f"FlowSteamB{sx}", (4, 8, 3.5), (sx * 24, 1.0, 2.4), "SMOKE", 0.5, 0.0, 0.35, (sx * 12, 4, 1),
+        emit(f"FlowSRB{sx}", (1.9, 2.4), (sx * bx, by, ez), "BOTH", 0.7, 1.0, 2.5, (0, 0, -85), start=srb)
+        emit(f"FlowSteamB{sx}", (4, 8, 3.5), (sx * 24, 1.0, 2.4), "SMOKE", 0.5, 0.0, 0.35, (sx * 12, 4, 1),
                   start=f30(E.SRB_T - 1.1), box=True)
-        S.emitter(f"FlowFire{sx}", (4, 9, 4.5), (sx * 19, -3.0, 2.6), "BOTH", 0.3, 1.0, 2.5, (sx * 50, -3, 5),
+        emit(f"FlowFire{sx}", (4, 9, 4.5), (sx * 19, -3.0, 2.6), "BOTH", 0.3, 1.0, 2.5, (sx * 50, -3, 5),
                   start=srb + 3, box=True)
         for j, (y, size, vel, temp, delay) in enumerate(((-5.0, (7, 7, 6.0), (36, 6, 7), 1.3, 2),
                                                            (4.0, (8, 8, 7.0), (30, 12, 9), 1.5, 5),
                                                            (11.0, (7, 8, 6.0), (24, 16, 6), 1.2, 8))):
-            S.emitter(f"FlowSteamC{sx}{j}", size, (sx * 33, y, 4.2), "SMOKE", 1.0, 0.0, temp,
+            emit(f"FlowSteamC{sx}{j}", size, (sx * 33, y, 4.2), "SMOKE", 1.0, 0.0, temp,
                       (sx * vel[0], vel[1], vel[2]), start=srb + delay, box=True)
         for j, (x, y, up, delay) in enumerate(((54, 6, 15, 11), (66, 20, 12, 17))):
-            S.emitter(f"FlowColumn{sx}{j}", (11, 11, 6.0), (sx * x, y, 6.0), "SMOKE", 1.0, 0.0, 1.8,
+            emit(f"FlowColumn{sx}{j}", (11, 11, 6.0), (sx * x, y, 6.0), "SMOKE", 1.0, 0.0, 1.8,
                       (sx * 6, 5, up), start=srb + delay, box=True)
     # the rocket's exhaust, riding with it: both boosters' flames as one source under the rocket
     z0 = E.CTX_Z0
-    o = S.emitter("FlowClimb", (5.0, 8.0), (0.0, by, ez), "BOTH", 0.8, 0.8, 2.2, (0, 0, -60), start=f30(E.LIFTOFF_T))
+    o = emit("FlowClimb", (5.0, 8.0), (0.0, by, ez), "BOTH", 0.8, 0.8, 2.2, (0, 0, -60), start=f30(E.LIFTOFF_T))
     for f in range(f30(E.LIFTOFF_T), climb_frames() + 1):
         tt = (f - 1) / CLIMB_FPS - E.LIFTOFF_T
         m = rocket_matrix(z0, tt)

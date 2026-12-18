@@ -25,6 +25,8 @@ h, w, _ = tiles[0].shape
 rows = -(-len(tiles) // cols)
 sheet = np.full((rows * h + (rows - 1) * 4, cols * w + (cols - 1) * 4, 3), 0.02, np.float32)
 for i, t in enumerate(tiles):
+    if t.shape[:2] != (h, w):       # a tile of another size (e.g. a quarter-size test) is scaled to fit
+        t = t[(np.arange(h) * t.shape[0] // h)[:, None], (np.arange(w) * t.shape[1] // w)[None, :]]
     r, c = divmod(i, cols)
     sheet[r * (h + 4):r * (h + 4) + h, c * (w + 4):c * (w + 4) + w] = t[:h, :w]
 H, W, _ = sheet.shape
