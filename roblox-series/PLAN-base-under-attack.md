@@ -28,7 +28,8 @@ text at the end**.
   dark screens, the visor, or any shiny surface. Only hands, sleeves, legs, boots and things held may show.
 - **No gore**: nobody is shown being hit or hurt. Bullets only hit the ground, buildings and crates. The
   wingman disappears in smoke; only his helmet is seen afterwards.
-- **No real brands**: made-up jets, enemy planes, anti-aircraft vehicles, guns and base. No real air
+- **No real brands**: made-up enemy planes, anti-aircraft vehicles, guns and base. **Exception: your jets
+  are the F-22** (the person chose it on 18 Dec 2026, as for the F-22 hard edit). No real air
   force markings, flags, roundels, serials or logos (check model textures too). Nothing copied from
   existing Roblox games or other games.
 - **At most 3 full-screen flashes a second**: lightning and explosions together. Local glows (muzzle
@@ -76,8 +77,8 @@ All first person. "You" = the camera.
 The person has **already downloaded these as files on the PC** (no links), in **`C:\rocket-models\base-under-attack`**.
 The parent folder `C:\rocket-models` also holds models from other videos (C-17B, F-22, Koenigsegg, SLS, RS-25,
 garage, clouds, earth, Light Tower). Use **only** what is in `base-under-attack`, with one exception: the
-`Light Tower` folder may be reused if its licence passes. **Never use the F-22** (a real jet; it was only
-allowed for its own video). The **local chat on the PC checks them** before anything is imported. For each model:
+`Light Tower` folder may be reused if its licence passes. **Your jets are the F-22 from
+`base-under-attack\f22_rapter_free`** (the person's choice, 18 Dec 2026). The **local chat on the PC checks them** before anything is imported. For each model:
 
 1. **Licence**: read the `license.txt` (or similar) that came in the download. Only **CC0** or **CC BY** may be
    used. Reject CC BY-NC, "NonCommercial", "personal use only", "editorial", or no licence file at all
@@ -86,7 +87,8 @@ allowed for its own video). The **local chat on the PC checks them** before anyt
    for `MODEL-LIBRARY.md` (no personal details).
 3. **Markings**: look at the textures for logos, flags, roundels, serials, real air force or company
    names; paint them out or reject the model.
-4. **Real designs**: reject recognisable real jets and named real guns; generic/made-up only.
+4. **Real designs**: the F-22 is allowed (the person's choice). Otherwise reject recognisable real
+   aircraft; guns and grenades are small background props, but check them for brand names and logos.
 5. **Game rips**: reject anything whose name or description says it was taken from another game.
 6. **Triangles**: count per mesh; split anything over 20,000 into parts under 20K before import. Keep the
    whole scene light (shared PC).
@@ -94,15 +96,17 @@ allowed for its own video). The **local chat on the PC checks them** before anyt
 
 | # | Item | Source | Notes |
 | --- | --- | --- | --- |
-| 1 | Your jet (x2: yours and the wingman's) | Sketchfab, "low poly fighter jet", made-up look | Not the F-22 (real brand). Aim for 5-10K triangles. Needs a cockpit you can see out of, a canopy that slides/opens, a ladder |
+| 1 | Your jet (x2: yours and the wingman's) | **The F-22** (`f22_rapter_free`): "F22 Raptor FREE" by NLM, CC BY 4.0 (see `MODEL-LIBRARY.md`) | ~87K triangles: split into parts under 20K. Comes at about 1/6.85 scale: scale up to 18.9 m long. **Paint out all markings** (flags, roundels, serials, USAF text; check every texture). It has a built-in animation (gear, bay doors, missiles, control surfaces): use the gear-up and control-surface parts, keep the bay doors shut. Look for the unknown ~2.4 m part that moves into the jet at frames 190-226 and hide it. Add a ladder (Roblox parts) and make the canopy slide shut. The cockpit view (19-30 s) needs a dashboard: build or improve it from Roblox parts if the model's is too plain. Credit line in the caption |
 | 2 | Military lights | Sketchfab: "light tower"/"mobile light tower", "military floodlight", "searchlight", "runway edge light", "rotating beacon"/"warning light", "caged bulb lamp"/"bunker light" | **No street lamps** (the person: they don't fit a military base). Glow is added in Roblox (PointLight/SpotLight) |
 | 3 | Guns, shell casings, grenades | Sketchfab, "low poly rifle"/generic, "shell casing", "low poly grenade" | Made-up/generic guns only. Guns lie on crates; casings scattered (one model, many copies). Best seen at 14-16 s |
 | 4 | Crates and ammo boxes | Sketchfab | By the rocket soldier and the corridor door |
 | 5 | Anti-aircraft vehicles | Sketchfab, "low poly anti aircraft vehicle"/"SAM launcher" | No markings. Mostly dark background shapes; medium detail is fine |
 | 6 | Missiles | **Built in Studio** (the person chose this) | Cylinder body, cone nose, 4 fins + glow, Trail, smoke, moving PointLight. One design shared by the AA vehicles and the rocket soldier |
-| 7 | Sandbags, barrels, barbed wire | Sketchfab (offered, not yet confirmed) | Cheap; sell the base look |
-| 8 | Enemy planes | Sketchfab, low poly, made-up | Must look clearly different from your jet (darker, sharper). Mostly fast dark shapes with glowing engines |
-| - | Rocket launcher | Sketchfab or built in Studio | Chunky, blocky, made-up design |
+| 7 | Sandbags, barricade walls (have them); barrels, barbed wire | `sandbags`, `military_barricades_walls`; barrels and wire **built in Studio** | Cheap; sell the base look |
+| 8 | Enemy planes | **Built in Studio** from Roblox parts (no model downloaded) | Must look clearly different from the F-22: darker, a different outline (e.g. swept-forward wings or a single tail). Mostly fast dark shapes with glowing engines and gun flashes |
+| - | Rocket launcher | **Built in Studio** | Chunky, blocky, made-up design |
+| - | Searchlights, runway edge lights, caged corridor lamps | **Built in Studio** (no models downloaded) | Use `light_tower` and `alarm_light` where they fit |
+| - | Have, from the folder | `alarm_light`, `fire_alarm`, `light_tower`, `anti_aircraft_missle_system`, `ammo_crate`, `cargo_crate`, `gun_crate`, `weapons_crate`, `fps_guns_4k_-_frag_granade`, `m84_stun_grenade_flashbang` | Guns pack says "4k": check textures and triangles, shrink if heavy. The flashbang is a small prop on crates/the ground only |
 | - | Base buildings, bunk room, corridor, hangars, runway, fuel truck, ladder | Built in Studio from Roblox parts | Keep it Roblox-looking |
 
 **The 20,000-triangle limit**: Roblox caps each imported mesh at 20K triangles and quietly simplifies
