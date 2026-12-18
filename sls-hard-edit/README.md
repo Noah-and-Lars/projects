@@ -235,6 +235,23 @@ What the script changes on them (CC BY asks that changes are stated):
 The launch pad, tower, lightning towers, ground, sky, clouds, fire and smoke are all made in code.
 The optional launch-site model from the library is not used.
 
+### The Earth (part 3)
+The Earth seen from 46 km up uses NASA imagery (public domain; NASA asks for a source credit).
+Downloaded on 18 Dec 2026 from assets.science.nasa.gov, the "B1" tiles (0-90 N, 90 W-0) only:
+
+| File | What | Size |
+| --- | --- | --- |
+| `world.topo.bathy.200412.3x21600x21600.B1.jpg` | Blue Marble: Next Generation, December, with topography and bathymetry | 53 MB |
+| `gebco_08_rev_elev_B1_grey_geo.jpg` | Blue Marble topography (GEBCO elevation), for the relief | 5 MB |
+| `BlackMarble_2016_B1.jpg` | Black Marble 2016, city lights at night | 28 MB |
+
+`tools/earth_crop.py` cuts out 90-66 W, 16-42 N (Florida, the Bahamas and the Atlantic out to the
+horizon) into `MODELS\earth` (`earth_color.jpg`, `earth_night.jpg` 5760 x 6240, `earth_height.png`).
+Without that folder the Earth is drawn in code as before. NASA's separate cloud image was no longer
+reachable, so the cloud layer is made in code.
+
+Credit line for the caption: **Earth imagery: NASA Earth Observatory (Blue Marble, Black Marble).**
+
 ## Files
 - `blender/scene.py`: builds the whole scene in code and renders stills or the launch test, in Cycles
   or EEVEE. It covers the rocket and its base materials, the mobile launcher with its tower, stairs,

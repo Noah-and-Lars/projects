@@ -59,6 +59,30 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   745, 760, 790, 816, 830, 860). Shots 16-17 work. Shot 18: the Earth is a flat blue-grey wedge and
   the limb a hard straight band (navy, then orange, then black). Shot 19 is nearly black (a small
   rocket at 830, a dot at 860). Both get fixed before part 3 renders.
+- **Part 2's coarse cloud fixed (12:30)**: quick low-resolution test bakes (`SLS_CLIMBTUNE`) showed the
+  cause is the curl force (`vorticity`): at 0.6, and even at 0.05, smoke was thrown 150-300 m up within
+  a second of the boosters lighting; buoyancy, heat, smoke amount and jet speed changed nothing.
+  `CLIMB_TUNE` now has `vort` 0. Re-baked as `climb100b` (11 min): 130 m tall and 5 million m3 at
+  shot 11 (was 508 m and 244 million m3); it reaches the box top only 15 s after liftoff.
+- **Part 3 flicker fixed (12:47)**: the first full render (16 min) flashed a booster across shot 19
+  on single frames. The rocket was keyed per story frame (60 a second) and frames jump to the nearest
+  one, but the riding cameras are worked out for the exact time; up there the rocket moves about 12
+  m a story frame, so the booster's camera landed inside or beside its booster. `edit.goto` now
+  mutes the rocket's keys and places it at the exact time. The re-render's only jumps are the cuts.
+  Also: shot 18's sky band (the horizon glow and its mask now follow the horizon's dip at the
+  camera's height, `HorizonDip`) and shot 19's view (tipped 12-26 degrees toward the Earth, 18 mm,
+  so the limb shows under the core).
+- **The real Earth (18 Dec, the person: "the earth doesn't have the details of earth")**: NASA Blue
+  Marble (December), GEBCO relief and Black Marble tiles downloaded with the person's OK (see the
+  README, "The Earth"), cut to the launch region by `tools/earth_crop.py` into `MODELS\earth`.
+  `space.mat_earth_real`: the imagery placed by latitude and longitude from LC-39B (checked from
+  straight above: `previews/part3-earth-map-check.jpg` shows Cape Canaveral and the trail leaving
+  its coast), dark water with a sun glint, city lights past the sunset line, relief, the twilight
+  sky's light on the day side ("SkyLight"; the 1.5-degree sun alone shows nothing), thinner haze
+  (500 km) warming only in a narrow band at the sunset line, and a drifting cloud shell 3 km up
+  with shadows (`EarthClouds`; NASA's cloud image is no longer online). Sheet:
+  `previews/part3-earth-before-after.jpg` (700, 790, 845; old Earth on top). Part 2's high shots
+  show no ground (the cloud deck in 14, sky in 15), so only part 3 changes.
 - **Shot 18, Cycles or EEVEE** (`previews/part3-shot18-cycles-vs-eevee.jpg`, 775/795/815, Cycles left):
   they look the same, and EEVEE is 3 times slower here (7.3 s against 2.3 s a frame). Cycles stays.
 - "FOLLOW FOR MORE" tag: not on the cinematics (the person's correction); the SLS edit keeps only

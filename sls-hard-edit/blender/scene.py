@@ -73,6 +73,7 @@ CLOSE_EXPOSURE = 0.5      # the close-up is exposed this much darker (as a multi
                           # deck and plumes do not wash out to white
 CLOSE_LOC, CLOSE_AIM, CLOSE_LENS = (-34.0, -46.0, 16.4), (0.0, -1.0, 17.6), 105.0
 DOM_LO, DOM_HI = (-96.0, -56.0, 0.0), (96.0, 56.0, 56.0)   # box the smoke is simulated in
+MODELS_DIR = None         # set by build() from --models
 
 
 def args():
@@ -1490,10 +1491,14 @@ def build_world():
     # horizon band
     tc = nt.nodes.new("ShaderNodeTexCoord")
     sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+    # "HorizonDip": how far the horizon sits below level (the sine of the angle), set in the space
+    # shots from the camera's height (6.9 degrees at 46 km), so the band and the mask below follow it
+    dip = nt.nodes.new("ShaderNodeValue"); dip.name = "HorizonDip"; dip.outputs[0].default_value = 0.0
+    z = mth(nt, "ADD", sep.outputs["Z"], dip.outputs[0])
     # nothing shines up from below the horizon (EEVEE does not let the ground block that light)
-    above = map_range(nt, sep.outputs["Z"], -0.05, -0.005, 0.08, 1.0)
+    above = map_range(nt, z, -0.05, -0.005, 0.08, 1.0)
     nt.links.new(mth(nt, "MULTIPLY", above, 0.17), bg.inputs["Strength"])
-    up = mth(nt, "MAXIMUM", sep.outputs["Z"], 0.0)
+    up = mth(nt, "MAXIMUM", z, 0.0)
     band = mth(nt, "POWER", mth(nt, "SUBTRACT", 1.0, up, clamp=True), 13.0)
     r = math.radians(SUN_ROT)
     toward = mth(nt, "ADD", mth(nt, "MULTIPLY", sep.outputs["X"], math.sin(r)), mth(nt, "MULTIPLY", sep.outputs["Y"], math.cos(r)))
@@ -1766,7 +1771,9 @@ def build(o):
             o["simframes"] = edit.climb.climb_frames()
     if not o["models"]:
         sys.exit("Give the folder with the two downloaded models: --models DIR")
-    rocket, info = build_rocket(os.path.abspath(o["models"]))
+    global MODELS_DIR
+    MODELS_DIR = os.path.abspath(o["models"])          # (space.py finds the Earth maps in MODELS\earth)
+    rocket, info = build_rocket(MODELS_DIR)
     edit.CTX_Z0 = rocket.location.z
     _, colliders, arms = build_pad()
     environment.build(sys.modules[__name__])

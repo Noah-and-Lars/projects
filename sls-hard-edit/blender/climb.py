@@ -74,7 +74,12 @@ def f30(t):
 # values the hot gas shot to the top of the 520 m box within 2 s of the boosters lighting and filled
 # half of it by 5 s after liftoff (measured, climb100). BETA: how hard hot gas rises; HEAT and DENS
 # scale every source's temperature and smoke. SLS_CLIMBTUNE="beta=..,heat=..,dens=.." (test bakes only).
-CLIMB_TUNE = {"beta": 1.6, "heat": 1.0, "dens": 1.0}
+# Found with quick low-resolution bakes (18 Dec): the cause is the curl force ("vorticity"). At 0.6,
+# and even at 0.05, smoke was thrown 150-300 m up within a second of the boosters lighting; at 0
+# the cloud stays under 40 m for 2 s and reaches about 100 m 4 s after liftoff, and the rest is
+# the column under the climbing rocket. Buoyancy, heat, smoke amount and jet speed did not matter.
+# The bake's wavelet noise gives the billows instead.
+CLIMB_TUNE = {"beta": 1.6, "heat": 1.0, "dens": 1.0, "vort": 0.0, "jet": 1.0}   # vort: curl force; jet: source speeds
 
 
 def _tune():
@@ -90,12 +95,13 @@ def climb_sources(S, E, dom, info, ez):
     rocket's own exhaust following it up out of the box (fire low down, then the white column)."""
     d = dom.modifiers["Fluid"].domain_settings
     d.time_scale = 60.0 / CLIMB_FPS          # the world runs at 60 frames a second: each frame here is 1/30 s
-    d.vorticity = 0.6
     tune = _tune()
+    d.vorticity = tune["vort"]
     d.beta = tune["beta"]
     print("CLIMB TUNE", tune)
-    def emit(name, size, loc, kind, dens, fuel, temp, *a, **k):
-        return S.emitter(name, size, loc, kind, dens * tune["dens"], fuel, temp * tune["heat"], *a, **k)
+    def emit(name, size, loc, kind, dens, fuel, temp, vel, **k):
+        return S.emitter(name, size, loc, kind, dens * tune["dens"], fuel, temp * tune["heat"],
+                         tuple(v * tune["jet"] for v in vel), **k)
     srb = f30(E.SRB_T)
     for i, (x, y) in enumerate(info["engines"]):
         emit(f"FlowEngine{i}", (1.4, 2.2), (x, y, ez), "BOTH", 0.045, 0.3, 1.0, (0, 0, -65), start=f30(E.engine_time(i)))

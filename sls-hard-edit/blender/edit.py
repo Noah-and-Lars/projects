@@ -57,6 +57,14 @@ def story_frame(t):
     return int(round(t * STORY_FPS)) + 1
 
 
+def _fcurves(action):
+    """An action's F-curves (Blender 5 keeps them in layers, strips and channel bags)."""
+    if hasattr(action, "layers") and len(action.layers):
+        return [fc for layer in action.layers for strip in layer.strips
+                for bag in strip.channelbags for fc in bag.fcurves]
+    return list(getattr(action, "fcurves", []))
+
+
 def beat_frame(b):
     return int(round(b * BEAT * FPS_OUT)) + 1
 
@@ -1056,6 +1064,17 @@ def goto(frame):
         cs.hide_render = not sh.get("climb") or bool(test_hide and cs.name.startswith(test_hide))
         cs.data.frame_offset = min(climb.f30(t), climb.climb_frames()) - story_frame(t)
     sc.frame_set(story_frame(t))
+    # The rocket goes where it is at exactly this story time, not at the nearest keyed story frame:
+    # the riding cameras are worked out for the exact time, and high up the rocket moves about 12 m
+    # a story frame, so on some frames a booster's camera ended up inside or beside its booster.
+    # (Its keys stay for the bakes; here they are muted and the place is set directly.)
+    rocket = c["rocket"]
+    if rocket.animation_data and rocket.animation_data.action:
+        for fc in _fcurves(rocket.animation_data.action):
+            if fc.data_path in ("location", "rotation_euler"):
+                fc.mute = True
+    x, z, p = climb.path(max(t - LIFTOFF_T, 0.0))
+    rocket.location = (x, 0.0, CTX_Z0 + z); rocket.rotation_euler = (0.0, math.radians(p), 0.0)
     shot_cam = sh["cam"](S, u, t)
     loc, aim, lens, exposure = shot_cam[:4]
     up = shot_cam[4] if len(shot_cam) > 4 else None   # onboard cameras roll with what they are fixed to
