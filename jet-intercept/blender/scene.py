@@ -20,8 +20,8 @@ F22_SPEED = 260.0
 ALTITUDE = 9000.0               # metres, for the sky (higher: deeper blue overhead); the scene sits around z = 0
 SUN_ELEVATION = 9.0             # degrees: golden hour (24 read as neutral midday, round 3)
 SUN_HEADING = 135.0             # degrees, from +X toward +Y: the cameras look +Y, so this is front-left (rim light)
-SUN_COLOUR = (1.0, 0.6, 0.22)   # orange-gold key
-HORIZON_TINT = (1.5, 0.8, 0.5)  # the sky multiplied by this at the horizon, fading out 0.3 up
+SUN_COLOUR = (1.0, 0.68, 0.36)  # gold key, only on the sunlit tops (0.6/0.22 turned the whole deck to beige sand, round 5)
+HORIZON_TINT = (1.15, 0.95, 0.82)  # the sky multiplied by this at the horizon, fading out 0.15 up (was 1.5/0.8/0.5: tan haze)
 SUN_ENERGY = 5.0
 SUN_SOFT = 3.0                  # sun size, degrees: soft shadow edges on the clouds (0.6 cut hard snow-drift shadows)
 
@@ -83,8 +83,8 @@ def setup_render(sc, res, samples):
     build_grade(sc)
 
 
-GRADE_LIFT = (0.9, 0.98, 1.08)     # cool blue-grey shadows (the reference's grade)
-GRADE_GAIN = (1.12, 1.0, 0.8)      # warm golden highlights from the low sun
+GRADE_LIFT = (0.88, 0.96, 1.1)     # cool blue-grey shadows (the reference's grade)
+GRADE_GAIN = (1.05, 1.0, 0.92)     # a touch of warmth in the highlights (1.12/0.8 tinted everything sepia)
 
 
 def build_grade(sc):
@@ -134,7 +134,7 @@ def build_world(sc):
     sep = nt.nodes.new("ShaderNodeSeparateXYZ")
     nt.links.new(tc.outputs["Generated"], sep.inputs[0])
     band = nt.nodes.new("ShaderNodeMapRange")
-    band.inputs["From Min"].default_value = 0.3; band.inputs["From Max"].default_value = 0.0
+    band.inputs["From Min"].default_value = 0.15; band.inputs["From Max"].default_value = 0.0
     nt.links.new(sep.outputs["Z"], band.inputs["Value"])
     tint = nt.nodes.new("ShaderNodeMix"); tint.data_type = "RGBA"
     tint.inputs["A"].default_value = (1, 1, 1, 1); tint.inputs["B"].default_value = (*HORIZON_TINT, 1)

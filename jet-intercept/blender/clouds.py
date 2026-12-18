@@ -13,9 +13,9 @@ import timeline as T
 
 RNG = np.random.default_rng(11)
 PLATE_PX = 2048                   # plates are far away: 2K wide is plenty at 1080 x 1920
-HAZE = (0.8, 0.7, 0.62)           # far-distance tint: warm golden-hour horizon haze
+HAZE = (0.66, 0.76, 0.9)          # far-distance tint: pale blue air (tan read as desert, round 5)
 HOLLOW_R, HOLLOW_EDGE = 260.0, 200.0   # the clear hollow over the shot 6 entry point: flat inside, domes back by 460 m
-PLATE_TINT = (1.0, 0.88, 0.74)    # the tower photos are midday white: tint them to the low sun
+PLATE_TINT = (1.0, 0.95, 0.88)    # the tower photos are midday white: a light warm touch for the low sun
 KEY_LO, KEY_HI = 0.55, 0.85       # sky key: fully cloud below 55 % of the sky's blue-minus-red, fully sky above 85 %
 SINK = 0.35                       # part of each tower's height below the deck top (hides the cut bases)
 HOLE_MAX = 3                      # holes wider than about 2 x 3 x 4 = 24 px (at 2K) stay open: real sky
@@ -32,7 +32,11 @@ def _nodes(mat):
 DECK_CENTRE = (2500.0, 300.0)     # middle of the action (the C-17 flies x 0 .. 4800)
 DECK_HALF = 32000.0               # the shaped deck reaches this far; a flat plane under it goes on
 DECK_N = 460                      # vertices per side; spacing ~35 m in the middle, ~350 m at the far edge
-BILLOWS = ((0.018, 0.7), (0.06, 0.3))   # (Voronoi scale, bump weight): ~55 m and ~17 m round billows on the tops
+# cauliflower: round lobes on lobes, (Voronoi scale, slope): ~200, ~60, ~20 and ~7 m. Each lobe is a
+# paraboloid (round top, crease at the edge); slope = weight x scale, falling with size so the small
+# ones don't pit the close shots (round 4's equal-weight cones looked like cottage cheese)
+BILLOWS = ((0.005, 0.028), (0.016, 0.022), (0.05, 0.012), (0.15, 0.006))
+FILL = (0.72, 0.8, 0.95)          # the inner glow is lit by the blue sky: cool shadow sides, white stays white
 DECK_GLOW = 0.4                   # light scattered inside the cloud: lifts the shadow sides (round 4: hard blue shadows)
 DECK_TRANSLUCENT = 0.25           # share of light passing through the thin edges
 DECK_SMOOTH = 2                   # passes of neighbour averaging: rounds off the creases where domes meet
@@ -118,25 +122,35 @@ def deck(size=200000.0):
     L.new(warp.outputs["Color"], wv.inputs[0]); wv.inputs[1].default_value = (40, 40, 40)
     L.new(tc.outputs["Object"], wv.inputs[2]); L.new(tc.outputs["Object"], warp.inputs["Vector"])
     hf = h
-    for scale, weight in BILLOWS:
+    crease = None
+    for i, (scale, slope) in enumerate(BILLOWS):
         v = N.new("ShaderNodeTexVoronoi"); v.feature = "SMOOTH_F1"; v.inputs["Scale"].default_value = scale
+        v.inputs["Smoothness"].default_value = 0.3
         L.new(wv.outputs[0], v.inputs["Vector"])
+        d2 = N.new("ShaderNodeMath"); d2.operation = "MULTIPLY"
+        L.new(v.outputs["Distance"], d2.inputs[0]); L.new(v.outputs["Distance"], d2.inputs[1])
         a = N.new("ShaderNodeMath"); a.operation = "MULTIPLY_ADD"
-        L.new(v.outputs["Distance"], a.inputs[0]); a.inputs[1].default_value = -weight
+        L.new(d2.outputs[0], a.inputs[0]); a.inputs[1].default_value = -slope / scale
         L.new(hf.outputs[0], a.inputs[2])
         hf = a
+        if i == 1:
+            crease = d2                       # the ~60 m lobes also shade their creases a little bluer
     bump = N.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = 0.8
     bump.inputs["Distance"].default_value = 12.0
     L.new(hf.outputs[0], bump.inputs["Height"]); L.new(bump.outputs[0], b.inputs["Normal"])
-    # hollows darker and bluer than the tops: the mesh height ("h", 0 hollow .. 1 top) plus the noise
+    # hollows darker and bluer than the tops: the mesh height ("h", 0 hollow .. 1 top) plus the noise,
+    # minus a little in the lobe creases
     ha = N.new("ShaderNodeAttribute"); ha.attribute_name = "h"
     hm = N.new("ShaderNodeMath"); hm.operation = "MULTIPLY_ADD"
     L.new(h.outputs[0], hm.inputs[0]); hm.inputs[1].default_value = 0.25
     L.new(ha.outputs["Fac"], hm.inputs[2])
+    hc = N.new("ShaderNodeMath"); hc.operation = "MULTIPLY_ADD"
+    L.new(crease.outputs[0], hc.inputs[0]); hc.inputs[1].default_value = -0.4
+    L.new(hm.outputs[0], hc.inputs[2])
     ramp = N.new("ShaderNodeValToRGB")
-    ramp.color_ramp.elements[0].position = 0.2; ramp.color_ramp.elements[0].color = (0.5, 0.55, 0.64, 1)
-    ramp.color_ramp.elements[1].position = 0.8; ramp.color_ramp.elements[1].color = (0.9, 0.91, 0.92, 1)
-    L.new(hm.outputs[0], ramp.inputs["Fac"])
+    ramp.color_ramp.elements[0].position = 0.2; ramp.color_ramp.elements[0].color = (0.46, 0.53, 0.67, 1)
+    ramp.color_ramp.elements[1].position = 0.8; ramp.color_ramp.elements[1].color = (0.96, 0.96, 0.97, 1)
+    L.new(hc.outputs[0], ramp.inputs["Fac"])
     # haze: blend the base colour toward the horizon tint with distance, starting close so the
     # deck layers off into the distance
     cam = N.new("ShaderNodeCameraData")
@@ -148,8 +162,11 @@ def deck(size=200000.0):
     L.new(ramp.outputs["Color"], mix.inputs["A"]); mix.inputs["B"].default_value = (*HAZE, 1)
     L.new(mix.outputs["Result"], b.inputs["Base Color"])
     # a cloud is not a hard white surface: light scattered inside fills the shadow sides (a weak glow
-    # of its own colour) and shines through the thin edges (translucency)
-    L.new(mix.outputs["Result"], b.inputs["Emission Color"])
+    # of its own colour, lit by the blue sky) and shines through the thin edges (translucency)
+    fill = N.new("ShaderNodeMix"); fill.data_type = "RGBA"; fill.blend_type = "MULTIPLY"
+    fill.inputs["Factor"].default_value = 1.0
+    L.new(mix.outputs["Result"], fill.inputs["A"]); fill.inputs["B"].default_value = (*FILL, 1)
+    L.new(fill.outputs["Result"], b.inputs["Emission Color"])
     b.inputs["Emission Strength"].default_value = DECK_GLOW
     tr = N.new("ShaderNodeBsdfTranslucent")
     L.new(mix.outputs["Result"], tr.inputs["Color"]); L.new(bump.outputs[0], tr.inputs["Normal"])
@@ -206,7 +223,7 @@ def slab(size=900.0, depth=260.0):          # deep enough to cover the dome tops
     d.inputs["From Max"].default_value = 0.45; d.inputs["To Max"].default_value = 0.035
     L.new(b.outputs[0], d.inputs["Value"]); L.new(d.outputs[0], vol.inputs["Density"])
     # light from inside: a thick cloud scatters light many times; with no volume bounces it went dull grey
-    vol.inputs["Emission Color"].default_value = (0.95, 0.86, 0.76, 1)     # warm: lit by the low sun
+    vol.inputs["Emission Color"].default_value = (0.84, 0.87, 0.93, 1)     # white-grey, a little cool (warm 0.95/0.86/0.76 read as a sandstorm, round 5)
     em = N.new("ShaderNodeMath"); em.operation = "MULTIPLY"; em.inputs[1].default_value = 0.6     # lower than round 3 (0.9) so the fire glow shows in the fog; emission / density = the thick part's brightness
     L.new(d.outputs[0], em.inputs[0]); L.new(em.outputs[0], vol.inputs["Emission Strength"])
     L.new(vol.outputs[0], N["Material Output"].inputs["Volume"])
