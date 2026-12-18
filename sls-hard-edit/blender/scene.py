@@ -1001,22 +1001,24 @@ def build_pad():
         K["lamp"].box((x - 1.15, y - 0.5, h - 0.15), (x + 1.15, y - 0.4, h + 0.85))
     # lightning protection: wires strung between the tops of the three towers, sagging a little,
     # round and above the rocket, and one wire from each top down to an anchor in the ground
+    # (their own object, "LightningWires", so a shot can keep them out of its camera)
     tops = [Vector((63.0, 262.0, 180.0)), Vector((118.0, 96.0, 180.0)), Vector((-130.0, -75.0, 180.0))]
+    K["wire"] = Kit()
     for i in range(3):
         a, b = tops[i], tops[(i + 1) % 3]
         prev = a
         for k in range(1, 17):
             u = k / 16
             p = a.lerp(b, u); p.z -= 14.0 * 4 * u * (1 - u)
-            K["dark"].beam(prev, p, 0.22); prev = p
+            K["wire"].beam(prev, p, 0.22); prev = p
         away = Vector((a.x, a.y - 30.0, 0.0)).normalized()
         foot = (a.x + away.x * 160.0, a.y + away.y * 160.0)
-        K["dark"].beam(a, (foot[0], foot[1], float(environment.ground_height(*foot))), 0.18)
+        K["wire"].beam(a, (foot[0], foot[1], float(environment.ground_height(*foot))), 0.18)
     objs = [K["steel"].finish("LauncherSteel", steel), K["dark"].finish("LauncherDark", dark),
             K["light"].finish("LauncherLight", light), K["white"].finish("LauncherWhite", white),
             K["conc"].finish("PadConcrete", conc), K["gravel"].finish("Crawlerway", gravel),
             K["lamp"].finish("Floodlights", lamp), K["beacon"].finish("Beacons", beacon),
-            K["grime"].finish("LauncherGrime", grime)]
+            K["grime"].finish("LauncherGrime", grime), K["wire"].finish("LightningWires", dark)]
     # flame deflector: a wedge under the hole that splits the exhaust to the two booster sides (-x, +x)
     bm = bmesh.new()
     v = [bm.verts.new(p) for p in ((-14, -8.5, 0), (14, -8.5, 0), (0, -8.5, 6.2), (-14, 8.5, 0), (14, 8.5, 0), (0, 8.5, 6.2))]
@@ -1202,7 +1204,7 @@ def mat_smoke(dens_name="density", flame_name="flame"):
     # thin wisps fade out, anything thicker turns solid; noise breaks the edge into small lumps
     # (kept small: this noise stands still while the smoke moves through it, and more of it shimmers)
     d = mth(nt, "ADD", dn, mth(nt, "MULTIPLY", mth(nt, "SUBTRACT", n, 0.5), 0.03))
-    solid = nt.nodes.new("ShaderNodeMapRange"); solid.interpolation_type = "SMOOTHSTEP"
+    solid = nt.nodes.new("ShaderNodeMapRange"); solid.interpolation_type = "SMOOTHSTEP"; solid.name = "Solid"
     solid.inputs["From Min"].default_value = 0.06; solid.inputs["From Max"].default_value = 0.22   # thin haze stays clear
     nt.links.new(d, solid.inputs["Value"])
     total = mth(nt, "ADD", mth(nt, "MULTIPLY", solid.outputs[0], 1.6), mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", dn, solid.outputs[0]), 1.6))

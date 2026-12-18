@@ -196,9 +196,14 @@ SHOTS = [
     # cloud and the trail; "haze": how far the land fades (high views need it far); "deck": the
     # cloud layer volume is shown. Each shot picks its own moment ("t0") and speed.
     {"name": "onboard a", "beats": 4, "t0": LIFTOFF_T + 3.0, "speed": lambda u: 3.0, "cam": lambda S, u, t: climb.cam_onboard_a(_E(), S, u, t),
-     "climb": True},
+     "climb": True,
+     # close to the coarse cloud the usual firm edge showed as hard cut-outs against the dark
+     # ground; here thin smoke turns solid gradually, so the cloud stays soft white
+     "view": lambda S, t: {"solid": (0.0, 0.5)}},
     {"name": "tower fly-by", "beats": 4, "t0": LIFTOFF_T + 4.3, "speed": lambda u: 0.5 + 12.0 * abs(u - 0.45) ** 1.5,
-     "cam": lambda S, u, t: climb.cam_tower(_E(), S, u, t), "climb": True},
+     "cam": lambda S, u, t: climb.cam_tower(_E(), S, u, t), "climb": True,
+     # from the tower the lightning wire overhead cuts across the sky above the rocket as a bright line
+     "camhide": ("LightningWires",)},
     {"name": "long view", "beats": 4, "t0": LIFTOFF_T + 10.0, "speed": lambda u: 3.75, "cam": lambda S, u, t: climb.cam_long(_E(), S, u, t),
      "climb": True, "haze": 20000.0},
     # (starts with the whole rocket still under the layer; it bursts out of the top at about u = 0.6)
@@ -221,7 +226,7 @@ SHOTS = [
      "cam": lambda S, u, t: space.cam_booster(_E(), S, u, t), "space": True,
      # the camera rides 7 m off this booster: late in the shot its tumble swings the booster's dark
      # side into the top of the frame as a flat slab, so the camera does not see it (shadows stay)
-     "camhide": ("BoosterR",)},
+     "camhide": ("BoosterR",), "star": True},
 ]
 
 
@@ -1057,7 +1062,7 @@ def goto(frame):
     in_space = bool(sh.get("space"))
     space.restore(c)                                  # show what the last space frame hid
     # the fine pad simulation for part 1, the coarse simulation of the whole cloud for part 2 (its
-    # files are 30 a second: the sequence is offset so the right file shows at this story time)
+    # files are 30 a second: the sequence is shifted so the right file shows at this story time)
     if bpy.data.objects.get("Smoke"):
         hidden = os.environ.get("SLS_HIDE", "") and "Smoke".startswith(tuple(os.environ["SLS_HIDE"].split(",")))
         bpy.data.objects["Smoke"].hide_render = bool(sh.get("climb")) or in_space or bool(hidden)
@@ -1065,7 +1070,11 @@ def goto(frame):
     if cs:
         test_hide = tuple(h for h in os.environ.get("SLS_HIDE", "").split(",") if h)
         cs.hide_render = not sh.get("climb") or bool(test_hide and cs.name.startswith(test_hide))
-        cs.data.frame_offset = min(climb.f30(t), climb.climb_frames()) - story_frame(t)
+        # Blender clamps a sequence's frame to its length BEFORE it adds the offset, so an offset
+        # loaded file "length + offset" for every story frame past the length (all of part 2: the
+        # cloud ran backwards in time). Moving the sequence's start instead loads the wanted file.
+        cs.data.frame_offset = 0
+        cs.data.frame_start = story_frame(t) - min(climb.f30(t), climb.climb_frames()) + 1
     sc.frame_set(story_frame(t))
     # objects this shot's camera must not see (still in shadows and reflections)
     hide_cam = set(sh.get("camhide", ()))
@@ -1147,6 +1156,10 @@ def goto(frame):
         nodes["Bubble1"].outputs[0].default_value = v.get("bubble", (0.0, 0.001))[1]
         nodes["Ceil0"].outputs[0].default_value = v.get("ceiling", (9000.0, 9001.0))[0]
         nodes["Ceil1"].outputs[0].default_value = v.get("ceiling", (9000.0, 9001.0))[1]
+        if "Solid" in nodes:                          # where the smoke turns from clear to solid
+            sol = v.get("solid", (0.06, 0.22))
+            nodes["Solid"].inputs["From Min"].default_value = sol[0]
+            nodes["Solid"].inputs["From Max"].default_value = sol[1]
         if "ClearFire" in nodes:
             nodes["ClearFire"].outputs[0].default_value = v.get("fire", 0.0)
     if c.get("mist"):
@@ -1165,8 +1178,66 @@ def goto(frame):
     if in_space:
         space.hide_ground(c)
     bpy.context.view_layer.update()
+    core_star(c, sh, u, t, loc, lens, exposure)
+    bpy.context.view_layer.update()
     place_tag(c["tag"], cam, lens, exposure, frame)
     return k, t
+
+
+STAR_R = 0.03       # the glow's radius as a share of the distance (about 3% of the frame's half-width at 18 mm)
+STAR_GLOW = 3.5     # its brightness at full (the middle still burns white, the rest is a soft blue halo)
+
+
+def core_star(c, sh, u, t, cam_loc, lens, exposure):
+    """Shot 19: as the core pulls away and shrinks to a speck, a soft blue-white glow round its
+    engines grows in, so the last second ends on a small blue star over the Earth's limb, not on
+    near-empty black. A flat disc that always faces the camera; it lights nothing else."""
+    o = bpy.data.objects.get("CoreStar")
+    if o is None:
+        if not sh.get("star"):
+            return
+        S = c["S"]
+        me = bpy.data.meshes.new("CoreStar")
+        bm = bmesh.new()
+        bmesh.ops.create_circle(bm, cap_ends=True, segments=32, radius=1.0)
+        bm.to_mesh(me); bm.free()
+        o = bpy.data.objects.new("CoreStar", me); bpy.context.scene.collection.objects.link(o)
+        m, nt, out = S.node_mat("CoreStar")
+        tc = nt.nodes.new("ShaderNodeTexCoord")
+        ln = nt.nodes.new("ShaderNodeVectorMath"); ln.operation = "LENGTH"
+        nt.links.new(tc.outputs["Object"], ln.inputs[0])
+        fall = nt.nodes.new("ShaderNodeMapRange"); fall.interpolation_type = "SMOOTHSTEP"
+        fall.inputs["From Min"].default_value = 1.0; fall.inputs["From Max"].default_value = 0.0
+        nt.links.new(ln.outputs["Value"], fall.inputs["Value"])
+        # a small hot middle and a halo dying away (exp(-8 r)), cut softly at the disc's edge
+        ex = nt.nodes.new("ShaderNodeMath"); ex.operation = "MULTIPLY"; ex.inputs[1].default_value = -8.0
+        nt.links.new(ln.outputs["Value"], ex.inputs[0])
+        ep = nt.nodes.new("ShaderNodeMath"); ep.operation = "EXPONENT"; nt.links.new(ex.outputs[0], ep.inputs[0])
+        sq = nt.nodes.new("ShaderNodeMath"); sq.operation = "MULTIPLY"
+        nt.links.new(ep.outputs[0], sq.inputs[0]); nt.links.new(fall.outputs[0], sq.inputs[1])
+        lvl = nt.nodes.new("ShaderNodeValue"); lvl.name = "StarLevel"
+        st = nt.nodes.new("ShaderNodeMath"); st.operation = "MULTIPLY"
+        nt.links.new(sq.outputs[0], st.inputs[0]); nt.links.new(lvl.outputs[0], st.inputs[1])
+        em = nt.nodes.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (0.62, 0.78, 1.0, 1.0)
+        nt.links.new(st.outputs[0], em.inputs["Strength"])
+        tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+        add = nt.nodes.new("ShaderNodeAddShader")
+        nt.links.new(tr.outputs[0], add.inputs[0]); nt.links.new(em.outputs[0], add.inputs[1])
+        nt.links.new(add.outputs[0], out.inputs[0])
+        me.materials.append(m)
+        for k in ("visible_diffuse", "visible_glossy", "visible_shadow", "visible_transmission", "visible_volume_scatter"):
+            setattr(o, k, False)
+    o.hide_render = not sh.get("star")
+    if o.hide_render:
+        return
+    p = space._r(_E(), t) @ Vector((0.0, 0.0, -4.0))          # just below the core's engines
+    d = (p - cam_loc).length
+    r = STAR_R * d * 18.0 / lens
+    o.matrix_world = Matrix.Translation(p - (p - cam_loc).normalized() * min(30.0, 0.05 * d)) @ \
+        (cam_loc - p).to_track_quat("Z", "Y").to_matrix().to_4x4() @ Matrix.Scale(r, 4)
+    grow = max(0.0, min(1.0, (u - 0.25) / 0.45))
+    grow = grow * grow * (3.0 - 2.0 * grow)
+    o.data.materials[0].node_tree.nodes["StarLevel"].outputs[0].default_value = STAR_GLOW * grow / max(exposure, 0.05)
 
 
 def render(first, last, outdir, pick=None):
