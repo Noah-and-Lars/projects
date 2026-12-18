@@ -26,6 +26,7 @@ working file: if a video is in this folder, it can be posted as it is.
 | `pov-snooze.mp4` (sound effects only: add a song in Instagram) | 25 s | `pov-snooze-cover.png` |
 | `pov-noise-downstairs.mp4` (sound effects only: add a song in Instagram) | 25 s | `pov-noise-downstairs-cover.png` |
 | `pov-upper-body-year.mp4` (sound effects only: add a song in Instagram) | 26 s | `pov-upper-body-year-cover.png` |
+| `pov-energy-drinks.mp4` (sound effects only: add a song in Instagram; health facts, see its README) | 24 s | `pov-energy-drinks-cover.png` |
 
 Every video here is 1080x1920 (9:16), 30 frames a second, MP4 with H.264
 picture and AAC stereo sound, which is what Instagram asks for. Each one loops
@@ -33,7 +34,7 @@ back into its own first shot. (The Chernobyl series is three parts posted on dif
 parts 1 and 2 end on a "coming soon" card and then cut back to the opening.)
 
 To add or refresh a video, run `npm run instagram` inside its project folder
-(`robot-vacuum-explainer/`, `smartphone-explainer/`, `red-team-explainer/`, `fusion-reactor-explainer/`, `chernobyl-today-explainer/`, `microwave-explainer/`, `voyager-explainer/`, `race-car-hard-edit/`, `pov-launch-day/`, `hard-drive-explainer/`, `pov-1-hour-sleep/`, `card-tap-explainer/` (`node tools/instagram.js`), `face-unlock-explainer/`, `entanglement-explainer/` (`node tools/instagram.js`), `galaxy-collision-explainer/` (`node tools/instagram.js`), `pov-snooze/` (`node tools/instagram.js`), `pov-noise-downstairs/` (`node tools/instagram.js`), `pov-upper-body-year/` (`node tools/instagram.js`)).
+(`robot-vacuum-explainer/`, `smartphone-explainer/`, `red-team-explainer/`, `fusion-reactor-explainer/`, `chernobyl-today-explainer/`, `microwave-explainer/`, `voyager-explainer/`, `race-car-hard-edit/`, `pov-launch-day/`, `hard-drive-explainer/`, `pov-1-hour-sleep/`, `card-tap-explainer/` (`node tools/instagram.js`), `face-unlock-explainer/`, `entanglement-explainer/` (`node tools/instagram.js`), `galaxy-collision-explainer/` (`node tools/instagram.js`), `pov-snooze/` (`node tools/instagram.js`), `pov-noise-downstairs/` (`node tools/instagram.js`), `pov-upper-body-year/` (`node tools/instagram.js`), `pov-energy-drinks/` (`node tools/instagram.js`)).
 The galaxy video is posted (16 Dec 2026). The upper body POV is posted on Instagram and YouTube Shorts (18 Dec 2026). The Voyager video's distance must be re-checked on posting day (see `voyager-explainer/README.md`).
 The toothbrush video was copied in by hand.
 The race car video (`race-car-hard-edit/`) has **sound effects only**: add the song "addiction (Slowed)" (LONOWN, Asenssia) in the app and keep Instagram's default selection (see `race-car-hard-edit/CAPTION.md`).

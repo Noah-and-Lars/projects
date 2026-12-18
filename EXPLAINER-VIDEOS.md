@@ -55,6 +55,7 @@ first, then open `red-team-explainer/`, which is the newest and best project to 
 | `pov-upper-body-year/` | POV: you train upper body every day for a year, no rest days | 26 s, approved 18 Dec 2026 (second draft), posted on Instagram and YouTube Shorts 18 Dec 2026. Built from `pov-1-hour-sleep/` with the `pov-noise-downstairs/` tools: a blocky gym, bench/pull-ups/curls while a day counter races, aches, awake at 3 AM, an OVERUSE shoulder twinge, a whiteboard bench graph going down, then day 365: huge arms, look down at chicken legs, a top-heavy shadow on the wall. Fitness facts researched first (sources in its README). Sound effects only (-21 LUFS). |
 | `pov-72-hours-awake/` | POV: you stay awake for 72 hours (sequel to 1 hour sleep) | 19 s, draft 3 (not yet approved; end card cut, ends 2 s after the payoff). Built from `pov-1-hour-sleep/`: hour 1 phone counter, hour 12 energy drink and shaking hands, hour 24 missed cup and a microsleep (soft fade), hour 48 melting digits, breathing walls and a lamp shadow that turns to look at you (an invisible "shadow twin" lamp), hour 72 the lamp waves back (16.7 s). Effects only (-21 LUFS), song added in Instagram. |
 | `pov-microwave-3am/` | POV: it's 3 AM and you need the microwave (POV series) | 23.6 s, draft 2 (end card cut: ends 1.75 s after "WHO'S UP?!"; not yet approved). Built from `pov-1-hour-sleep/` on the `pov-noise-downstairs/` house: a moonlit upstairs hallway, five creaks each louder, a microwave with a working door, keys and seven-bar display, jump cuts on the countdown, the lunge at 0:03 that misses by one frame (BEEP x3, sound only), three lights upstairs and a blocky parent at the top of the stairs. Sound effects only (-21 LUFS). |
+| `pov-energy-drinks/` | POV: you only drink energy drinks for 3 months | 24 s, approved 18 Dec 2026 (draft 3). Health content: facts researched first with sources in its README (1,440 mg caffeine = 3.6x the limit, 490 g sugar = 16x the max, withdrawal 2-9 days, enamel never grows back). Built from `pov-1-hour-sleep/`: a fridge packed with made-up cans (no brand), a time-lapse to 18 cans, 4 AM heartbeat, thin forearms, a bin, a headache, an apple. No end card: "DON'T TRY THIS" and the hospital warning sit over the last scene; the question is in the caption. |
 | `profile-picture/` | The account's profile picture | A blocky engineer in the same look; reuses the red team shader code. |
 | `instagram-ready/` | Finished uploads | Videos and covers are git-ignored; only the README is in git. |
 
@@ -624,6 +625,19 @@ A 40-second final render takes about a minute and a half.
   not the floor. A head that only casts a shadow: `MeshBasicMaterial({ colorWrite: false, depthWrite: false })` with `castShadow`.
 - **Seeing your own legs past a big chest**: crane the camera forward about 0.45 m and look straight down; otherwise the chest hides them.
 - Messages to the High Command chat were refused from this session (untrusted device); status went to the person instead.
+
+## Learned on POV: energy drinks (health content)
+
+- **Research before building, and write it down.** The brief's numbers were close but not exact (1,440 mg is 3.6x, not
+  3.5x; "sleeping 14 hours" had no source and was dropped). A table of claim / verdict / source in the README made
+  every on-screen number easy to defend. Many energy drinks add B vitamins, so "no vitamins" would have been wrong.
+- **Keep the warning in the video, not on an end card.** The person first asked for longer end scenes; posted-reel
+  data then showed viewers leave during end cards, and the person chose to trim. "DON'T TRY THIS" plus the doctors'
+  warning now slam in over the last scene, ~1 s after the punchline, and stay until the loop.
+- **Pushed-up sleeves need a real wrist.** With bare forearms the old wrist block left a step and a gap between palm
+  and forearm (the person spotted it at 13 s). The wrist is now a longer block that reaches into the forearm and
+  thins with it (`h.wrist` in `hands.js`); tuck the thumb (curl ~0.75) when the open hand faces the camera.
+- **Slide-ins from off-screen fail the safe-area check** (x below 0). Cards now fade in from 40 px to the left.
 
 ## What the first Instagram numbers showed
 
