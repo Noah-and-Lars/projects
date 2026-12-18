@@ -118,6 +118,8 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   turned this light (a child of BoosterR) back on for the camera. Lights now keep their own
   setting there, and both separation lights are never seen by the camera (they still light the
   boosters and the smoke). 745-768 re-rendered; the frames with the ball are in `OUT\sls-part3-sepball`.
+- **Parts 2 and 3 OK'd (22:55, the person: "Both look good").** The whole video (`OUT\sls-full.mp4`,
+  864 frames) is now made of approved parts; still open: the parked grey walls, sound, caption.
 - **Flight flames (13:30, the person: "when the rocket is shooting through the sky the fire from the
   engines are cylinders")**: the booster flame is a 44 m cone glowing evenly to its edge, made for the
   pad; from kilometres away it overexposed into a flat white tube. In the climb and space shots
@@ -424,9 +426,9 @@ Adding `--python-expr "..."` before `--` runs a line of Python on the built scen
    with the softer engine glow.)
 7. Update `README.md` for part 1 (the `--edit` and `--pick` options, the view clearing, the mound,
    ice, vapour, deluge, sparks).
-8. (Rendered 18 Dec, sent; waits for the person's OK.) Part 2 (shots 9-15): a second, coarser simulation that follows the rocket for the climb, the
+8. (Rendered 18 Dec, sent; OK'd by the person 18 Dec, 22:55, after the flame fix.) Part 2 (shots 9-15): a second, coarser simulation that follows the rocket for the climb, the
    smoke trail, the cloud layer, the onboard cameras, the tower fly-by test. Show the person.
-9. (Rendered 18 Dec with the NASA Earth, sent; waits for the person's OK; Cycles kept, EEVEE was
+9. (Rendered 18 Dec with the NASA Earth, sent; OK'd by the person 18 Dec, 22:55; Cycles kept, EEVEE was
    3x slower.) Part 3 (shots 16-19). Parked: the flat grey walls behind the engines in the poof
    close-ups.
 10. Finish: sound effects at about -21 LUFS (plan in `SOUND.md`), the three audio copies, the
