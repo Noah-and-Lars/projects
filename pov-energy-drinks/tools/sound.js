@@ -1,7 +1,7 @@
 // The sound, made from maths only (no samples, no voice, NO MUSIC: the song is added in Instagram).
 // The fridge, a ring-pull "pssht" and gulps for every can (a blur of them in the time-lapse), the counter
 // ticking, the stamp, a hard fast heartbeat and a clock at 4 AM, brushing and a sharp tooth "zing", the last can
-// clattering into the bin, a throbbing headache, birds and an apple crunch, thuds on the end card.
+// clattering into the bin, a throbbing headache, birds and an apple crunch, a thud on the warning.
 // Timings come from src/timeline.js.
 //   node tools/sound.js  ->  out/sound.wav (about -21 LUFS, so a song added in the app sits on top)
 import fs from 'node:fs';
@@ -86,7 +86,7 @@ function blip(t0, f, v, dur = 0.06) { const i0 = S(t0); for (let k = 0; k < S(du
 // ================= the sounds, in order =================
 const sceneT = (id) => SCENES.find((s) => s.id === id);
 // room tone: a faint hiss (quieter on the end card)
-{ const f = lp(300); for (let i = 0; i < N; i++) { const t = i / SR; add(i, f(rnd()) * (t > sceneT('black').t ? 0.025 : 0.05)); } }
+{ const f = lp(300); for (let i = 0; i < N; i++) { const t = i / SR; add(i, f(rnd()) * 0.05); } }
 // cuts: a small swish into each new scene
 for (const s of SCENES.slice(1)) whoosh(s.t - 0.12, 0.26, 0.35);
 
@@ -136,11 +136,8 @@ for (const c of CUES.crunch) for (const d of [0, 0.05, 0.11]) { const f = bp(900
 // the "1 month later" list ticks in: a soft pop for each line (lower for the bad one)
 { const f = FACTS.find((x) => x.check); f.lines.forEach(([, k], i) => blip(f.t + 0.2 + i * 0.25, k === 'no' ? 330 : k === 'some' ? 520 : 780, 0.14, 0.09)); }
 
-// THE END CARD: a soft low drone, a thud on DON'T TRY THIS, a pop for the question
-{ const b = sceneT('black').t; for (let i = S(b); i < N; i++) { const t = i / SR; add(i, (Math.sin(2 * Math.PI * 55 * t) * 0.05 + Math.sin(2 * Math.PI * 82.5 * t) * 0.03) * seg(t, b, b + 0.6) * (1 - seg(t, DURATION - 0.6, DURATION))); } }
-thump(CUES.warn, 0.3, 70, 0.08, 600);
-thump(CUES.dont, 1.0, 55, 0.14, 800); noise(CUES.dont, 0.06, 0.3, bp(200, 2000), (x) => Math.exp(-x * 6));
-{ const i0 = S(CUES.ask); let ph = 0; for (let k = 0; k < S(0.12); k++) { const x = k / S(0.12); ph += (520 + 500 * x) / SR; add(i0 + k, Math.sin(2 * Math.PI * ph) * Math.sin(Math.PI * x) * 0.3); } }
+// THE WARNING: a heavy thud as DON'T TRY THIS slams in
+thump(CUES.warn, 1.0, 55, 0.14, 800); noise(CUES.warn, 0.06, 0.3, bp(200, 2000), (x) => Math.exp(-x * 6));
 
 // ================= level and write =================
 const TAPS = 63, FC = 15000 / SR, KER = Array.from({ length: TAPS }, (_, i) => { const x = i - (TAPS - 1) / 2; const s = x === 0 ? 2 * FC : Math.sin(2 * Math.PI * FC * x) / (Math.PI * x); return s * (0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (TAPS - 1))); });

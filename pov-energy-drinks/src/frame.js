@@ -1,7 +1,7 @@
 // Draws one frame: the 3D view through your eyes, the picture effects (headache throb, blur, dark corners,
 // eyelids), and everything on top (title, counter, stamp, fact cards, follow tag, subtitles, end card).
 import { clamp, lerp, seg, ease, easeOut, easeIO, bump, text, textW, rr, wrap, BOXES } from './kit.js';
-import { SUBS, FACTS, END, STAMP, FOLLOW, sceneAt, cansAt, LAPSE, DURATION } from './timeline.js';
+import { SUBS, FACTS, WARN, STAMP, FOLLOW, sceneAt, cansAt, LAPSE, DURATION } from './timeline.js';
 import { shotAt } from './shots.js';
 
 const W = 1080, H = 1920, MIDX = 475;          // words are centred on the part of the screen clear of Instagram's buttons
@@ -147,34 +147,22 @@ function followTag(ctx, t) {
   ctx.restore();
 }
 
-function endCard(ctx, t) {
-  ctx.fillStyle = '#0b0a12'; ctx.fillRect(0, 0, W, H);
-  const a1 = ease(seg(t, END.warn, END.warn + 0.4)), a3 = ease(seg(t, END.ask, END.ask + 0.4));
-  const s2 = seg(t, END.dont, END.dont + 0.25);
-  text(ctx, 'Doctors warn: this much', MIDX, 600, { size: 54, weight: 700, color: '#e9e6f2', a: a1 });
-  text(ctx, 'caffeine can put you', MIDX, 672, { size: 54, weight: 700, color: '#e9e6f2', a: a1 });
-  text(ctx, 'in hospital.', MIDX, 744, { size: 54, weight: 800, color: '#ffffff', a: a1 });
-  if (s2 > 0) {
-    ctx.save(); ctx.globalAlpha = ease(s2);
-    const s = lerp(1.12, 1, easeOut(s2));
-    ctx.translate(MIDX, 905); ctx.rotate(-0.03); ctx.scale(s, s);
-    const tw = textW(ctx, 'DON\'T TRY THIS.', 92, 900);
-    rr(ctx, -tw / 2 - 30, -72, tw + 60, 144, 26, RED);
-    text(ctx, 'DON\'T TRY THIS.', 0, 4, { size: 92, weight: 900, color: '#ffffff' });
-    ctx.restore();
-  }
-  if (a3 > 0) {
-    ctx.save(); ctx.globalAlpha = a3;
-    const p1 = 'How many do ', p2 = 'YOU', S = 64;
-    const w1 = textW(ctx, p1, S, 800), w2 = textW(ctx, p2, S, 900);
-    const x0 = MIDX - (w1 + w2) / 2;
-    text(ctx, p1, x0, 1085, { size: S, weight: 800, color: '#ffffff', align: 'left' });
-    text(ctx, p2, x0 + w1, 1085, { size: S, weight: 900, color: YEL, align: 'left' });
-    text(ctx, 'drink a day?', MIDX, 1165, { size: S, weight: 800, color: '#ffffff' });
-    const bob = 12 * Math.sin((t - END.ask) * 6);
-    text(ctx, '👇', MIDX, 1290 + bob, { size: 96, weight: 400 });
-    ctx.restore();
-  }
+// the warning over the last scene: "DON'T TRY THIS." slams in with the doctors' warning under it, and stays to the loop
+function warning(ctx, t) {
+  if (t < WARN.t) return;
+  const u = seg(t, WARN.t, WARN.t + 0.25), a = ease(u);
+  ctx.save(); ctx.globalAlpha = a;
+  ctx.translate(MIDX, 870);
+  const s = lerp(1.12, 1, easeOut(u)); ctx.scale(s, s);
+  const tw = textW(ctx, 'DON\'T TRY THIS.', 88, 900), w = Math.max(tw + 60, 820);
+  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 8;
+  rr(ctx, -w / 2, -76, w, 290, 28, 'rgba(16,14,26,0.9)');
+  ctx.shadowColor = 'transparent';
+  rr(ctx, -tw / 2 - 30, -60, tw + 60, 132, 24, RED);
+  text(ctx, 'DON\'T TRY THIS.', 0, 8, { size: 88, weight: 900, color: '#ffffff' });
+  text(ctx, 'Doctors warn this much caffeine', 0, 122, { size: 42, weight: 700, color: '#ffffff' });
+  text(ctx, 'can put you in hospital.', 0, 176, { size: 42, weight: 700, color: '#ffffff' });
+  ctx.restore();
 }
 
 // eyelids: black closing in from the top and bottom, with a soft edge
@@ -198,8 +186,7 @@ function lids(ctx, o) {
 }
 
 export function overlays(ctx, t) {
-  if (sceneAt(t).id === 'black') { endCard(ctx, t); return; }
-  title(ctx, t); counter(ctx, t); followTag(ctx, t); factCard(ctx, t); stamp(ctx, t); subtitle(ctx, t);
+  title(ctx, t); counter(ctx, t); followTag(ctx, t); factCard(ctx, t); stamp(ctx, t); subtitle(ctx, t); warning(ctx, t);
 }
 
 // ---------------- the picture ----------------
@@ -208,7 +195,6 @@ export function drawFrame(ctx, t, opts, world) {
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.filter = 'none';
   if (opts.overlayOnly) { ctx.clearRect(0, 0, W, H); overlays(ctx, t); return; }
   const sc = sceneAt(t);
-  if (sc.id === 'black') { endCard(ctx, t); return; }
   const S = shotAt(t);
   if (opts.cam) Object.assign(S.cam, opts.cam(S));
   if (opts.noHands) { S.R = { hide: true }; S.L = { hide: true }; S.legs = null; S.props = {}; }
