@@ -130,3 +130,20 @@ The car taught us: parked/standing machines + weather + light beams look great; 
 - POV: you stare at a screen for 16 hours a day for a year
 - POV: you sleep 14 hours a day for a month
 - POV: you never take a day off from the gym for a year
+
+## Extreme POVs, the winning format (19 Dec 2026, after energy drinks hit 1,628 views in an hour)
+Shape: "POV: you do X for N days/months" + a counter + body consequences + one shocking number. Facts researched.
+- POV: you only eat instant noodles for 6 months (salt: about 5x the daily limit)
+- POV: you drink 4 litres of cola a day for a year (sugar ~ 400 g a day)
+- POV: you don't sleep for 11 days (the real world record)
+- POV: you only eat McDonald's-style fast food for 30 days (no brand names)
+- POV: you never brush your teeth for a year
+- POV: you eat 10,000 calories a day for a month
+- POV: you only drink coffee instead of water for a month
+- POV: you stay in a dark room with no clocks for 2 months (time-perception experiments)
+- POV: you do 1,000 push-ups a day for a year
+- POV: you only eat raw eggs for 30 days
+- POV: you stay awake on caffeine pills for 3 days (careful: no dosing details)
+- POV: you never go outside for a year (vitamin D, muscles, eyesight)
+- POV: you only drink milk for a month
+- POV: you sit for 12 hours a day for 10 years
