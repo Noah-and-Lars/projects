@@ -18,8 +18,11 @@ FRAMES = 630                    # about 21 s (plan of 16 Dec: everything above t
 C17_SPEED = 230.0               # m/s
 F22_SPEED = 260.0
 ALTITUDE = 9000.0               # metres, for the sky (higher: deeper blue overhead); the scene sits around z = 0
-SUN_ELEVATION = 24.0            # degrees
-SUN_HEADING = 200.0             # degrees, from +X toward +Y: low sun from front-left of the camera
+SUN_ELEVATION = 9.0             # degrees: golden hour (24 read as neutral midday, round 3)
+SUN_HEADING = 135.0             # degrees, from +X toward +Y: the cameras look +Y, so this is front-left (rim light)
+SUN_COLOUR = (1.0, 0.6, 0.22)   # orange-gold key
+HORIZON_TINT = (1.5, 0.8, 0.5)  # the sky multiplied by this at the horizon, fading out 0.3 up
+SUN_ENERGY = 5.0
 
 # reference layout (frame 1): the C-17 at the origin, the two fighters far behind-left
 LAYOUT = {"C17": (0, 0, 0), "Viper1": (-160, -45, -6), "Viper2": (-185, -80, -2)}
@@ -71,7 +74,7 @@ def setup_render(sc, res, samples):
     sc.render.use_motion_blur = True
     sc.render.motion_blur_shutter = 0.5
     sc.view_settings.view_transform = "AgX"
-    sc.view_settings.exposure = -1.0           # sun on white cloud washed everything out at 0 (first stills)
+    sc.view_settings.exposure = -1.5           # sun on white cloud washed out at 0; -1.5 keeps the gold in the cloud tops
     try:                                       # the look list is only filled once AgX is set, so just try it
         sc.view_settings.look = "AgX - Punchy"
     except TypeError:
@@ -79,8 +82,8 @@ def setup_render(sc, res, samples):
     build_grade(sc)
 
 
-GRADE_LIFT = (0.93, 0.99, 1.05)    # teal-grey shadows (the reference's grade)
-GRADE_GAIN = (1.06, 1.0, 0.92)     # warm highlights from the low sun
+GRADE_LIFT = (0.9, 0.98, 1.08)     # cool blue-grey shadows (the reference's grade)
+GRADE_GAIN = (1.12, 1.0, 0.8)      # warm golden highlights from the low sun
 
 
 def build_grade(sc):
@@ -125,12 +128,25 @@ def build_world(sc):
                  ("altitude", ALTITUDE), ("air_density", 1.0), ("aerosol_density", 1.0)):   # less dust: deeper blue
         if hasattr(sky, k):
             setattr(sky, k, v)
-    nt.links.new(sky.outputs["Color"], bg.inputs["Color"])
+    # golden-hour horizon: tint the sky warm toward the horizon (the sky model alone stays midday blue)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+    band = nt.nodes.new("ShaderNodeMapRange")
+    band.inputs["From Min"].default_value = 0.3; band.inputs["From Max"].default_value = 0.0
+    nt.links.new(sep.outputs["Z"], band.inputs["Value"])
+    tint = nt.nodes.new("ShaderNodeMix"); tint.data_type = "RGBA"
+    tint.inputs["A"].default_value = (1, 1, 1, 1); tint.inputs["B"].default_value = (*HORIZON_TINT, 1)
+    nt.links.new(band.outputs[0], tint.inputs["Factor"])
+    mul = nt.nodes.new("ShaderNodeMix"); mul.data_type = "RGBA"; mul.blend_type = "MULTIPLY"
+    mul.inputs["Factor"].default_value = 1.0
+    nt.links.new(sky.outputs["Color"], mul.inputs["A"]); nt.links.new(tint.outputs["Result"], mul.inputs["B"])
+    nt.links.new(mul.outputs["Result"], bg.inputs["Color"])
     bg.inputs["Strength"].default_value = 0.35
     sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
     sc.collection.objects.link(sun)
-    sun.data.energy = 4.5
-    sun.data.color = (1.0, 0.82, 0.62)          # low warm sun: golden highlights
+    sun.data.energy = SUN_ENERGY
+    sun.data.color = SUN_COLOUR
     sun.data.angle = math.radians(0.6)
     el, hd = math.radians(SUN_ELEVATION), math.radians(SUN_HEADING)
     d = Vector((math.cos(el) * math.cos(hd), math.cos(el) * math.sin(hd), math.sin(el)))   # toward the sun

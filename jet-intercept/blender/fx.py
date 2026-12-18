@@ -13,6 +13,7 @@ import animate as A
 RNG = np.random.default_rng(7)
 EMIT_HOT = 18.0       # emission at which fire is yellow-white (below: orange, then deep red)
 GLOW_SCALE = 0.3      # the emitters' glow values blew out to pale pink-white under AgX; this keeps fire orange
+IGN_PEAK = 5e3      # missile ignition light; 1.2e6 (round 3), 1.5e5 and 1.5e4 a few metres under the wing blew shot 4 out to white
 
 
 class Emitter:
@@ -247,7 +248,7 @@ def build(ctx):
         glow.data.energy = 0 if f < f_hit else 4e5 * (0.8 + 0.2 * math.sin(f * 2.3) * math.sin(f * 0.7))
         glow.keyframe_insert("location", frame=f); glow.data.keyframe_insert("energy", frame=f)
         ign.location = mis_noz(t)
-        ign.data.energy = 0 if f < f_ign else (1.2e6 if f < f_ign + 2 else 3e5 * math.exp(-(f - f_ign - 2) / 6) + 6e4)
+        ign.data.energy = 0 if f < f_ign else (IGN_PEAK if f < f_ign + 2 else IGN_PEAK * 0.25 * math.exp(-(f - f_ign - 2) / 6) + IGN_PEAK * 0.05)
         if f >= f_hit:
             ign.data.energy = 0
         ign.keyframe_insert("location", frame=f); ign.data.keyframe_insert("energy", frame=f)

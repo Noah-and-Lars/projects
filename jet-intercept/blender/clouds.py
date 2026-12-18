@@ -13,7 +13,9 @@ import timeline as T
 
 RNG = np.random.default_rng(11)
 PLATE_PX = 2048                   # plates are far away: 2K wide is plenty at 1080 x 1920
-HAZE = (0.62, 0.72, 0.86)         # far-distance tint, close to the sky at the horizon
+HAZE = (0.8, 0.7, 0.62)           # far-distance tint: warm golden-hour horizon haze
+HOLLOW_R, HOLLOW_EDGE = 260.0, 200.0   # the clear hollow over the shot 6 entry point: flat inside, domes back by 460 m
+PLATE_TINT = (1.0, 0.88, 0.74)    # the tower photos are midday white: tint them to the low sun
 KEY_LO, KEY_HI = 0.55, 0.85       # sky key: fully cloud below 55 % of the sky's blue-minus-red, fully sky above 85 %
 SINK = 0.35                       # part of each tower's height below the deck top (hides the cut bases)
 HOLE_MAX = 3                      # holes wider than about 2 x 3 x 4 = 24 px (at 2K) stay open: real sky
@@ -63,6 +65,11 @@ def deck(size=200000.0):
     Hm = _domes(X, Y, 210.0, 90, 170, 20, 70, 2)             # puffs on them
     Hs = _domes(X, Y, 70.0, 30, 60, 5, 18, 3)                # small curls
     H = np.maximum(Hb, 0.55 * Hb + Hm) + Hs                  # puffs sit on the heads
+    # a clear hollow where the C-17 goes in (shot 6), filled with the slab's fog: the chase camera
+    # can follow it down, and it sinks into fog instead of hitting a dome top early
+    p, _ = _entry_point()
+    w = np.clip((np.hypot(X - p.x, Y - p.y) - HOLLOW_R) / HOLLOW_EDGE, 0, 1)
+    H = H * (w * w * (3 - 2 * w))
     Z = T.DECK_TOP - 110.0 + H
     hn = np.clip(H / 260.0, 0, 1)
     me = bpy.data.meshes.new("CloudDeck")
@@ -146,8 +153,8 @@ def slab(size=900.0, depth=260.0):          # deep enough to cover the dome tops
     tc = N.new("ShaderNodeTexCoord")
     sep = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Object"], sep.inputs[0])
     # thicker toward the bottom (object z -0.5 .. 0.5), fading out at the sides
-    up = N.new("ShaderNodeMapRange"); up.inputs["From Min"].default_value = 0.45
-    up.inputs["From Max"].default_value = -0.25
+    up = N.new("ShaderNodeMapRange"); up.inputs["From Min"].default_value = 0.08     # clear above DECK_TOP + 20 m, so the C-17 stays sharp until then
+    up.inputs["From Max"].default_value = -0.15    # full at DECK_TOP - 40 m: swallowed in about half a second
     L.new(sep.outputs["Z"], up.inputs["Value"])
     rad = N.new("ShaderNodeVectorMath"); rad.operation = "LENGTH"
     xy = N.new("ShaderNodeCombineXYZ")
@@ -166,8 +173,8 @@ def slab(size=900.0, depth=260.0):          # deep enough to cover the dome tops
     d.inputs["From Max"].default_value = 0.45; d.inputs["To Max"].default_value = 0.035
     L.new(b.outputs[0], d.inputs["Value"]); L.new(d.outputs[0], vol.inputs["Density"])
     # light from inside: a thick cloud scatters light many times; with no volume bounces it went dull grey
-    vol.inputs["Emission Color"].default_value = (0.86, 0.88, 0.92, 1)
-    em = N.new("ShaderNodeMath"); em.operation = "MULTIPLY"; em.inputs[1].default_value = 0.9     # emission / density = the thick part's brightness
+    vol.inputs["Emission Color"].default_value = (0.95, 0.86, 0.76, 1)     # warm: lit by the low sun
+    em = N.new("ShaderNodeMath"); em.operation = "MULTIPLY"; em.inputs[1].default_value = 0.6     # lower than round 3 (0.9) so the fire glow shows in the fog; emission / density = the thick part's brightness
     L.new(d.outputs[0], em.inputs[0]); L.new(em.outputs[0], vol.inputs["Emission Strength"])
     L.new(vol.outputs[0], N["Material Output"].inputs["Volume"])
     ob.data.materials.append(m)
@@ -296,8 +303,11 @@ def _plate_material(img, haze):
     mix = N.new("ShaderNodeMix"); mix.data_type = "RGBA"
     mix.inputs["Factor"].default_value = haze
     L.new(tex.outputs["Color"], mix.inputs["A"]); mix.inputs["B"].default_value = (*HAZE, 1)
+    tint = N.new("ShaderNodeMix"); tint.data_type = "RGBA"; tint.blend_type = "MULTIPLY"
+    tint.inputs["Factor"].default_value = 1.0; tint.inputs["B"].default_value = (*PLATE_TINT, 1)
+    L.new(mix.outputs["Result"], tint.inputs["A"])
     em = N.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = PLATE_GLOW
-    L.new(mix.outputs["Result"], em.inputs["Color"])
+    L.new(tint.outputs["Result"], em.inputs["Color"])
     tr = N.new("ShaderNodeBsdfTransparent")
     sh = N.new("ShaderNodeMixShader")
     L.new(tex.outputs["Alpha"], sh.inputs["Fac"])

@@ -29,13 +29,21 @@ It can't be messaged from here: the person relays (give them a paste-ready messa
    spark streaks, shot 6 camera kept above the tops. Still weak: not golden enough, domes too even, the fireball
    lacks a clear yellow core and black smoke, the ignition flash whites out shot 4, shot 4b shows no missile,
    the pilot is still built from simple shapes (the person is fetching pilot models: check each licence).
+   Round 4 (High Command's last pass, `previews/intercept-stills-4-golden.jpg`): golden hour (sun 9 deg at
+   heading 135 = front-left rim light, orange key, warm horizon tint on the sky, warm haze and tower tint,
+   exposure -1.5, warmer grade), the shot 4 ignition light down from 1.2e6 to 5e3 (`fx.IGN_PEAK`), shot 6 a
+   close chase down into a clear hollow over the entry point (`clouds.HOLLOW_R`) with fog only below
+   DECK_TOP + 20 m, so the plane is swallowed over frames 494-508 with the fire lighting the fog, and a
+   squarer pilot (gloss helmet with ridge and ear cups, bronze mirror visor, moulded mask, collar, harness).
+   Still weak: shot 4b shows no missile, domes a bit even, the pilot is still home-made. Next: the 50 %
+   card test High Command asked for (same frames, real samples) when it gives a gap.
 2. Expect to tune by eye: light energies (`fx.build`), puff sizes and alpha, the pilot's position under
    the canopy, the insignia size/place, camera framings (`timeline.camera`), the shot 6 camera.
 3. Clouds (`clouds.py`, `CLOUDS.md`): deck, shot 6 slab and tower plates are built. No HDRI exists
    above clouds, so none is used. The CC0 cumulus photos are downloaded into `<models>/clouds/`; 3 of 4 are
    used. Without that folder the towers are skipped.
-4. Title text is done (`title.py`, checked). The shot 7 cloud-card wipe is probably not needed: the C-17 enters
-   the deck at frame 494, inside shot 6, so shot 7 only shows its smoke sinking. Decide at the stills.
+4. Title text is done (`title.py`, checked). The shot 7 cloud-card wipe is not needed: the C-17 sinks into
+   the fog over frames 494-508, inside shot 6, so shot 7 only shows its smoke sinking.
 5. Worst-frame tests per shot, then the night render when High Command books the card.
 
 ## Gotchas
