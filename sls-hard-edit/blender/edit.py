@@ -203,9 +203,14 @@ SHOTS = [
     {"name": "tower fly-by", "beats": 4, "t0": LIFTOFF_T + 4.3, "speed": lambda u: 0.5 + 12.0 * abs(u - 0.45) ** 1.5,
      "cam": lambda S, u, t: climb.cam_tower(_E(), S, u, t), "climb": True,
      # from the tower the lightning wire overhead cuts across the sky above the rocket as a bright line
-     "camhide": ("LightningWires",)},
+     "camhide": ("LightningWires",),
+     # the camera sits in the real cloud, round the hot exhaust gas: without a clear way to the
+     # rocket, fire included ("fire"), the shot glowed all white
+     "view": lambda S, t: {"to": (0.0, 0.0, 30.0 + rise(t)), "r": 22.0, "soft": 20.0, "bubble": (20.0, 60.0),
+                           "solid": (0.0, 0.5), "fire": 1.0}},
     {"name": "long view", "beats": 4, "t0": LIFTOFF_T + 10.0, "speed": lambda u: 3.75, "cam": lambda S, u, t: climb.cam_long(_E(), S, u, t),
-     "climb": True, "haze": 20000.0},
+     "climb": True, "haze": 20000.0,
+     "view": lambda S, t: {"solid": (0.0, 0.5)}},       # soft, not hard cotton-ball lumps
     # (starts with the whole rocket still under the layer; it bursts out of the top at about u = 0.6)
     {"name": "through the clouds", "beats": 4, "t0": LIFTOFF_T + 37.0, "speed": lambda u: 3.0,
      "cam": lambda S, u, t: climb.cam_clouds(_E(), S, u, t), "climb": True, "haze": 40000.0, "deck": True},
@@ -1075,6 +1080,8 @@ def goto(frame):
         # cloud ran backwards in time). Moving the sequence's start instead loads the wanted file.
         cs.data.frame_offset = 0
         cs.data.frame_start = story_frame(t) - min(climb.f30(t), climb.climb_frames()) + 1
+        # which file shows (None: hidden); render() starts the renderer afresh when it changes
+        c["cloud_file"] = min(climb.f30(t), climb.climb_frames()) if not cs.hide_render else None
     sc.frame_set(story_frame(t))
     # objects this shot's camera must not see (still in shadows and reflections)
     hide_cam = set(sh.get("camhide", ()))
@@ -1244,11 +1251,18 @@ def render(first, last, outdir, pick=None):
     sc = bpy.context.scene
     os.makedirs(outdir, exist_ok=True)
     t0 = time.time(); done = 0; per_shot = {}
+    shown = "none yet"
     for frame in (pick or range(first, last + 1)):
         path = os.path.join(outdir, f"f_{frame:04d}.png")
         if os.path.isfile(path):
             continue                                  # an interrupted render carries on where it stopped
         k, t = goto(frame)
+        # The renderer keeps the scene between frames (much faster), but it does not see the coarse
+        # cloud switch to another file: it kept drawing the first frame's young, small cloud, so
+        # all of part 2 showed it, cut off with dark ground round it. A new file: start afresh.
+        cf = CTX.get("cloud_file")
+        sc.render.use_persistent_data = cf is None or cf == shown
+        shown = cf
         sc.render.filepath = path
         t1 = time.time()
         bpy.ops.render.render(write_still=True)

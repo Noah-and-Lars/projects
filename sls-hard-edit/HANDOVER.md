@@ -79,6 +79,26 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   of shot 19 is black space with the limb low in the frame, as in the before/after. Clips
   `OUT\sls-part2.mp4` (11 MB) and `OUT\sls-part3.mp4` (13 MB) sent to the person for the OK; sheets
   `previews/part2-final.jpg`, `previews/part3-final.jpg`.
+- **High Command's review of parts 2 and 3 (18 Dec, 15:00-17:00)**: three fixes, before/after in
+  `previews/part2-3-fixes-before-after.jpg`. (1) The black, jagged holes at the top of shot 11's
+  cloud had two causes, both in all of part 2. (a) Blender clamps a volume sequence's frame to its
+  length *before* adding the offset, so the offset loaded file "length + offset" for every story
+  frame past the length (the cloud ran backwards); now the sequence's start is moved instead and a
+  probe confirms the wanted file per frame. (b) With persistent data on, Cycles keeps drawing the
+  first frame's cloud file when the sequence moves on: the full render showed frame 457's young,
+  small cloud for the whole part, cut off with the dark ground round it, while single test stills
+  (a fresh renderer each) looked right. `render()` now starts the renderer afresh on each frame
+  whose cloud file changed (about 4 s more a frame in shots 11-13). Shot 11 also gets a softer
+  clear-to-solid edge (`"view": {"solid": (0.0, 0.5)}`). (2) The bright line across the sky in
+  shot 12 was the pad's lightning wire: now its own object `LightningWires`, hidden from that
+  shot's camera with `"camhide"`. (3) Shot 19 ends on a soft blue-white glow at the core's engines
+  (`core_star()`, `"star": True`) that grows in as the core shrinks to a speck, over the limb.
+  Part 3 re-rendered for 817-864; part 2 re-rendered in full. With the real cloud drawn at last,
+  shot 12's camera on the tower sat in the hot exhaust gas and the frame went all white for over a
+  second (the view clearing removes smoke, not fire, unless `"fire"` is set): shot 12 now keeps a
+  clear way to the rocket, fire included, and a clear bubble round the camera; shot 13 gets the
+  soft cloud edge too (it showed hard cotton-ball lumps). Frames 505-600 re-rendered.
+  Old frames set aside in `OUT\sls-part2-wrongcloud`, `-stalecloud`, `-whiteout`.
 - **Flight flames (13:30, the person: "when the rocket is shooting through the sky the fire from the
   engines are cylinders")**: the booster flame is a 44 m cone glowing evenly to its edge, made for the
   pad; from kilometres away it overexposed into a flat white tube. In the climb and space shots
@@ -369,6 +389,9 @@ Adding `--python-expr "..."` before `--` runs a line of Python on the built scen
   that its whole width washed out to one flat pale blue, on top of a pale steel frame behind the
   engines lit by the engine lights. Not the denoiser and not the bounding box (both tested). Fixed
   by a much fainter, narrower plume body in metres (`mat_plume` "rs25"); later shots unchanged.
+- A test still renders in a fresh renderer; a full render keeps the scene between frames. When a
+  test looks right and the full render does not, render the shot's first frame and then the
+  frame in question in one run (`--pick FIRST,FRAME`) to see what the full render sees.
 - To find which object makes something in a frame, hide objects by name prefix with the
   environment variable `SLS_HIDE=PlumeCore,Vent` (debugging only) and render that one frame.
 
