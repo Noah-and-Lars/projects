@@ -27,7 +27,10 @@ keeps the built scene to look at in the Blender window. Test views: `c17_side`, 
 | `blender/clouds.py` | The procedural cloud deck, the shot-6 slab volume, and the far cumulus plates (CC0 photos from `<models>/clouds/`, blue sky keyed out in code, turned to the shot camera). See `CLOUDS.md`. |
 | `blender/title.py` | The title INTERCEPT in shot 1, locked to the shot camera, on screen by 0.5 s, clear of the right 12 % and bottom 18 %. |
 | `SOUND.md`, `CAPTION.md` | Sound-effects plan per shot with sync frames; caption and pinned-comment draft. |
-| `blender/pilot.py` | Seated pilot from simple shapes: helmet, dark visor down, oxygen mask and hose, flight suit, headrest. No face. The head turns on `<jet>_PilotHead`. |
+| `sound/make_sound.py` | The sound-effects mix, calculated from noise and tones (wind, drone, doppler fly-by, bay doors, launch, explosion, fire, the fall); -21 LUFS, loops. |
+| `blender/join.py` | Joins the frames and the sound mix into the finished MP4 (no card needed). |
+| `RENDER.md` | The full render plan: order, time estimates, the exact commands. |
+| `blender/pilot.py` | Seated pilot: the "Fighter Pilot Character" model by SoftNote (CC BY 4.0) from `<models>/fighter_pilot_character/` (scaled, turned, lower body cut, textures shrunk to 1K once), or, without it, one built from simple shapes. The head turns on `<name>_PilotHead`. |
 
 World axes: +X is the flight direction, +Z up; a camera on the -Y side sees the planes go left to right.
 Speeds: C-17 230 m/s, fighters 260 m/s (`scene.py`).

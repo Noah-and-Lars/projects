@@ -45,7 +45,10 @@ It can't be messaged from here: the person relays (give them a paste-ready messa
    pilot is the real model "Fighter Pilot Character" by SoftNote (CC BY 4.0) from
    <models>/fighter_pilot_character/ (pilot._build_model: scaled 0.29, turned to face +X, cut below 0.9 m,
    textures shrunk to 1K once into a 	ex1024 folder beside it; the shape pilot stays as a fallback),
-   previews/intercept-stills-6-varied.jpg. Next: the full render when High Command gives the card.
+   `previews/intercept-stills-6-varied.jpg`. High Command approved round 6 for the full render (19 Dec).
+   Done on the processor meanwhile: the sound mix (`sound/make_sound.py`), CAPTION.md with every credit,
+   the render plan with time estimates (`RENDER.md`, ~4.5 h), `scene.py --seq` (resumable render) and
+   `blender/join.py` (frames + sound to MP4, tested). Next: follow `RENDER.md` when High Command gives the card.
 2. Expect to tune by eye: light energies (`fx.build`), puff sizes and alpha, the pilot's position under
    the canopy, the insignia size/place, camera framings (`timeline.camera`), the shot 6 camera.
 3. Clouds (`clouds.py`, `CLOUDS.md`): deck, shot 6 slab and tower plates are built. No HDRI exists

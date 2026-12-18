@@ -1,5 +1,9 @@
 # Sound-effects plan (INTERCEPT, about 21 s, 30 fps)
 
+**Built (19 Dec 2026):** `sound/make_sound.py` calculates the whole mix from noise and tones (no recordings,
+nothing to credit, no music, per High Command): 21.0 s, -21.0 LUFS, peaks -2.7 dB; 3 s loudness about -24 at the
+start, -18 at the fly-by, -16 at the hit. The table below is what it plays.
+
 Mix target: about **-21 LUFS integrated**, true peak no higher than **-1 dBTP**, done in the edit
 after the picture is locked. The song (picked first, the cuts follow its beat) sits under the effects;
 the effects lead at the two flashes and the song ducks 4-6 dB there.

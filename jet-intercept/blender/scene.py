@@ -50,7 +50,8 @@ def opts():
     p.add_argument("--res", type=float, default=0.5)
     p.add_argument("--samples", type=int, default=64)
     p.add_argument("--save", default="", help="save the built scene as a .blend (outside the repo)")
-    p.add_argument("--pick", default="", help="video frames to render through the shot camera, e.g. 30,90,150")
+    p.add_argument("--pick", default="", help="video frames to render through the shot camera, e.g. 30,90,150 or 121-180,316-390")
+    p.add_argument("--seq", action="store_true", help="the real render: frames named f0001.png; frames already done are skipped (resume after a crash)")
     p.add_argument("--noanim", action="store_true", help="planes only, no story (faster build)")
     return p.parse_args(argv)
 
@@ -272,7 +273,10 @@ def use_gpu(sc):
 
 def stills(o, roots):
     names = list(VIEWS) if o.views == "all" else [v for v in o.views.split(",") if v]
-    picks = [int(v) for v in o.pick.split(",") if v]
+    picks = []
+    for v in (v for v in o.pick.split(",") if v):
+        a, _, b = v.partition("-")
+        picks += list(range(int(a), int(b or a) + 1))
     if not names and not picks:
         return
     if not o.stills:
@@ -297,13 +301,20 @@ def stills(o, roots):
         t = time.time()
         bpy.ops.render.render(write_still=True)
         print("STILL %s %.1f s" % (v, time.time() - t))
+    if o.seq:
+        sc.render.use_persistent_data = True       # keep the scene on the card between frames
+    start = time.time()
     for f in picks:
+        name = ("f%04d.png" % f) if o.seq else ("f%04d_shot%s.png" % (f, timeline.shot_at(f)))
+        if o.seq and os.path.exists(os.path.join(o.stills, name)):
+            continue                               # done in an earlier run
         sc.camera = bpy.data.objects["ShotCam"]
         sc.frame_set(f)
-        sc.render.filepath = os.path.join(os.path.abspath(o.stills), "f%04d_shot%s.png" % (f, timeline.shot_at(f)))
+        sc.render.filepath = os.path.join(os.path.abspath(o.stills), name)
         t = time.time()
         bpy.ops.render.render(write_still=True)
-        print("FRAME %d (shot %s) %.1f s" % (f, timeline.shot_at(f), time.time() - t))
+        print("FRAME %d (shot %s) %.1f s, %.0f min so far" % (f, timeline.shot_at(f), time.time() - t,
+                                                             (time.time() - start) / 60), flush=True)
 
 
 if __name__ == "__main__":
