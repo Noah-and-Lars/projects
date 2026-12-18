@@ -73,8 +73,11 @@ All first person. "You" = the camera.
 
 ## Props and models (shopping list)
 
-The person has **already downloaded these as files on the PC** (no links). The **local chat on the PC checks
-them** before anything is imported. For each model:
+The person has **already downloaded these as files on the PC** (no links), in **`C:\rocket-models\base-under-attack`**.
+The parent folder `C:\rocket-models` also holds models from other videos (C-17B, F-22, Koenigsegg, SLS, RS-25,
+garage, clouds, earth, Light Tower). Use **only** what is in `base-under-attack`, with one exception: the
+`Light Tower` folder may be reused if its licence passes. **Never use the F-22** (a real jet; it was only
+allowed for its own video). The **local chat on the PC checks them** before anything is imported. For each model:
 
 1. **Licence**: read the `license.txt` (or similar) that came in the download. Only **CC0** or **CC BY** may be
    used. Reject CC BY-NC, "NonCommercial", "personal use only", "editorial", or no licence file at all
@@ -145,6 +148,32 @@ Quiet enough for a song on top (about -21 LUFS, like the hard edits).
 5. **Finishing** (cloud build chat): title overlay, any dizzy doubling, the sound mix, checks (face,
    flashes, safe areas, length), stills for the person.
 6. Checkpoint stills/video to the person; nothing goes in `instagram-ready/` until they approve.
+
+## Instructions for the local chat (the one building in Studio)
+
+The person builds this in a local Claude chat on their PC, connected to Roblox Studio. That chat should:
+
+1. **Read this whole file first.** Every rule above applies.
+2. **Check the models** in `C:\rocket-models\base-under-attack` with the checklist above, and report back
+   in a short table: model, licence, passed or not, and why. Wait for the person's "go" before importing.
+3. **Work in a new, separate place** in Studio made for this video, and save it often (`save_place`).
+   Keep Studio on its lowest graphics settings while building.
+4. **Build in this order, showing a screenshot (`screen_capture`) at each step and waiting for the person's
+   OK** before moving on: (a) the runway and outside base at night with rain, (b) the bunk room and the
+   corridor, (c) the jets and the cockpit view, (d) the characters and their animations, (e) the effects
+   (explosions, bullets, missiles, rocket), (f) the full 30 s scripted run.
+5. **First-person hands**: Roblox hides your own character in first person, so build a separate pair of
+   arms (grey sleeves, dark gloves) fixed to the camera and animate them for each action (blanket, helmet,
+   door, ladder, switches, throttle).
+6. **One timeline script** drives the camera, the hands, every character, every effect and the title
+   timing, from 0 to 30 s, so every playthrough is identical and can be recorded in one take.
+7. **Recording**: only when the person says the graphics card is free (no Blender render running). Full
+   graphics settings, 1080x1920 (vertical), 30 fps. Ask the person how they want to record (Studio's
+   capture or a screen recorder such as OBS) and give exact steps.
+8. **Title, sound and finishing** can be done afterwards (title overlay, dizzy doubling, sound effects mix
+   at about -21 LUFS). Check the face rule, the flash limit and the safe areas before showing the person.
+9. Plain words, short replies, tables for plans, a recommendation with a reason. The person is a beginner,
+   types fast on a phone: read for intent.
 
 ## Studio set-up steps (official, checked 16 Dec 2026)
 
