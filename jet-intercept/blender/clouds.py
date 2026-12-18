@@ -1,6 +1,6 @@
 """Clouds for INTERCEPT (see ../CLOUDS.md): everything happens above a cloud deck.
 
-- deck():   the cloud deck far below, a procedural shaded plane (no download, no volume).
+- deck():   the cloud deck far below: a shaped mesh of cumulus domes (no download, no volume).
 - slab():   a thin volume on top of the deck where the C-17 goes in (shot 6).
 - towers(): far cumulus towers on the horizon, image-plane plates cut from CC0 photos.
             The photos sit in <models>/clouds/ (never in the repo); the blue sky is keyed out here
@@ -27,11 +27,60 @@ def _nodes(mat):
     return nt, nt.nodes, nt.links
 
 
-def deck(size=80000.0):
-    """Lumpy white cloud tops lit by the sun: bump + noise shading, fading into haze with distance."""
-    bpy.ops.mesh.primitive_plane_add(size=size, location=(0, 0, T.DECK_TOP))
-    ob = bpy.context.active_object
-    ob.name = "CloudDeck"
+DECK_CENTRE = (2500.0, 300.0)     # middle of the action (the C-17 flies x 0 .. 4800)
+DECK_HALF = 32000.0               # the shaped deck reaches this far; a flat plane under it goes on
+DECK_N = 460                      # vertices per side; spacing ~35 m in the middle, ~350 m at the far edge
+
+
+def _domes(x, y, cell, r_lo, r_hi, h_lo, h_hi, seed):
+    """Cumulus tops: one round dome per jittered grid cell, the highest one wins (cauliflower look)."""
+    rng = np.random.default_rng(seed)
+    n = 1024                     # the pattern repeats every 1024 cells: far beyond the view
+    jx, jy = rng.random((n, n), np.float32), rng.random((n, n), np.float32)
+    rr = r_lo + (r_hi - r_lo) * rng.random((n, n), np.float32)
+    hh = h_lo + (h_hi - h_lo) * rng.random((n, n), np.float32)
+    ix, iy = np.floor(x / cell).astype(np.int64), np.floor(y / cell).astype(np.int64)
+    out = np.zeros_like(x)
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            cx, cy = ix + dx, iy + dy
+            kx, ky = cx % n, cy % n
+            px = (cx + jx[kx, ky]) * cell; py = (cy + jy[kx, ky]) * cell
+            d2 = ((x - px) ** 2 + (y - py) ** 2) / rr[kx, ky] ** 2
+            out = np.maximum(out, hh[kx, ky] * np.sqrt(np.clip(1 - d2, 0, 1)))
+    return out
+
+
+def deck(size=200000.0):
+    """Real cumulus tops: a shaped mesh (round domes on domes) lit by the low sun, so tops catch the
+    light, sides fall into shadow and the domes throw long shadows; hollows bluer, haze with distance.
+    A flat plane below carries it on to the horizon."""
+    u = np.linspace(-1, 1, DECK_N, dtype=np.float32)
+    k = 3.2
+    s = (np.sinh(k * u) / np.sinh(k) * DECK_HALF).astype(np.float32)      # dense near the action
+    X, Y = np.meshgrid(DECK_CENTRE[0] + s, DECK_CENTRE[1] + s, indexing="ij")
+    Hb = _domes(X, Y, 650.0, 300, 560, 80, 230, 1)           # big heads
+    Hm = _domes(X, Y, 210.0, 90, 170, 20, 70, 2)             # puffs on them
+    Hs = _domes(X, Y, 70.0, 30, 60, 5, 18, 3)                # small curls
+    H = np.maximum(Hb, 0.55 * Hb + Hm) + Hs                  # puffs sit on the heads
+    Z = T.DECK_TOP - 110.0 + H
+    hn = np.clip(H / 260.0, 0, 1)
+    me = bpy.data.meshes.new("CloudDeck")
+    nv = DECK_N * DECK_N
+    me.vertices.add(nv)
+    me.vertices.foreach_set("co", np.stack([X, Y, Z], -1).astype(np.float32).ravel())
+    i = np.arange(nv, dtype=np.int32).reshape(DECK_N, DECK_N)[:-1, :-1].ravel()
+    quads = np.stack([i, i + DECK_N, i + DECK_N + 1, i + 1], -1).ravel()
+    nf = len(quads) // 4
+    me.loops.add(len(quads)); me.loops.foreach_set("vertex_index", quads)
+    me.polygons.add(nf); me.polygons.foreach_set("loop_start", np.arange(0, len(quads), 4, dtype=np.int32))
+    me.polygons.foreach_set("use_smooth", np.ones(nf, bool))
+    a = me.attributes.new("h", "FLOAT", "POINT"); a.data.foreach_set("value", hn.ravel().astype(np.float32))
+    me.update(); me.validate()
+    ob = bpy.data.objects.new("CloudDeck", me)
+    bpy.context.scene.collection.objects.link(ob)
+    bpy.ops.mesh.primitive_plane_add(size=size, location=(0, 0, T.DECK_TOP - 100.0))
+    flat = bpy.context.active_object; flat.name = "CloudDeckFar"
     m = bpy.data.materials.new("CloudDeck")
     nt, N, L = _nodes(m)
     b = N["Principled BSDF"]
@@ -46,14 +95,18 @@ def deck(size=80000.0):
     h = N.new("ShaderNodeMath"); h.operation = "MULTIPLY_ADD"
     L.new(small.outputs["Fac"], h.inputs[0]); h.inputs[1].default_value = 0.45
     L.new(big.outputs["Fac"], h.inputs[2])
-    bump = N.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = 0.9
-    bump.inputs["Distance"].default_value = 60.0
+    bump = N.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = 0.35
+    bump.inputs["Distance"].default_value = 15.0
     L.new(h.outputs[0], bump.inputs["Height"]); L.new(bump.outputs[0], b.inputs["Normal"])
-    # hollows a little darker and bluer than the tops
+    # hollows darker and bluer than the tops: the mesh height ("h", 0 hollow .. 1 top) plus the noise
+    ha = N.new("ShaderNodeAttribute"); ha.attribute_name = "h"
+    hm = N.new("ShaderNodeMath"); hm.operation = "MULTIPLY_ADD"
+    L.new(h.outputs[0], hm.inputs[0]); hm.inputs[1].default_value = 0.25
+    L.new(ha.outputs["Fac"], hm.inputs[2])
     ramp = N.new("ShaderNodeValToRGB")
-    ramp.color_ramp.elements[0].position = 0.35; ramp.color_ramp.elements[0].color = (0.55, 0.6, 0.7, 1)
-    ramp.color_ramp.elements[1].position = 0.85; ramp.color_ramp.elements[1].color = (0.93, 0.94, 0.96, 1)
-    L.new(h.outputs[0], ramp.inputs["Fac"])
+    ramp.color_ramp.elements[0].position = 0.2; ramp.color_ramp.elements[0].color = (0.42, 0.5, 0.62, 1)
+    ramp.color_ramp.elements[1].position = 0.8; ramp.color_ramp.elements[1].color = (0.9, 0.91, 0.92, 1)
+    L.new(hm.outputs[0], ramp.inputs["Fac"])
     # haze: blend the base colour toward the horizon tint with distance from the camera
     cam = N.new("ShaderNodeCameraData")
     far = N.new("ShaderNodeMapRange"); far.inputs["From Min"].default_value = 1500
@@ -64,6 +117,8 @@ def deck(size=80000.0):
     L.new(ramp.outputs["Color"], mix.inputs["A"]); mix.inputs["B"].default_value = (*HAZE, 1)
     L.new(mix.outputs["Result"], b.inputs["Base Color"])
     ob.data.materials.append(m)
+    flat.data.materials.append(m)
+    print("Deck: %d x %d shaped mesh, tops %.0f-%.0f m above the hollows" % (DECK_N, DECK_N, H.min(), H.max()))
     return ob
 
 
@@ -75,11 +130,11 @@ def _entry_point():
     return T.c17(t).translation.copy(), t
 
 
-def slab(size=1600.0, depth=140.0):
+def slab(size=900.0, depth=260.0):          # deep enough to cover the dome tops, narrow so the camera sees past it
     """A thin soft layer on the deck around the entry point, so the C-17 sinks in instead of clipping
     through a hard surface. The deck plane sits inside it, so the hard edge is hidden."""
     p, t = _entry_point()
-    centre = Vector((p.x, p.y, T.DECK_TOP + 0.25 * depth))
+    centre = Vector((p.x, p.y, T.DECK_TOP))           # spans the dome hollows to the dome tops
     bpy.ops.mesh.primitive_cube_add(size=1, location=centre)
     ob = bpy.context.active_object
     ob.name = "DeckSlab"
@@ -108,8 +163,12 @@ def slab(size=1600.0, depth=140.0):
     b = N.new("ShaderNodeMath"); b.operation = "MULTIPLY"
     L.new(a.outputs[0], b.inputs[0]); L.new(nz.outputs["Fac"], b.inputs[1])
     d = N.new("ShaderNodeMapRange"); d.inputs["From Min"].default_value = 0.12
-    d.inputs["From Max"].default_value = 0.45; d.inputs["To Max"].default_value = 0.08
+    d.inputs["From Max"].default_value = 0.45; d.inputs["To Max"].default_value = 0.035
     L.new(b.outputs[0], d.inputs["Value"]); L.new(d.outputs[0], vol.inputs["Density"])
+    # light from inside: a thick cloud scatters light many times; with no volume bounces it went dull grey
+    vol.inputs["Emission Color"].default_value = (0.86, 0.88, 0.92, 1)
+    em = N.new("ShaderNodeMath"); em.operation = "MULTIPLY"; em.inputs[1].default_value = 0.9     # emission / density = the thick part's brightness
+    L.new(d.outputs[0], em.inputs[0]); L.new(em.outputs[0], vol.inputs["Emission Strength"])
     L.new(vol.outputs[0], N["Material Output"].inputs["Volume"])
     ob.data.materials.append(m)
     print("Deck slab at (%.0f, %.0f), the C-17 reaches the deck top at %.2f s" % (p.x, p.y, t))

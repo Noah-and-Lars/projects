@@ -9,7 +9,8 @@ from mathutils import Vector, Matrix, Euler
 import marks
 
 F22_SCALE = 6.85                 # the F-22 file is about 1/6.85 of the real 18.9 m
-F22_POSE = 180                   # file frame with the gear up and the bay shut
+F22_POSE = 180                   # file frame with the bay shut (bay doors and rail are posed from here)
+F22_GEAR_UP = 1                  # file frame with the gear up: the file lowers it over frames 50-140
 F22_BAY_OPEN = (180, 276)        # file frames: bay doors open (190-226), rail swings out (226-276)
 F22_BAY_CLOSE = (301, 351)       # file frames: rail swings back in, then the doors shut
 F22_BAY_NODES = ("Cube.064_83", "Cube.058_88", "Cube.061_89", "Cube.062_90")   # 4 bay doors
@@ -150,10 +151,10 @@ def build_f22(models, name, bay=False, insignia=True):
     anim = [o for o in objs if o.animation_data and o.animation_data.action]
     bay_objs = [by[n] for n in F22_BAY_NODES + (F22_RAIL,)]
     samples = _sample(bay_objs, range(F22_BAY_OPEN[0], F22_BAY_CLOSE[1] + 1)) if bay else {}
-    pose = _sample(anim, [F22_POSE])
-    for o in anim:
+    pose = _sample(anim, [F22_GEAR_UP, F22_POSE])
+    for o in anim:                    # everything from the gear-up frame, except the bay doors and rail
         o.animation_data_clear()
-        o.matrix_basis = pose[o][F22_POSE]
+        o.matrix_basis = pose[o][F22_POSE if o in bay_objs else F22_GEAR_UP]
     bpy.context.scene.frame_set(1)
     unk = by.get(F22_UNKNOWN)
     if unk:

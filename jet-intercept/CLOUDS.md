@@ -5,11 +5,11 @@ camera that looks even a little down sees only cloud. Nothing else is ever below
 
 | Where | What | How | Cost |
 | --- | --- | --- | --- |
-| The whole deck below, all shots | a sea of cloud tops to the horizon | **Procedural deck** (`clouds.deck`): an 80 km plane at the deck top with two noise layers (about 2 km lumps, 150 m puffs) as bump and shading, hollows bluer and darker, fading to the horizon haze with distance. No picture needed | cheap (no volume) |
+| The whole deck below, all shots | a sea of cloud tops to the horizon | **Shaped deck** (`clouds.deck`): a 64 km mesh of round cumulus domes on domes (650 m heads, 210 m puffs, 70 m curls, up to about 245 m tall; vertices dense near the action), lit by the low sun so tops catch light and domes throw shadows; hollows bluer by height, fine noise bump, haze with distance; a flat plane under it to the horizon. No picture needed | cheap (no volume) |
 | Sky above | clear deep sky at altitude | Blender's physical sky (Nishita / multiple scattering) at 6 km, plus the sun lamp | cheap |
 | Big clouds standing out of the deck (shots 1, 2, 7) | cumulus towers on the horizon | **Plates** (`clouds.towers`): CC0 cumulus photos with the blue sky keyed out in code, on 14 image planes 9-16 km out, 1.3-2.7 km tall, bases sunk into the deck, always turned to the shot camera, hazed with distance, invisible to light and shadow | cheap |
 | Shot 3 (4-6 s) | the one cloud the chase camera and the lead fighter fly through | **The one volume:** `Cloud3`, 110 x 80 x 50 m, soft noise inside a rounded falloff, on the fighter's path at 5.1 s (`fx.cloud3`) | the dear shot: about 45-70 s a frame, 75 % size if needed |
-| Shot 6 (13-17 s) | the burning C-17 dropping into the deck until it's swallowed | **Thin volume slab** (`clouds.slab`): 1.6 x 1.6 km, 140 m thick, centred where the C-17 reaches the deck top (16.29 s, frame 494), thicker toward the bottom and fading at its sides; the deck plane runs through it so its hard surface is hidden | medium; only shot 6 sees it |
+| Shot 6 (13-17 s) | the burning C-17 dropping into the deck until it's swallowed | **Volume slab** (`clouds.slab`): 0.9 x 0.9 km, 260 m thick (hollows to dome tops), centred where the C-17 reaches the deck top (16.29 s, frame 494), thicker toward the bottom, fading at its sides, lit from inside (emission) so it stays white instead of dull grey | medium; only shot 6 sees it |
 | Shot 7 end (20-21 s) | the fade back to frame 1 | a cloud card (one of the plates) wiping across the frame, then the frame-1 picture (the loop) | cheap; not built yet |
 
 Sun: low and warm (24 degrees up), from front-left of the cameras.

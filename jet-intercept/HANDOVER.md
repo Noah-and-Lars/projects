@@ -23,9 +23,12 @@ It can't be messaged from here: the person relays (give them a paste-ready messa
   16 samples) renders a frame in about 4 s on the processor.
 
 ## Next steps
-1. Still wrong after round 2: shot 4b (frame 300) shows only cloud, no missile; shot 6 (450, 494) is a grey
-   haze wall; the pilot's helmet is a plain white ball (the person is fetching pilot models: check each licence);
-   the missile goes pure white in the ignition flash; the fireball is soft and see-through.
+1. Round 3 (High Command's 6 fixes, `previews/intercept-stills-3-mood.jpg`): warm sun + compositor grade (teal
+   lift, warm gain, bloom), shaped cloud deck, F-22 gear posed up (file frame 1; the file lowers it over 50-140),
+   darker pilot with a coated visor and the hose on the camera side, fireball with a hot core, colour ramp and
+   spark streaks, shot 6 camera kept above the tops. Still weak: not golden enough, domes too even, the fireball
+   lacks a clear yellow core and black smoke, the ignition flash whites out shot 4, shot 4b shows no missile,
+   the pilot is still built from simple shapes (the person is fetching pilot models: check each licence).
 2. Expect to tune by eye: light energies (`fx.build`), puff sizes and alpha, the pilot's position under
    the canopy, the insignia size/place, camera framings (`timeline.camera`), the shot 6 camera.
 3. Clouds (`clouds.py`, `CLOUDS.md`): deck, shot 6 slab and tower plates are built. No HDRI exists

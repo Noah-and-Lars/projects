@@ -17,7 +17,7 @@ FPS = 30
 FRAMES = 630                    # about 21 s (plan of 16 Dec: everything above the clouds)
 C17_SPEED = 230.0               # m/s
 F22_SPEED = 260.0
-ALTITUDE = 6000.0               # metres, for the sky; the scene itself sits around z = 0
+ALTITUDE = 9000.0               # metres, for the sky (higher: deeper blue overhead); the scene sits around z = 0
 SUN_ELEVATION = 24.0            # degrees
 SUN_HEADING = 200.0             # degrees, from +X toward +Y: low sun from front-left of the camera
 
@@ -76,6 +76,36 @@ def setup_render(sc, res, samples):
         sc.view_settings.look = "AgX - Punchy"
     except TypeError:
         print("NOTE: AgX - Punchy look missing, no look used")
+    build_grade(sc)
+
+
+GRADE_LIFT = (0.93, 0.99, 1.05)    # teal-grey shadows (the reference's grade)
+GRADE_GAIN = (1.06, 1.0, 0.92)     # warm highlights from the low sun
+
+
+def build_grade(sc):
+    """Compositor grade, in scene light before the view transform: teal shadows, warm highlights,
+    a soft bloom on the fire and the sun's glints."""
+    g = bpy.data.node_groups.new("Grade", "CompositorNodeTree")
+    g.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+    N, L = g.nodes, g.links
+    rl = N.new("CompositorNodeRLayers")
+    cb = N.new("CompositorNodeColorBalance")
+    ins = [i for i in cb.inputs if i.type == "RGBA"]          # Image, Lift, Gamma, Gain, Offset, Power, Slope
+    ins[1].default_value = (*GRADE_LIFT, 1)
+    ins[3].default_value = (*GRADE_GAIN, 1)
+    gl = N.new("CompositorNodeGlare")
+    for name, v in (("Type", "Bloom"), ("Threshold", 4.0), ("Strength", 0.2), ("Size", 0.5)):
+        try:
+            gl.inputs[name].default_value = v
+        except Exception as e:
+            print("NOTE grade: glare %s not set (%s)" % (name, e))
+    out = N.new("NodeGroupOutput")
+    L.new(rl.outputs["Image"], cb.inputs[0])
+    L.new(cb.outputs[0], gl.inputs["Image"])
+    L.new(gl.outputs[0], out.inputs[0])
+    sc.compositing_node_group = g
+    sc.render.use_compositing = True
 
 
 def build_world(sc):
@@ -92,14 +122,15 @@ def build_world(sc):
         except Exception:
             continue
     for k, v in (("sun_elevation", math.radians(SUN_ELEVATION)), ("sun_rotation", math.radians(SUN_HEADING)),
-                 ("altitude", ALTITUDE), ("air_density", 1.0), ("aerosol_density", 1.6)):
+                 ("altitude", ALTITUDE), ("air_density", 1.0), ("aerosol_density", 1.0)):   # less dust: deeper blue
         if hasattr(sky, k):
             setattr(sky, k, v)
     nt.links.new(sky.outputs["Color"], bg.inputs["Color"])
     bg.inputs["Strength"].default_value = 0.35
     sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
     sc.collection.objects.link(sun)
-    sun.data.energy = 4.0
+    sun.data.energy = 4.5
+    sun.data.color = (1.0, 0.82, 0.62)          # low warm sun: golden highlights
     sun.data.angle = math.radians(0.6)
     el, hd = math.radians(SUN_ELEVATION), math.radians(SUN_HEADING)
     d = Vector((math.cos(el) * math.cos(hd), math.cos(el) * math.sin(hd), math.sin(el)))   # toward the sun

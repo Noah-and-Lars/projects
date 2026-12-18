@@ -41,9 +41,11 @@ def _sphere(r, scale=(1, 1, 1), seg=24, rings=12):
 
 def build(name, col, head_world):
     """Pilot whose helmet centre is at head_world (metres), facing +X."""
-    helmet_m = _mat("PilotHelmet", (0.42, 0.44, 0.43), 0.45)
-    visor_m = _mat("PilotVisor", (0.01, 0.012, 0.015), 0.06, 0.7)
-    suit_m = _mat("PilotSuit", (0.16, 0.17, 0.13), 0.85)
+    helmet_m = _mat("PilotHelmet", (0.2, 0.21, 0.2), 0.38)        # dark grey: the light grey read as a toy ball
+    visor_m = _mat("PilotVisor", (0.008, 0.009, 0.012), 0.02)      # near-black glass with a clear coat: shows the sky
+    visor_m.node_tree.nodes["Principled BSDF"].inputs["Coat Weight"].default_value = 1.0
+    suit_m = _mat("PilotSuit", (0.055, 0.06, 0.048), 0.85)       # dark olive flight suit
+    hose_m = _mat("PilotHose", (0.2, 0.21, 0.19), 0.6)            # lighter than the suit so the hose reads
     mask_m = _mat("PilotMask", (0.04, 0.04, 0.04), 0.55)
     seat_m = _mat("PilotSeat", (0.03, 0.03, 0.03), 0.7)
 
@@ -63,7 +65,7 @@ def build(name, col, head_world):
     part(_obj(name + "_Helmet", _sphere(0.145, (1.12, 0.96, 1.0)), helmet_m, col), (0, 0, 0), head)
     # visor: the front band of a slightly bigger shell
     bm = _sphere(0.152, (1.12, 0.98, 1.0), 32, 16)
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not (v.co.x > 0.035 and -0.075 < v.co.z < 0.065)],
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not (v.co.x > -0.03 and -0.085 < v.co.z < 0.07)],
                      context="VERTS")
     bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.006)
     part(_obj(name + "_Visor", bm, visor_m, col, subdiv=1), (0.004, 0, 0), head)
@@ -73,11 +75,11 @@ def build(name, col, head_world):
     bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(1.75, 3, "Y"))
     part(_obj(name + "_Mask", bm, mask_m, col), (0.15, 0, -0.095), head)
     cu = bpy.data.curves.new(name + "_Hose", "CURVE")
-    cu.dimensions = "3D"; cu.bevel_depth = 0.014; cu.bevel_resolution = 3
+    cu.dimensions = "3D"; cu.bevel_depth = 0.02; cu.bevel_resolution = 3
     sp = cu.splines.new("BEZIER"); sp.bezier_points.add(2)
-    for bp, co in zip(sp.bezier_points, [(0.19, 0, -0.11), (0.17, 0.05, -0.25), (0.10, 0.13, -0.36)]):
+    for bp, co in zip(sp.bezier_points, [(0.19, 0, -0.11), (0.17, -0.05, -0.25), (0.10, -0.13, -0.36)]):
         bp.co = co; bp.handle_left_type = bp.handle_right_type = "AUTO"
-    hose = bpy.data.objects.new(name + "_Hose", cu); hose.data.materials.append(mask_m)
+    hose = bpy.data.objects.new(name + "_Hose", cu); hose.data.materials.append(hose_m)
     col.objects.link(hose); hose.parent = root
     # neck, shoulders and chest in the flight suit, with the seat's headrest behind
     bm = bmesh.new()

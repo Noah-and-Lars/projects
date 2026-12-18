@@ -11,13 +11,14 @@ import timeline as T
 import animate as A
 
 RNG = np.random.default_rng(7)
+EMIT_HOT = 18.0       # emission at which fire is yellow-white (below: orange, then deep red)
 GLOW_SCALE = 0.3      # the emitters' glow values blew out to pale pink-white under AgX; this keeps fire orange
 
 
 class Emitter:
     def __init__(self, t0, t1, rate, pos_fn, kind, life, size, vel_fn=None, spread=0.0, fire_len=0.3,
-                 drag=1.2, lift=0.0, alpha=0.9, glow=40.0):
-        self.kind, self.life, self.size, self.fire_len = kind, life, size, fire_len
+                 drag=1.2, lift=0.0, alpha=0.9, glow=40.0, streak=0.0):
+        self.kind, self.life, self.size, self.fire_len, self.streak = kind, life, size, fire_len, streak
         self.drag, self.lift, self.alpha, self.glow = drag, lift, alpha, glow * GLOW_SCALE
         n = max(1, int((t1 - t0) * rate))
         self.tb = t0 + (np.arange(n) + RNG.random(n) * 0.6) / rate
@@ -47,7 +48,9 @@ class Emitter:
             emit = np.zeros(len(a))
             c = (0.80, 0.80, 0.82) if self.kind == "white" else (0.025, 0.023, 0.022)
             col = np.repeat([c], len(a), 0)
-        return p, size * (0.75 + 0.5 * self.rnd[m]), col, emit, fade * self.alpha, self.rnd[m]
+        vel = self.v0[m] * np.exp(-a / self.drag)[:, None]
+        st = np.full(len(a), self.streak, np.float32)
+        return p, size * (0.75 + 0.5 * self.rnd[m]), col, emit, fade * self.alpha, self.rnd[m], vel, st
 
 
 def _material():
@@ -80,9 +83,17 @@ def _material():
     L.new(col.outputs["Color"], b.inputs["Base Color"])
     b.inputs["Roughness"].default_value = 1.0
     L.new(m2.outputs[0], b.inputs["Alpha"])
-    b.inputs["Emission Color"].default_value = (1.0, 0.2, 0.025, 1)   # AgX pulls bright fire toward white: start redder
     em = N.new("ShaderNodeMath"); em.operation = "MULTIPLY"; L.new(emit.outputs["Fac"], em.inputs[0]); L.new(m1.outputs[0], em.inputs[1])
     L.new(em.outputs[0], b.inputs["Emission Strength"])
+    # fire colour from how hot this spot is: yellow-white core, orange, deep red at the edges
+    hot = N.new("ShaderNodeMath"); hot.operation = "DIVIDE"; hot.use_clamp = True
+    L.new(em.outputs[0], hot.inputs[0]); hot.inputs[1].default_value = EMIT_HOT
+    ramp = N.new("ShaderNodeValToRGB"); cr = ramp.color_ramp
+    cr.elements[0].position, cr.elements[0].color = 0.0, (0.55, 0.035, 0.0, 1)
+    cr.elements[1].position, cr.elements[1].color = 1.0, (1.0, 0.92, 0.72, 1)
+    for pos, c in ((0.3, (1.0, 0.2, 0.02, 1)), (0.65, (1.0, 0.55, 0.15, 1))):
+        e = cr.elements.new(pos); e.color = c
+    L.new(hot.outputs[0], ramp.inputs["Fac"]); L.new(ramp.outputs["Color"], b.inputs["Emission Color"])
     return m
 
 
@@ -114,6 +125,16 @@ class Puffs:
         ang = R * 6.283
         ca, sa = np.cos(ang)[:, None], np.sin(ang)[:, None]
         ax, ay = (rt * ca + u2 * sa) * S[:, None], (-rt * sa + u2 * ca) * S[:, None]
+        # sparks: thin streaks along their own motion (as seen from the camera)
+        Vl = np.concatenate([p[6] for p in parts]); St = np.concatenate([p[7] for p in parts])
+        sk = St > 0
+        if sk.any():
+            v = Vl[sk]; dd = d[sk]
+            along = v - (v * dd).sum(1, keepdims=True) * dd
+            ln = np.linalg.norm(along, axis=1, keepdims=True)
+            un = along / np.maximum(ln, 1e-6)
+            ax[sk] = un * (ln * St[sk][:, None] + S[sk][:, None])
+            ay[sk] = np.cross(dd, un) * S[sk][:, None] * 0.35
         V = np.stack([P - ax - ay, P + ax - ay, P + ax + ay, P - ax + ay], 1).reshape(-1, 3)
         me.vertices.add(4 * n); me.vertices.foreach_set("co", V.ravel())
         me.loops.add(4 * n); me.loops.foreach_set("vertex_index", np.arange(4 * n, dtype=np.int32))
@@ -177,6 +198,13 @@ def build(ctx):
         # the hit: fireball, then the engine burning and smoking to the end
         Emitter(T.T_HIT, T.T_HIT + 0.12, 500, lambda t: hit, "fire", 3.2, (3.0, 20.0),
                 vel_fn=lambda t: c17_vel(T.T_HIT) * 0.35, spread=85, fire_len=0.55, glow=90, drag=0.6),
+        # its white-hot core, black smoke rolling out around it, and burning sparks as streaks
+        Emitter(T.T_HIT, T.T_HIT + 0.05, 400, lambda t: hit, "fire", 0.6, (2.0, 10.0),
+                vel_fn=lambda t: c17_vel(T.T_HIT) * 0.3, spread=30, fire_len=0.5, glow=180, drag=0.5),
+        Emitter(T.T_HIT, T.T_HIT + 0.4, 250, lambda t: hit, "black", 6.0, (7.0, 26.0),
+                vel_fn=lambda t: c17_vel(T.T_HIT) * 0.3, spread=95, drag=0.7, lift=0.3, alpha=0.75),
+        Emitter(T.T_HIT, T.T_HIT + 0.06, 600, lambda t: hit, "fire", 1.2, (0.25, 0.4),
+                vel_fn=lambda t: c17_vel(T.T_HIT) * 0.5, spread=140, fire_len=1.0, glow=150, drag=1.5, streak=0.025),
         Emitter(T.T_HIT + 0.02, T.FRAMES / T.FPS, 90, nozzle, "fire", 1.0, (1.8, 8.0), fire_len=0.4, glow=45, drag=0.4),
         Emitter(T.T_HIT + 0.08, T.FRAMES / T.FPS, 70, nozzle, "black", 8.0, (3.0, 28.0), drag=1.5, lift=0.6),
     ]
@@ -219,7 +247,7 @@ def build(ctx):
         glow.data.energy = 0 if f < f_hit else 4e5 * (0.8 + 0.2 * math.sin(f * 2.3) * math.sin(f * 0.7))
         glow.keyframe_insert("location", frame=f); glow.data.keyframe_insert("energy", frame=f)
         ign.location = mis_noz(t)
-        ign.data.energy = 0 if f < f_ign else (4e6 if f < f_ign + 2 else 4e5 * math.exp(-(f - f_ign - 2) / 6) + 6e4)
+        ign.data.energy = 0 if f < f_ign else (1.2e6 if f < f_ign + 2 else 3e5 * math.exp(-(f - f_ign - 2) / 6) + 6e4)
         if f >= f_hit:
             ign.data.energy = 0
         ign.keyframe_insert("location", frame=f); ign.data.keyframe_insert("energy", frame=f)

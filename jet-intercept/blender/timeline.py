@@ -198,7 +198,8 @@ def camera(frame, ctx, shot=None):
     if s == "6":    # it rolls onto its wing and drops nose-first into the cloud deck
         c = c17(t).translation
         start = c17(ts).translation
-        loc = Vector((c.x - 60, -110 + 0.2 * (c.y), max(start.z + 30 - 120 * smooth(u, 0, 4), c.z + 25)))
+        # the camera stays above the cloud tops (DECK_TOP + 330) so the C-17 stays clear until it sinks in
+        loc = Vector((c.x - 60, -110 + 0.2 * (c.y), max(start.z + 30 - 120 * smooth(u, 0, 4), c.z + 25, DECK_TOP + 330)))
         return _look(loc, c, 35)
     # "7": alongside the lead fighter as its bay doors close; it banks away; the trail sinks behind
     m0 = viper1(world_t(first[1]))
