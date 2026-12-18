@@ -639,6 +639,29 @@ A 40-second final render takes about a minute and a half.
   thins with it (`h.wrist` in `hands.js`); tuck the thumb (curl ~0.75) when the open hand faces the camera.
 - **Slide-ins from off-screen fail the safe-area check** (x below 0). Cards now fade in from 40 px to the left.
 
+## Learned on the SLS hard edit
+
+- **A slowed-down event makes the rhythm**: "poof, poof, poof, poof, BOOM": the four engines light 7 beats apart
+  (cinematic licence, said in the pinned comment) and the boosters hit on the drop. The sound repeats the same family of
+  poof, a little bigger each time, so the ear counts them before the BOOM.
+- **Simulated smoke on an 8 GB card**: a full-detail bake for the pad close-ups and a separate coarse bake that follows
+  the rocket for the climb. Medium-detail bakes spread smoke about twice as far: use them for timing, not size. A
+  "clear tunnel" from the camera removes smoke (and, separately, fire glow) where it would whiten the view.
+- **Test stills lie about full renders**: Cycles' persistent data kept the first frame's smoke file for a whole shot,
+  and a per-shot camera switch quietly turned a light visible. A single still starts fresh and looked right; render
+  the shot's first frame and the frame in question in one run to see what the full render sees.
+- **Overlapping volumes draw thin dark lines** where a ray grazes one's wall inside the other's glow: merge them into
+  one object and shape each part in the shader.
+- **Effects in story time jump in fast shots**: a flicker keyed to the story ran 19 times too fast where the story
+  speeds up; anything that should look steady on screen runs in video time.
+- **Distance-wide flames**: a flame that is right on the pad overexposes into a white tube from kilometres away; in
+  flight it needs a soft edge, a fade along its length and a long, wide, faint tail.
+- **Sound peaks after AAC**: a very sharp crack (1.5 ms attack, full bandwidth) came out of the AAC encoder 2.7 dB
+  louder than in the wav and clipped. A 4 ms attack and a 6 kHz top on the crack, plus peak control on the 4x
+  oversampled signal, keep the mp4 under -2 dB. Measure the encoded file, not only the wav.
+- **Hardlinked frame folders** join parts from different render folders without copying (`New-Item -ItemType
+  HardLink`); remake them after any re-render, since they point at the files that were there.
+
 ## What the first Instagram numbers showed
 
 The account is live (a "Reel creator" professional account) and the robot vacuum and red
