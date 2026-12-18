@@ -64,6 +64,12 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   a second of the boosters lighting; buoyancy, heat, smoke amount and jet speed changed nothing.
   `CLIMB_TUNE` now has `vort` 0. Re-baked as `climb100b` (11 min): 130 m tall and 5 million m3 at
   shot 11 (was 508 m and 244 million m3); it reaches the box top only 15 s after liftoff.
+- **Part 2 stills with `climb100b` (12:56-13:00)**: `previews/part2-test-stills-fixed.jpg` (480, 528,
+  600, 624, 672). Shots 11-12 now show the rocket and the launch cloud. Shot 14 had two more flaws:
+  the trail read as a hard-sided slab (its profile was flat-topped and its path dead straight: now a
+  soft bell profile with a billowing, uneven edge) and the cloud deck's edge showed as hard steps on
+  the horizon (the 9 km box: now 40 km, fading out 12-20 km from the crossing). `SLS_HIDE` now also
+  hides the trail. Part 2's full render started at 13:01 (`C:\renders\sls-part2\frames`).
 - **Part 3 flicker fixed (12:47)**: the first full render (16 min) flashed a booster across shot 19
   on single frames. The rocket was keyed per story frame (60 a second) and frames jump to the nearest
   one, but the riding cameras are worked out for the exact time; up there the rocket moves about 12

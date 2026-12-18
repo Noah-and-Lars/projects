@@ -143,8 +143,14 @@ def mat_trail(S):
     sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(tc.outputs["Object"], sep.inputs[0])
     x, y = sep.outputs["X"], sep.outputs["Y"]
     r2 = S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", x, x), S.mth(nt, "MULTIPLY", y, y))
-    core = S.mth(nt, "POWER", S.map_range(nt, r2, 1.0, 0.0), 1.5)
     geo = nt.nodes.new("ShaderNodeNewGeometry")
+    # an uneven, billowing edge (big slow lumps push the edge in and out) and a soft, bell-like
+    # profile: a flat-topped one read as a hard-sided slab from kilometres away (shot 14)
+    mpb = nt.nodes.new("ShaderNodeMapping"); mpb.inputs["Scale"].default_value = (0.006, 0.006, 0.006)
+    nt.links.new(geo.outputs["Position"], mpb.inputs["Vector"])
+    billow = S.noise(nt, mpb.outputs[0], 1.0, 3, 0.5)
+    r2e = S.mth(nt, "ADD", r2, S.mth(nt, "MULTIPLY", S.mth(nt, "SUBTRACT", billow.outputs[0], 0.5), 1.2))
+    core = S.mth(nt, "POWER", S.map_range(nt, r2e, 0.95, 0.0), 2.5)
     mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (0.03, 0.03, 0.03)
     nt.links.new(geo.outputs["Position"], mp.inputs["Vector"])
     n = S.noise(nt, mp.outputs[0], 1.0, 6, 0.6)
@@ -179,6 +185,9 @@ class Trail:
             self.segs.append(o)
 
     def update(self, tt_now, show=True):
+        test_hide = tuple(h for h in os.environ.get("SLS_HIDE", "").split(",") if h)   # (test stills only)
+        if test_hide and "Trail".startswith(test_hide):
+            show = False
         for o, ta in zip(self.segs, self.tts):
             tb = ta + TRAIL_STEP
             if not show or tt_now <= ta:
@@ -230,6 +239,9 @@ def build_cloud_deck(S, z0):
     d = S.mth(nt, "SQRT", S.mth(nt, "ADD", S.mth(nt, "MULTIPLY", dx, dx), S.mth(nt, "MULTIPLY", dy, dy)))
     hole = S.mth(nt, "DIVIDE", d, S.mth(nt, "MAXIMUM", hole_r.outputs[0], 0.01))
     keep = S.map_range(nt, hole, 0.6, 1.3)
+    # fades out 12-20 km from the crossing (into the flat cloud sheet beyond), so the deck has no
+    # visible edge on the horizon (a 9 km box showed as hard steps there)
+    keep = S.mth(nt, "MULTIPLY", keep, S.map_range(nt, d, 20000.0, 12000.0))
     dens = S.mth(nt, "MULTIPLY", S.mth(nt, "MULTIPLY", cover, keep), 0.05)
     vol = nt.nodes.new("ShaderNodeVolumePrincipled")
     for nm in ("Density Attribute", "Temperature Attribute"):
@@ -240,7 +252,7 @@ def build_cloud_deck(S, z0):
     vol.inputs["Anisotropy"].default_value = 0.5
     nt.links.new(vol.outputs[0], out.inputs["Volume"])
     bpy.ops.mesh.primitive_cube_add(size=1, location=(x_c, 0.0, CLOUD_Z))
-    o = bpy.context.object; o.name = "CloudDeck"; o.scale = (9000.0, 9000.0, CLOUD_THICK)
+    o = bpy.context.object; o.name = "CloudDeck"; o.scale = (40000.0, 40000.0, CLOUD_THICK)
     o.data.materials.append(m); o.visible_shadow = False; o.hide_render = True
     o["tt_cross"] = tt_cross
     print(f"CLOUD DECK at {CLOUD_Z:.0f} m, crossed {tt_cross:.1f} s after liftoff, {x_c:.0f} m east")
