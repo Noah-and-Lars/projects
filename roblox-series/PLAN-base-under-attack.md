@@ -156,6 +156,17 @@ The person builds this in a local Claude chat on their PC, connected to Roblox S
 1. **Read this whole file first.** Every rule above applies.
 2. **Check the models** in `C:\rocket-models\base-under-attack` with the checklist above, and report back
    in a short table: model, licence, passed or not, and why. Wait for the person's "go" before importing.
+2b. **Extract and stage the models** (the person's downloads may still be zipped): unzip each download
+   into its own folder under `C:\rocket-models\base-under-attack\extracted\<model name>` (keep the
+   licence file with it; never delete the original zips). After the checks pass and the person says go,
+   import each model into Studio **out of sight**: into a `ModelLibrary` folder in `ServerStorage`, one
+   sub-folder per type (jet, enemy-planes, aa-vehicles, lights, guns, small-props, crates, base-stuff),
+   split under 20K triangles per mesh, scaled to real size, markings painted out. Nothing from the library
+   goes in the scene yet.
+2c. **Move them into place only when needed**: at each build step, copy (clone) only the models that step
+   uses from `ModelLibrary` into the scene (`Workspace`) and position them there. Repeated props (shell
+   casings, crates, sandbags, runway lights) are copies of one library model. The library stays untouched
+   so any model can be placed again.
 3. **Work in a new, separate place** in Studio made for this video, and save it often (`save_place`).
    Keep Studio on its lowest graphics settings while building.
 4. **Build in this order, showing a screenshot (`screen_capture`) at each step and waiting for the person's
