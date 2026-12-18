@@ -1,7 +1,7 @@
 // The sound, made from maths only (no samples, no voice, NO MUSIC: the song is added in Instagram).
 // A thud downstairs, your heartbeat, the phone, the torch click, the bed, footsteps, the racket, the door,
 // a creak on every stair, the buzzing kitchen light, the fridge hum, the cat chewing, the pan's CLANG and
-// rattle, the swing, a little "mrrp", a pop for the comment prompt. Timings come from CUES in src/timeline.js.
+// rattle, the swing and a record-scratch for the reveal. Timings come from CUES in src/timeline.js.
 //   node tools/sound.js  ->  out/sound.wav (about -21 LUFS, so a song added in the app sits on top)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -87,7 +87,7 @@ function mrrp(t0, v, pan = 0.1) {
 
 // ================= the sounds, in order =================
 // room tone: a faint hiss and the hum of a quiet house at night (all the way through, quieter on the black)
-{ const f = lp(260), w = bp(150, 900); let gust = 0; for (let i = 0; i < N; i++) { const t = i / SR; gust += 0.00002 * (rnd() - gust * 0.5); add(i, (f(rnd()) * 0.05 + w(rnd()) * (0.012 + Math.abs(gust) * 0.4)) * (t > CUES.loopCut ? 0.7 : 1)); } }
+{ const f = lp(260), w = bp(150, 900); let gust = 0; for (let i = 0; i < N; i++) { const t = i / SR; gust += 0.00002 * (rnd() - gust * 0.5); add(i, (f(rnd()) * 0.05 + w(rnd()) * (0.012 + Math.abs(gust) * 0.4)) ); } }
 // 0: THUD downstairs (the cat jumping down off something), muffled through the floor
 thump(CUES.thud, 1.0, 58, 0.16, 260);
 thump(CUES.thud + 0.11, 0.35, 75, 0.08, 300);
@@ -115,7 +115,7 @@ STEPS.forEach((t, j) => {
 });
 for (const t of [14.85, 17.15, 17.6]) { thump(t, 0.22, 95, 0.04, 600); }
 // the fridge hum (you are in the house now), louder near the kitchen
-{ const f = lp(200); for (let i = S(CUES.fridgeHum[0]); i < S(CUES.fridgeHum[1]); i++) { const t = i / SR, near = 0.35 + 0.65 * seg(t, 12, 15.2), env = seg(t, 9.0, 9.3) * (1 - seg(t, 22.8, 23.0) * 0.6); add(i, (Math.sin(2 * Math.PI * 50 * t) * 0.03 + Math.sin(2 * Math.PI * 100 * t) * 0.022 + f(rnd()) * 0.08) * near * env, 0.25); } }
+{ const f = lp(200); for (let i = S(CUES.fridgeHum[0]); i < S(CUES.fridgeHum[1]); i++) { const t = i / SR, near = 0.35 + 0.65 * seg(t, 12, 15.2), env = seg(t, 9.0, 9.3); add(i, (Math.sin(2 * Math.PI * 50 * t) * 0.03 + Math.sin(2 * Math.PI * 100 * t) * 0.022 + f(rnd()) * 0.08) * near * env, 0.25); } }
 // the kitchen light: a mains buzz while it is on, a tick each time it switches
 {
   const f = bp(90, 2500); let last = 0;
@@ -149,10 +149,7 @@ whoosh(CUES.swing, 0.32, 1.2, 0.35);
     }
   }
 }
-for (let n = Math.ceil(20.9 * 2.2); n / 2.2 < CUES.loopCut - 0.1; n++) { const t = n / 2.2; if (t > CUES.mrrp - 0.1 && t < CUES.mrrp + 0.5) continue; chew(t, t > 23.0 ? 0.28 : 0.5, 9000, 0.1); }
-mrrp(CUES.mrrp, 0.075);
-// the comment prompt pops in
-{ const i0 = S(CUES.promptPop); let ph = 0; for (let k = 0; k < S(0.12); k++) { const x = k / S(0.12); ph += (520 + 500 * x) / SR; add(i0 + k, Math.sin(2 * Math.PI * ph) * Math.sin(Math.PI * x) * 0.3); } }
+for (let n = Math.ceil(19.65 * 2.2); n / 2.2 < DURATION - 0.12; n++) chew(n / 2.2, 0.5, 9000, 0.1);
 
 // ================= level and write =================
 const TAPS = 63, FC = 15000 / SR, KER = Array.from({ length: TAPS }, (_, i) => { const x = i - (TAPS - 1) / 2; const s = x === 0 ? 2 * FC : Math.sin(2 * Math.PI * FC * x) / (Math.PI * x); return s * (0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (TAPS - 1))); });

@@ -1,15 +1,13 @@
 // Single source of truth for timing. Picture and sound both read this file.
 export const FPS = 30;
-export const DURATION = 25;          // seconds; the last frames are the dark bedroom again, so the video loops
+export const DURATION = 20.7;        // seconds; ends ~2 s after the cat reveal and loops straight back to the THUD
 
-// Scenes. Hard cuts happen only where the set changes (bedroom -> stairs, prompt -> bedroom).
+// Scenes. Hard cuts happen only where the set changes (bedroom -> stairs, and the loop back to frame 0).
 export const SCENES = [
   { id: 'bed', t: 0, end: 6.0, set: 'bed' },          // THUD, freeze, phone: home alone, 2:47 AM, a creak
   { id: 'getup', t: 6.0, end: 9.0, set: 'bed' },      // torch on, out of bed, grab the racket, open the door
   { id: 'down', t: 9.0, end: 18.0, set: 'house' },    // down the creaky stairs, the kitchen light flickers, a shadow behind the fridge door
-  { id: 'reveal', t: 18.0, end: 23.0, set: 'house' }, // the cat on the counter, the pan on the floor, chewing your pizza
-  { id: 'prompt', t: 23.0, end: 24.6, set: 'house' }, // "WHAT WOULD YOU HAVE GRABBED?"
-  { id: 'loop', t: 24.6, end: DURATION, set: 'bed' }, // back in the dark bedroom (the first frame follows)
+  { id: 'reveal', t: 18.0, end: DURATION, set: 'house' }, // the cat on the counter, the pan on the floor, chewing your pizza
 ];
 export const sceneAt = (t) => SCENES.find((s) => t >= s.t && t < s.end) ?? SCENES[SCENES.length - 1];
 
@@ -26,16 +24,15 @@ export const SUBS = [
   { t: 14.05, end: 15.9, text: 'Hello? I have a racket.' },
   { t: 16.35, end: 17.0, text: '[ CLANG ]', sfx: true },
   { t: 17.05, end: 17.98, text: 'On three. One… two…', rate: 0.24 },
-  { t: 18.55, end: 19.95, text: '…BISCUIT?!' },
-  { t: 20.1, end: 21.25, text: 'That was MY pizza.' },
-  { t: 21.4, end: 22.95, text: '[ chewing continues ]', sfx: true },
+  { t: 18.5, end: 19.55, text: '…BISCUIT?!' },
+  { t: 19.62, end: DURATION + 0.2, text: 'That was MY pizza.' },   // held to the cut (no fade-out)
 ];
 
-// The follow tag (standing rule): about halfway, 2.5 s, top-left, while you are on the stairs
-export const FOLLOW = { t: 10.2, end: 12.7, text: 'FOLLOW FOR MORE' };
+// The follow tag (standing rule): 44-55% of the length, 2.2 s, top-left, while you are on the stairs
+export const FOLLOW = { t: 9.2, end: 11.4, text: 'FOLLOW FOR MORE' };
 
-// The comment prompt at the end
-export const PROMPT = { t: 23.05, end: 24.6, lines: ['WHAT WOULD YOU', 'HAVE GRABBED? 👇'] };
+// No end card: viewers leave during it. The question is in the caption and the pinned comment.
+export const PROMPT = null;
 
 // Eyelids: 1 = open. Keys [t, open]; eased between them. Only quick blinks here (you are wide awake).
 export const LIDS = [
@@ -60,15 +57,12 @@ export const CUES = {
   door: 8.3,                        // the bedroom door creaks open
   stairs: STEPS,                    // one creak a step, louder further down
   flicker: [12.2, 15.6],            // the kitchen light buzzing and ticking
-  fridgeHum: [9.0, 23.0],
+  fridgeHum: [9.0, DURATION],
   clang: 16.38,                     // the pan hits the floor
   heart2: [15.0, 18.0],
   swing: 18.05,                     // you jump round the door, racket up
   cat: 18.25,                       // the cat turns to look at you
-  chew: [18.2, 25.0],
-  mrrp: 21.3,
-  promptPop: 23.05,
-  loopCut: 24.6,
+  chew: [18.2, DURATION],                // the cat chews again from 19.65
 };
 
 // the kitchen light: buzzes and flickers while you are on the stairs, then dies (picture and sound both use this)

@@ -53,7 +53,7 @@ function subtitle(ctx, t) {
 
 // "WHAT WOULD YOU HAVE GRABBED? 👇" over the darkened shot of the cat
 function promptCard(ctx, t) {
-  if (t < PROMPT.t || t >= PROMPT.end) return;
+  if (!PROMPT || t < PROMPT.t || t >= PROMPT.end) return;
   const u = t - PROMPT.t;
   const a = ease(seg(u, 0, 0.18)) * (1 - seg(t, PROMPT.end - 0.08, PROMPT.end));
   const S = 74, lh = 92;

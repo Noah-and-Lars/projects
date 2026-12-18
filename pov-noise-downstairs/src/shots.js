@@ -230,10 +230,9 @@ function kitchenState(t, S) {
   // the cat
   const C = {};
   const caught = t >= 18.1;
-  const chewOn = !caught || t > 20.9;
-  const chewRate = t > 20.9 ? 2.2 : 3.2;
+  const chewOn = !caught || t > 19.65;
+  const chewRate = t > 19.65 ? 2.2 : 3.2;
   C.jaw = chewOn ? 0.16 * Math.abs(Math.sin(t * Math.PI * chewRate)) : 0.03;
-  if (t > CUES.mrrp && t < CUES.mrrp + 0.45) C.jaw = 0.32 * Math.sin(Math.PI * seg(t, CUES.mrrp, CUES.mrrp + 0.45));
   // eating (head bobbing towards the pizza), stretching up, swiping at the pan
   const eat = caught ? 0 : 1;
   C.headPitch = eat * (0.35 + 0.12 * Math.sin(t * 3.1));
@@ -244,8 +243,8 @@ function kitchenState(t, S) {
   // the reveal: the head turns to stare at you, eyes wide; a slow blink; a head tilt
   C.look = caught ? easeOut(seg(t, 18.1, 18.45)) : 0;
   C.lookAt = S.cam ? S.cam.pos.clone() : null;
-  C.blink = bump(t, 20.45, 20.6, 20.75, 20.95) + bump(t, 23.6, 23.7, 23.8, 23.95);
-  C.tilt = 0.28 * easeIO(seg(t, 21.9, 22.3)) * (1 - easeIO(seg(t, 23.2, 23.6)));
+  C.blink = bump(t, 19.25, 19.38, 19.48, 19.62);
+  C.tilt = 0.28 * easeIO(seg(t, 20.05, 20.4));
   C.wide = caught ? 1 + 0.15 * bump(t, 18.2, 18.4, 19.6, 20.3) : 1;
   C.ears = caught ? 1 : 0;
   S.cat = C;
@@ -255,18 +254,18 @@ function reveal(t, S) {
   // jump round the door edge, racket high, torch on the cat
   const jump = easeOut(seg(t, 18.0, 18.35));
   const pos = lerpV(hs(-0.12, 1.56, 0.55), hs(-0.06, 1.45, -0.72), jump);
-  pos.lerp(hs(0.0, 1.41, -0.86), easeIO(seg(t, 20.0, 21.2)));                 // a step closer, peering
+  pos.lerp(hs(0.0, 1.41, -0.86), 0.6 * easeIO(seg(t, 19.6, 20.7)));                 // a step closer, peering
   const catAt = hs(0.84, 1.13, -1.47);
   const cam = lookBlend(pos, hs(0.55, 1.05, -1.1), catAt, jump);
   S.fov = lerp(72, 62, easeOut(seg(t, 18.05, 18.5)));
   const sh = Math.exp(-(t - 18.0) * 7) * (t > 18.0 ? 1 : 0);
   cam.yaw += 0.03 * sh * Math.sin((t - 18) * 45); cam.pitch += 0.02 * sh * Math.cos((t - 18) * 39);
   headMotion(cam, t, 0.005, 1.2);
-  cam.roll += 0.05 * easeIO(seg(t, 21.9, 22.3)) * (1 - easeIO(seg(t, 23.0, 23.6)));       // you tilt your head too
+  cam.roll += 0.05 * easeIO(seg(t, 20.1, 20.5));       // you tilt your head too
   S.cam = cam; S.room = 'house';
   const ph = phoneAim(cam, catAt.clone().add(V(0, -0.06, 0)), 0.01, 0.02);
   S.props.phone = ph; S.L = hold(ph, GRIP.phoneL);
-  const raised = lerp(1, 0.15, easeIO(seg(t, 19.2, 20.0)));
+  const raised = lerp(1, 0.15, easeIO(seg(t, 19.0, 19.7)));
   const rk = racketReady(cam, raised, t);
   S.props.racket = rk; S.R = hold(rk, GRIP.racket);
   S.phoneUI = { mode: 'torchOn', t };
