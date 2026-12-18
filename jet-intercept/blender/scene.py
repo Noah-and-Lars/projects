@@ -155,7 +155,7 @@ def build_world(sc):
     return sun      # the cloud deck, slab and towers are built by clouds.py
 
 
-def place_pilot(root, name):
+def place_pilot(root, name, models=None):
     """Helmet centre under the canopy's highest part, found with a ray from above."""
     glass = [o for o in root.children_recursive if o.type == "MESH"
              and any(s.material and planes.base(s.material.name).startswith("Glass") for s in o.material_slots)]
@@ -168,7 +168,7 @@ def place_pilot(root, name):
     top = loc.z if loc else hi.z
     head = Vector((x, 0, top - 0.26))
     col = root.users_collection[0]
-    proot, phead = pilot.build(name, col, head)
+    proot, phead = pilot.build(name, col, head, models)
     proot.parent = root
     proot.matrix_parent_inverse = root.matrix_world.inverted()
     print("%s pilot: helmet at %s, canopy %.2f m long" % (name, tuple(round(v, 2) for v in head), hi.x - lo.x))
@@ -186,7 +186,7 @@ def build(o):
     roots = []
     for name, bay in (("Viper1", True), ("Viper2", False)):
         r = planes.build_f22(models, name, bay=bay)
-        place_pilot(r, name)
+        place_pilot(r, name, models)
         r.location = LAYOUT[name]
         bpy.context.view_layer.update()
         roots.append(r)

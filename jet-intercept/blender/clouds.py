@@ -42,13 +42,29 @@ DECK_TRANSLUCENT = 0.25           # share of light passing through the thin edge
 DECK_SMOOTH = 2                   # passes of neighbour averaging: rounds off the creases where domes meet
 
 
-def _domes(x, y, cell, r_lo, r_hi, h_lo, h_hi, seed):
-    """Cumulus tops: one round dome per jittered grid cell, the highest one wins (cauliflower look)."""
+def _vnoise(x, y, cell, seed):
+    """Smooth random field 0..1 with features about `cell` metres apart (where clouds build up or thin out)."""
+    rng = np.random.default_rng(seed)
+    n = 256
+    g = rng.random((n, n), np.float32)
+    fx, fy = x / cell, y / cell
+    ix, iy = np.floor(fx).astype(np.int64), np.floor(fy).astype(np.int64)
+    tx, ty = fx - ix, fy - iy
+    tx, ty = tx * tx * (3 - 2 * tx), ty * ty * (3 - 2 * ty)
+    a, b = g[ix % n, iy % n], g[(ix + 1) % n, iy % n]
+    c, d = g[ix % n, (iy + 1) % n], g[(ix + 1) % n, (iy + 1) % n]
+    return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty
+
+
+def _domes(x, y, cell, r_lo, r_hi, h_lo, h_hi, seed, skew=1.0, empty=0.0):
+    """Cumulus tops: one round dome per jittered grid cell, the highest one wins (cauliflower look).
+    skew > 1: most domes low, a few tall; empty: share of cells with no dome (gaps, no even grid)."""
     rng = np.random.default_rng(seed)
     n = 1024                     # the pattern repeats every 1024 cells: far beyond the view
     jx, jy = rng.random((n, n), np.float32), rng.random((n, n), np.float32)
     rr = r_lo + (r_hi - r_lo) * rng.random((n, n), np.float32)
-    hh = h_lo + (h_hi - h_lo) * rng.random((n, n), np.float32)
+    hh = h_lo + (h_hi - h_lo) * rng.random((n, n), np.float32) ** skew
+    hh *= rng.random((n, n), np.float32) >= empty
     ix, iy = np.floor(x / cell).astype(np.int64), np.floor(y / cell).astype(np.int64)
     out = np.zeros_like(x)
     for dx in (-1, 0, 1):
@@ -69,10 +85,17 @@ def deck(size=200000.0):
     k = 3.2
     s = (np.sinh(k * u) / np.sinh(k) * DECK_HALF).astype(np.float32)      # dense near the action
     X, Y = np.meshgrid(DECK_CENTRE[0] + s, DECK_CENTRE[1] + s, indexing="ij")
-    Hb = _domes(X, Y, 650.0, 300, 560, 80, 230, 1)           # big heads
-    Hm = _domes(X, Y, 210.0, 90, 170, 20, 70, 2)             # puffs on them
-    Hs = _domes(X, Y, 70.0, 30, 60, 5, 18, 3)                # small curls
-    H = np.maximum(Hb, 0.55 * Hb + Hm) + Hs                  # puffs sit on the heads
+    # round 5: same-size heads on an even grid read as one cloud copy-pasted. Now: broad swells under
+    # them, heads of very mixed height with gaps, and big regions where they build up or thin out
+    Hg = _domes(X, Y, 1700.0, 700, 1250, 30, 150, 4)                   # broad swells
+    Hb = _domes(X, Y, 650.0, 220, 600, 60, 260, 1, skew=1.4, empty=0.2)    # big heads of mixed height, some gaps
+    Hm = _domes(X, Y, 210.0, 80, 180, 15, 80, 2, skew=1.3, empty=0.12)     # puffs on them
+    Hs = _domes(X, Y, 70.0, 25, 65, 4, 20, 3)                          # small curls
+    grow = _vnoise(X, Y, 2600.0, 5)                                    # where the heads build up
+    clump = _vnoise(X, Y, 900.0, 6)                                    # where the puffs cluster
+    H = Hg + (0.5 + 0.8 * grow) * np.maximum(Hb, 0.55 * Hb + (0.5 + clump) * Hm) + (0.5 + clump) * Hs
+    H *= 250.0 / np.percentile(H, 99.0)                               # about the old height overall
+    H = np.where(H > 250, 250 + 25 * np.tanh((H - 250) / 25), H)       # the odd tall one capped at 275 m (camera room)
     # a clear hollow where the C-17 goes in (shot 6), filled with the slab's fog: the chase camera
     # can follow it down, and it sinks into fog instead of hitting a dome top early
     p, _ = _entry_point()
@@ -137,6 +160,13 @@ def deck(size=200000.0):
             crease = d2                       # the ~60 m lobes also shade their creases a little bluer
     bump = N.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = 0.8
     bump.inputs["Distance"].default_value = 12.0
+    # the lobes are stronger in some places than others (the same texture everywhere repeats)
+    var = N.new("ShaderNodeTexNoise"); var.inputs["Scale"].default_value = 0.0008
+    var.inputs["Detail"].default_value = 2; L.new(tc.outputs["Object"], var.inputs["Vector"])
+    vr = N.new("ShaderNodeMapRange")
+    vr.inputs["From Min"].default_value = 0.3; vr.inputs["From Max"].default_value = 0.7
+    vr.inputs["To Min"].default_value = 0.35; vr.inputs["To Max"].default_value = 1.1
+    L.new(var.outputs["Fac"], vr.inputs["Value"]); L.new(vr.outputs[0], bump.inputs["Strength"])
     L.new(hf.outputs[0], bump.inputs["Height"]); L.new(bump.outputs[0], b.inputs["Normal"])
     # hollows darker and bluer than the tops: the mesh height ("h", 0 hollow .. 1 top) plus the noise,
     # minus a little in the lobe creases

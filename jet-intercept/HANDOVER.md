@@ -40,8 +40,12 @@ It can't be messaged from here: the person relays (give them a paste-ready messa
    Card test done (previews/intercept-card-50.jpg, 6-15 s a frame at 50 %, 128 samples). Round 5: the deck
    read as beige desert dunes, so the clouds are white again (gold sun 1/0.68/0.36 only on lit tops, mild
    horizon tint, pale blue haze, sky-blue fill glow, neutral grade, white-grey slab fog) with 4-scale
-   cauliflower lobes (clouds.BILLOWS), previews/intercept-stills-5-white.jpg. Next: the full render when
-   High Command gives the card.
+   cauliflower lobes (clouds.BILLOWS), previews/intercept-stills-5-white.jpg. Round 6 (the person's notes):
+   the deck no longer repeats (swells, mixed-height heads with gaps, build-up regions, clouds._vnoise), and the
+   pilot is the real model "Fighter Pilot Character" by SoftNote (CC BY 4.0) from
+   <models>/fighter_pilot_character/ (pilot._build_model: scaled 0.29, turned to face +X, cut below 0.9 m,
+   textures shrunk to 1K once into a 	ex1024 folder beside it; the shape pilot stays as a fallback),
+   previews/intercept-stills-6-varied.jpg. Next: the full render when High Command gives the card.
 2. Expect to tune by eye: light energies (`fx.build`), puff sizes and alpha, the pilot's position under
    the canopy, the insignia size/place, camera framings (`timeline.camera`), the shot 6 camera.
 3. Clouds (`clouds.py`, `CLOUDS.md`): deck, shot 6 slab and tower plates are built. No HDRI exists

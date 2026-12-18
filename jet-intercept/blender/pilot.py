@@ -1,7 +1,17 @@
 """A seated fighter pilot, shoulders up: helmet, dark visor down, oxygen mask, no face anywhere.
-Built from simple shapes (no model file). The head turns on `<name>_PilotHead` (rotation z)."""
+Uses the "Fighter Pilot Character" model by SoftNote (CC BY 4.0, see MODEL-LIBRARY.md) when it is in
+`<models>/fighter_pilot_character/`; otherwise builds one from simple shapes.
+The head turns on `<name>_PilotHead` (rotation z)."""
+import os, math
 import bpy, bmesh
 from mathutils import Vector, Matrix
+
+MODEL_DIR = "fighter_pilot_character"
+MODEL_PIVOT = Vector((0.04, 0.015, 6.05))   # helmet centre in the imported model (Blender units, z up, faces -Y)
+MODEL_SCALE = 0.29                         # the model stands 6.7 units tall: 0.29 makes a 1.9 m pilot in kit
+MODEL_CUT = -0.9                           # drop everything more than 0.9 m below the helmet centre (inside the jet)
+TEX_MAX = 1024                             # 4K textures shrunk to 1K (the pilot is small on screen; saves card memory)
+_model_cache = {}
 
 
 def _mat(name, rgb, rough, metal=0.0):
@@ -39,8 +49,79 @@ def _sphere(r, scale=(1, 1, 1), seg=24, rings=12):
     return bm
 
 
-def build(name, col, head_world):
+def _shrink_textures(images, folder):
+    """Swap each big texture for a 1K copy kept beside the model (made once, outside the repo)."""
+    out = os.path.join(folder, "tex%d" % TEX_MAX)
+    os.makedirs(out, exist_ok=True)
+    for img in images:
+        if not img.filepath or max(img.size) <= TEX_MAX:
+            continue
+        small = os.path.join(out, os.path.basename(bpy.path.abspath(img.filepath)))
+        if not os.path.exists(small):
+            img.scale(TEX_MAX, TEX_MAX)
+            img.filepath_raw = small; img.file_format = "PNG"; img.save()
+        img.filepath = small
+        img.reload()
+
+
+def _import_model(path):
+    """Import once; returns [(object name, mesh, is head part)] in pilot space: helmet centre at the
+    origin, facing +X, metres, the lower body cut away."""
+    if path in _model_cache:
+        return _model_cache[path]
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    bpy.context.view_layer.update()
+    fix = (Matrix.Scale(MODEL_SCALE, 4) @ Matrix.Rotation(math.radians(90), 4, "Z")
+           @ Matrix.Translation(-MODEL_PIVOT))
+    parts, images = [], set()
+    for o in new:
+        if o.type != "MESH":
+            continue
+        me = o.data
+        me.transform(fix @ o.matrix_world)
+        bm = bmesh.new(); bm.from_mesh(me)
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < MODEL_CUT], context="VERTS")
+        bm.to_mesh(me); bm.free()
+        for m in me.materials:
+            if m and m.use_nodes:
+                images |= {n.image for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image}
+        parts.append((o.name, me, "_H-" in o.name))
+    for o in new:
+        bpy.data.objects.remove(o)
+    _shrink_textures(images, os.path.dirname(path))
+    _model_cache[path] = parts
+    return parts
+
+
+def _build_model(name, col, head_world, path):
+    root = bpy.data.objects.new(name + "_Pilot", None)
+    col.objects.link(root)
+    root.location = head_world
+    head = bpy.data.objects.new(name + "_PilotHead", None)
+    col.objects.link(head)
+    head.parent = root
+    head.location = (0, 0, -0.13)                     # the neck: the head turns about here
+    for pname, me, is_head in _import_model(path):
+        o = bpy.data.objects.new(name + "_" + pname, me)       # shared mesh: the second pilot costs nothing
+        col.objects.link(o)
+        o.parent = head if is_head else root
+        o.location = (0, 0, 0.13) if is_head else (0, 0, 0)
+    seat = _mat("PilotSeat", (0.03, 0.03, 0.03), 0.7)
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=Vector((0.10, 0.40, 0.62)), verts=bm.verts)
+    s = _obj(name + "_Seat", bm, seat, col, subdiv=1)
+    s.parent = root; s.location = (-0.27, 0, -0.18)
+    return root, head
+
+
+def build(name, col, head_world, models=None):
     """Pilot whose helmet centre is at head_world (metres), facing +X."""
+    path = os.path.join(models, MODEL_DIR, "scene.gltf") if models else None
+    if path and os.path.exists(path):
+        return _build_model(name, col, head_world, path)
     helmet_m = _mat("PilotHelmet", (0.03, 0.034, 0.034), 0.3)     # near-black gloss shell (grey read as a toy, round 3)
     helmet_m.node_tree.nodes["Principled BSDF"].inputs["Coat Weight"].default_value = 1.0
     visor_m = _mat("PilotVisor", (0.32, 0.22, 0.1), 0.03, metal=1.0)   # bronze mirror visor: reflects the sky, hides the face
