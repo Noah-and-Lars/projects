@@ -1,6 +1,6 @@
 # Captions, pinned comment and posting notes
 
-The texts and the video are ready. Nothing is posted before the final OK on the video.
+The texts and the video are ready. The person gave the final OK on the second video on 18 December 2026; they post it themselves.
 
 ## Full video: caption
 

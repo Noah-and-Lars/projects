@@ -26,8 +26,8 @@ looked like the car sliding forwards and then backwards.
 
 **18 December 2026: the second full video is done** (`<render folder>/car_cinematic_v2.mp4`; the first
 one of 17 December is kept as `car_cinematic_full.mp4`). It has the changes the person asked for
-after the first one. Still to do: the final OK on the video (and whether the exhaust shot is
-rendered again, closer), then posting it with [CAPTION.md](CAPTION.md). The changes:
+after the first one. **The person gave the final OK on it on 18 December 2026** and posts it with
+[CAPTION.md](CAPTION.md); the exhaust shot is not rendered again. The changes:
 
 - A new order (`finish/edit.py`): hall, logo, along the side, rear in the rain, ignition, exhaust,
   wheel, hall with the lights going out, loop. The sound follows the order by itself.
