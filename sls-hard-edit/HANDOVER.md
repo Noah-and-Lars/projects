@@ -70,6 +70,15 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   soft bell profile with a billowing, uneven edge) and the cloud deck's edge showed as hard steps on
   the horizon (the 9 km box: now 40 km, fading out 12-20 km from the crossing). `SLS_HIDE` now also
   hides the trail. Part 2's full render started at 13:01 (`C:\renders\sls-part2\frames`).
+- **Parts 2 and 3 rendered (18 Dec, 13:35-14:58)**: part 2 (240 frames) in 54 min, 13.4 s a frame
+  (shot 11 29.6, 12 19.5, 13 3.7, 14 11.0, 15 2.5); part 3 (168 frames) in 26 min, 9.1 s a frame
+  (16 17.1, 17 13.6, 18 4.4, 19 3.8). Frame check: jumps only at the cuts. Shot 19's last 24 frames
+  showed the camera's own booster (BoosterR, 7 m away) as a dark flat slab swinging into the top of
+  the frame; a shot can now list `"camhide"` objects the camera does not see (shadows stay), and
+  shot 19 hides BoosterR; frames 841-864 re-rendered in 2 min (old ones set aside). The dark start
+  of shot 19 is black space with the limb low in the frame, as in the before/after. Clips
+  `OUT\sls-part2.mp4` (11 MB) and `OUT\sls-part3.mp4` (13 MB) sent to the person for the OK; sheets
+  `previews/part2-final.jpg`, `previews/part3-final.jpg`.
 - **Flight flames (13:30, the person: "when the rocket is shooting through the sky the fire from the
   engines are cylinders")**: the booster flame is a 44 m cone glowing evenly to its edge, made for the
   pad; from kilometres away it overexposed into a flat white tube. In the climb and space shots
@@ -373,9 +382,10 @@ Adding `--python-expr "..."` before `--` runs a line of Python on the built scen
    with the softer engine glow.)
 7. Update `README.md` for part 1 (the `--edit` and `--pick` options, the view clearing, the mound,
    ice, vapour, deluge, sparks).
-8. Part 2 (shots 9-15): a second, coarser simulation that follows the rocket for the climb, the
+8. (Rendered 18 Dec, sent; waits for the person's OK.) Part 2 (shots 9-15): a second, coarser simulation that follows the rocket for the climb, the
    smoke trail, the cloud layer, the onboard cameras, the tower fly-by test. Show the person.
-9. Part 3 (shots 16-19): scripted and build-checked (above); next its test stills and the EEVEE
-   side-by-side of shot 18. Show the person.
+9. (Rendered 18 Dec with the NASA Earth, sent; waits for the person's OK; Cycles kept, EEVEE was
+   3x slower.) Part 3 (shots 16-19). Parked: the flat grey walls behind the engines in the poof
+   close-ups.
 10. Finish: sound effects at about -21 LUFS (plan in `SOUND.md`), the three audio copies, the
     caption (draft in `CAPTION.md`), the pinned comment, `instagram-ready/`, and the "Learned on" section.

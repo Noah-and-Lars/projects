@@ -218,7 +218,10 @@ SHOTS = [
      "cam": lambda S, u, t: space.cam_sep_outside(_E(), S, u, t), "space": True},
     # speeding up, so the core shrinks to a blue star; then the cut back to shot 1 closes the loop
     {"name": "booster's view", "beats": 4, "t0": LIFTOFF_T + space.SEP_TT + 5.5, "speed": lambda u: 3.0 + 9.0 * ease(u),
-     "cam": lambda S, u, t: space.cam_booster(_E(), S, u, t), "space": True},
+     "cam": lambda S, u, t: space.cam_booster(_E(), S, u, t), "space": True,
+     # the camera rides 7 m off this booster: late in the shot its tumble swings the booster's dark
+     # side into the top of the frame as a flat slab, so the camera does not see it (shadows stay)
+     "camhide": ("BoosterR",)},
 ]
 
 
@@ -1064,6 +1067,13 @@ def goto(frame):
         cs.hide_render = not sh.get("climb") or bool(test_hide and cs.name.startswith(test_hide))
         cs.data.frame_offset = min(climb.f30(t), climb.climb_frames()) - story_frame(t)
     sc.frame_set(story_frame(t))
+    # objects this shot's camera must not see (still in shadows and reflections)
+    hide_cam = set(sh.get("camhide", ()))
+    for name in {n for s2 in SHOTS for n in s2.get("camhide", ())}:
+        ob = bpy.data.objects.get(name)
+        if ob:
+            for o in [ob, *ob.children_recursive]:
+                o.visible_camera = name not in hide_cam
     # The rocket goes where it is at exactly this story time, not at the nearest keyed story frame:
     # the riding cameras are worked out for the exact time, and high up the rocket moves about 12 m
     # a story frame, so on some frames a booster's camera ended up inside or beside its booster.
