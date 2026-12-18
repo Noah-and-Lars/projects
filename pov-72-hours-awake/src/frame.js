@@ -2,7 +2,7 @@
 // vision, breathing walls, blurry edges, dark corners, eyelids, soft fades), and everything on top
 // (title, hour counter, follow tag, subtitles, fact cards, the microsleep label, end lines).
 import { clamp, lerp, seg, ease, easeOut, easeIO, bump, vnoise, text, textW, rr, wrap, melt, BOXES } from './kit.js';
-import { SUBS, FACTS, END, FOLLOW, MICRO, LOOP_FADE, sceneAt, SCENES, DURATION } from './timeline.js';
+import { SUBS, FACTS, WARN, FOLLOW, MICRO, LOOP_FADE, sceneAt, SCENES, DURATION } from './timeline.js';
 import { shotAt } from './shots.js';
 
 const W = 1080, H = 1920, MIDX = 475;          // words are centred on the part of the screen clear of Instagram's buttons
@@ -103,7 +103,7 @@ function factCard(ctx, t) {
   const f = FACTS.find((x) => t >= x.t && t < x.end);
   if (!f) return;
   const inn = easeOut(seg(t, f.t, f.t + 0.35)), out = seg(t, f.end - 0.2, f.end);
-  const x = 48 - (1 - inn) * 40, y = 300, w = 820, lh = 52, h = 96 + f.lines.length * lh;
+  const x = 48 - (1 - inn) * 40, y = 390, w = 820, lh = 52, h = 96 + f.lines.length * lh;
   ctx.save(); ctx.globalAlpha *= inn * (1 - out);
   ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 6;
   rr(ctx, x, y, w, h, 26, '#fffaf0');
@@ -127,40 +127,23 @@ function microLabel(ctx, t) {
   ctx.restore();
 }
 
-function endText(ctx, t) {
-  const [e1, e2] = END;
-  const out = 1 - seg(t, LOOP_FADE[0] - 0.25, LOOP_FADE[0]);
-  const a1 = ease(seg(t, e1.t, e1.t + 0.45)) * out, a2 = ease(seg(t, e2.t, e2.t + 0.4)) * out;
-  if (a1 > 0) {
-    ctx.save(); ctx.globalAlpha *= a1;
-    const s = 1 + 0.12 * (1 - easeOut(seg(t, e1.t, e1.t + 0.35)));
-    ctx.translate(MIDX, 700); ctx.scale(s, s);
-    const tw = textW(ctx, e1.text, 84, 900);
-    rr(ctx, -tw / 2 - 28, -70, tw + 56, 140, 28, '#ffd23f');
-    text(ctx, e1.text, 0, 4, { size: 84, weight: 900, color: '#1d1b2e' });
-    const wob = 0.12 * Math.sin((t - e1.t) * 5);
-    ctx.translate(0, 190); ctx.rotate(wob);
-    text(ctx, '😵', 0, 0, { size: 130, weight: 400 });
-    ctx.restore();
-  }
-  if (a2 > 0) {
-    ctx.save(); ctx.globalAlpha *= a2;
-    const S = 66;
-    text(ctx, 'HOW LONG HAVE', MIDX, 1080, { size: S, weight: 900, color: '#ffffff' });
-    const p1 = 'YOU ', p2 = 'STAYED UP?';
-    const w1 = textW(ctx, p1, S, 900), w2 = textW(ctx, p2, S, 900), x0 = MIDX - (w1 + w2) / 2;
-    text(ctx, p1, x0, 1165, { size: S, weight: 900, color: '#ffffff', align: 'left' });
-    text(ctx, p2, x0 + w1, 1165, { size: S, weight: 900, color: '#ffd23f', align: 'left' });
-    const bob = 14 * Math.sin((t - e2.t) * 6);
-    text(ctx, '👇', MIDX, 1310 + bob, { size: 104, weight: 400 });
-    ctx.restore();
-  }
+// "DON'T TRY THIS 😵": a short yellow sticker that pops onto the punchline (no end card)
+function warnSticker(ctx, t) {
+  if (t < WARN.t || t >= WARN.end) return;
+  const a = ease(seg(t, WARN.t, WARN.t + 0.15)) * (1 - seg(t, WARN.end - 0.2, WARN.end));
+  const s = 1 + 0.15 * (1 - easeOut(seg(t, WARN.t, WARN.t + 0.3)));
+  const S = 62, label = WARN.text + ' 😵', tw = textW(ctx, label, S, 900);
+  ctx.save(); ctx.globalAlpha *= a;
+  ctx.translate(MIDX, 360); ctx.rotate(-0.04); ctx.scale(s, s);
+  ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 6;
+  rr(ctx, -tw / 2 - 30, -56, tw + 60, 112, 26, '#ffd23f');
+  ctx.shadowColor = 'transparent';
+  text(ctx, label, 0, 4, { size: S, weight: 900, color: '#1d1b2e' });
+  ctx.restore();
 }
 
 function overlays(ctx, t) {
-  const sc = sceneAt(t);
-  if (sc.id === 'black') { endText(ctx, t); return; }
-  title(ctx, t); hourCounter(ctx, t); followTag(ctx, t); factCard(ctx, t); subtitle(ctx, t); microLabel(ctx, t);
+  title(ctx, t); hourCounter(ctx, t); followTag(ctx, t); factCard(ctx, t); subtitle(ctx, t); microLabel(ctx, t); warnSticker(ctx, t);
 }
 
 // eyelids: black closing in from the top and bottom, with a soft warm edge
@@ -189,18 +172,6 @@ export function drawFrame(ctx, t, opts, world) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.filter = 'none';
   if (opts.overlayOnly) { ctx.clearRect(0, 0, W, H); overlays(ctx, t); return; }
-  const sc = sceneAt(t);
-  if (sc.id === 'black') {
-    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-    endText(ctx, t);
-    // the loop: the first shot fades in over the last 0.4 s (drawn at t - DURATION, i.e. just before frame 0)
-    const k = seg(t, LOOP_FADE[0], LOOP_FADE[1]);
-    if (k > 0) {
-      drawFrame(lc, t - DURATION, opts, world);
-      ctx.globalAlpha = easeIO(k); ctx.drawImage(LOOPC, 0, 0); ctx.globalAlpha = 1;
-    }
-    return;
-  }
   const S = shotAt(t);
   if (opts.cam) Object.assign(S.cam, opts.cam(S));
   if (opts.noHands) { S.R = { hide: true }; S.L = { hide: true }; S.legs = null; }
@@ -255,7 +226,12 @@ export function drawFrame(ctx, t, opts, world) {
   // 6. eyelids, then the soft fade to black (microsleep, the end)
   lids(ctx, fx.lids);
   if (fx.dim > 0.001) { ctx.fillStyle = `rgba(0,0,0,${fx.dim})`; ctx.fillRect(0, 0, W, H); }
-  if (opts.noText) return;
-  overlays(ctx, t);
+  if (!opts.noText) overlays(ctx, t);
+  // the loop: the first shot (drawn at t - DURATION, just before frame 0) cross-fades in over the last 0.3 s
+  const k = seg(t, LOOP_FADE[0], LOOP_FADE[1]);
+  if (k > 0 && t > 0) {
+    drawFrame(lc, t - DURATION, opts, world);
+    ctx.globalAlpha = easeIO(k); ctx.drawImage(LOOPC, 0, 0); ctx.globalAlpha = 1;
+  }
 }
 export { DURATION, sceneAt, BOXES };

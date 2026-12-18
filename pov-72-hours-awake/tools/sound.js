@@ -2,7 +2,7 @@
 // Phone blip, time-jump whooshes with racing clock ticks, the can (grab, crack, fizz, gulps, clink), a fast
 // heartbeat, drumming fingers, a wobbly drone, the missed grab, the microsleep (everything sinks to silence,
 // then a gasp), the walls breathing, dripping melt sounds, the lamp creaking awake and squeaking as it waves,
-// soft pops for the end lines. Timings come from CUES in src/timeline.js.
+// a soft pop for the "don't try this" sticker. Timings come from CUES in src/timeline.js.
 //   node tools/sound.js  ->  out/sound.wav (about -21 LUFS, so a song added in the app sits on top)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -137,13 +137,14 @@ rustle(CUES.wave - 0.05, 0.4, 0.3, 0.25);
 creak(CUES.lampWake, 0.35, 90, 220, 0.5, { bodies: [900, 2100, 3500] });
 for (let t = CUES.lampWave[0] + 0.08; t < CUES.lampWave[1]; t += 0.5 / 1.4) creak(t, 0.12, 180, 260, 0.22, { bodies: [1100, 2400, 3800] });
 blip(CUES.lampWave[0] + 0.1, 700, 1050, 0.1, 0.16, 0.25); blip(CUES.lampWave[0] + 0.22, 900, 1400, 0.12, 0.16, 0.25);
-heartbeat(16.2, 20.8, 0.85, 0.2);
+heartbeat(16.2, DURATION - 0.3, 0.85, 0.2);
 // fade everything with the picture: down into the microsleep and back, and down at the end
 { const dimAt = (t) => { let i = 0; while (i < DIM.length - 2 && DIM[i + 1][0] <= t) i++; const [t0, a] = DIM[i], [t1, b] = DIM[i + 1]; return t1 <= t0 ? b : lerp(a, b, seg(t, t0, t1)); };
   for (let i = 0; i < N; i++) { const t = i / SR; let g = 1 - 0.85 * (t > 15.9 && t < 16.6 ? 0 : dimAt(t)); if (t > 9.8 && t < 10.42) g = Math.max(g, 0.6); for (let c = 0; c < 2; c++) BUS[c][i] *= g; } }
-// the end lines: two soft pops (added after the fade)
-blip(CUES.end1, 520, 1040, 0.12, 0.3); tone(CUES.end1 + 0.08, 1560, 0.3, 0.07, 0.08);
-blip(CUES.end2, 440, 880, 0.12, 0.28); tone(CUES.end2 + 0.08, 1320, 0.3, 0.07, 0.08);
+// the "don't try this" sticker: one soft pop
+blip(CUES.warn, 520, 1040, 0.12, 0.26, 0); tone(CUES.warn + 0.08, 1560, 0.25, 0.06, 0.07);
+// the loop: fade out the last 0.3 s so the sound joins frame 0 without a click
+for (let i = S(DURATION - 0.3); i < N; i++) { const g = 1 - seg(i / SR, DURATION - 0.3, DURATION) * 0.7; for (let c = 0; c < 2; c++) BUS[c][i] *= g; }
 
 // ================= level and write =================
 const TAPS = 63, FC = 15000 / SR, KER = Array.from({ length: TAPS }, (_, i) => { const x = i - (TAPS - 1) / 2; const s = x === 0 ? 2 * FC : Math.sin(2 * Math.PI * FC * x) / (Math.PI * x); return s * (0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (TAPS - 1))); });
