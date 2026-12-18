@@ -137,7 +137,7 @@ const TT = mwp(-MW.PW / 2 - 0.005, 0.041, 0.0);             // turntable top cen
 export const turnAngle = (t) => (t < START ? 0 : Math.min(t, BEEPS[0]) - START) * 0.9;
 
 // ===================== the scenes =====================
-// ---- bed (0-1 s, and again from 24.6 s as t - 25): lying back, hands on your tummy, the growl ----
+// ---- bed (0-1 s): lying back, hands on your tummy, the growl (already moving on frame 0) ----
 const BED_POS = bd(-0.58, 1.13, -1.52);
 function bed(t, S) {
   const down = easeIO(seg(t, -0.4, 0.55));
@@ -343,10 +343,9 @@ function lights(t, S) {
   S.parent = { pos: hs(lerp(-0.25, 0.0, walk), STAIR.top, lerp(7.65, 6.0, easeOut(walk))), yaw: lerp(-0.9, 0, easeOut(seg(walk, 0, 0.5))), swing: walk > 0 && walk < 1 ? Math.sin(walk * Math.PI * 3) : 0, visible: t > UP_STEPS[0] - 0.4 };
   S.fx.vignette = 0.45;
 }
-function prompt(t, S) {
-  lights(Math.min(t, 23.0), S);
+function freeze(t, S) {
+  lights(Math.min(t, 22.9), S);
   headMotion(S.cam, t, 0.002, 3);
-  S.fx.dim = 0.45 * easeOut(seg(t, 23.0, 23.3));
 }
 
 // ---- the picture effects ----
@@ -360,8 +359,7 @@ export function shotAt(t) {
   else if (sc.id === 'wait') wait(t, S);
   else if (sc.id === 'beep') beep(t, S);
   else if (sc.id === 'lights') lights(t, S);
-  else if (sc.id === 'prompt') prompt(t, S);
-  else { bed(t - 25, S); S.fx.lids = 1; }
+  else freeze(t, S);
   if (!S.body) S.body = { pos: S.cam.pos.clone(), quat: Q(0, S.cam.yaw, 0) };
   return S;
 }

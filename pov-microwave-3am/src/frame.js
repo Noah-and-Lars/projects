@@ -1,7 +1,7 @@
 // Draws one frame: the 3D view through your eyes, a soft glow, dark corners, blinks, then everything on top
-// (the title, plain subtitles, comic sound words, the follow tag, the comment prompt).
+// (the title, plain subtitles, comic sound words, the follow tag).
 import { clamp, lerp, seg, ease, easeOut, text, textW, rr, wrap, record, BOXES, SANS } from './kit.js';
-import { SUBS, PROMPT, FOLLOW, POPS, sceneAt, DURATION } from './timeline.js';
+import { SUBS, FOLLOW, POPS, sceneAt, DURATION } from './timeline.js';
 import { shotAt } from './shots.js';
 
 const W = 1080, H = 1920, MIDX = 475;          // words are centred on the part of the screen clear of Instagram's buttons
@@ -74,23 +74,6 @@ function pops(ctx, t) {
   }
 }
 
-// "WHAT WOULD YOU DO? 👇" over the darkened, frozen shot
-function promptCard(ctx, t) {
-  if (t < PROMPT.t || t >= PROMPT.end) return;
-  const u = t - PROMPT.t;
-  const a = ease(seg(u, 0, 0.18)) * (1 - seg(t, PROMPT.end - 0.08, PROMPT.end));
-  const S = 74, lh = 92;
-  const pop = 1 + 0.05 * (1 - easeOut(seg(u, 0, 0.3)));
-  const w = Math.max(...PROMPT.lines.map((l) => textW(ctx, l, S, 900))) + 80, h = PROMPT.lines.length * lh + 56, y = 300;
-  ctx.save(); ctx.globalAlpha = a;
-  ctx.translate(MIDX, y + h / 2); ctx.scale(pop, pop); ctx.translate(-MIDX, -(y + h / 2));
-  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 8;
-  rr(ctx, MIDX - w / 2, y, w, h, 34, '#ffd23f');
-  ctx.shadowColor = 'transparent';
-  PROMPT.lines.forEach((l, i) => text(ctx, l, MIDX, y + 30 + lh / 2 + i * lh + 4, { size: S, weight: 900, color: '#1d1b2e' }));
-  ctx.restore();
-}
-
 // "FOLLOW FOR MORE": a small plate that slides in from the left and fades out
 function followTag(ctx, t) {
   if (t < FOLLOW.t || t >= FOLLOW.end) return;
@@ -127,7 +110,7 @@ function lids(ctx, o) {
   ctx.restore();
 }
 
-export function overlays(ctx, t) { title(ctx, t); followTag(ctx, t); pops(ctx, t >= 24.6 ? t - 25 : t); subtitle(ctx, t); promptCard(ctx, t); }
+export function overlays(ctx, t) { title(ctx, t); followTag(ctx, t); pops(ctx, t); subtitle(ctx, t); }
 
 // ---------------- the picture ----------------
 export function drawFrame(ctx, t, opts, world) {
@@ -150,7 +133,7 @@ export function drawFrame(ctx, t, opts, world) {
   // a soft glow over everything (the cosy, soft-lit look of the series)
   sm.filter = 'blur(3px)'; sm.drawImage(T1, 0, 0, 270, 480); sm.filter = 'none';
   ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = 0.14; ctx.drawImage(SMALL, 0, 0, W, H); ctx.restore();
-  // dark corners (night), and the dim behind the comment prompt
+  // dark corners (night), and an optional dim
   const vg = ctx.createRadialGradient(W / 2, H / 2, 380, W / 2, H / 2, 1150);
   vg.addColorStop(0, 'rgba(6,6,16,0)'); vg.addColorStop(1, `rgba(6,6,16,${fx.vignette})`);
   ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);

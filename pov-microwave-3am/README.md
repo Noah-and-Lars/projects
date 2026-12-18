@@ -1,6 +1,6 @@
 # POV: it's 3 AM and you need the microwave (POV series)
 
-A 25 s vertical video (1080x1920, 30 fps) seen through your own eyes. Copied from `pov-1-hour-sleep/` (look, hands,
+A 23.6 s vertical video (1080x1920, 30 fps) seen through your own eyes. Copied from `pov-1-hour-sleep/` (look, hands,
 subtitles, pacing) and built on the house from `pov-noise-downstairs/` (bedroom, stairs, night kitchen), with a new
 upstairs hallway, a microwave and a blocky parent. Funny and relatable, no horror. Strictly first person: your face is
 never shown (no mirrors; the microwave's door glass is a dark tint with nothing reflected in it).
@@ -15,9 +15,12 @@ never shown (no mirrors; the microwave's door glass is a dark tint with nothing 
 | 6-10 s | The microwave (clock 3:02): door open, the plate of pizza in, door shut, 1, 0, 0, START; the finger hovers over STOP | "Leftover pizza. One minute." "Stop it BEFORE it beeps." |
 | 10-16 s | The hum, the plate turning; jump cuts closer and closer as the timer skips 0:58, 0:41, 0:22, 0:09, 0:04 (11-13.5 s: the small "FOLLOW FOR MORE" tag, top-left) | HMMMMMMM / "Why is it SO LOUD?!" "Shhh… shhh… SHHH…" "Ready… ready…" |
 | 16.1-19 s | At 0:03 you lunge for STOP; the display hits End and BEEPs at 16.8 s, your finger lands one frame later; two more jabs, two more BEEPs; you grab the plate | BEEP! BEEP! BEEP!! / "No no no no no…" |
-| 19-23 s | You whip round to the doorway: three lights click on upstairs, footsteps, a parent in a dressing gown at the top of the stairs | click, click, CLICK, thump / "WHO'S UP?!" |
-| 23-24.6 s | Frozen, holding the plate | "WHAT WOULD YOU DO? 👇" |
-| 24.6-25 s | Back in bed; the growl starts again and runs into frame 0 (loop) | GRRRUMBLE |
+| 19-22.9 s | You whip round to the doorway: three lights click on upstairs, footsteps, a parent in a dressing gown at the top of the stairs | click, click, CLICK, thump / "WHO'S UP?!" (21.85 s) |
+| 22.9-23.6 s | Frozen, holding the plate; then a hard cut straight back to frame 0 (the loop) | "WHO'S UP?!" stays on |
+
+Draft 2 (High Command, 18 Dec 2026): the "WHAT WOULD YOU DO?" end card and the bedroom tail were cut, because posted POVs
+lost nearly every viewer during the end card. The video now ends 1.75 s after the punchline; the question goes in the
+caption and the pinned comment.
 
 ## Rules kept
 

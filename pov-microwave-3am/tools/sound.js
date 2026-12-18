@@ -2,7 +2,7 @@
 // Your stomach growling, tiptoes and five creaks (each louder), your heartbeat, the microwave (door, plate, keypad
 // bips, the VERY loud hum, the turntable), the three BEEPs, the STOP button, the door popping open, three light
 // switches upstairs, heavy footsteps and a muffled "WHO'S UP?!" (a simple formant voice, no recording), a pop for
-// the comment prompt. Timings come from CUES in src/timeline.js.
+// Timings come from CUES in src/timeline.js.
 //   node tools/sound.js  ->  out/sound.wav (about -21 LUFS, so a song added in the app sits on top)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -129,7 +129,7 @@ const lightClick = (t, v) => { tone(t, 1900, 0.02, v * 0.5, 0.004); thump(t, v *
 // ================= the sounds, in order =================
 // room tone: a faint hiss and the hum of a quiet house at night (all the way through)
 { const f = lp(260), w = bp(150, 900); for (let i = 0; i < N; i++) add(i, f(rnd()) * 0.05 + w(rnd()) * 0.012); }
-// the stomach growl: starts 0.3 s before the end (the loop) and runs on into frame 0
+// the stomach growl, from frame 0
 growl(CUES.growl, 1.3, 0.13);
 // the upstairs hallway and the stairs: tiptoes, then the creaks (each louder and longer), a heartbeat while frozen
 for (const t of CUES.hall) tiptoe(t, 0.15);
@@ -175,8 +175,6 @@ whoosh(CUES.whip, 0.35, 0.5, -0.1);
 CUES.lights.forEach((t, j) => lightClick(t, 0.35 + 0.15 * j));
 CUES.upSteps.forEach((t, j) => { thump(t, 0.5 + 0.12 * j, 70, 0.09, 380); if (j === 1) creak(t + 0.03, 0.4, 60, 120, 0.5, { muffle: 1400, bodies: [260, 610, 1150] }); });
 voice(CUES.voice, 0.2);
-// the comment prompt pops in
-{ const i0 = S(CUES.promptPop); let ph = 0; for (let k = 0; k < S(0.12); k++) { const x = k / S(0.12); ph += (520 + 500 * x) / SR; add(i0 + k, Math.sin(2 * Math.PI * ph) * Math.sin(Math.PI * x) * 0.3); } }
 
 // ================= level and write =================
 const TAPS = 63, FC = 15000 / SR, KER = Array.from({ length: TAPS }, (_, i) => { const x = i - (TAPS - 1) / 2; const s = x === 0 ? 2 * FC : Math.sin(2 * Math.PI * FC * x) / (Math.PI * x); return s * (0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (TAPS - 1))); });

@@ -1,6 +1,6 @@
 // Single source of truth for timing. Picture and sound both read this file.
 export const FPS = 30;
-export const DURATION = 25;          // seconds; the last 0.4 s are the bedroom again, so the video loops into frame 0
+export const DURATION = 23.6;        // seconds; ends 1.75 s after the punchline ("WHO'S UP?!") and cuts straight back to frame 0
 
 // Scenes. Hard cuts happen where the place changes, plus a few jump cuts while you wait for the microwave.
 export const SCENES = [
@@ -10,9 +10,9 @@ export const SCENES = [
   { id: 'micro', t: 6.0, end: 10.0, set: 'house' },    // pizza in, 1:00, START, finger over STOP
   { id: 'wait', t: 10.0, end: 16.1, set: 'house' },    // the hum, the countdown (jump cuts), staring
   { id: 'beep', t: 16.1, end: 19.0, set: 'house' },    // lunge at 0:03 ... BEEP BEEP BEEP, grab the plate
-  { id: 'lights', t: 19.0, end: 23.0, set: 'house' },  // turn round: the lights upstairs click on, footsteps, "WHO'S UP?"
-  { id: 'prompt', t: 23.0, end: 24.6, set: 'house' },  // frozen with the plate: "WHAT WOULD YOU DO?"
-  { id: 'loop', t: 24.6, end: DURATION, set: 'bed' },  // back in bed, the growl starts again (frame 0 follows)
+  { id: 'lights', t: 19.0, end: 22.9, set: 'house' },  // turn round: the lights upstairs click on, footsteps, "WHO'S UP?!"
+  { id: 'freeze', t: 22.9, end: DURATION, set: 'house' }, // frozen with the plate, then the loop cuts back to bed
+  // (no end card: posted POVs lost nearly every viewer during it; the question lives in the caption and pinned comment)
 ];
 export const sceneAt = (t) => SCENES.find((s) => t >= s.t && t < s.end) ?? SCENES[SCENES.length - 1];
 
@@ -28,13 +28,13 @@ export const SUBS = [
   { t: 12.0, end: 13.9, text: 'Shhh… shhh… SHHH…', rate: 0.5 },
   { t: 14.05, end: 16.05, text: 'Ready… ready…', rate: 0.6 },
   { t: 17.95, end: 18.95, text: 'No no no no no…', rate: 0.14 },
-  { t: 21.8, end: 22.95, text: '"WHO\'S UP?!"', voice: true },
+  { t: 21.8, end: 23.55, text: '"WHO\'S UP?!"', voice: true },
 ];
 
 // Comic sound words that pop up where the sound comes from (for people watching with the sound off).
 // x, y: centre on the 1080x1920 frame (kept left of x 950 and above y 1574); size in px; rot in radians.
 export const POPS = [
-  { t: -0.3, end: 0.95, text: 'GRRRUMBLE', x: 470, y: 1250, size: 84, rot: -0.06, wobble: 1 },
+  { t: 0.0, end: 0.95, text: 'GRRRUMBLE', x: 470, y: 1250, size: 84, rot: -0.06, wobble: 1 },
   { t: 1.55, end: 2.05, text: 'creak', x: 330, y: 1290, size: 50, rot: 0.08 },
   { t: 2.4, end: 2.85, text: 'creak', x: 620, y: 1310, size: 62, rot: -0.07 },
   { t: 3.55, end: 4.0, text: 'CREAK', x: 340, y: 1270, size: 78, rot: -0.08 },
@@ -55,8 +55,6 @@ export const POPS = [
 // The follow tag (standing rule): about halfway (11-13.5 s), top-left, while you stare at the microwave
 export const FOLLOW = { t: 11.0, end: 13.5, text: 'FOLLOW FOR MORE' };
 
-// The comment prompt at the end
-export const PROMPT = { t: 23.05, end: 24.6, lines: ['WHAT WOULD', 'YOU DO? 👇'] };
 
 // Eyelids: 1 = open. Keys [t, open]; eased between them. (Wide awake all the way: half-shut lids read as a porthole,
 // so the winces at the creaks and beeps are head flinches instead.)
@@ -104,7 +102,7 @@ export const VOICE = 21.85;
 
 // Sound cues (tools/sound.js reads these)
 export const CUES = {
-  growl: -0.3,                      // starts in the last frames (loop) and runs into frame 0
+  growl: 0.0,                       // frame 0
   growl2: 0.45,
   hall: HALL_STEPS, stairs: STAIR_STEPS, creaks: CREAKS,
   heartFreeze: [1.55, 6.0],
@@ -118,6 +116,4 @@ export const CUES = {
   doorPop: DOOR.pop[0], grab: 18.45,
   whip: 19.05,
   lights: LIGHTS, upSteps: UP_STEPS, voice: VOICE,
-  promptPop: 23.05,
-  loopCut: 24.6,
 };
