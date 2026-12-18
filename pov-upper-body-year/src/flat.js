@@ -199,25 +199,31 @@ export const BOARD = { x: 1.25, y: 1.6, z: -5 + 0.047, w: 1.1, h: 0.8 };
 export const SQUAT_AT = [2.75, 0, 3.55];
 export const PAYOFF = { cam: [-1.6, 1.74, 3.45], wallZ: 5 };
 
+// a cylinder lying along x, centred on (x, y, z): bars, handles, plates
+function xcy(r, len, col, parent, x = 0, y = 0, z = 0, seg = 12) {
+  const m = cy(r, r, len, col, 0, 0, 0, parent, seg);
+  m.geometry.translate(0, -len / 2, 0); m.rotation.z = PI / 2; m.position.set(x, y, z);
+  return m;
+}
 function plateMesh(r, th, col, parent) {
   const g = group(parent);
-  const m = cy(r, r, th, col, 0, -th / 2, 0, g, 16); m.rotation.z = PI / 2; m.position.set(0, 0, 0);
-  const hub = cy(r * 0.32, r * 0.32, th + 0.006, '#2b2f38', 0, -(th + 0.006) / 2, 0, g, 12); hub.rotation.z = PI / 2;
-  const lip = cy(r * 0.82, r * 0.82, th + 0.004, col === '#2b2f38' ? '#3a3f4a' : '#1f232b', 0, -(th + 0.004) / 2, 0, g, 16); lip.rotation.z = PI / 2;
+  xcy(r, th, col, g, 0, 0, 0, 16);
+  xcy(r * 0.32, th + 0.006, '#2b2f38', g);
+  xcy(r * 0.82, th + 0.004, col === '#2b2f38' ? '#3a3f4a' : '#1f232b', g, 0, 0, 0, 16);
   // keep the plate face its own colour: a slightly smaller disc on top of the dark ring
-  const face = cy(r * 0.78, r * 0.78, th + 0.008, col, 0, -(th + 0.008) / 2, 0, g, 16); face.rotation.z = PI / 2;
+  xcy(r * 0.78, th + 0.008, col, g, 0, 0, 0, 16);
   return g;
 }
 // a barbell along x, centred on the group origin. plates(n) shows n plates a side.
 export function barbellMesh(parent = null) {
   const g = group(parent);
-  const bar = cy(0.019, 0.019, 2.0, '#e3e7ec', 0, -1.0, 0, g, 10); bar.rotation.z = PI / 2; bar.position.set(0, 0, 0);
+  xcy(0.019, 2.0, M('#e3e7ec', { emissive: new THREE.Color('#6a6f78') }), g, 0, 0, 0, 10);
   // knurling marks
-  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const k = cy(0.0205, 0.0205, 0.04, '#a9afb8', 0, -0.02, 0, g, 10); k.rotation.z = PI / 2; k.position.set(s * (0.25 + i * 0.12), 0, 0); }
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) xcy(0.0205, 0.04, '#a9afb8', g, s * (0.25 + i * 0.12), 0, 0, 10);
   const plates = [];
   for (const s of [-1, 1]) {
-    const sl = cy(0.025, 0.025, 0.42, '#d7dbe1', 0, -0.21, 0, g, 12); sl.rotation.z = PI / 2; sl.position.set(s * 0.78, 0, 0);
-    const col = cy(0.04, 0.04, 0.04, '#9aa1ab', 0, -0.02, 0, g, 12); col.rotation.z = PI / 2; col.position.set(s * 0.58, 0, 0);
+    xcy(0.025, 0.42, '#d7dbe1', g, s * 0.8, 0, 0);
+    xcy(0.04, 0.04, '#9aa1ab', g, s * 0.6, 0, 0);
     const P = [[0.225, 0.05, '#e5484d'], [0.225, 0.05, '#3f7bd9'], [0.2, 0.04, '#f2c230'], [0.16, 0.035, '#45a86b']];
     P.forEach(([r, th, c], i) => { const p = plateMesh(r, th, c, g); p.position.set(s * (0.62 + i * 0.055 + th / 2), 0, 0); plates.push({ p, i }); });
   }
@@ -227,8 +233,8 @@ export function barbellMesh(parent = null) {
 }
 export function dumbbellMesh(parent = null, s = 1, col = '#2b2f38') {
   const g = group(parent);
-  const h = cy(0.016, 0.016, 0.16, '#b8bec7', 0, -0.08, 0, g, 8); h.rotation.z = PI / 2; h.position.set(0, 0, 0);
-  for (const sx of [-1, 1]) { const hd = cy(0.055 * s, 0.055 * s, 0.075 * s, col, 0, -0.0375 * s, 0, g, 6); hd.rotation.z = PI / 2; hd.position.set(sx * (0.08 + 0.0375 * s), 0, 0); }
+  xcy(0.016, 0.16, '#b8bec7', g, 0, 0, 0, 8);
+  for (const sx of [-1, 1]) xcy(0.055 * s, 0.075 * s, col, g, sx * (0.08 + 0.0375 * s), 0, 0, 6);
   return g;
 }
 // a plain blocky gym-goer (simple face: two eyes) who does squats with a bar on the shoulders
@@ -368,7 +374,7 @@ function gym(root) {
   // ---- pull-up bar ----
   const P = PULLBAR;
   for (const s of [-1, 1]) { rb(0.09, P.y + 0.12, 0.09, '#3a404a', P.x + s * (P.half + 0.08), 0, P.z, g, 0.02); rb(0.3, 0.05, 0.5, '#3a404a', P.x + s * (P.half + 0.08), 0, P.z, g, 0.02); }
-  const pb = cy(0.022, 0.022, 2 * P.half + 0.16, '#e3e7ec', 0, -(P.half + 0.08), 0, g, 10); pb.rotation.z = PI / 2; pb.position.set(P.x, P.y, P.z);
+  xcy(0.022, 2 * P.half + 0.16, '#e3e7ec', g, P.x, P.y, P.z, 10);
 
   // ---- dumbbell rack on the left wall ----
   const dr = group(g, X0 + 0.45, 0, -0.6);
