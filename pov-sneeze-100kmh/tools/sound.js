@@ -77,7 +77,7 @@ const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return
 for (const t of CUES.tickle) { const f = bp(900, 5000), n = reso(2600, 4); noise(t, 0.2, 0.32, (x) => f(x) + n(x) * 0.5, (x) => Math.sin(Math.PI * x) ** 2 * (1 - 0.4 * x)); }
 // "ah... ah... AHHH": a breath in, then a rising voiced "ah"; bigger each time within a build-up
 {
-  const groups = [[2.85, 3.65, 4.5], [8.15, 8.8], [11.05, 11.7], [23.95, 24.4]];
+  const groups = [[2.85, 3.65, 4.5], [8.15, 8.8], [11.05, 11.7], [17.5, 17.85]];
   for (const g of groups) g.forEach((t, j) => {
     const big = 0.5 + 0.5 * (j / Math.max(1, g.length - 1));
     noise(t - 0.05, 0.3 + 0.1 * j, 0.22 * big, bp(500, 4000), (x) => Math.sin(Math.PI * x));
@@ -114,9 +114,9 @@ for (const [t0, nb] of [[BLASTS[1], 4], [BLASTS[2], 11]]) for (let j = 0; j < nb
   thump(CUES.beanbag, 0.9, 55, 0.12, 350); noise(CUES.beanbag, 0.5, 0.35, bp(300, 3000), (x) => Math.exp(-x * 4));       // floomp
   noise(CUES.beanbag + 0.1, 0.8, 0.12, bp(2000, 8000), (x) => Math.sin(Math.PI * x) * (1 - x));                         // beans settling
 }
-// car alarms outside (muffled by the windows): a two-tone wail and a whoop, fading before the facts
+// car alarms outside (muffled by the windows): a two-tone wail and a whoop, fading out just before the loop
 {
-  const t0 = CUES.alarms, t1 = 19.4, f = lp(1800);
+  const t0 = CUES.alarms, t1 = DURATION, f = lp(1800);
   let ph1 = 0, ph2 = 0;
   for (let i = S(t0); i < S(t1); i++) {
     const t = i / SR, u = t - t0, env = seg(t, t0, t0 + 0.1) * (1 - seg(t, t1 - 1.2, t1));
@@ -129,10 +129,10 @@ for (const [t0, nb] of [[BLASTS[1], 4], [BLASTS[2], 11]]) for (let j = 0; j < nb
 // the teacher's footsteps
 for (const [a, b] of [TEACHER.walk1, TEACHER.walk2]) for (let t = a + 0.15; t < b; t += Math.PI / 9) { thump(t, 0.36, 95, 0.035, 900, 0.1); noise(t, 0.05, 0.09, bp(800, 3000), (x) => Math.exp(-x * 5), 0.1); }
 // the tissue box shaking in the teacher's hand
-for (let t = TEACHER.offer; t < 23.9; t += 0.075) noise(t, 0.05, 0.16 * (0.6 + 0.4 * hash(t)), bp(1500, 6000), (x) => Math.sin(Math.PI * x), 0.15);
+for (let t = TEACHER.offer; t < 17.5; t += 0.075) noise(t, 0.05, 0.16 * (0.6 + 0.4 * hash(t)), bp(1500, 6000), (x) => Math.sin(Math.PI * x), 0.15);
 // ================= the words =================
 for (const [d, f] of [[0, 523], [0.16, 392], [0.32, 659]]) { tone(BANNER.t + d, f, 0.35, 0.16, 0.12); tone(BANNER.t + d, f * 2, 0.3, 0.05, 0.08); }   // a news "dun-dun-DUN"
-pop(CUES.fact, 0.22, 600); pop(CUES.ask, 0.26, 520);
+pop(CUES.real, 0.16, 600);
 
 // ================= level and write (same as the other POV videos) =================
 const TAPS = 63, FC = 15000 / SR, KER = Array.from({ length: TAPS }, (_, i) => { const x = i - (TAPS - 1) / 2; const s = x === 0 ? 2 * FC : Math.sin(2 * Math.PI * FC * x) / (Math.PI * x); return s * (0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (TAPS - 1))); });

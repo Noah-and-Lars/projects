@@ -15,9 +15,7 @@ export const STILLS = {
   '09-choo-3-roll-12.9s': [12.9, G],
   '10-from-the-back-14.5s': [14.5, G],
   '11-banner-17.0s': [17.0, G],
-  '12-tissues-shaking-18.5s': [18.5, G],
-  '13-fact-20.5s': [20.5, G],
-  '14-question-22.5s': [22.5, G],
-  '15-tickle-again-teacher-ducks-24.3s': [24.3, G],
+  '12-real-speed-line-17.2s': [17.2, G],
+  '13-tickle-again-teacher-flinches-18.1s': [18.1, G],
   '16-set-overview': [7.0, { noText: true, noHands: true, fx: { lids: 1, blur: 0, vignette: 0.1 }, cam: () => ({ pos: V(3.3, 2.7, 4.6), yaw: 0.55, pitch: -0.32, roll: 0 }) }],
 };

@@ -3,7 +3,7 @@
 // stage.js from the same times. Everything is a function of t only.
 import * as THREE from 'three';
 import { clamp, lerp, seg, ease, easeIO, easeOut, bump, vnoise } from './kit.js';
-import { BLASTS, POWER, ROLL, TEACHER, BLINK, DURATION } from './timeline.js';
+import { BLASTS, POWER, ROLL, TEACHER, DURATION } from './timeline.js';
 import { CURL } from './hands.js';
 import { DESK_Y } from './room.js';
 
@@ -17,7 +17,7 @@ export const VIS = 14;                       // how fast the drawn air front mov
 const LIDS = [[0, 1], [2.85, 1], [3.05, 0.75], [3.55, 0.85], [3.75, 0.55], [4.4, 0.6], [4.6, 0.35], [5.12, 0.3], [5.2, 0.05], [5.27, 0.05], [5.42, 1],
   [8.1, 1], [8.3, 0.6], [8.9, 0.4], [9.32, 0.3], [9.4, 0.05], [9.47, 0.05], [9.62, 1],
   [11.0, 1], [11.2, 0.6], [11.8, 0.4], [12.32, 0.3], [12.4, 0.05], [12.47, 0.05], [12.62, 1],
-  [23.9, 1], [24.1, 0.7], [24.4, 0.6], [BLINK[0], 0.45], [BLINK[1], 0], [DURATION, 0]];
+  [17.45, 1], [17.65, 0.75], [17.95, 0.85], [DURATION, 0.6]];
 export function lidsAt(t) {
   let i = 0; while (i < LIDS.length - 2 && LIDS[i + 1][0] <= t) i++;
   const [t0, a] = LIDS[i], [t1, b] = LIDS[i + 1];
@@ -26,7 +26,7 @@ export function lidsAt(t) {
 }
 
 // head tipping back with each breath in before a sneeze ([start of the "ah"s, CHOO])
-export const BUILDS = [[2.8, 5.2], [8.1, 9.4], [11.0, 12.4], [23.9, 26.0]];
+export const BUILDS = [[2.8, 5.2], [8.1, 9.4], [11.0, 12.4], [17.45, 19.5]];
 function headBack(t) {
   let p = 0;
   for (const [k, [a, b]] of BUILDS.entries()) {

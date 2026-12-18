@@ -1,8 +1,8 @@
 // Draws one frame: the 3D view through your eyes, the eye effects (watery blur, dark corners, eyelids)
 // and the words on top: title, subtitles, AH-CHOO!, the sneeze speed readout, the follow tag, the news
-// banner, the real numbers and the question.
+// banner and a small line with the real numbers.
 import { clamp, lerp, seg, ease, easeOut, text, textW, rr, wrap } from './kit.js';
-import { SUBS, CHOOS, READOUT, FOLLOW, BANNER, FACT, ASK, SPEEDS, DURATION } from './timeline.js';
+import { SUBS, CHOOS, READOUT, FOLLOW, BANNER, REAL, SPEEDS, DURATION } from './timeline.js';
 import { shotAt } from './shots.js';
 
 const W = 1080, H = 1920, MIDX = 475;          // words centred on the part of the screen clear of Instagram's buttons
@@ -48,7 +48,7 @@ function subtitle(ctx, t) {
   const size = s.size ?? 50, lines = wrap(ctx, s.text, size, 700, 820);
   const grow = s.size ? 1 + 0.08 * (1 - easeOut(seg(t, s.t, s.t + 0.25))) : 1;
   const lh = size * 1.4, w = Math.max(...lines.map((l) => textW(ctx, l, size, 700))) + 64, h = lines.length * lh + 34;
-  const y = 1555 - h;
+  const y = (t >= BANNER.t ? 1150 : 1555) - h;                  // above the news banner while it shows
   ctx.save(); ctx.globalAlpha = a;
   ctx.translate(MIDX, y + h / 2); ctx.scale(grow, grow); ctx.translate(-MIDX, -(y + h / 2));
   rr(ctx, MIDX - w / 2, y, w, h, 20, 'rgba(10,10,16,0.74)');
@@ -108,7 +108,7 @@ function followTag(ctx, t) {
 // ---------------- the news banner ----------------
 function banner(ctx, t) {
   if (t < BANNER.t || t >= BANNER.end) return;
-  const inn = easeOut(seg(t, BANNER.t, BANNER.t + 0.35)), out = seg(t, BANNER.end - 0.25, BANNER.end);
+  const inn = easeOut(seg(t, BANNER.t, BANNER.t + 0.35)), out = 0;   // stays until the loop
   const x = 48 - (1 - inn) * 950, y = 1250, w = 854;
   ctx.save(); ctx.globalAlpha = 1 - out;
   ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 6;
@@ -124,39 +124,14 @@ function banner(ctx, t) {
   ctx.restore();
 }
 
-// ---------------- the real numbers, the question ----------------
-function fact(ctx, t) {
-  if (t < FACT.t || t >= FACT.end) return;
-  const a = ease(seg(t, FACT.t, FACT.t + 0.25)) * (1 - seg(t, FACT.end - 0.3, FACT.end));
-  const w = 850, h = 430, x = MIDX - w / 2, y = 130;
+// ---------------- the small honest line (above the banner) ----------------
+function real(ctx, t) {
+  if (t < REAL.t || t >= REAL.end) return;
+  const a = ease(seg(t, REAL.t, REAL.t + 0.2));
+  const l = 'Real sneezes: about 15-60 km/h', size = 36, w = textW(ctx, l, size, 700) + 44, x = 48, y = 1170;
   ctx.save(); ctx.globalAlpha = a;
-  plate(ctx, x, y, w, h, 0.9);
-  rr(ctx, x + 40, y + 34, 220, 50, 25, '#7ddc7a');
-  text(ctx, 'REAL LIFE', x + 150, y + 60, { size: 30, weight: 900, color: '#12131c', spacing: 2 });
-  text(ctx, 'REAL SNEEZES ARE', MIDX, y + 140, { size: 56, weight: 800, color: '#e9e6f2' });
-  const s = 1 + 0.1 * (1 - easeOut(seg(t, FACT.t + 0.3, FACT.t + 0.6)));
-  ctx.save(); ctx.translate(MIDX, y + 228); ctx.scale(s, s);
-  const l = 'ABOUT 15-60 KM/H', tw = textW(ctx, l, 78, 900);
-  rr(ctx, -tw / 2 - 22, -54, tw + 44, 108, 20, '#ffd23f');
-  text(ctx, l, 0, 4, { size: 78, weight: 900, color: '#1d1b2e' });
-  ctx.restore();
-  const fa = ease(seg(t, FACT.t + 0.9, FACT.t + 1.2));
-  text(ctx, 'Lab cameras: the air puff, about 16 km/h.', MIDX, y + 330, { size: 36, weight: 600, color: '#c9c6d6', a: fa });
-  text(ctx, 'TV tests: about 60 km/h. Phew.', MIDX, y + 380, { size: 36, weight: 600, color: '#c9c6d6', a: fa });
-  ctx.restore();
-}
-function ask(ctx, t) {
-  if (t < ASK.t || t >= ASK.end) return;
-  const a = ease(seg(t, ASK.t, ASK.t + 0.25)) * (1 - seg(t, ASK.end - 0.3, ASK.end));
-  const pop = 1 + 0.08 * (1 - easeOut(seg(t, ASK.t, ASK.t + 0.3)));
-  const w = 850, h = 230, x = MIDX - w / 2, y = 1250;
-  ctx.save(); ctx.globalAlpha = a;
-  ctx.translate(MIDX, y + h / 2); ctx.scale(pop, pop); ctx.translate(-MIDX, -(y + h / 2));
-  plate(ctx, x, y, w, h, 0.92);
-  text(ctx, 'WHAT WOULD YOU', MIDX, y + 72, { size: 60, weight: 900 });
-  const l2 = 'BLOW AWAY FIRST?', wl = textW(ctx, l2, 60, 900);
-  text(ctx, l2, MIDX - 38, y + 156, { size: 60, weight: 900, color: '#ffd23f' });
-  emoji(ctx, '👇', MIDX - 38 + wl / 2 + 12, y + 152 + 8 * Math.sin((t - ASK.t) * 6), 64);
+  rr(ctx, x, y, w, 60, 30, 'rgba(16,18,30,0.86)');
+  text(ctx, l, x + 22, y + 31, { size, weight: 700, color: '#ffffff', align: 'left' });
   ctx.restore();
 }
 
@@ -210,7 +185,7 @@ export function drawFrame(ctx, t, opts, world) {
   ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
   lids(ctx, fx.lids);
   if (opts.noText) return;
-  title(ctx, t); subtitle(ctx, t); choo(ctx, t); readout(ctx, t); followTag(ctx, t); banner(ctx, t); fact(ctx, t); ask(ctx, t);
+  title(ctx, t); subtitle(ctx, t); choo(ctx, t); readout(ctx, t); followTag(ctx, t); banner(ctx, t); real(ctx, t);
   if (opts.guides) { ctx.fillStyle = 'rgba(255,0,0,0.25)'; ctx.fillRect(RIGHT, 0, W - RIGHT, H); ctx.fillRect(0, BOTTOM, W, H - BOTTOM); }
 }
 export { DURATION };

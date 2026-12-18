@@ -133,8 +133,8 @@ export function buildStage(renderer) {
       const blown = ease(seg(t, arrive(1, head), arrive(1, head) + 0.12));             // too far for sneeze 1
       const push = BLASTS.reduce((acc, b, k) => acc + (k === 0 ? 0 : POWER[k]) * bump(t, arrive(k, head), arrive(k, head) + 0.1, arrive(k, head) + 0.3, arrive(k, head) + 0.9), 0);
       const write = t < TEACHER.turn ? 1 : 0;
-      const offer = seg(t, TEACHER.offer - 0.6, TEACHER.offer) * (1 - seg(t, 23.95, 24.15));
-      const duck = ease(seg(t, 23.95, 24.25));                                          // you go "ah... ah..." again: the teacher ducks
+      const offer = seg(t, TEACHER.offer - 0.6, TEACHER.offer) * (1 - seg(t, 17.5, 17.7));
+      const duck = ease(seg(t, 17.5, 17.8));                                          // you go "ah... ah..." again: the teacher ducks
       const shake = 0.05 * Math.sin(t * 43) * offer + 0.03 * Math.sin(t * 29) * offer;
       const hands = Math.max(bump(t, 5.6, 6.0, 9.2, 9.6) + bump(t, 9.9, 10.2, 10.3, 10.6), duck);    // hands up: "whoa"
       const armR = write ? { sh: [2.55 + 0.08 * Math.sin(t * 6), 0.15], el: 0.35 + 0.15 * Math.sin(t * 9) } : offer > 0 ? { sh: [lerp(0.2, 1.2, offer) + shake, 0.05], el: lerp(0.3, 0.15, offer) } : { sh: [lerp(0.15, 2.4, hands), lerp(0.1, 0.5, hands)], el: lerp(0.25, 0.8, hands) };

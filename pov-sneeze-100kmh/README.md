@@ -1,6 +1,6 @@
 # POV: what if your sneeze was 100 km/h?
 
-A ~25 s vertical "what if" joke for Instagram (POV series): a quiet classroom, a tickle, and three
+An 18 s vertical "what if" joke for Instagram (POV series): a quiet classroom, a tickle, and three
 sneezes that start small and get stronger (25, 60, then 100 km/h) until they wreck the room. It is openly a what-if (the title says so); the real numbers come
 at the end. Built from `pov-1-hour-sleep/` (hands, soft blocky look, subtitles, render and check tools) and
 the sound tools of `pov-noise-downstairs/`. Sound effects only (no music: the song is added in Instagram).
@@ -10,12 +10,14 @@ the sound tools of `pov-noise-downstairs/`. Sound effects only (no music: the so
 | 0-2 s | Title "WHAT IF YOUR SNEEZE WAS 100 KM/H?" over a quiet maths lesson, the teacher writing on the board |
 | 2-5 s | "Oh no… not now…", "ah… ah… AHHH…": eyes squint, head tips back, the class turns round to look |
 | 5.2 s | A small "achoo.": a little puff of air, the papers on your desk flutter up, the big hair in front gets ruffled. Speed sign: SNEEZE SPEED 25 KM/H. "…that was a small one." |
+| 7.4-9.9 s | FOLLOW FOR MORE (top-left, 41-54% of the video) |
 | 8-10 s | "ah… AH—" and AH-CHOOO! (x2, 60 KM/H): a bigger air ring, every paper in the room flies, the nearest books go, everyone's hair is blown flat |
-| 11-13.6 s | FOLLOW FOR MORE (top-left). "AH— no no no—", AH-CHOOOOOO!! (x3, 100 KM/H): the biggest blast, books everywhere, the door torn off into the corridor, the recoil rolls you and your chair to the back of the room into the beanbags; car alarms outside |
+| 11-13.6 s | "AH— no no no—", AH-CHOOOOOO!! (x3, 100 KM/H): the biggest blast, books everywhere, the door torn off into the corridor, the recoil rolls you and your chair to the back of the room into the beanbags; car alarms outside |
 | 13.7-16 s | "…bless me?" The teacher walks down the aisle towards you |
-| 16-19.4 s | BREAKING NEWS: LOCAL STUDENT SNEEZES, SCHOOL EVACUATED. The teacher holds out tissues with shaking hands |
-| 19.5-23.9 s | REAL LIFE: REAL SNEEZES ARE ABOUT 15-60 KM/H (lab cameras: the air puff about 16 km/h; TV tests about 60 km/h). Then WHAT WOULD YOU BLOW AWAY FIRST? 👇 |
-| 23.9-25 s | "ah… ah…" again, the teacher throws up her hands, a blink, and the loop starts over |
+| 16-18.2 s | The punchline: BREAKING NEWS: LOCAL STUDENT SNEEZES, SCHOOL EVACUATED. The teacher holds out tissues with shaking hands. A small line: "Real sneezes: about 15-60 km/h". Then "ah… ah…" again, the teacher throws up their hands, and it loops straight to frame 1 |
+
+Ends about 2 s after the punchline (posted reels lost nearly all viewers during long end cards); the question
+"What would you blow away first? 👇" goes in the caption and the pinned comment.
 
 Rules kept: no face for you (POV), plain blocky faces for everyone else, no snot (the blast is white air), no
 injuries, no words in the right 12% or bottom 18%, no full-screen flashes, no brands.
@@ -25,7 +27,7 @@ people and poses), `src/shots.js` (your head, hands, eyelids), `src/stage.js` (f
 simple physics from each sneeze's arrival time, everyone's pose), `src/frame.js` (words), `tools/sound.js`.
 Commands: `npm run stills`, `npm run final` (sound + video), `npm run check`.
 
-The on-screen real-speed line "ABOUT 15-60 KM/H" spans the two most solid measurements below (Tang 2013's
+The on-screen real-speed line "about 15-60 km/h" spans the two most solid measurements below (Tang 2013's
 air puff, about 16 km/h; MythBusters, 56-63 km/h). The fastest parts of a sneeze may be quicker (Bourouiba:
 up to about 10-30 m/s), so the card says "about".
 
