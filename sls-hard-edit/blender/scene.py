@@ -217,6 +217,55 @@ def mat_paint(name, color, rough=0.4, coat=0.25, dirt=0.18):
     return m
 
 
+def mat_worn(name, color, rough=0.55, dirt=0.25):
+    """Painted steel on the launcher after many launches (the dark trim and the pale pipes and
+    rails the engine close-ups look past; plain paint read as flat grey there): faint paint
+    variation, rust running down the upright faces, chipped spots, soot that thickens toward the
+    exhaust hole and the deck, and damp patches and drips that shine (so they catch the sparks)."""
+    m, nt, out = node_mat(name)
+    b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    pos = geo.outputs["Position"]
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(pos, sep.inputs[0])
+    nrm = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(geo.outputs["Normal"], nrm.inputs[0])
+    upright = map_range(nt, mth(nt, "ABSOLUTE", nrm.outputs["Z"]), 0.6, 0.3)
+    mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.2, 1.2, 0.12)
+    nt.links.new(pos, mp.inputs["Vector"])
+    paint = ramp(nt, noise(nt, mp.outputs[0], 0.8, 6, 0.6).outputs[0],
+                 [(0.3, tuple(c * (1 - dirt) for c in color)), (0.65, color)])
+    # rust running down from the edges and bolts: long thin streaks on upright faces
+    ms = nt.nodes.new("ShaderNodeMapping"); ms.inputs["Scale"].default_value = (3.0, 3.0, 0.07)
+    nt.links.new(pos, ms.inputs["Vector"])
+    streak = noise(nt, ms.outputs[0], 1.3, 5, 0.6).outputs[0]
+    rustf = mth(nt, "MULTIPLY", map_range(nt, streak, 0.56, 0.74, 0.0, 0.75), upright)
+    chips = map_range(nt, noise(nt, pos, 11.0, 3, 0.5).outputs[0], 0.66, 0.70, 0.0, 0.8)   # chipped paint
+    rustf = mth(nt, "MAXIMUM", rustf, chips)
+    rust = nt.nodes.new("ShaderNodeMix"); rust.data_type = "RGBA"
+    nt.links.new(rustf, rust.inputs["Factor"]); nt.links.new(paint, rust.inputs["A"])
+    rust.inputs["B"].default_value = (0.22, 0.09, 0.035, 1)
+    # soot: heavy within a few metres of the exhaust hole and low down, in blotches
+    dist = mth(nt, "SQRT", mth(nt, "ADD", mth(nt, "MULTIPLY", sep.outputs["X"], sep.outputs["X"]),
+                               mth(nt, "MULTIPLY", sep.outputs["Y"], sep.outputs["Y"])))
+    blot = noise(nt, pos, 0.5, 5, 0.65).outputs[0]
+    soot = mth(nt, "MULTIPLY", map_range(nt, dist, 20.0, 8.0), map_range(nt, sep.outputs["Z"], DECK_Z + 10.0, DECK_Z + 0.5))
+    soot = mth(nt, "MULTIPLY", soot, map_range(nt, blot, 0.3, 0.7, 0.45, 1.0))
+    # damp: patches everywhere, and drips down the upright faces (shiny, a little darker)
+    md = nt.nodes.new("ShaderNodeMapping"); md.inputs["Scale"].default_value = (2.0, 2.0, 0.15)
+    nt.links.new(pos, md.inputs["Vector"])
+    drip = mth(nt, "MULTIPLY", map_range(nt, noise(nt, md.outputs[0], 1.1, 4, 0.6).outputs[0], 0.58, 0.66), upright)
+    damp = mth(nt, "MAXIMUM", map_range(nt, noise(nt, pos, 0.35, 4, 0.6).outputs[0], 0.55, 0.62), drip)
+    shade = mth(nt, "MULTIPLY", map_range(nt, soot, 0.0, 1.0, 1.0, 0.2), map_range(nt, damp, 0.0, 1.0, 1.0, 0.65))
+    col = nt.nodes.new("ShaderNodeVectorMath"); col.operation = "SCALE"
+    nt.links.new(rust.outputs["Result"], col.inputs[0]); nt.links.new(shade, col.inputs["Scale"])
+    nt.links.new(col.outputs[0], b.inputs["Base Color"])
+    nt.links.new(map_range(nt, damp, 0.0, 1.0, rough, 0.1), b.inputs["Roughness"])
+    fine = noise(nt, pos, 35.0, 3, 0.55).outputs[0]
+    nt.links.new(bump(nt, mth(nt, "ADD", mth(nt, "MULTIPLY", fine, 0.3), mth(nt, "MULTIPLY", chips, -0.6)), 0.3, 0.01),
+                 b.inputs["Normal"])
+    nt.links.new(b.outputs[0], out.inputs[0])
+    return m
+
+
 def mat_metal(name, color, rough=0.45, vary=0.25):
     m, nt, out = node_mat(name)
     b = nt.nodes.new("ShaderNodeBsdfPrincipled")
@@ -445,6 +494,23 @@ class Kit:
         a, b = side * w / 2, up * (w2 or w) / 2
         self._box([p + sa * a + sb * b for p in (p0, p1) for sa in (-1, 1) for sb in (-1, 1)])
 
+    def pipe(self, p0, p1, r, sides=24):
+        """A round pipe (smooth sides, flat ends), where a square beam read as a flat slab close up."""
+        p0, p1 = Vector(p0), Vector(p1)
+        ax = (p1 - p0).normalized()
+        side = ax.cross(Vector((0, 0, 1)))
+        if side.length < 1e-4:
+            side = Vector((1, 0, 0))
+        side.normalize()
+        up = side.cross(ax).normalized()
+        ring = [(side * math.cos(2 * math.pi * k / sides) + up * math.sin(2 * math.pi * k / sides)) * r for k in range(sides)]
+        v0 = [self.bm.verts.new(p0 + d) for d in ring]
+        v1 = [self.bm.verts.new(p1 + d) for d in ring]
+        for k in range(sides):
+            f = self.bm.faces.new((v0[k], v0[(k + 1) % sides], v1[(k + 1) % sides], v1[k])); f.smooth = True
+        for p in (p0, p1):                                   # ends on their own vertices, so they stay flat
+            self.bm.faces.new([self.bm.verts.new(p + d) for d in ring])
+
     def finish(self, name, mat):
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
         me = bpy.data.meshes.new(name)
@@ -537,6 +603,11 @@ def mat_launcher(name, color, rough=0.6):
     dirt = mth(nt, "MULTIPLY", map_range(nt, run, 0.35, 0.75, 1.0, 0.55), map_range(nt, blot, 0.3, 0.7, 0.8, 1.05))
     up = map_range(nt, nrm.outputs["Z"], 0.6, 0.9)
     wet = mth(nt, "MULTIPLY", up, map_range(nt, noise(nt, pos, 0.18, 4, 0.6).outputs[0], 0.42, 0.56))
+    # damp drips down the upright faces too (shiny, so they catch the sparks' light)
+    md = nt.nodes.new("ShaderNodeMapping"); md.inputs["Scale"].default_value = (2.0, 2.0, 0.15)
+    nt.links.new(pos, md.inputs["Vector"])
+    drip = map_range(nt, noise(nt, md.outputs[0], 1.1, 4, 0.6).outputs[0], 0.59, 0.67, 0.0, 0.85)
+    wet = mth(nt, "MAXIMUM", wet, mth(nt, "MULTIPLY", drip, map_range(nt, mth(nt, "ABSOLUTE", nrm.outputs["Z"]), 0.6, 0.3)))
     # scorch: blackened deck and edges within a few metres of the exhaust hole
     hx = mth(nt, "DIVIDE", mth(nt, "ABSOLUTE", sep.outputs["X"]), HOLE_X + 4.5)
     hy = mth(nt, "DIVIDE", mth(nt, "ABSOLUTE", sep.outputs["Y"]), HOLE_Y + 4.5)
@@ -553,10 +624,20 @@ def mat_launcher(name, color, rough=0.6):
     nt.links.new(base.outputs[0], sc_n.inputs[0]); nt.links.new(shade, sc_n.inputs["Scale"])
     # rust where the grime has run, strongest below the seams
     rust = nt.nodes.new("ShaderNodeMix"); rust.data_type = "RGBA"
-    nt.links.new(mth(nt, "MULTIPLY", map_range(nt, run, 0.52, 0.8, 0.0, 0.55), map_range(nt, nrm.outputs["Z"], 0.5, 0.2)),
+    nt.links.new(mth(nt, "MULTIPLY", map_range(nt, run, 0.5, 0.78, 0.0, 0.8), map_range(nt, nrm.outputs["Z"], 0.5, 0.2)),
                  rust.inputs["Factor"])
     nt.links.new(sc_n.outputs[0], rust.inputs["A"]); rust.inputs["B"].default_value = (0.20, 0.09, 0.04, 1)
-    nt.links.new(rust.outputs["Result"], b.inputs["Base Color"])
+    # a worn yellow keep-clear line painted on the deck round the exhaust hole, outside the ring main
+    edge = mth(nt, "MAXIMUM", mth(nt, "SUBTRACT", mth(nt, "ABSOLUTE", sep.outputs["X"]), HOLE_X),
+               mth(nt, "SUBTRACT", mth(nt, "ABSOLUTE", sep.outputs["Y"]), HOLE_Y))
+    stripe = mth(nt, "MULTIPLY", mth(nt, "GREATER_THAN", edge, 3.55), mth(nt, "LESS_THAN", edge, 3.75))
+    stripe = mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", stripe, map_range(nt, nrm.outputs["Z"], 0.8, 0.95)),
+                 map_range(nt, noise(nt, pos, 3.0, 4, 0.6).outputs[0], 0.38, 0.5))               # worn through in places
+    stripe = mth(nt, "MULTIPLY", stripe, map_range(nt, scorch, 0.0, 1.0, 0.8, 0.35))
+    paint = nt.nodes.new("ShaderNodeMix"); paint.data_type = "RGBA"
+    nt.links.new(stripe, paint.inputs["Factor"]); nt.links.new(rust.outputs["Result"], paint.inputs["A"])
+    paint.inputs["B"].default_value = (0.42, 0.31, 0.05, 1)
+    nt.links.new(paint.outputs["Result"], b.inputs["Base Color"])
     nt.links.new(map_range(nt, wet, 0.0, 1.0, rough, 0.08), b.inputs["Roughness"])
     b.inputs["Metallic"].default_value = 0.2
     # bolt heads: small raised dots in a regular grid, kept only beside the seams
@@ -597,8 +678,8 @@ def build_pad():
     umbilical arms, service masts, the flame deflector below, and three lightning towers."""
     rng = random.Random(7)
     steel = mat_launcher("LauncherGrey", (0.36, 0.37, 0.38))
-    dark = mat_paint("LauncherDark", (0.10, 0.10, 0.105), rough=0.7, coat=0.0, dirt=0.3)
-    light = mat_paint("TowerLight", (0.62, 0.63, 0.64), rough=0.55, coat=0.0, dirt=0.25)
+    dark = mat_worn("LauncherDark", (0.10, 0.10, 0.105), rough=0.7, dirt=0.3)
+    light = mat_worn("TowerLight", (0.62, 0.63, 0.64), rough=0.55, dirt=0.25)
     white = mat_paint("PadWhite", (0.8, 0.8, 0.8), rough=0.5, coat=0.1, dirt=0.15)
     conc = mat_concrete("PadConcrete", (0.36, 0.35, 0.33), 0.08, slabs=12.0)
     gravel = mat_concrete("Crawlerway", (0.34, 0.29, 0.22), 1.5)
@@ -929,13 +1010,14 @@ def build_pad():
     ring = ((-HOLE_X - 2.6, -HOLE_Y - 2.6), (HOLE_X + 2.6, -HOLE_Y - 2.6), (HOLE_X + 2.6, HOLE_Y + 2.6), (-HOLE_X - 2.6, HOLE_Y + 2.6))
     for i in range(4):
         (xa, ya), (xb, yb) = ring[i], ring[(i + 1) % 4]
-        K["light"].beam((xa, ya, z1 + 0.55), (xb, yb, z1 + 0.55), 0.9)
+        d = (Vector((xb, yb, 0)) - Vector((xa, ya, 0))).normalized() * 0.45                    # round, each run
+        K["light"].pipe((xa - d.x, ya - d.y, z1 + 0.55), (xb + d.x, yb + d.y, z1 + 0.55), 0.45)   # past the corner
         for k_ in range(1, 6):
             px, py = xa + (xb - xa) * k_ / 6, ya + (yb - ya) * k_ / 6
             K["steel"].box((px - 0.6, py - 0.6, z1), (px + 0.6, py + 0.6, z1 + 0.25))             # saddle
     for (x, y) in RAINBIRDS:
         rx = max(-HOLE_X - 2.6, min(HOLE_X + 2.6, x)); ry = max(-HOLE_Y - 2.6, min(HOLE_Y + 2.6, y))
-        K["light"].beam((x, y, z1 + 0.5), (rx, ry, z1 + 0.5), 0.6)
+        K["light"].pipe((x, y, z1 + 0.5), (rx, ry, z1 + 0.5), 0.3)
         K["steel"].box((x - 1.0, y - 1.0, z1), (x + 1.0, y + 1.0, z1 + 0.35))                   # nozzle base
     for _ in range(16):
         x = rng.uniform(-ML_X + 2, ML_X - 2); y = rng.uniform(11.0, ML_Y1 - 2)

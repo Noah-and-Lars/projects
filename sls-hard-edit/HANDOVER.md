@@ -118,6 +118,18 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   turned this light (a child of BoosterR) back on for the camera. Lights now keep their own
   setting there, and both separation lights are never seen by the camera (they still light the
   boosters and the smoke). 745-768 re-rendered; the frames with the ball are in `OUT\sls-part3-sepball`.
+- **Finishing (19 Dec, from 00:00, High Command's list):** (1) done and pushed: the sound
+  (`sound/make_sound.py`, -21 LUFS, -2.6 dB peak after AAC), `CAPTION.md` draft 2, "Learned on the
+  SLS hard edit". (2) The grey walls in the poof close-ups: round ring main (`Kit.pipe`; the
+  square one was the flat pale slab in shots 3, 5, 7), `mat_worn` for the trim, pipes and rails
+  (rust runs, chips, soot toward the hole, shiny damp drips), drips/rust/a worn keep-clear line in
+  `mat_launcher`, and `pad_detail.py` (hazard bands, conduits with clamps and junction boxes,
+  flanges, green marker bands, made-up stencils, no logos). The card check refused at 00:08 (Roblox
+  Studio and Player open since 22:53 kept the card at 1-48 %; the check was left as it is) and
+  passed at 00:25 once they closed. Test stills 30, 70, 120, 200, 285 (62 s a frame) judged good
+  in one round: `previews/part1-walls-before-after.jpg` (old, new for each). From 00:32: shots
+  1, 2, 3, 5, 7 (228 frames) re-render into `OUT\sls-part1-v4\frames`; the other 228 are hard
+  links to `sls-part1-v3` (unchanged shots). Then: the final join with the sound.
 - **Parts 2 and 3 OK'd (22:55, the person: "Both look good").** The whole video (`OUT\sls-full.mp4`,
   864 frames) is now made of approved parts; still open: the parked grey walls, sound, caption.
 - **Flight flames (13:30, the person: "when the rocket is shooting through the sky the fire from the

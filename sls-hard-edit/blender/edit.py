@@ -17,6 +17,7 @@ from mathutils import Vector, Matrix
 import climb
 import space
 import pit
+import pad_detail
 
 BPM = 150.0                    # stand-in until the real song's tempo is measured
 FPS_OUT = 30
@@ -1041,6 +1042,8 @@ def setup(S, c):
             if o.name.startswith(("Ice", "Spray", "DelugeMist", "Vent", "Vapour", "Sparks", "Birds", "Poof")):
                 o.hide_render = True
         print("PLAIN: effects left out")
+    # the launcher walls' detail for the engine close-ups (pad_detail.py; before SLS_HIDE, so it can hide them)
+    pad_detail.build(S)
     if os.environ.get("SLS_HIDE"):
         # for finding things only: hide every object whose name starts with one of these (comma list)
         hide = tuple(os.environ["SLS_HIDE"].split(","))
