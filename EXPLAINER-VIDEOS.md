@@ -719,3 +719,9 @@ reels get shares and full watches but almost no follows.
 On snooze and upper body, retention held at ~45% until the payoff, then nearly everyone left during the last ~5 s
 (a message/question card after the punchline). End within ~2 s of the punchline and loop straight back to frame 1; put
 the question in the caption and pinned comment, or keep any end text to a 1-second overlay on the punchline itself.
+
+## Learned on the car cinematic: how popular car edits move the camera (the person, 19 Dec 2026)
+Our car shots were mostly slow push-ins (the camera moving forward or zooming). Popular car edits cut fast, on the
+beat of a fast song, with short clips (about 0.5-1.5 s), and the camera mostly SLIDES SIDEWAYS (trucking/parallax past
+the car, foreground objects sliding across) with only a tiny push-in. For the next car edit: plan many short lateral
+moves at several heights and lenses, cut on beats, and keep push-ins rare.
