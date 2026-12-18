@@ -147,3 +147,17 @@ Shape: "POV: you do X for N days/months" + a counter + body consequences + one s
 - POV: you never go outside for a year (vitamin D, muscles, eyesight)
 - POV: you only drink milk for a month
 - POV: you sit for 12 hours a day for 10 years
+
+## More extreme POVs (19 Dec 2026, later)
+- POV: you only drink water and eat nothing for 21 days (careful framing)
+- POV: you eat a whole jar of peanut butter every day for a year
+- POV: you listen to music at max volume for 10 years (hearing loss, real dB numbers)
+- POV: you only use your phone in the dark at max brightness for a year
+- POV: you live on a submarine for 6 months
+- POV: you spend 1 year alone on the International Space Station (bones, muscles, height)
+- POV: you swim 10 km every day for a year
+- POV: you live on Mars for a week (no brands; real radiation and gravity numbers)
+- POV: you never cut your hair or nails for 5 years
+- POV: you drink only sea water (why you'd get thirstier)
+- POV: you live in Antarctica through the polar night (months of darkness)
+- POV: you chew gum 8 hours a day for a year (jaw muscles)
