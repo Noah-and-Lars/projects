@@ -130,6 +130,14 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   in one round: `previews/part1-walls-before-after.jpg` (old, new for each). From 00:32: shots
   1, 2, 3, 5, 7 (228 frames) re-render into `OUT\sls-part1-v4\frames`; the other 228 are hard
   links to `sls-part1-v3` (unchanged shots). Then: the final join with the sound.
+  **Rendered 00:32-04:15** (223 min; shot 1 14.8 s a frame, 2 43.7, 3 58.9, 5 72.1, 7 97.3); frame
+  check: jumps only at the 9 cuts. `previews/part1-walls-final.jpg`. (3) **Final video (04:17)**:
+  `OUT\sls-full\frames` relinked (part 1 from `sls-part1-v4`), `OUT\sls-final.mp4` (near-lossless,
+  58.8 MB) and `OUT\sls-final-send.mp4` (`encode.py ... 30 MEDIUM effects.wav`, 26.1 MB, looks the
+  same as the master on frames 120 and 600). Both checked: 864 frames, 1080x1920, 30 fps, AAC stereo
+  28.800 s in sync to the sample, peak -2.6 dB. Cover candidates `OUT\sls-cover-candidates`
+  (frame 1, frame 361). Sent to the person with the covers; **nothing in `instagram-ready/` until the
+  person says "approved"**. Not checked: the sound by ear.
 - **Parts 2 and 3 OK'd (22:55, the person: "Both look good").** The whole video (`OUT\sls-full.mp4`,
   864 frames) is now made of approved parts; still open: the parked grey walls, sound, caption.
 - **Flight flames (13:30, the person: "when the rocket is shooting through the sky the fire from the
