@@ -1,6 +1,6 @@
 # POV: you only drink energy drinks for 3 months (POV series)
 
-A 26.5 s vertical video (1080x1920, 30 fps), first person, in the same soft blocky 3D flat as `pov-1-hour-sleep/`.
+A 29.8 s vertical video (1080x1920, 30 fps), first person, in the same soft blocky 3D flat as `pov-1-hour-sleep/`.
 You live on nothing but energy drinks for three months, then stop, and we see the month after.
 **Health content: it must read as "this would wreck you", never as a challenge.** "Don't try this" is on screen.
 No real brands: the cans are plain and made up. Not medical advice.
@@ -16,8 +16,8 @@ No real brands: the cans are plain and made up. Not medical advice.
 | 16-17 s | YOU STOP: the last can drops into an overflowing bin. | "That's it. I'm done." |
 | 17-18.8 s | DAY 1 after: lying in bed, hand on your forehead, the picture throbs (blur, darker red edges). | Card "Caffeine withdrawal: headaches and tiredness for about 2 to 9 days" |
 | 18.8-20.3 s | WEEK 1 after: still in bed at 2:47 PM, eyes heavy, a long blink. | "So tired… I sleep all day." |
-| 20.3-23.1 s | MONTH 1 after: sunny kitchen, an apple instead of a can. | Card ticks in: Sleep back / Energy back / Muscle slowly rebuilding / Teeth: enamel never grows back |
-| 23.1-26.5 s | End card on dark. Cuts straight back to frame 0 (the fridge swinging open). | "Doctors warn: this much caffeine can put you in hospital." / "DON'T TRY THIS." / "How many do YOU drink a day? 👇" |
+| 20.3-24.8 s | MONTH 1 after: sunny kitchen, an apple instead of a can (two bites). | Card ticks in: Sleep back / Energy back / Muscle slowly rebuilding / Teeth: enamel never grows back |
+| 24.8-29.8 s | End card on dark. Cuts straight back to frame 0 (the fridge swinging open). | "Doctors warn: this much caffeine can put you in hospital." / "DON'T TRY THIS." / "How many do YOU drink a day? 👇" |
 
 The biggest number (16x the sugar limit) lands at 13.3 s, before the 15-17 s point where viewers drop.
 

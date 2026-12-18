@@ -26,7 +26,7 @@ function buildHand(side) {
   rb(0.165, 0.13, 0.155, CUFF, 0, 0, 0.22, upper, 0.05).rotation.x = Math.PI / 2;     // the bunched-up sleeve at the elbow
   // hand: local +y = fingers, +z = back of the hand, -z = palm; thumb on the -x side for the right hand
   const hand = group(root);
-  rb(0.06, 0.07, 0.045, SK, 0, -0.05, 0, hand, 0.015);                       // wrist
+  const wrist = rb(0.074, 0.1, 0.04, SK, 0, -0.088, 0, hand, 0.016);          // wrist: from inside the palm down into the forearm
   rb(0.086, 0.1, 0.034, SK, 0, 0, 0, hand, 0.014);                           // palm
   const fingers = [];
   const xs = [-0.031, -0.0105, 0.0105, 0.031], lens = [0.042, 0.047, 0.044, 0.034];
@@ -44,7 +44,7 @@ function buildHand(side) {
   const t2 = group(t1, 0, 0.04, 0);
   rb(0.022, 0.034, 0.022, SK, 0, 0, 0, t2, 0.008);
   const hold = group(hand, 0, 0.05, -0.017);                                  // the palm centre, where held things go
-  return { root, upper, fore, hand, fingers, thumb: [t1, t2], m, hold };
+  return { root, upper, fore, hand, fingers, thumb: [t1, t2], m, hold, wrist };
 }
 
 function curlHand(h, c) {
@@ -128,7 +128,7 @@ export function buildHands(scene) {
         const sh = toW(h.m * 0.2, -0.3, 0.1);
         const pole = V(h.m * 0.9, -1, 0.25).applyQuaternion(bq);
         place(h, sh, st, st.curl, pole);
-        const th = 1 - 0.42 * (S.thin ?? 0); h.fore.scale.x = th; h.fore.scale.y = th;
+        const th = 1 - 0.42 * (S.thin ?? 0); h.fore.scale.x = th; h.fore.scale.y = th; h.wrist.scale.x = 0.62 + 0.38 * th; h.wrist.scale.z = 0.7 + 0.3 * th;
         h.hand.updateMatrixWorld(true);
       }
       for (const k of Object.keys(P)) {

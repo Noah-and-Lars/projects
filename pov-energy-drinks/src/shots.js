@@ -165,7 +165,7 @@ function teeth(t, S) {
   } else S.R = restR(cam);
   // the left arm comes up and turns slowly: thin
   const turn = Math.sin((t - 13.2) * 1.6) * seg(t, 13.4, 14.0);
-  const armT = () => ({ p: cs(cam, -0.04, -0.1, -0.5).add(tremor(cam, t, 0.003, 7)), f: csDir(cam, 0.2, 1, -0.05), b: csDir(cam, 0.55 * turn, 0, -1), curl: [0.25, 0.3, 0.35, 0.4, 0.3] });
+  const armT = () => ({ p: cs(cam, -0.04, -0.1, -0.5).add(tremor(cam, t, 0.003, 7)), f: csDir(cam, 0.2, 1, -0.05), b: csDir(cam, 0.55 * turn, 0, -1), curl: [0.25, 0.3, 0.35, 0.4, 0.75] });
   const sink = () => ({ p: BA.clone().add(V(-0.2, 0.92, -1.0)), f: V(0.2, -0.15, -1).normalize(), b: V(0, 1, 0.1).normalize(), curl: CURL.relax });
   S.L = track(t, [[11, sink], [12.75, sink], [13.35, armT], [16, armT]]);
   S.selfFoam = true; S.legs = null;
@@ -225,7 +225,7 @@ function sleepy(t, S) {
 function better(t, S) {
   const cam = look(K.clone().add(V(-0.75, 1.62, -0.55)), K.clone().add(V(-1.15, 1.05, -1.75)));
   headMotion(cam, t, 0.01);
-  const bite = bump(t, 20.75, 20.95, 21.05, 21.3);
+  const bite = bump(t, 20.75, 20.95, 21.05, 21.3) + bump(t, 22.8, 23.0, 23.1, 23.35);
   cam.pitch -= 0.04 * bite;
   const apple = { pos: cs(cam, 0.1 - 0.07 * bite, -0.25 + 0.12 * bite, -0.46 + 0.24 * bite), quat: camQ(cam).multiply(Q(0, -0.9, 0)) };
   S.props.apple = apple; S.R = hold(apple, GRIP.apple);

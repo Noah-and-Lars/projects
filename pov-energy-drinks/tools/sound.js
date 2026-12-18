@@ -132,7 +132,7 @@ function chirp(t0, f0, v, pan) { const i0 = S(t0); let ph = 0; for (let k = 0; k
 for (let t = CUES.birds[0] + 0.2, j = 0; t < CUES.birds[1] - 0.2; j++) { const near = t > 20.3 ? 1 : 0.45; chirp(t, 2600 + (j % 4) * 300, 0.07 * near, -0.5); chirp(t + 0.12, 2900 + (j % 3) * 250, 0.06 * near, -0.5); t += 0.55 + 0.4 * Math.abs(Math.sin(j * 2.3)); }
 { const f = bp(300, 2500); for (let i = S(18.8); i < S(20.3); i++) { const t = i / SR, b = Math.sin(Math.PI * ((t - 18.8) / 1.5)) ** 2; add(i, f(rnd()) * 0.07 * b); } }
 // the apple: a crunch on the bite
-for (const d of [0, 0.05, 0.11]) { const f = bp(900, 7000); noise(21.0 + d, 0.07, 0.5 - d * 2, (x) => f(x) * (Math.abs(rnd()) > 0.6 ? 2.2 : 0.5), (x) => Math.exp(-x * 4)); }
+for (const c of CUES.crunch) for (const d of [0, 0.05, 0.11]) { const f = bp(900, 7000); noise(c + d, 0.07, 0.5 - d * 2, (x) => f(x) * (Math.abs(rnd()) > 0.6 ? 2.2 : 0.5), (x) => Math.exp(-x * 4)); }
 // the "1 month later" list ticks in: a soft pop for each line (lower for the bad one)
 { const f = FACTS.find((x) => x.check); f.lines.forEach(([, k], i) => blip(f.t + 0.2 + i * 0.25, k === 'no' ? 330 : k === 'some' ? 520 : 780, 0.14, 0.09)); }
 

@@ -1,6 +1,6 @@
 // Single source of truth for timing. Picture and sound both read this file.
 export const FPS = 30;
-export const DURATION = 26.5;          // seconds; the end card cuts straight back to frame 0 (the fridge swinging open)
+export const DURATION = 29.8;          // seconds; the end card cuts straight back to frame 0 (the fridge swinging open)
 
 // Scenes (hard cuts between them). big / small: what the corner counter says. thin: how thin your forearms are (0..1).
 // shake: how much your hands tremble.
@@ -11,8 +11,8 @@ export const SCENES = [
   { id: 'stop', t: 16.0, end: 17.0, big: 'YOU STOP', small: 'after 3 months', shake: 0.6, thin: 1, after: true },
   { id: 'headache', t: 17.0, end: 18.8, big: 'DAY 1', small: 'after stopping', shake: 0.3, thin: 1, after: true },
   { id: 'sleepy', t: 18.8, end: 20.3, big: 'WEEK 1', small: 'after stopping', shake: 0, thin: 0.9, after: true },
-  { id: 'better', t: 20.3, end: 23.1, big: 'MONTH 1', small: 'after stopping', shake: 0, thin: 0.7, after: true },
-  { id: 'black', t: 23.1, end: DURATION },
+  { id: 'better', t: 20.3, end: 24.8, big: 'MONTH 1', small: 'after stopping', shake: 0, thin: 0.7, after: true },
+  { id: 'black', t: 24.8, end: DURATION },
 ];
 export const sceneAt = (t) => SCENES.find((s) => t >= s.t && t < s.end) ?? SCENES[SCENES.length - 1];
 
@@ -39,7 +39,7 @@ export const SUBS = [
   { t: 16.1, end: 16.95, text: 'That\'s it. I\'m done.' },
   { t: 17.15, end: 18.7, text: 'My head is POUNDING.' },
   { t: 18.95, end: 20.2, text: 'So tired… I sleep all day.' },
-  { t: 20.45, end: 23.0, text: 'Finally feel normal again. Mostly.' },
+  { t: 20.45, end: 24.7, text: 'Finally feel normal again. Mostly.' },
 ];
 
 // The stamp on day 1 when the count reaches 18
@@ -50,14 +50,14 @@ export const FACTS = [
   { t: 7.0, end: 10.9, head: 'THE MATHS', lines: [['1,440 mg caffeine a day', 'big'], ['3.6x the safe limit (400 mg)', 'red'], ['18 small cans x 80 mg each', 'note']] },
   { t: 13.3, end: 15.95, head: 'EVERY DAY', lines: [['490 g of sugar', 'big'], ['16x the daily max (30 g)', 'red'], ['0 g protein: your body', 'mid'], ['breaks down muscle', 'mid']] },
   { t: 17.35, end: 18.7, head: 'CAFFEINE WITHDRAWAL', lines: [['Headaches and tiredness', 'mid'], ['for about 2 to 9 days', 'mid']] },
-  { t: 20.5, end: 23.05, head: '1 MONTH LATER', check: true, lines: [['Sleep: back to normal', 'yes'], ['Energy: back', 'yes'], ['Muscle: slowly rebuilding', 'some'], ['Teeth: enamel never grows back', 'no']] },
+  { t: 20.5, end: 24.75, head: '1 MONTH LATER', check: true, lines: [['Sleep: back to normal', 'yes'], ['Energy: back', 'yes'], ['Muscle: slowly rebuilding', 'some'], ['Teeth: enamel never grows back', 'no']] },
 ];
 
 // "FOLLOW FOR MORE" about halfway (standing rule), top-left, under the counter
 export const FOLLOW = { t: 12.0, end: 14.6, text: 'FOLLOW FOR MORE' };
 
 // The end card on black
-export const END = { warn: 23.15, dont: 23.95, ask: 24.75 };
+export const END = { warn: 24.85, dont: 25.75, ask: 26.65 };
 
 // Eyelids: 1 = fully open. Keys [t, open]; eased between them.
 export const LIDS = [
@@ -82,7 +82,7 @@ export const CUES = {
   follow: FOLLOW.t,
   binDrop: 16.55,
   throb: [17.0, 18.8],
-  birds: [18.8, 23.1],
-  crunch: [20.9, 21.9],
-  warn: 23.15, dont: 23.95, ask: 24.75,
+  birds: [18.8, 24.8],
+  crunch: [21.0, 23.05],
+  warn: 24.85, dont: 25.75, ask: 26.65,
 };
