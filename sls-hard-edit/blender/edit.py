@@ -951,7 +951,7 @@ def animate(S, c, frames):
         # the boosters come up to full thrust in a fraction of a second: blinding white-hot pillars
         key(fire["srb"].node_tree.nodes["Ignite"].outputs[0], ((SRB_T - 0.02, 0.0), (SRB_T + 0.2, 1.8), (LIFTOFF_T + 0.5, 3.8)))
         for m in fire["cores"] + [fire["srb"]]:
-            w = m.node_tree.nodes["Flicker"].inputs["W"]
+            w = m.node_tree.nodes["FlickerW"].outputs[0]
             for f in range(1, frames + 12, 10):
                 w.default_value = f * 0.1; w.keyframe_insert("default_value", frame=f)
         for L, _ in fire["lights"]:
@@ -1089,7 +1089,8 @@ def goto(frame):
         ob = bpy.data.objects.get(name)
         if ob:
             for o in [ob, *ob.children_recursive]:
-                o.visible_camera = name not in hide_cam
+                if o.type != "LIGHT":         # (lights keep their own: the separation light is never seen)
+                    o.visible_camera = name not in hide_cam
     # The rocket goes where it is at exactly this story time, not at the nearest keyed story frame:
     # the riding cameras are worked out for the exact time, and high up the rocket moves about 12 m
     # a story frame, so on some frames a booster's camera ended up inside or beside its booster.
@@ -1135,6 +1136,8 @@ def goto(frame):
         sn = fire["srb"].node_tree.nodes
         if "Flight" in sn:
             sn["Flight"].outputs[0].default_value = 1.0 if flying else 0.0
+        if "FlightW" in sn:
+            sn["FlightW"].outputs[0].default_value = frame / 30.0 * 1.5      # video time, not story time
         level = sn["Ignite"].outputs[0].default_value / 3.8          # (3.8 = full thrust)
         height = max(0.0, c["rocket"].location.z - CTX_Z0)
         for o in fire.get("tails", []):
@@ -1145,7 +1148,9 @@ def goto(frame):
             o.scale = (wide, wide, min(1.0 + height / 20000.0, 1.5))
             tn = o.data.materials[0].node_tree.nodes
             tn["Level"].outputs[0].default_value = min(level, 1.0) / (wide * wide)
-            tn["TailFlicker"].inputs["W"].default_value = t * 2.0
+            tn["TailFlicker"].inputs["W"].default_value = frame / 30.0 * 0.8   # video time: story time ran up
+            if "TailBX" in tn:                                                 # to 19x faster and the end jumped
+                tn["TailBX"].outputs[0].default_value = o.get("bx", 0.0) / wide
     c["ice"].update(t, SHOTS[k]["speed"](u), **sh.get("ice", {})); c["deluge"].update(t, SHOTS[k]["speed"](u), SHOTS[k].get("spray", 1.0))
     c["sparks"].update(t, SHOTS[k]["speed"](u)); c["birds"].update(t)
     smoke = bpy.data.materials.get("SmokeAndFire")

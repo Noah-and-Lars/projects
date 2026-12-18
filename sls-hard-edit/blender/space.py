@@ -97,6 +97,7 @@ def build_flashes(S, parts):
                 made.append(o)
         L = bpy.data.lights.new(f"SepLight{side}", "POINT"); L.color = (1.0, 0.75, 0.5); L.shadow_soft_size = 3.0; L.energy = 0.0
         lo = bpy.data.objects.new(L.name, L); lo.location = (ax + side * 4.0, ay, 26.0); lo.parent = booster
+        lo.visible_camera = False      # it only lights the boosters: seen, it was a hard white ball beside one
         bpy.context.scene.collection.objects.link(lo)
         made.append(lo)
     return m, made

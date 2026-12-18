@@ -1313,6 +1313,7 @@ def mat_plume(name, kind, strength):
     mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (7, 7, 14) if kind == "srb" else (5, 5, 6)
     nt.links.new(tc.outputs["Generated"], mp.inputs["Vector"])
     n = noise(nt, mp.outputs[0], 1.0, 5, 0.6, "4D"); n.name = "Flicker"
+    kw = nt.nodes.new("ShaderNodeValue"); kw.name = "FlickerW"; kw.outputs[0].default_value = 0.0   # keyed by the edit
     ign = nt.nodes.new("ShaderNodeValue"); ign.name = "Ignite"; ign.outputs[0].default_value = 1.0
     vol = nt.nodes.new("ShaderNodeVolumePrincipled")
     vol.inputs["Density"].default_value = 0.0
@@ -1332,14 +1333,20 @@ def mat_plume(name, kind, strength):
         flight = nt.nodes.new("ShaderNodeValue"); flight.name = "Flight"; flight.outputs[0].default_value = 0.0
         soft = map_range(nt, mth(nt, "MULTIPLY", edge, edge), 1.0, 0.0)
         soft.node.interpolation_type = "SMOOTHSTEP"
-        fade2 = map_range(nt, t, 0.1, 1.0, 1.0, 0.25)
-        fade2.node.interpolation_type = "SMOOTHSTEP"
+        # in flight it dims smoothly to nothing at its far end while the tail comes up over the same
+        # stretch: at a quarter strength to the end it was a white stick cut off inside the tail
+        fade2 = mth(nt, "POWER", map_range(nt, t, 0.0, 1.0, 1.0, 0.0), 2.0)
 
         def by_flight(a, b):
             return mth(nt, "ADD", a, mth(nt, "MULTIPLY", mth(nt, "SUBTRACT", b, a), flight.outputs[0]))
         core = by_flight(core, mth(nt, "POWER", soft, 2.0))
         fade = by_flight(fade, fade2)
         e = mth(nt, "MULTIPLY", mth(nt, "POWER", core, 1.15), fade)
+        # the flicker: keyed in story time on the pad; in flight the story runs up to 19x faster
+        # than the video and the flame's edge jumped to a new shape every frame, so "FlightW" (set
+        # by the edit from the video frame) moves it there
+        fw = nt.nodes.new("ShaderNodeValue"); fw.name = "FlightW"; fw.outputs[0].default_value = 0.0
+        nt.links.new(by_flight(kw.outputs[0], fw.outputs[0]), n.inputs["W"])
         hot = mth(nt, "MULTIPLY", core, map_range(nt, t, 0.0, 0.9, 1.0, 0.3))
         bb = nt.nodes.new("ShaderNodeBlackbody")
         nt.links.new(map_range(nt, hot, 0.0, 1.0, 1300, 3700), bb.inputs[0])
@@ -1353,6 +1360,7 @@ def mat_plume(name, kind, strength):
         ro = mth(nt, "SQRT", mth(nt, "ADD", mth(nt, "MULTIPLY", so.outputs["X"], so.outputs["X"]),
                                  mth(nt, "MULTIPLY", so.outputs["Y"], so.outputs["Y"])))
         rr = mth(nt, "DIVIDE", ro, map_range(nt, t, 0.0, 1.0, 0.95, 1.45))   # 1 = 83% of the wall
+        nt.links.new(kw.outputs[0], n.inputs["W"])
         mp2 = nt.nodes.new("ShaderNodeMapping"); mp2.inputs["Scale"].default_value = (1.4, 1.4, 0.35)
         nt.links.new(tc.outputs["Object"], mp2.inputs["Vector"])
         nt.links.new(mp2.outputs[0], n.inputs["Vector"])
@@ -1401,12 +1409,17 @@ def mat_plume_tail():
     """A booster flame's long tail in flight: bright yellow just below the main flame, cooling to
     orange and fading out over 220 m, soft and lumpy at the edge (worked out in the cone's own
     metres, so it fades to nothing well inside the cone). "Level" (the flame's brightness, copied
-    from the main flame's "Ignite" every frame) and "TailFlicker" (its W moves the lumps)."""
+    from the main flame's "Ignite" every frame) and "TailFlicker" (its W moves the lumps).
+    One object holds both boosters' tails, each round its own axis ("TailBX": the boosters' x in
+    the object's own metres): two overlapping tail cones showed thin dark lines where a ray grazed
+    one cone's wall inside the other's glow."""
     m, nt, out = node_mat("PlumeTail")
     tc = nt.nodes.new("ShaderNodeTexCoord")
     so = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(tc.outputs["Object"], so.inputs[0])
     t = map_range(nt, so.outputs["Z"], TAIL_LEN / 2, -TAIL_LEN / 2)           # 0 at the nozzle, 1 at the far end
-    ro = mth(nt, "SQRT", mth(nt, "ADD", mth(nt, "MULTIPLY", so.outputs["X"], so.outputs["X"]),
+    bx = nt.nodes.new("ShaderNodeValue"); bx.name = "TailBX"; bx.outputs[0].default_value = 0.0
+    dx = mth(nt, "SUBTRACT", mth(nt, "ABSOLUTE", so.outputs["X"]), bx.outputs[0])     # to the nearer booster's axis
+    ro = mth(nt, "SQRT", mth(nt, "ADD", mth(nt, "MULTIPLY", dx, dx),
                              mth(nt, "MULTIPLY", so.outputs["Y"], so.outputs["Y"])))
     rr = mth(nt, "DIVIDE", ro, map_range(nt, t, 0.0, 1.0, TAIL_R0 * 0.85, TAIL_R1 * 0.85))
     mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (0.12, 0.12, 0.035)
@@ -1415,8 +1428,9 @@ def mat_plume_tail():
     edge = mth(nt, "ADD", rr, mth(nt, "MULTIPLY", mth(nt, "SUBTRACT", n.outputs[0], 0.5), 0.7))
     soft = map_range(nt, mth(nt, "MULTIPLY", edge, edge), 1.0, 0.0)
     soft.node.interpolation_type = "SMOOTHSTEP"
+    come = map_range(nt, t, 0.0, 0.2, 0.3, 1.0); come.node.interpolation_type = "SMOOTHSTEP"
     along = mth(nt, "MULTIPLY", mth(nt, "POWER", map_range(nt, t, 0.0, 1.0, 1.0, 0.0), 1.6),
-                map_range(nt, t, 0.0, 0.08, 0.25, 1.0))                          # (the main flame covers the start)
+                come)                          # comes up over the main flame's 44 m as that dims away
     lvl = nt.nodes.new("ShaderNodeValue"); lvl.name = "Level"; lvl.outputs[0].default_value = 1.0
     e = mth(nt, "MULTIPLY", mth(nt, "MULTIPLY", mth(nt, "POWER", soft, 2.0), along), lvl.outputs[0])
     bb = nt.nodes.new("ShaderNodeBlackbody")
@@ -1447,13 +1461,13 @@ def build_plumes(rocket, info):
     # in flight: each booster's flame flares out into a long, soft, yellow-orange tail (only the
     # climb and space shots show it; edit.goto widens it with height and dims it with the flame)
     tail_mat = mat_plume_tail()
-    tails = []
-    for sx in (-1, 1):
-        bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=TAIL_R1, radius2=TAIL_R0, depth=TAIL_LEN,
-                                        location=(sx * info["booster_x"], info["booster_y"], -TAIL_LEN / 2 - 0.15))
-        o = bpy.context.object; o.name = f"PlumeTail{sx}"; o.data.materials.append(tail_mat); o.parent = rocket
-        o.visible_shadow = False; o.hide_render = True
-        tails.append(o)
+    # one cone round both, its wall well outside where either glows (so nothing is cut at it)
+    bx = info["booster_x"]
+    bpy.ops.mesh.primitive_cone_add(vertices=48, radius1=bx + TAIL_R1 * 1.25, radius2=bx + TAIL_R0 * 1.5, depth=TAIL_LEN,
+                                    location=(0.0, info["booster_y"], -TAIL_LEN / 2 - 0.15))
+    o = bpy.context.object; o.name = "PlumeTail"; o.data.materials.append(tail_mat); o.parent = rocket
+    o.visible_shadow = False; o.hide_render = True; o["bx"] = bx
+    tails = [o]
     for i, (x, y) in enumerate(info["engines"]):
         length = 17.0
         bpy.ops.mesh.primitive_cone_add(vertices=20, radius1=1.75, radius2=1.15, depth=length,
@@ -1633,7 +1647,7 @@ def animate_launch(rocket, arms, fire, cam, target, first, last):
             v = mat.node_tree.nodes["Ignite"].outputs[0]
             for f, val in ((start - 1, 0.0), (start + ramp, 1.0)):
                 v.default_value = val; v.keyframe_insert("default_value", frame=f)
-            w = mat.node_tree.nodes["Flicker"].inputs["W"]
+            w = mat.node_tree.nodes["FlickerW"].outputs[0]
             for f in range(first - 5, last + 10, 5):
                 w.default_value = f * 0.2; w.keyframe_insert("default_value", frame=f)
         for L, start in fire["lights"]:

@@ -99,6 +99,25 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   clear way to the rocket, fire included, and a clear bubble round the camera; shot 13 gets the
   soft cloud edge too (it showed hard cotton-ball lumps). Frames 505-600 re-rendered.
   Old frames set aside in `OUT\sls-part2-wrongcloud`, `-stalecloud`, `-whiteout`.
+- **Flight flames, second pass (18 Dec, 20:10; the person: "the main flame does not blend with the
+  second flame and the end of the flame glitches a tiny bit")**: (1) in flight the main booster
+  flame kept a quarter of its brightness to its far end, so it ended as a white stick inside the
+  tail; it now dims smoothly to nothing there while the tail comes up over the same 44 m. (2) The
+  two tails were overlapping volume cones: where a ray grazed one cone's wall inside the other's
+  glow a thin dark line showed for a frame (not the trail: hiding it changed nothing). Now one
+  `PlumeTail` object holds both, each glowing round its own booster's axis (`"TailBX"`), with its
+  wall well outside the glow. (3) The flicker of the flame and its tail ran in story time, up to
+  19x faster than the video in shot 15, so the end jumped to a new shape every frame; in flight
+  it now runs in video time (`"FlightW"`, the tail's `"TailFlicker"`). Before/after:
+  `previews/part2-flame-blend-before-after.jpg` (old, new, old, new). Part 2 and part 3's shots
+  16-17 (697-768, the last with the boosters burning) re-rendered; old frames in `OUT\*-oldflame2`.
+  Part 2 took 97 min (shot 11 51.6 s/f, 12 30.3, 13 20.2, 14 16.0, 15 2.4).
+- **Separation light seen as a white ball (22:30)**: the re-render of shot 17 showed a hard white
+  ball beside the left booster from 745 (the separation motors' point light, 3 m round). Shot 19's
+  `"camhide"` sets `visible_camera` on the hidden booster and all its children every frame, and so
+  turned this light (a child of BoosterR) back on for the camera. Lights now keep their own
+  setting there, and both separation lights are never seen by the camera (they still light the
+  boosters and the smoke). 745-768 re-rendered; the frames with the ball are in `OUT\sls-part3-sepball`.
 - **Flight flames (13:30, the person: "when the rocket is shooting through the sky the fire from the
   engines are cylinders")**: the booster flame is a 44 m cone glowing evenly to its edge, made for the
   pad; from kilometres away it overexposed into a flat white tube. In the climb and space shots
