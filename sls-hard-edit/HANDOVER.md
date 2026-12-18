@@ -70,6 +70,16 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   soft bell profile with a billowing, uneven edge) and the cloud deck's edge showed as hard steps on
   the horizon (the 9 km box: now 40 km, fading out 12-20 km from the crossing). `SLS_HIDE` now also
   hides the trail. Part 2's full render started at 13:01 (`C:\renders\sls-part2\frames`).
+- **Flight flames (13:30, the person: "when the rocket is shooting through the sky the fire from the
+  engines are cylinders")**: the booster flame is a 44 m cone glowing evenly to its edge, made for the
+  pad; from kilometres away it overexposed into a flat white tube. In the climb and space shots
+  ("Flight" = 1 in `mat_plume`, set by `edit.goto`) it now glows bell-shaped across and fades along
+  its length into a new 220 m `PlumeTail` per booster (`mat_plume_tail`: yellow to orange, soft,
+  lumpy), which widens with height (up to 4x) with its light spread thinner (1 / width squared; as
+  bright per metre it became a glowing sausage at 10 km and whited out the onboard space shot) and
+  dies with the flame. Part 1 is unchanged (Flight 0). Sheet: `previews/part2-flames-before-after.jpg`
+  (600, 648, 672; old on top). Part 2's first 53 frames (old flames) are set aside; parts 2 and 3
+  render back to back from 13:35.
 - **Part 3 flicker fixed (12:47)**: the first full render (16 min) flashed a booster across shot 19
   on single frames. The rocket was keyed per story frame (60 a second) and frames jump to the nearest
   one, but the riding cameras are worked out for the exact time; up there the rocket moves about 12

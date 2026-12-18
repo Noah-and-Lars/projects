@@ -1101,6 +1101,25 @@ def goto(frame):
         m = bpy.data.materials.get(f"PlumeCore{i}")
         if m and "Long" in m.node_tree.nodes:
             m.node_tree.nodes["Long"].outputs[0].default_value = sh.get("plume", 0.0)
+    # the booster flames in flight (climb and space shots): soft across, fading along, and a long
+    # flaring tail that widens as the air thins and dies with the flame (scene.mat_plume_tail)
+    fire = c.get("fire")
+    if fire:
+        flying = bool(sh.get("climb") or sh.get("space"))
+        sn = fire["srb"].node_tree.nodes
+        if "Flight" in sn:
+            sn["Flight"].outputs[0].default_value = 1.0 if flying else 0.0
+        level = sn["Ignite"].outputs[0].default_value / 3.8          # (3.8 = full thrust)
+        height = max(0.0, c["rocket"].location.z - CTX_Z0)
+        for o in fire.get("tails", []):
+            o.hide_render = not flying or level < 0.02
+            # wider and a little longer in thin air, but the same light spread over more of it: as
+            # bright per metre it became a glowing sausage at 10 km and whited out the space shots
+            wide = min(1.0 + height / 8000.0, 4.0)
+            o.scale = (wide, wide, min(1.0 + height / 20000.0, 1.5))
+            tn = o.data.materials[0].node_tree.nodes
+            tn["Level"].outputs[0].default_value = min(level, 1.0) / (wide * wide)
+            tn["TailFlicker"].inputs["W"].default_value = t * 2.0
     c["ice"].update(t, SHOTS[k]["speed"](u), **sh.get("ice", {})); c["deluge"].update(t, SHOTS[k]["speed"](u), SHOTS[k].get("spray", 1.0))
     c["sparks"].update(t, SHOTS[k]["speed"](u)); c["birds"].update(t)
     smoke = bpy.data.materials.get("SmokeAndFire")
