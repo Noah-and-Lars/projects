@@ -677,3 +677,8 @@ the viewers are still watching), shown for 2-3 s in a top corner (top-left prefe
 bottom 18%. Small, clean, matching the video's style (a soft fade or slide in and out; no flash, no sound), never
 covering the main subject. Wording: "FOLLOW FOR MORE" (or "FOLLOW FOR PART 2" when a part 2 is planned). Reason:
 reels get shares and full watches but almost no follows.
+
+## Learned from posted POVs (18 Dec 2026)
+On snooze and upper body, retention held at ~45% until the payoff, then nearly everyone left during the last ~5 s
+(a message/question card after the punchline). End within ~2 s of the punchline and loop straight back to frame 1; put
+the question in the caption and pinned comment, or keep any end text to a 1-second overlay on the punchline itself.
