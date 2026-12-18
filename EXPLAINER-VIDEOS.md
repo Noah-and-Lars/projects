@@ -117,6 +117,8 @@ A 40-second final render takes about a minute and a half.
 - **Flickering floor**: two flat surfaces at exactly the same height fight for the same
   pixels when the camera moves. Keep every floor, rug, road marking and decal a few
   centimetres apart in height. The person spotted this one straight away.
+  The same goes for walls: the sneeze video's whiteboard picture sat at the exact depth of its frame's
+  front face and flickered (spotted by the person on draft 1). Keep pictures 1-2 cm proud of what they hang on.
 - **Joined letters**: the font merges "fi" and "fl" into one glyph and breaks the spacing.
   `glyphs()` in `hud.js` now draws one letter at a time. Keep it that way.
 - **Text collisions**: labels, stamps, fact boxes and the tracker overlap easily. Check

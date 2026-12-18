@@ -41,7 +41,7 @@ function buildShell(root) {
     c.strokeStyle = '#2b2b2b'; c.lineWidth = 5; c.beginPath(); c.moveTo(560, 60); c.lineTo(560, 330); c.stroke();
   });
   const bm = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.25), new THREE.MeshLambertMaterial({ map: board }));
-  bm.position.set(0.3, 1.55, R.z0 + 0.02); g.add(bm);
+  bm.position.set(0.3, 1.55, R.z0 + 0.035); g.add(bm);                       // 1.5 cm in front of its frame (same depth = flicker)
   rb(3.5, 1.35, 0.04, '#9aa3ad', 0.3, 0.875, R.z0 + 0.0, g, 0.02);
   rb(3.3, 0.04, 0.1, '#9aa3ad', 0.3, 0.86, R.z0 + 0.06, g, 0.01);                // marker tray
   const clockTex = paintTex(256, 256, (c, w) => { c.fillStyle = '#fff'; c.beginPath(); c.arc(128, 128, 120, 0, PI * 2); c.fill(); c.lineWidth = 12; c.strokeStyle = '#333'; c.stroke(); c.lineWidth = 10; c.beginPath(); c.moveTo(128, 128); c.lineTo(128, 50); c.moveTo(128, 128); c.lineTo(185, 150); c.stroke(); for (let i = 0; i < 12; i++) { const a = i * PI / 6; c.fillStyle = '#333'; c.fillRect(128 + Math.cos(a) * 100 - 4, 128 + Math.sin(a) * 100 - 4, 8, 8); } });
@@ -149,12 +149,12 @@ export function buildRoom(scene) {
   const addBook = (x, y, z, yaw, col) => { const b = group(root); rb(0.17, 0.035, 0.24, col, 0, 0, 0, b, 0.01); bx(0.155, 0.028, 0.008, '#f4f1e6', 0.0, 0.004, 0.119, b); b.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); loose.push({ kind: 'book', m: b, rest: new THREE.Vector3(x, y, z), yaw, seed: n++ }); };
   for (const z of ROWS) for (const x of COLS) {
     const dz = z - 0.52, k = n;
-    addPaper(x - 0.18, DESK_Y + 0.002, dz + 0.02, 0.15 * (hash(k) - 0.5));
-    addPaper(x + 0.12, DESK_Y + 0.004, dz - 0.03, 0.25 * (hash(k + 1) - 0.5) + 0.2);
-    addBook(x + 0.33, DESK_Y + 0.001, dz + 0.04, 0.3 * (hash(k + 2) - 0.5), ['#e8574b', '#2f5fae', '#7cc6a4', '#f0a63a', '#9b7bc8'][k % 5]);
+    addPaper(x - 0.18, DESK_Y + 0.005, dz + 0.02, 0.15 * (hash(k) - 0.5));
+    addPaper(x + 0.12, DESK_Y + 0.01, dz - 0.03, 0.25 * (hash(k + 1) - 0.5) + 0.2);
+    addBook(x + 0.33, DESK_Y + 0.004, dz + 0.04, 0.3 * (hash(k + 2) - 0.5), ['#e8574b', '#2f5fae', '#7cc6a4', '#f0a63a', '#9b7bc8'][k % 5]);
   }
-  for (let i = 0; i < 6; i++) addPaper(-2.3 + 0.12 * i, 0.762 + 0.002 * i, -6.5 + 0.03 * (i % 3), 0.3 * (hash(i + 40) - 0.5));
-  for (let i = 0; i < 3; i++) addBook(-1.45, 0.76 + i * 0.037, -6.45, 0.1 * i, ['#2f5fae', '#c0392b', '#3a8a5a'][i]);
+  for (let i = 0; i < 6; i++) addPaper(-2.3 + 0.12 * i, 0.786 + 0.004 * i, -6.5 + 0.03 * (i % 3), 0.3 * (hash(i + 40) - 0.5));
+  for (let i = 0; i < 3; i++) addBook(-1.45, 0.784 + i * 0.037, -6.45, 0.1 * i, ['#2f5fae', '#c0392b', '#3a8a5a'][i]);
   // the door (on a hinge at its front edge)
   const door = group(root, DOOR.x, 0, DOOR.z0);
   const slab = rb(0.05, DOOR.h - 0.02, DOOR.z1 - DOOR.z0 - 0.04, '#b5864f', 0, 0, (DOOR.z1 - DOOR.z0) / 2, door, 0.015);

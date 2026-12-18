@@ -30,7 +30,7 @@ function kicksFor(item) {
   });
   return out;
 }
-const floorY = (item) => (item.kind === 'paper' ? 0.003 + (item.seed % 40) * 0.0011 : 0.018 + (item.seed % 7) * 0.001);
+const floorY = (item) => (item.kind === 'paper' ? 0.004 + (item.seed % 20) * 0.003 : 0.02 + (item.seed % 7) * 0.003);   // a few mm apart, so papers on the floor never flicker
 function fly(item, p, k, dt) {
   const f = floorY(item);
   if (item.kind === 'paper') {
