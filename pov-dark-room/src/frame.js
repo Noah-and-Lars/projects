@@ -14,7 +14,7 @@ const AMB = '#ffab4a', AMBd = '#c8741f', COLD = '#cfe3ff', RED = '#ff5a4a', PLAT
 // ---------------- overlays ----------------
 function title(ctx, t) {
   if (t < LAMP_ON) return;
-  const a = 1 - seg(t, 1.5, 1.7);
+  const a = 1 - seg(t, 2.85, 3.05);
   if (a <= 0) return;
   ctx.save(); ctx.globalAlpha = a;
   const F1 = 62, F2 = 84;
@@ -36,11 +36,11 @@ function title(ctx, t) {
 
 // the two day counters: yours (big, amber) and the real one (cold, "hidden" from you)
 function counters(ctx, t) {
-  if (t < 1.55) return;
-  const a = ease(seg(t, 1.55, 1.8)) * (1 - seg(t, REVEAL.t - 0.15, REVEAL.t + 0.05));
+  if (t < 2.95) return;
+  const a = ease(seg(t, 2.95, 3.2)) * (1 - seg(t, REVEAL.t - 0.15, REVEAL.t + 0.05));
   if (a <= 0) return;
   const mine = myDay(t), real = realDay(t);
-  const x = 48 - 30 * (1 - ease(seg(t, 1.55, 1.8))), y = 112, w = 470, h = 206;
+  const x = 48 - 30 * (1 - ease(seg(t, 2.95, 3.2))), y = 112, w = 470, h = 206;
   const fast = (t >= LAPSE[0] && t < LAPSE[1]) || (t >= LAPSE2[0] && t < LAPSE2[1]);
   ctx.save(); ctx.globalAlpha = a;
   rr(ctx, x, y, w, h, 24, PLATE, AMBd, 2);

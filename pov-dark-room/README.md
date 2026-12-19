@@ -9,7 +9,7 @@ counter shows the real day, hidden from you, pulling ahead. Then the door opens 
 
 | Time | Scene | On screen |
 | --- | --- | --- |
-| 0-1.6 s | Black. Your finger presses the lamp switch: warm orange light on a rock wall, a desk, a notebook. | Title "POV: you live in a DARK ROOM with no clocks for 2 months" |
+| 0-3 s | Black. Your finger presses the lamp switch: warm orange light on a rock wall, a desk, a notebook. | Title "POV: you live in a DARK ROOM with no clocks for 2 months" |
 | 1.6-3.5 s | You lean in and chalk the first mark on the rock. | Counters: YOU THINK DAY 1 / REALLY DAY 1 (with a crossed-out eye: you can't see it). "July 16. No clocks, no sun. I'll count the days myself." |
 | 3.5-8.5 s | Time-lapse: sleep (lamp off, eyes shut) and wake, one more mark each time, empty tins piling up; then the marks race. | YOU 1 -> 20, REALLY 1 -> 33. Card "NO SUN = NO RESET" (6.4 s). FOLLOW FOR MORE (7.9-10.4 s). |
 | 8.5-12 s | One very long "day": your hand on the desk, your head starts to droop, the real counter moves on without you. | Card "REAL CAVE STUDY, 1972: 36 hours awake, 12 asleep… and it felt like one normal day." "Slept a bit. Just a normal day…" |
