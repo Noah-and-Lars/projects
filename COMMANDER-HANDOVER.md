@@ -269,3 +269,4 @@ committed from now on; shots 2-3 may render on the card today while the rocket b
 - (19 Dec) The three new POVs (never outside, push-ups, dark room) are **paused** by the person to save usage; resume on their word.
 - (19 Dec) Chosen next (not started, to save usage): POV gum 8 hours a day for a year, POV a jar of peanut butter every day for a year, POV max-volume music for 10 years.
 - (19 Dec, 4:20 am) **SLS final video done and sent** (28.8 s, -21 LUFS, two cover options); waiting for the person's "approved" before instagram-ready/. Card → Roblox recording now, then the jet full render.
+- (19 Dec) Energy drinks after ~12 h: **1,846 views / 1,207 viewers** (record), 24 likes, 4 comments (a real conversation in the replies), 2 shares, 0 follows; skip 34.9% (wider audience). The trimmed ending worked: retention stayed ~40% right to the end, no final drop. Follows are still 0 on every reel.
