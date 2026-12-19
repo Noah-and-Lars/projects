@@ -52,6 +52,11 @@ It can't be messaged from here: the person relays (give them a paste-ready messa
    **Full render running (19 Dec):** started 12:26 on the card (worst frames 348/494 at full size: 41-43 s
    with the scene build; in the run, with the scene kept on the card, the first frames take 16-20 s). Expected
    finish about 16:30 (range 15:30-17:30). Frames go to `<renders>/intercept/final/`; rerun the same line to resume.
+   **Done 16:13** (3 h 47 min; average per shot 17-32 s, shot 6 the slowest). All 630 frames there; flash check
+   passed (ignition and hit lift the average brightness only ~15 of 255; no black frames). Joined with the sound
+   mix into the MP4 (24 MB, 37 s on the processor), `previews/intercept-final-frames.jpg`. Sent to the person
+   for the final OK. Still weak: shot 4b shows no missile; shots 2 and 4b heavily motion-blurred. The person will
+   send a song after the video: check its licence, mix it under the effects (duck 4-6 dB at the hit), credit it.
 2. Expect to tune by eye: light energies (`fx.build`), puff sizes and alpha, the pilot's position under
    the canopy, the insignia size/place, camera framings (`timeline.camera`), the shot 6 camera.
 3. Clouds (`clouds.py`, `CLOUDS.md`): deck, shot 6 slab and tower plates are built. No HDRI exists
