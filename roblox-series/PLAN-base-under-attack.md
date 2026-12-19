@@ -74,8 +74,8 @@ All first person. "You" = the camera.
 
 ## Props and models (shopping list)
 
-The person has **already downloaded these as files on the PC** (no links), in **`C:\rocket-models\base-under-attack`**.
-The parent folder `C:\rocket-models` also holds models from other videos (C-17B, F-22, Koenigsegg, SLS, RS-25,
+The person has **already downloaded these as files on the PC** (no links), in **the models folder on the PC (subfolder base-under-attack)**.
+The parent folder the PC models folder also holds models from other videos (C-17B, F-22, Koenigsegg, SLS, RS-25,
 garage, clouds, earth, Light Tower). Use **only** what is in `base-under-attack`, with one exception: the
 `Light Tower` folder may be reused if its licence passes. **Your jets are the F-22 from
 `base-under-attack\f22_rapter_free`** (the person's choice, 18 Dec 2026). The **local chat on the PC checks them** before anything is imported. For each model:
@@ -158,10 +158,10 @@ Quiet enough for a song on top (about -21 LUFS, like the hard edits).
 The person builds this in a local Claude chat on their PC, connected to Roblox Studio. That chat should:
 
 1. **Read this whole file first.** Every rule above applies.
-2. **Check the models** in `C:\rocket-models\base-under-attack` with the checklist above, and report back
+2. **Check the models** in the models folder on the PC (subfolder base-under-attack) with the checklist above, and report back
    in a short table: model, licence, passed or not, and why. Wait for the person's "go" before importing.
 2b. **Stage the models**: the person has already extracted them, one folder per model, directly in
-   `C:\rocket-models\base-under-attack` (18 Dec: alarm_light, ammo_crate, anti_aircraft_missle_system,
+   the models folder on the PC (subfolder base-under-attack) (18 Dec: alarm_light, ammo_crate, anti_aircraft_missle_system,
    cargo_crate, f22_rapter_free, fire_alarm, fps_guns_4k_-_frag_granade, gun_crate, light_tower,
    m84_stun_grenade_flashbang, military_barricades_walls, sandbags, weapons_crate). Don't move or delete
    them. After the checks pass and the person says go,
