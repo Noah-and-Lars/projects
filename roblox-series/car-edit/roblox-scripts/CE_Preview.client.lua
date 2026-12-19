@@ -90,7 +90,8 @@ local function contactGap(carModel)
 end
 local t0 = os.clock()
 local WALK_Z0, WALK_Z1, WALK_SPEED = -6.0, 5.4, 3.4 -- studs/s (~1.2 m/s): about 3.4 s along the car
-local function walkDuration() return (WALK_Z1 - WALK_Z0) / WALK_SPEED end
+local WALK_HAND_OUT = 0.30 -- the block hand's corners reach past its centre when the arm angles down: keep them on the paint, not in it
+ return (WALK_Z1 - WALK_Z0) / WALK_SPEED end
 RunService.RenderStepped:Connect(function()
 	local root = fit(); if not root then return end
 	local mode = workspace:GetAttribute("CE_Mode") or "walk"
@@ -124,11 +125,11 @@ RunService.RenderStepped:Connect(function()
 		if tr then tr.TimePosition = (tw * WALK_SPEED / 3.4) % 1 end
 		local p = sidePoint(root, z + 0.45)
 		local sideX = p and p.X or -2.4
-		hrp.CFrame = CF(sideX - 1.55 - HAND_HALF, STAND_Y, z) * CFrame.Angles(0, math.pi, 0)
+		hrp.CFrame = CF(sideX - 2.25 - HAND_HALF, STAND_Y, z) * CFrame.Angles(0, math.pi, 0)
 		local fade = math.clamp((tw - 0.05) / 0.3, 0, 1) * math.clamp((dur - tw) / 0.3, 0, 1)
 		ikL.Weight, ikR.Weight = fade, 0
-		if p then tL.WorldPosition = p + V3(-HAND_HALF, 0, 0) end
-		pL.WorldPosition = hrp.Position + V3(-2.5, -1, 1.5)
+		if p then tL.WorldPosition = p + V3(-HAND_HALF - WALK_HAND_OUT, 0, 0) end
+		pL.WorldPosition = hrp.Position + V3(0.6, -2, -1.5)
 	end
 	local camMode = workspace:GetAttribute("CE_Cam") or "side"
 	if camMode == "free" then cam.CameraType = Enum.CameraType.Custom; return end

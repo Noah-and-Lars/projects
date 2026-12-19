@@ -20,6 +20,8 @@ A ~16 s portrait (1080×1920) cinematic. A blank classic dummy sits on the hood 
 - `bmw_hq_badges.jpg`: badge close-ups that work.
 - `bmw_hq_badges_blank.jpg`: badges that have no artwork and need decals.
 - `bmw_smooth_before_after.jpg`: the paint before and after the smooth fix, with the red roof streaks removed.
+- `bmw_fix2_badges.jpg`, `bmw_fix2_car_walk.jpg`: in-Studio BMW roundels (no uploads), coloured M stripes, smooth side panels, the low rear light, and the walk hand resting on the door at waist height.
+- `bmw_fix3_m4csl_letters.jpg`: the model's own solid M4 CSL letters, recoloured silver.
 - Older sheets (`sit_sheet*`, `walk_sheet*`, `shots_sheet*`) are from the test car.
 
 ## Credits

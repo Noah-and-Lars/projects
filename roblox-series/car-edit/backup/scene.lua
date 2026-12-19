@@ -40,6 +40,15 @@ return {
 	-- Looks copied from the v1 parts by name (old car kept as ServerStorage.BMW_v1). FloorReflection.CarReflection rebuilt.
 	-- Roof trim Circle.008 and hood trim Circle.003 (look Car_chrome) were glowing red Neon: now SmoothPlastic (14,14,16),
 	-- Reflectance 0.25, attribute WasNeonRed. Grille outline Circle.001 stays red Neon.
+	-- Badges (the source has no textures; the discs were always blank): BMW.Badges = 6 invisible parts with a SurfaceGui
+	-- roundel (chrome rim, black ring, B M W letters, blue/white quarters drawn with UIGradient + a rect clip; no uploads):
+	-- Roundel_Front on Logo Mesh.003 (d 0.21), Roundel_Rear on Logo Mesh.002 (d 0.21), 4 wheel caps (d 0.15).
+	-- Logo Text* parts: letters silver (225,228,235) Refl 0.05; M stripes blue (0,150,220) / violet (45,45,150) / red (215,30,40).
+	-- "M4 CSL" letters: the model has outline meshes (Logo Text.004 grille, .015 boot) in front of solid fill meshes
+	-- (Plane.059 grille, was dark red; Plane.032 boot, was black). Fill now silver (225,228,235) Refl 0.05, outline (150,153,162) Refl 0.2.
+	-- StudioLights.RearLow: SpotLight from (1.2, 0.9, 13.5) at the tail (0, 1.5, 6.6), 1.3, angle 55, range 14 (+ FloorReflection mirror).
+	-- Walk hand: SideHand points re-fitted by raycast at y 2.6 (door, about waist height), 2.07-2.5 on the front fender;
+	-- body at sideX - 2.25 - HAND_HALF, hand target 0.30 further out, elbow pole (0.6, -2, -1.5) = down and back.
 	-- BMW fit points: SitHips (0, top, -5.95); SitHandL/R (+-1.3, top, -4.8); SideHand1..16 at y 2.15, z -5.8..5.45.
 	-- Dummy: blank R15 from an empty HumanoidDescription, scaled so it is 5.08 studs (1.75 m) tall.
 	-- Original head hidden (Transparency 1) with a classic head welded on: Part + SpecialMesh(Head, scale 1.1) + Decal face.
