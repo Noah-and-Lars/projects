@@ -138,6 +138,10 @@ has the brief, the shot list, the credits and how the scene works. This file is 
   28.800 s in sync to the sample, peak -2.6 dB. Cover candidates `OUT\sls-cover-candidates`
   (frame 1, frame 361). Sent to the person with the covers; **nothing in `instagram-ready/` until the
   person says "approved"**. Not checked: the sound by ear.
+- **The full video is approved (19 Dec, 15:15, the person: "lets do 1 as the cover and i approve").**
+  `instagram-ready/machines-at-full-power-3-sls-rocket.mp4` (the master, `OUT\sls-final.mp4`) and
+  `-cover.png` (frame 1). Caption, pinned comment and posting notes in `CAPTION.md` (facts checked
+  against NASA's SLS guides), YouTube Shorts text in `YOUTUBE.md`. Not posted: the person posts.
 - **Parts 2 and 3 OK'd (22:55, the person: "Both look good").** The whole video (`OUT\sls-full.mp4`,
   864 frames) is now made of approved parts; still open: the parked grey walls, sound, caption.
 - **Flight flames (13:30, the person: "when the rocket is shooting through the sky the fire from the

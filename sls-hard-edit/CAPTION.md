@@ -1,9 +1,9 @@
-# Caption, pinned comment and posting notes (final text, 19 Dec)
+# Caption, pinned comment and posting notes (final; approved by the person 19 Dec)
 
 Post `instagram-ready/machines-at-full-power-3-sls-rocket.mp4` (sound effects only) and add the song in
-the app. Cover picture: `machines-at-full-power-3-sls-rocket-cover.png` (the person's choice of frame 1,
-with the series tag, or frame 361, the whole rocket at the drop). YouTube Shorts text: `YOUTUBE.md`.
-The copy into `instagram-ready/` waits for the person's own "approved" in the render chat.
+the app. Cover picture: `machines-at-full-power-3-sls-rocket-cover.png` (frame 1, the engines with the
+series tag: the person's choice). YouTube Shorts text: `YOUTUBE.md`. Both files are in
+`instagram-ready/` (the person: "lets do 1 as the cover and i approve", 19 Dec).
 
 Facts checked on 19 Dec 2026 against NASA's SLS reference guides (2022, and the Artemis II guide):
 322 ft / 98 m tall, 8.8 million lb / 39.1 MN at liftoff, the two boosters about 75 % of the thrust,
