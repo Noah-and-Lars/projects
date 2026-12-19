@@ -318,3 +318,4 @@ Car edits: popular ones cut fast with sideways camera slides (saved in EXPLAINER
 - (19 Dec) **Dropped by the person: POV microwave 3 AM and POV noise downstairs** (both chats told to save and stop). Still waiting for the person's OK: 72 hours awake (draft 3, not posted) and sneeze.
 - (19 Dec) **SLS approved by the person directly in the rocket chat** (cover 1). Video + cover are in instagram-ready/ on the PC (local only); caption/pinned comment in `sls-hard-edit/CAPTION.md`, YouTube text in `YOUTUBE.md`. Post after the car's views flatten.
 - (19 Dec) Posting plan: **SLS rocket goes up tomorrow (20 Dec)**, after the car's views flatten.
+- (19 Dec) **POV 1,000 push-ups resumed** on the person's word (`session_01BFsvpVxBDB6CTfciVDeFmZ`, `pov-1000-pushups/`; it had done no work before the pause). Never outside and dark room stay paused.
