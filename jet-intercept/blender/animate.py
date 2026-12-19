@@ -116,7 +116,7 @@ def build(roots, ctx_extra=None):
             _key(mis, missile_at(t), f)
         mis.hide_render = not (f_open <= f < frame_of(T.T_HIT))
         mis.keyframe_insert("hide_render", frame=f)
-        head.rotation_euler = (0, 0, -math.radians(38) * T.smooth(t, 6.35, 6.95))
+        head.rotation_euler = T.head_rot(t)
         head.keyframe_insert("rotation_euler", frame=f)
         m, lens = T.camera(f, ctx)
         _key(cam, m, f); cam.data.lens = lens; cam.data.keyframe_insert("lens", frame=f)

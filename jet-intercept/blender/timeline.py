@@ -91,9 +91,37 @@ def _c17_pos(t):
     return _C17_PATH[i].lerp(_C17_PATH[i + 1], k - i)
 
 
-def c17(t):
-    """World matrix of the C-17's rig (the plane's middle) at world time t."""
+# ---------------------------------------------------------------- life: nothing flies on rails
+def _n(t, seed, freqs):
+    """Smooth random wobble, about -1..1 (sum of sines at uneven frequencies, phases from the seed)."""
+    s = 0.0
+    for i, f in enumerate(freqs):
+        s += math.sin(2 * math.pi * f * t + (seed * 2.3999 + i * 1.618) % (2 * math.pi))
+    return s / math.sqrt(len(freqs) / 2.0) / 1.6
+
+
+_LIFE_F = (0.23, 0.41, 0.67, 1.13)
+
+
+def _life(t, seed, pos, rot, rate=1.0):
+    """Turbulence and station-keeping: a small drift (metres) and a small attitude wobble (degrees)."""
+    f = [x * rate for x in _LIFE_F]
+    off = Vector((pos[0] * _n(t, seed + 1, f), pos[1] * _n(t, seed + 2, f), pos[2] * _n(t, seed + 3, f)))
+    r, p, y = (math.radians(a) * _n(t, seed + 4 + i, f) for i, a in enumerate(rot))
+    return off, _rot(y, p, r)
+
+
+def c17_base(t):
+    """The C-17's smooth path (no turbulence): the cameras ride on this, so the plane moves in frame."""
     return Matrix.Translation(_c17_pos(t)) @ _rot(*_c17_attitude(t))
+
+
+def c17(t):
+    """World matrix of the C-17's rig (the plane's middle) at world time t: the path plus turbulence
+    (it bobs, rolls a little), much rougher once it is hit."""
+    k = 1.0 + 2.5 * smooth(t, T_HIT, T_HIT + 0.5)
+    off, R = _life(t, 7, (0.6 * k, 0.4 * k, 0.9 * k), (1.2 * k, 0.5 * k, 0.35 * k), 0.9 + 0.5 * (k - 1) / 2.5)
+    return Matrix.Translation(off) @ c17_base(t) @ R
 
 
 def c17_point(t, local):
@@ -118,12 +146,75 @@ def _fighter(t, start, delay=0.0):
     return Matrix.Translation(pos)
 
 
-def viper1(t):
+T_PASS = 3.1                  # the lead fighter's closest pass by the shot 2 camera
+
+
+def _bump(t, a, b, ramp):
+    return smooth(t, a, a + ramp) * (1 - smooth(t, b - ramp, b))
+
+
+def viper1_base(t):
     return _fighter(t, V1_START)
 
 
+def viper2_base(t):
+    # the wingman tightens up for the pass by the camera (shot 2), then drifts back out
+    tight = _bump(t, 1.6, 4.6, 1.0)
+    return Matrix.Translation(Vector((20, -22, 4)) * tight) @ _fighter(t, V1_START + V2_OFFSET, delay=0.25)
+
+
+def viper1(t):
+    """The lead: its path, plus station-keeping drift and wobble, and a hard roll as it screams past
+    the shot 2 camera (right wing down, showing its top), back level for the chase."""
+    off, R = _life(t, 11, (2.0, 1.4, 1.1), (3.0, 1.0, 0.6), 1.4)
+    roll = math.radians(48) * _bump(t, T_PASS - 0.55, T_PASS + 0.6, 0.35)
+    return Matrix.Translation(off) @ viper1_base(t) @ R @ Matrix.Rotation(roll, 4, "X")
+
+
 def viper2(t):
-    return _fighter(t, V1_START + V2_OFFSET, delay=0.25)
+    off, R = _life(t, 23, (3.0, 2.2, 1.6), (4.0, 1.4, 0.9), 1.3)
+    roll = math.radians(34) * _bump(t, T_PASS - 0.35, T_PASS + 0.8, 0.4)
+    return Matrix.Translation(off) @ viper2_base(t) @ R @ Matrix.Rotation(roll, 4, "X")
+
+
+# ---------------------------------------------------------------- the pilot's head (shot 3b)
+def _spring(schedule, t, t0, w, z):
+    """A head that follows where it wants to look like a muscle does: accelerates, overshoots a
+    little, settles. schedule(tt) = the angle it is aiming for (degrees)."""
+    x, v = schedule(t0), 0.0
+    t = min(t, 7.8)
+    n = int(max(0.0, t - t0) * 240)
+    dt = 1 / 240.0
+    for i in range(n):
+        tt = t0 + (i + 1) * dt
+        a = w * w * (schedule(tt) - x) - 2 * z * w * v
+        v += a * dt; x += v * dt
+    return x
+
+
+def _yaw_aim(t):     # a small counter-move first, the big turn, then a small re-fixation on the C-17
+    return 4.0 * _bump(t, 6.12, 6.30, 0.04) - 40.0 * (t >= 6.30) - 2.5 * (t >= 7.10)
+
+
+def _pitch_aim(t):   # chin down a touch as it starts, up as it spots the target, up again to lock on
+    return 2.5 * _bump(t, 6.22, 6.32, 0.03) - 2.0 * smooth(t, 6.30, 6.40) * (1 - smooth(t, 6.6, 6.9)) \
+        - 2.5 * (t >= 7.12)
+
+
+def _roll_aim(t):    # the head tilts into the turn, then mostly back
+    return 6.0 * smooth(t, 6.28, 6.40) - 3.0 * smooth(t, 6.8, 7.1)
+
+
+def head_rot(t):
+    """(roll, pitch, yaw) radians of the pilot's head: the big turn toward the C-17 driven like a
+    muscle (springs), with small restless movements and a fine tremor on top."""
+    yaw = _spring(_yaw_aim, t, 5.9, 13.0, 0.62)
+    pitch = _spring(_pitch_aim, t, 5.9, 11.0, 0.7)
+    roll = _spring(_roll_aim, t, 5.9, 9.0, 0.8)
+    yaw += 0.8 * _n(t, 31, (0.9, 1.7, 3.1)) + 0.15 * _n(t, 32, (7.3, 9.1))
+    pitch += 0.6 * _n(t, 33, (0.8, 1.9, 2.9)) + 0.12 * _n(t, 34, (6.7, 8.3))
+    roll += 0.4 * _n(t, 35, (0.7, 1.5, 2.6))
+    return math.radians(roll), math.radians(pitch), math.radians(yaw)
 
 
 # ---------------------------------------------------------------- the missile
@@ -154,10 +245,42 @@ def missile(t, drop_matrix, target):
 
 
 # ---------------------------------------------------------------- shot cameras
-def _look(loc, target, lens, roll=0.0):
+def _shake(t, amp, seed, rate=1.0):
+    """Camera shake: a small turn about the camera's own axes (amp in degrees)."""
+    f = (2.1 * rate, 3.7 * rate, 5.3 * rate)
+    a = math.radians(amp)
+    return _rot(a * _n(t, seed + 1, f), a * _n(t, seed + 2, f), 0.5 * a * _n(t, seed + 3, f))
+
+
+def _look(loc, target, lens, roll=0.0, shake=None):
     q = (target - loc).to_track_quat("-Z", "Y")
     m = Matrix.Translation(loc) @ q.to_matrix().to_4x4() @ Matrix.Rotation(roll, 4, "Z")
+    if shake is not None:
+        m = m @ shake
     return m, lens
+
+
+def _angles(v):
+    return math.atan2(v.y, v.x), math.atan2(v.z, math.hypot(v.x, v.y))
+
+
+def _follow(loc, aim, t0, t, w=9.0, z=0.8):
+    """Where a camera operator on a fixed spot points while tracking something fast: the aim lags,
+    whips round as it passes, and catches up (a damped spring on pan and tilt)."""
+    where = loc if callable(loc) else (lambda tt: loc)     # the camera may move: aim from where it was then
+    az, el = _angles(aim(t0) - where(t0))
+    vaz = vel = 0.0
+    prev = az
+    n = int(max(0.0, t - t0) * 240)
+    dt = 1 / 240.0
+    for i in range(n):
+        tt = t0 + (i + 1) * dt
+        taz, tel = _angles(aim(tt) - where(tt))
+        taz = prev + ((taz - prev + math.pi) % (2 * math.pi) - math.pi)
+        prev = taz
+        vaz += (w * w * (taz - az) - 2 * z * w * vaz) * dt; az += vaz * dt
+        vel += (w * w * (tel - el) - 2 * z * w * vel) * dt; el += vel * dt
+    return where(t) + Vector((math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)))
 
 
 def camera(frame, ctx, shot=None):
@@ -169,32 +292,41 @@ def camera(frame, ctx, shot=None):
     first = next(x for x in SHOTS if x[0] == s)
     ts = world_t(first[1])                      # world time at the shot's first frame
     u = t - ts
-    if s == "1":    # calm: the C-17 slides in from the left past a side camera, clouds below
-        c = c17(t).translation
+    if s == "1":    # calm: the C-17 slides in from the left past a side camera, clouds below; it bobs
+        c = c17_base(t).translation
         loc = c + Vector((62 - 30 * t, -78, 5))
-        return _look(loc, loc + Vector((0, 1, -0.06)), 24)
-    if s == "2":    # far camera: the two fighters pass close by the lens toward the C-17
-        p = viper1(3.05).translation + Vector((14, -16, -3))
-        tgt = (viper1(t).translation + viper2(t).translation) / 2
-        return _look(p, tgt.lerp(c17(t).translation, 0.15 * smooth(u, 0.8, 2.0)), 28)
-    if s == "3":    # chase, rolling through the one cloud
-        m = viper1(t)
-        loc = m @ Vector((-34, -13, 5))
-        return _look(loc, m @ Vector((10, 0, 0)), 35, math.radians(-14 * smooth(u, 0, 2.0)))
+        return _look(loc, loc + Vector((0, 1, -0.06)), 24, shake=_shake(t, 0.12, 1, 0.5))
+    if s == "2":    # a spotter's camera: the fighters scream past close to the lens; it whips round after them
+        p = viper1_base(T_PASS).translation + Vector((0, -10, -4))
+        aim = lambda tt: (viper1(tt).translation.lerp(viper2(tt).translation, 0.3)
+                          .lerp(c17(tt).translation, 0.2 * smooth(tt - ts, 1.3, 2.0)))
+        hit = math.exp(-((t - T_PASS) / 0.2) ** 2)                 # the pass rattles the camera
+        sh = _shake(t, 0.25 + 2.2 * hit, 2, 1.0 + 1.6 * hit)
+        lens = 28 - 4 * hit
+        return _look(p, _follow(p, aim, ts, t, 10.0, 0.75), lens, shake=sh)
+    if s == "3":    # chase, rolling through the one cloud: the camera rides the smooth path, the jet moves in it
+        mb = viper1_base(t)
+        loc = mb @ Vector((-34, -13, 5))
+        return _look(loc, viper1(t) @ Vector((10, 0, 0)), 35, math.radians(-14 * smooth(u, 0, 2.0)),
+                     shake=_shake(t, 0.45, 3, 1.2))
     if s == "3b":   # side close-up of the cockpit
         m = viper1(t)
         head = m @ ctx["head_local"]
-        return _look(m @ (ctx["head_local"] + Vector((0.9, -2.5, 0.35))), head, 50)
-    if s == "4":    # under the wing: bay opens, missile drops, ignition
+        return _look(m @ (ctx["head_local"] + Vector((0.9, -2.5, 0.35))), head, 50, shake=_shake(t, 0.3, 4, 1.4))
+    if s == "4":    # under the wing: bay opens, missile drops, ignition (a kick at ignition)
         m = viper1(t)
-        return _look(m @ Vector((-1.5, -6.0, -2.2)), m @ Vector((1.0, -0.6, -1.4)), 24)
+        kick = math.exp(-max(0.0, t - T_IGNITE) / 0.2) * (t > T_IGNITE)
+        return _look(m @ Vector((-1.5, -6.0, -2.2)), m @ Vector((1.0, -0.6, -1.4)), 24,
+                     shake=_shake(t, 0.3 + 1.6 * kick, 5, 1.2 + 1.5 * kick))
     if s == "4b":   # whip along the missile's trail
         anchor = ctx["missile_at"](world_t(first[1]) + 0.55).translation + Vector((0, -32, 6))
-        return _look(anchor, ctx["missile_at"](t).translation, 30)
+        return _look(anchor, _follow(anchor, lambda tt: ctx["missile_at"](tt).translation, ts, t, 14.0, 0.7), 30,
+                     shake=_shake(t, 0.7, 6, 1.8))
     if s == "5":    # the C-17 big in frame; the trail comes in from the left; the engine explodes
-        m = c17(t)
-        loc = m.translation + Vector((-4, -62, 4))
-        return _look(loc, m @ Vector((2, -8, 2)), 32)
+        mb = c17_base(t)
+        loc = mb.translation + Vector((-4, -62, 4))
+        kick = math.exp(-max(0.0, t - T_HIT) / 0.3) * (t > T_HIT)
+        return _look(loc, c17(t) @ Vector((2, -8, 2)), 32, shake=_shake(t, 0.25 + 2.4 * kick, 7, 1.0 + 1.5 * kick))
     if s == "6":    # it rolls onto its wing and drops nose-first into the cloud deck
         c = c17(t).translation
         # a close chase (round 3 let it shrink to a sliver 350 m away): the camera follows it down into
@@ -203,10 +335,14 @@ def camera(frame, ctx, shot=None):
         off = Vector((-58, -95, 28)).lerp(Vector((-40, -62, 34)), smooth(u, 0.5, 3.5))
         loc = c + off
         loc.z = max(loc.z, DECK_TOP + 60)
-        return _look(loc, c, 38)
+        return _look(loc, c, 38, shake=_shake(t, 0.5, 8, 1.1))
     # "7": alongside the lead fighter as its bay doors close; it banks away; the trail sinks behind
-    m0 = viper1(world_t(first[1]))
-    m = viper1(min(t, T_BANK + 0.2))
-    loc = m.translation + Vector((3.5 + 60 * max(0, t - T_BANK - 0.2), -24, 1.2))
-    aim = viper1(t).translation + Vector((6, 0, -1.0))
-    return _look(loc, aim, 35)
+    def cam7(tt):   # flies alongside, then eases off (260 -> 60 m/s over 1.2 s) as the jet banks away
+        x = min(1.0, max(0.0, (tt - T_BANK) / 1.2))
+        slowed = 200 * 1.2 * (x ** 3 - x ** 4 / 2) + 200 * max(0.0, tt - T_BANK - 1.2)
+        return (viper1_base(min(tt, T_BANK)).translation
+                + Vector((3.5 + F22_SPEED * max(0.0, tt - T_BANK) - slowed, -24, 1.2)))
+    loc = cam7(t)
+    aim = lambda tt: viper1(tt).translation + Vector((6, 0, -1.0))
+    turn = smooth(t, T_BANK, T_BANK + 0.6)
+    return _look(loc, _follow(cam7, aim, ts, t, 12.0, 0.8), 35, shake=_shake(t, 0.3 + 0.5 * turn, 9, 1.0 + 0.6 * turn))

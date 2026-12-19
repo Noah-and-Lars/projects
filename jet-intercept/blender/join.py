@@ -21,6 +21,7 @@ def main():
         sys.exit("frames missing: %s" % missing[:20])
     first = bpy.data.images.load(os.path.join(folder, names[0]))
     width, height = first.size
+    width, height = width - width % 2, height - height % 2     # H.264 needs even sizes (small test frames can be odd)
     bpy.data.images.remove(first)
     sc = bpy.context.scene
     sc.render.resolution_x, sc.render.resolution_y = width, height
