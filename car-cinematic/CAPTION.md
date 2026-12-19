@@ -50,12 +50,9 @@ Subscribe so you don't miss the next one.
 
 Made with AI. Fan-made 3D animation made in Blender, not connected with Koenigsegg. No real car was filmed.
 
-Credits (CC BY 4.0, both models were changed for this video):
-Car model: "2023 Koenigsegg CC850" by ddiaz-design
-https://sketchfab.com/3d-models/2023-koenigsegg-cc850-c4f872da033944bfa3c4e44d07728806
-Warehouse: "Abandoned Warehouse - Interior Scene" by aurelien_martel
-https://sketchfab.com/3d-models/abandoned-warehouse-interior-scene-1d5285f2e0fd4211a27c8042496d5959
-Licence: https://creativecommons.org/licenses/by/4.0/
+Credits (both models are from Sketchfab, licence CC BY 4.0, changed for this video):
+Car model: "2023 Koenigsegg CC850" by ddiaz-design (CC BY 4.0)
+Warehouse: "Abandoned Warehouse - Interior Scene" by aurelien_martel (CC BY 4.0)
 
 #shorts #koenigsegg #cc850 #cars #blender3d
 
@@ -116,6 +113,8 @@ Warehouse: "Abandoned Warehouse - Interior Scene" by aurelien_martel (CC BY 4.0)
    The dashboard lights up on a beat at 13.87 s; the song's big drop comes at about 17.3 s, in the exhaust shot.
 4. The sound under it (rain, engine start, idling) is calculated by `sound/make_sound.py`: no recordings,
    nothing to credit.
-5. Not checked by me: whether YouTube's sound picker has this song, and how either app handles the song's
+5. YouTube did not let the person put links in the description (19 December 2026), so the credits there
+   have no links: the model's title, its maker, "Sketchfab" and "CC BY 4.0" have to stay in, they are the credit.
+6. Not checked by me: whether YouTube's sound picker has this song, and how either app handles the song's
    licence. The apps say so when a sound cannot be used.
-6. Teaser: the 4:5 picture for the feed, the full 9:16 one for a story.
+7. Teaser: the 4:5 picture for the feed, the full 9:16 one for a story.
