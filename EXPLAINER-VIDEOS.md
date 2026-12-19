@@ -726,3 +726,12 @@ Our car shots were mostly slow push-ins (the camera moving forward or zooming). 
 beat of a fast song, with short clips (about 0.5-1.5 s), and the camera mostly SLIDES SIDEWAYS (trucking/parallax past
 the car, foreground objects sliding across) with only a tiny push-in. For the next car edit: plan many short lateral
 moves at several heights and lenses, cut on beats, and keep push-ins rare.
+
+## Learned from the posted car cinematic (19 Dec 2026): the slow opening flopped
+Reposted car video (v5, standstill shots, song "worry (ultra slowed)"): 123 views / 105 viewers after ~3.5 h, below the
+typical curve; **skip rate 67.9%** (worst so far; POVs 16-35%, F-22 36%), average watch 4 s of 21 s; retention fell to
+~38% within the first ~2 s. The like rate of those who stayed was fine (6.6%). Cause: the first frame was slow and dark
+(a static car in a dim warehouse) and the best moment (ignition on the drop) came at 15 s.
+For every cinematic/car edit: open on the most striking moving shot, cut fast from frame 1 on the beat, keep the first
+frame bright and readable, and consider a short text hook (e.g. a POV-style line) in the first second. Slow mood
+openings lose the scroll.
