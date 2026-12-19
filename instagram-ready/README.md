@@ -35,7 +35,7 @@ back into its own first shot. (The Chernobyl series is three parts posted on dif
 parts 1 and 2 end on a "coming soon" card and then cut back to the opening.)
 
 To add or refresh a video, run `npm run instagram` inside its project folder
-(`robot-vacuum-explainer/`, `smartphone-explainer/`, `red-team-explainer/`, `fusion-reactor-explainer/`, `chernobyl-today-explainer/`, `microwave-explainer/`, `voyager-explainer/`, `race-car-hard-edit/`, `pov-launch-day/`, `hard-drive-explainer/`, `pov-1-hour-sleep/`, `card-tap-explainer/` (`node tools/instagram.js`), `face-unlock-explainer/`, `entanglement-explainer/` (`node tools/instagram.js`), `galaxy-collision-explainer/` (`node tools/instagram.js`), `pov-snooze/` (`node tools/instagram.js`), `pov-upper-body-year/` (`node tools/instagram.js`), `pov-energy-drinks/` (`node tools/instagram.js`)).
+(`robot-vacuum-explainer/`, `smartphone-explainer/`, `red-team-explainer/`, `fusion-reactor-explainer/`, `chernobyl-today-explainer/`, `microwave-explainer/`, `voyager-explainer/`, `race-car-hard-edit/`, `pov-launch-day/`, `hard-drive-explainer/`, `pov-1-hour-sleep/`, `card-tap-explainer/` (`node tools/instagram.js`), `face-unlock-explainer/`, `entanglement-explainer/` (`node tools/instagram.js`), `galaxy-collision-explainer/` (`node tools/instagram.js`), `pov-snooze/` (`node tools/instagram.js`), `pov-upper-body-year/` (`node tools/instagram.js`), `pov-energy-drinks/` (`node tools/instagram.js`), `pov-never-outside/` (`node tools/instagram.js`)).
 The galaxy video is posted (16 Dec 2026). The upper body POV is posted on Instagram and YouTube Shorts (18 Dec 2026). The energy drinks POV is posted on Instagram (18 Dec 2026). The Voyager video's distance must be re-checked on posting day (see `voyager-explainer/README.md`).
 The toothbrush video was copied in by hand.
 The SLS rocket video (`sls-hard-edit/`, approved 19 Dec 2026) was copied in by hand from the render PC; caption and pinned
@@ -53,3 +53,4 @@ re-check the list in `chernobyl-today-explainer/README.md` on the day each part 
 
 The POV launch day video (`pov-launch-day/`) has its own synthesised sound (no song); caption in `pov-launch-day/CAPTION.md`.
 `pov-launch-day-no-beeps.mp4` is the same video without the radio beeps and murmur. Its loop is a deliberate hard cut from the black end card back to liftoff.
+The never-go-outside POV (`pov-never-outside/`) was approved on 19 Dec 2026; caption and pinned comment in `pov-never-outside-CAPTION.md`. Sound effects only: add a song.

@@ -24,6 +24,8 @@ Fresh look against the earlier POVs: one cramped studio flat instead of the brig
 palette with cardboard brown, dark fact cards with a sky-blue (and, for the shock, yellow) accent, and a payoff that
 is a sensation (light), not a list or a warning.
 
+**Approved on the first draft (19 Dec 2026).** Caption and pinned comment: `CAPTION.md`.
+
 ## Research (checked before building)
 
 All on-screen numbers are typical, rounded figures.
