@@ -21,6 +21,17 @@ cut is from a beat).
 A picture keeps the number it was rendered with (its place in `blender/shots.py`); the table is in
 the order of the video. The person chose it: the hall first, the logo second, the side third.
 
+## Version 5, the approved one (19 December 2026)
+
+The person's screen recording of the editor showed the song starting at its very beginning together
+with the video, not 3.22 s in as version 4 assumed: every cut came 0.12 to 0.17 s after a beat. Version 5
+is version 4 with the opening 4 pictures shorter (0-130), so everything after it is 0.13 s earlier and
+fits the song from its beginning: 650 pictures, 21.67 s. Cuts at 4.37, 5.23, 9.57, 13.00, 14.63, 18.20,
+19.90 and 20.80 s, all within 0.04 s of a beat of the recording except 14.63 (0.09 s early, as before).
+The dashboard lights up at 13.87 s on an ordinary beat; the song's big drop comes at about 17.3 s, in
+the exhaust shot. The tables below are version 4: for version 5 take 0.13 s off every time after the
+first shot.
+
 ## Shots (version 4)
 
 | Shot | Time in the video (s) | Pictures shown (of those rendered) | Places | Clip folder | Its cut sits |

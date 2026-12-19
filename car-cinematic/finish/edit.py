@@ -31,6 +31,7 @@ ORDER = ("open", "badge", "side", "rear", "ignition", "exhaust", "wheel", "out",
 # named is shown whole. Nothing is rendered again for this; no shot has spare pictures, so the video
 # gets shorter (21.8 s instead of 24 s). The dashboard lights up (picture 405) on the song's drop.
 SHOWN = {
+    "open": (0, 131),           # 4 pictures less at its end: the song then starts at its very beginning, together with the video
     "badge": (348, 26),         # the light glides over the badge in the middle of it
     "side": (138, 130),
     "rear": (543, 103),
@@ -46,10 +47,13 @@ SLOWED = {
     "ignition": (382, 23, 26),  # the dark cabin before the dashboard lights up: the cut into it reaches the beat
     "loop": (698, 22, 26),      # the dark hall: the video ends on a beat; its last picture still runs on into picture 0
 }
-DROP = ("ignition", 405)        # this picture sits on the song's drop
-# the song's beats, in seconds from the drop (High Command measured them); those at -8.62 and -0.86 have no kick
-KICKS = (-13.81, -12.93, -12.07, -11.20, -10.34, -9.49, -8.62, -7.75, -6.89, -6.03, -4.31, -3.44, -2.57, -0.86, 0.0,
-         0.88, 1.74, 3.46, 4.33, 5.19, 6.05, 6.92, 7.78, 8.64)
+DROP = ("ignition", 405)        # the dashboard lights up: this picture sits on a beat, and KICKS counts from it
+# The song's beats, in seconds from that picture, with the song starting at its very beginning together
+# with the video. Measured in the person's screen recording of the editor (version 5 is cut for this).
+# The song is quiet from about 1.4 to 3.4 s of the video and has no kick at 16.4 s; its big drop is the
+# beat at +3.45 (17.3 s of the video).
+KICKS = (-13.80, -12.94, -10.35, -9.49, -8.63, -7.76, -6.90, -6.04, -5.18, -4.31, -3.45, -2.59, -1.72, -0.86, 0.0,
+         0.86, 1.72, 3.45, 4.32, 5.18, 6.04, 6.90, 7.77)
 
 
 def pictures(name):

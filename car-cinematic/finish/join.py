@@ -68,7 +68,7 @@ def show_list():
     for key, first, count, place in cuts():
         print("%-28s %-15s %-9s %7d   %-15s %+.1f" % (SHOTS[key][0], "%.2f-%.2f" % (place / FPS, (place + count) / FPS),
                                                      "%d-%d" % (first, pictures(key)[-1]), count, SHOTS[key][3], off_kick(place)))
-    print("total: %d frames, %.2f s; the end is %+.1f pictures off a kick; the song's drop is at %.2f s" % (total(), total() / FPS, off_kick(total()), drop() / FPS))
+    print("total: %d frames, %.2f s; the end is %+.1f pictures off a kick; the dashboard lights up at %.2f s, on a beat" % (total(), total() / FPS, off_kick(total()), drop() / FPS))
 
 
 def sources(clips):

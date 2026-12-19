@@ -28,8 +28,10 @@ looked like the car sliding forwards and then backwards.
 0.86 s): `<render folder>/car_cinematic_v3.mp4`, 21.80 s. The same pictures, nothing rendered again;
 most shots show only a part of themselves so that the cuts fall on the kicks and the dashboard lights
 up on the drop, at 14.00 s. See [EDIT.md](EDIT.md). **Version 4** (`car_cinematic_v4.mp4`, the same day)
-moves three more cuts onto the beat; two dark stretches are shown slightly slower for that. It waits
-for the person's OK. The song itself is
+moves three more cuts onto the beat; two dark stretches are shown slightly slower for that.
+**Version 5 (`car_cinematic_v5.mp4`, 21.67 s) is the one the person approved on 19 December 2026**: the
+opening is 4 pictures shorter, which fits the song starting at its very beginning with the video, the
+way the person has it in the editor. They post it on Instagram and YouTube Shorts with [CAPTION.md](CAPTION.md). The song itself is
 added in Instagram; the video carries only rain and engine.
 
 **18 December 2026: the second full video is done** (`<render folder>/car_cinematic_v2.mp4`; the first
