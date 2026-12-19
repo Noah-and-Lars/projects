@@ -23,7 +23,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from edit import BEATS, BPM, FPS, SHOTS, cuts, film_order, frame
+from edit import BEATS, BPM, FPS, SHOTS, cuts, drop, film_order, frame, off_kick, total
 
 BLENDER_DIR = os.path.join(HERE, "..", "blender")
 SOUND_SCRIPT = os.path.join(HERE, "..", "sound", "make_sound.py")
@@ -64,11 +64,11 @@ def same_bpm():
 
 
 def show_list():
-    print("%-28s %-15s %-9s %7s   %s" % ("shot", "seconds", "pictures", "count", "clip folder"))
+    print("%-28s %-15s %-9s %7s   %-15s %s" % ("shot", "seconds", "pictures", "count", "clip folder", "its cut is ... pictures off a kick"))
     for key, first, count, place in cuts():
-        print("%-28s %-15s %-9s %7d   %s" % (SHOTS[key][0], "%.2f-%.2f" % (place / FPS, (place + count) / FPS),
-                                             "%d-%d" % (first, first + count - 1), count, SHOTS[key][3]))
-    print("total: %d frames, %.2f s" % (frame(BEATS), frame(BEATS) / FPS))
+        print("%-28s %-15s %-9s %7d   %-15s %+.1f" % (SHOTS[key][0], "%.2f-%.2f" % (place / FPS, (place + count) / FPS),
+                                                     "%d-%d" % (first, first + count - 1), count, SHOTS[key][3], off_kick(place)))
+    print("total: %d frames, %.2f s; the end is %+.1f pictures off a kick; the song's drop is at %.2f s" % (total(), total() / FPS, off_kick(total()), drop() / FPS))
 
 
 def sources(clips):
@@ -151,7 +151,7 @@ def movie_facts(path):
 def check_movie(path):
     facts = movie_facts(path)
     print("video file:", facts)
-    v, s, wanted = facts.get("vide"), facts.get("soun"), frame(BEATS)
+    v, s, wanted = facts.get("vide"), facts.get("soun"), total()
     problems = []
     if not v or v["samples"] != wanted or v["size"] != (WIDTH, HEIGHT) or abs(v["seconds"] - wanted / FPS) > 0.02:
         problems.append("pictures")
@@ -185,7 +185,7 @@ def main():
     if not a.out:
         sys.exit("say where the renders are: --out <render folder>")
     files, complete = sources(os.path.join(a.out, "clips"))
-    print("%d of %d pictures are there" % (len(files), frame(BEATS)))
+    print("%d of %d rendered pictures are there; the video shows %d of them" % (len(files), frame(BEATS), total()))
     if a.check:
         return
     if not complete:

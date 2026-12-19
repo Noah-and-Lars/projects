@@ -26,17 +26,53 @@ SHOTS = {
 }
 ORDER = ("open", "badge", "side", "rear", "ignition", "exhaust", "wheel", "out", "loop")
 
+# Cut to the song ("worry (ultra slowed)", a kick about every 0.86 s): of each shot only a part is shown, so
+# that the cuts fall on the song's kicks. short name: (first picture shown, how many). A shot that is not
+# named is shown whole. Nothing is rendered again for this; no shot has spare pictures, so the video
+# gets shorter (21.8 s instead of 24 s). The dashboard lights up (picture 405) on the song's drop.
+SHOWN = {
+    "badge": (348, 26),         # the light glides over the badge in the middle of it
+    "side": (138, 130),
+    "rear": (543, 106),
+    "exhaust": (433, 107),
+    "wheel": (287, 51),
+    "out": (659, 39),           # the lights go out (picture 686) on a kick
+    "loop": (706, 14),          # ends on picture 719, which runs on into picture 0
+}
+DROP = ("ignition", 405)        # this picture sits on the song's drop
+# the song's kicks, in seconds from the drop (High Command measured them); the beat at -8.62 has no kick
+KICKS = (-13.81, -12.93, -12.07, -11.20, -10.34, -9.49, -7.75, -6.89, -6.03, -4.31, -3.44, -2.57, 0.0,
+         0.88, 1.74, 3.46, 4.33, 5.19, 6.05, 6.92, 7.78, 8.64)
+
 
 def cuts():
     """[(short name, first picture as rendered, number of pictures, place of its first picture in the video), ...]"""
     out, place = [], 0
     for name in ORDER:
-        first, count = frame(SHOTS[name][1]), frame(SHOTS[name][2]) - frame(SHOTS[name][1])
+        whole = (frame(SHOTS[name][1]), frame(SHOTS[name][2]) - frame(SHOTS[name][1]))
+        first, count = SHOWN.get(name, whole)
+        if first < whole[0] or first + count > whole[0] + whole[1] or count < 1:
+            raise SystemExit("edit.py: SHOWN asks for pictures the shot %s does not have" % name)
         out.append((name, first, count, place))
         place += count
-    if sorted(ORDER) != sorted(SHOTS) or place != frame(BEATS):
+    if sorted(ORDER) != sorted(SHOTS):
         raise SystemExit("edit.py: every shot has to be in ORDER once")
     return out
+
+
+def total():
+    """How many pictures the video has."""
+    return sum(count for _, _, count, _ in cuts())
+
+
+def drop():
+    """The place in the video of the picture that sits on the song's drop."""
+    return next(place + DROP[1] - first for name, first, _, place in cuts() if name == DROP[0])
+
+
+def off_kick(place):
+    """How many pictures a place in the video is after (+) or before (-) the nearest kick of the song."""
+    return min((place - (drop() + k * FPS) for k in KICKS), key=abs)
 
 
 def film_order():

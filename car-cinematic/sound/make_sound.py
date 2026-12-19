@@ -16,14 +16,15 @@ import wave
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "finish"))
-from edit import BEATS, BPM, FPS, SHOTS, cuts, moment
+from edit import BPM, FPS, SHOTS, cuts, moment, total
 
 RATE = 48000
 LOUDNESS = -21.0               # LUFS, whole bed
 PEAK = -2.0                    # dB, never louder than this
 
-BEAT = 60.0 / BPM
-N = int(round(BEATS * BEAT * RATE))
+BEAT = 60.0 / BPM                # the unit of time in here: a beat of the rendered pictures (0.75 s), not of the song
+END = total() / (BEAT * FPS)     # the length of the video in those beats
+N = int(round(END * BEAT * RATE))
 T = np.arange(N) / RATE
 FREQ = np.fft.rfftfreq(N, 1.0 / RATE)
 rng = np.random.default_rng(8)
@@ -153,21 +154,21 @@ def build():
     middle = middle + 0.030 * breath * unit(shaped(noise(), band(350, 2600, 1)))
     # the needle sweeps: a thin rising and falling electric hum
     dash = moment("ignition", 18.0)
-    tone = np.sin(2 * np.pi * np.cumsum(line((0, 420), (dash, 420), (dash + 0.45, 980), (dash + 0.55, 980), (dash + 1.0, 520), (32, 520))) / RATE)
-    middle = middle + 0.007 * tone * line((0, 0), (dash, 0), (dash + 0.06, 1), (dash + 0.6, 1), (dash + 0.95, 0), (32, 0))
+    tone = np.sin(2 * np.pi * np.cumsum(line((0, 420), (dash, 420), (dash + 0.45, 980), (dash + 0.55, 980), (dash + 1.0, 520), (END, 520))) / RATE)
+    middle = middle + 0.007 * tone * line((0, 0), (dash, 0), (dash + 0.06, 1), (dash + 0.6, 1), (dash + 0.95, 0), (END, 0))
 
     # engine: silent until the starter right after the dash comes on; fires half a beat later, flares, then
     # idles through every shot after that until all lights go out (the car stays parked)
     fires, off = dash + 0.5, moment("out", 30.5)
-    spin = np.sin(2 * np.pi * np.cumsum(line((0, 150), (dash + 0.08, 150), (dash + 0.2, 235), (fires, 270), (fires + 0.1, 90), (32, 90))) / RATE)
+    spin = np.sin(2 * np.pi * np.cumsum(line((0, 150), (dash + 0.08, 150), (dash + 0.2, 235), (fires, 270), (fires + 0.1, 90), (END, 90))) / RATE)
     starter = unit(shaped(np.sign(spin) * (1 + 0.6 * np.sin(2 * np.pi * 9.5 * T)), band(150, 2600, 1)))
-    starter *= line((0, 0), (dash + 0.08, 0), (dash + 0.14, 1), (fires, 1), (fires + 0.1, 0), (32, 0))
+    starter *= line((0, 0), (dash + 0.08, 0), (dash + 0.14, 1), (fires, 1), (fires + 0.1, 0), (END, 0))
     rpm = line((0, 700), (fires - 0.05, 350), (fires + 0.22, 2500), (fires + 0.48, 1900), (fires + 1.2, 1000), (fires + 1.9, 860), (off, 820),
-               (off + 0.4, 250), (32, 250)) * (1.0 + 0.012 * shaped(noise(), low(3)) * np.sqrt(RATE / 6.0))
-    load = line((0, 0.15), (fires - 0.05, 0.9), (fires + 0.48, 0.5), (fires + 1.5, 0.15), (32, 0.1))
+               (off + 0.4, 250), (END, 250)) * (1.0 + 0.012 * shaped(noise(), low(3)) * np.sqrt(RATE / 6.0))
+    load = line((0, 0.15), (fires - 0.05, 0.9), (fires + 0.48, 0.5), (fires + 1.5, 0.15), (END, 0.1))
     motor = engine(np.maximum(rpm, 200.0), load)
     motor = motor * line((0, 0), (fires - 0.05, 0), (fires + 0.05, 0.9), (fires + 0.25, 1.1), (fires + 0.48, 0.8), (fires + 0.52, 0.85),
-                         (fires + 1.9, 0.60), (off, 0.60), (off + 0.25, 0.0), (32, 0.0))
+                         (fires + 1.9, 0.60), (off, 0.60), (off + 0.25, 0.0), (END, 0.0))
     # how close the engine is heard: loudest at the rear wheel, next to the exhausts
     near = cut_level(*[(place_ / (BEAT * FPS), {"exhaust": 1.35, "wheel": 1.10, "side": 0.60, "out": 0.75}.get(name, 1.0)) for name, _, _, place_ in cuts()])
     motor = motor * near
@@ -175,7 +176,7 @@ def build():
     middle = middle + 0.062 * shaped(motor * cabin, low(650, 1)) + 0.060 * shaped(starter, low(1900, 1))          # heard from inside: duller
 
     # the engine ticks as it cools in the dark, right up to the loop
-    for beat in (off + 0.45, off + 0.75, off + 1.22):
+    for beat in (off + share * (END - off) for share in (0.30, 0.50, 0.81)):      # spread over the dark that is left
         middle = middle + echo(place(click(3100, 0.004), at(beat)), 0.3, 0.6, 5000) * 0.016
     return np.stack([x + middle for x in sides])
 

@@ -1,28 +1,37 @@
 # Edit list of the full video
 
-32 beats at the stand-in of 80 beats per minute = 720 pictures at 30 per second = 24.00 s.
-One beat is 0.75 s, or 22.5 pictures. All cuts are hard cuts; the last picture runs on into picture 0.
+The pictures were rendered for 32 beats at a stand-in of 80 beats per minute: 720 pictures at 30 per
+second. The person then chose the song "worry (ultra slowed)" (LONOWN & riserayss), whose kick comes
+about every 0.86 s, so the cuts did not sit on its beat. **Version 3 is cut to that song** from the
+pictures that exist: of most shots only a part is shown (`SHOWN` in `finish/edit.py`), so that the cuts
+fall on the song's kicks and the dashboard lights up on its drop. No shot has spare pictures, so the
+video got shorter: 654 pictures = 21.80 s. All cuts are hard cuts; the last picture runs on into picture 0.
 
-The list that the computer uses is `finish/edit.py` (`ORDER`); the joining and the sound both read it,
-so shots can change places without rendering anything again. This page explains it
-(`join.py --list` prints the table below with the numbers of the moment).
+The list that the computer uses is `finish/edit.py` (`ORDER`, `SHOWN`); the joining and the sound both
+read it, so shots can change places or lengths without rendering anything again. This page explains it
+(`join.py --list` prints the table below with the numbers of the moment, and how far each cut is from a kick).
 
 A picture keeps the number it was rendered with (its place in `blender/shots.py`); the table is in
 the order of the video. The person chose it: the hall first, the logo second, the side third.
 
-## Shots
+## Shots (version 3)
 
-| Shot | Time in the video (s) | Pictures as rendered | Count | Clip folder |
-| --- | --- | --- | --- | --- |
-| 1 hall, headlights on | 0.00-4.50 | 0-134 | 135 | `open_v3` |
-| Badge | 4.50-5.97 | 338-381 | 44 | `badge_ignition` |
-| 2 along the side | 5.97-10.47 | 135-269 | 135 | `s2_full` |
-| Rear in the rain | 10.47-14.20 | 540-651 | 112 | `rear_v2` |
-| Ignition | 14.20-15.73 | 382-427 | 46 | `badge_ignition` |
-| Exhaust, close up | 15.73-19.47 | 428-539 | 112 | `exhaust` |
-| 3 parked wheel in the rain | 19.47-21.73 | 270-337 | 68 | `s3_v2` |
-| 6 hall, lights out | 21.73-23.27 | 652-697 | 46 | `out_v2` |
-| Loop, shot 1's camera | 23.27-24.00 | 698-719 | 22 | `loop_v2` |
+| Shot | Time in the video (s) | Pictures shown (of those rendered) | Count | Clip folder | Its cut sits |
+| --- | --- | --- | --- | --- | --- |
+| 1 hall, headlights on | 0.00-4.50 | 0-134 (all) | 135 | `open_v3` | start of the video |
+| Badge | 4.50-5.37 | 348-373 (of 338-381) | 26 | `badge_ignition` | on a kick |
+| 2 along the side | 5.37-9.70 | 138-267 (of 135-269) | 130 | `s2_full` | on the beat between two kicks that has no kick |
+| Rear in the rain | 9.70-13.23 | 543-648 (of 540-651) | 106 | `rear_v2` | on a kick |
+| Ignition | 13.23-14.77 | 382-427 (all) | 46 | `badge_ignition` | in the song's quiet gap before the drop |
+| Exhaust, close up | 14.77-18.33 | 433-539 (of 428-539) | 107 | `exhaust` | 0.11 s before a kick: the ignition has no more pictures |
+| 3 parked wheel in the rain | 18.33-20.03 | 287-337 (of 270-337) | 51 | `s3_v2` | on a kick |
+| 6 hall, lights out | 20.03-21.33 | 659-697 (of 652-697) | 39 | `out_v2` | on a kick |
+| Loop, shot 1's camera | 21.33-21.80 | 706-719 (of 698-719) | 14 | `loop_v2` | in the dark, between kicks; the video ends on a kick |
+
+Moments: the headlights flicker at 1.13 s (0.06 s after a kick) and are on at 1.50 s; **the dashboard
+lights up at 14.00 s, on the song's drop**; the brake lights come on at 19.27 s (0.08 s after a kick);
+all lights go out at 20.93 s, on a kick. In Instagram's music picker the song has to start so that its
+drop is at 14.00 s of the video.
 
 The exhaust close-up took the place of the front in the rain (same pictures 428-539, same five
 beats) and sits right after the ignition, so the engine is running in it. The front shot's pictures
@@ -45,19 +54,19 @@ the sound.
 
 | Time (s) | What is heard |
 | --- | --- |
-| 0.00-10.47 | Rain on the roof, dull, from inside the hall (hall, badge in the yard: bright rain, side) |
+| 0.00-4.50 | Rain on the roof, dull, from inside the hall |
 | 1.13, 1.50 | Soft click, then click: the headlights flicker and come on |
-| 5.25 | A breath of air as the light glides over the badge |
-| 10.47-14.20 | Rain outside, bright and close (rear) |
-| 14.20-15.73 | Inside the car: the rain is dull again |
-| 14.95 | Loudest click: the instruments light up; the needle's hum |
-| 15.03-15.33 | Starter |
-| **15.33** | **The engine starts**, revs up, then settles down to idling |
-| 15.73-19.47 | Exhaust close-up: the idling engine at its loudest |
-| 19.47-21.73 | Wheel in the rain: idling, a little further away; soft click of the brake lights at 20.97 |
-| 21.73 | Hall: engine idling, rain on the roof again |
-| 22.88 | Click: all lights out, the engine stops |
-| 23.21-23.79 | Three small ticks of cooling metal, then back to the start |
+| 4.50-5.37 | Rain outside, bright (badge); a breath of air as the light glides over it at 4.9 |
+| 5.37-9.70 | Hall again (side) |
+| 9.70-13.23 | Rain outside, bright and close (rear) |
+| 13.23-14.77 | Inside the car: the rain is dull again |
+| **14.00** | Loudest click: **the instruments light up**; the needle's hum; starter from 14.06 |
+| 14.37 | The engine starts, revs up, then settles down to idling |
+| 14.77-18.33 | Exhaust close-up: the idling engine at its loudest |
+| 18.33-20.03 | Wheel in the rain: idling, a little further away; soft click of the brake lights at 19.27 |
+| 20.03 | Hall: engine idling, rain on the roof again |
+| 20.93 | Click: all lights out, the engine stops |
+| 21.2-21.6 | Three small ticks of cooling metal, then back to the start |
 
 ## The join: one command
 
@@ -74,8 +83,16 @@ It renders nothing, but it opens Blender and works the processor hard for some m
 Done on 17 December 2026 with all 720 pictures of the first order (about 8 minutes): every cut fell
 on its picture, the only sudden light changes were the planned ones, and the last picture ran on
 into picture 0.
-Done again on 18 December 2026 with the order above (`--name car_cinematic_v2.mp4`, so the first
+Done again on 18 December 2026 with the new order, still 24 s (`--name car_cinematic_v2.mp4`, so the first
 video stays): the same checks passed.
+
+**Version 3 (19 December 2026, cut to the song)** was not joined by Blender, because another project
+was rendering on the graphics card: the finished pictures of `<render folder>/film` were put together in
+the edit list's order by Windows' own video tools (one picture = one clip of exactly 333333 ticks; with
+clips of 333333 and 333334 ticks in turn the file got an extra picture of no length every third
+picture), with the sound from `sound/make_sound.py`. The file is `car_cinematic_v3.mp4`: 654 pictures,
+21.80 s, 9.5 Mbit/s. Checked: 23 places at the cuts and moments show the right picture.
+`join.py` gives the same video once the card is free.
 
 ## If the song has another tempo
 

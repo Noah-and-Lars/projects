@@ -24,6 +24,12 @@ looked like the car sliding forwards and then backwards.
 
 ## Status
 
+**19 December 2026: version 3 is cut to the person's song** ("worry (ultra slowed)", a kick about every
+0.86 s): `<render folder>/car_cinematic_v3.mp4`, 21.80 s. The same pictures, nothing rendered again;
+most shots show only a part of themselves so that the cuts fall on the kicks and the dashboard lights
+up on the drop, at 14.00 s. See [EDIT.md](EDIT.md). It waits for the person's OK. The song itself is
+added in Instagram; the video carries only rain and engine.
+
 **18 December 2026: the second full video is done** (`<render folder>/car_cinematic_v2.mp4`; the first
 one of 17 December is kept as `car_cinematic_full.mp4`). It has the changes the person asked for
 after the first one. **The person gave the final OK on it on 18 December 2026** and posts it with
