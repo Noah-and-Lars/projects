@@ -26,6 +26,7 @@ working file: if a video is in this folder, it can be posted as it is.
 | `pov-snooze.mp4` (sound effects only: add a song in Instagram) | 25 s | `pov-snooze-cover.png` |
 | `pov-upper-body-year.mp4` (sound effects only: add a song in Instagram) | 26 s | `pov-upper-body-year-cover.png` |
 | `pov-energy-drinks.mp4` (sound effects only: add a song in Instagram; health facts, see its README) | 24 s | `pov-energy-drinks-cover.png` |
+| `pov-1000-pushups.mp4` (sound effects only: add a song in Instagram; caption in `pov-1000-pushups-CAPTION.md`) | 18 s | `pov-1000-pushups-cover.png` |
 | `machines-at-full-power-3-sls-rocket.mp4` (sound effects only: add a song in Instagram) | 29 s | `machines-at-full-power-3-sls-rocket-cover.png` |
 
 Every video here is 1080x1920 (9:16), 30 frames a second, MP4 with H.264
