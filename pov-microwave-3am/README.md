@@ -1,5 +1,7 @@
 # POV: it's 3 AM and you need the microwave (POV series)
 
+**Dropped by the person on 19 Dec 2026** (stopped at draft 2, never approved or posted; nothing in `instagram-ready/`).
+
 A 23.6 s vertical video (1080x1920, 30 fps) seen through your own eyes. Copied from `pov-1-hour-sleep/` (look, hands,
 subtitles, pacing) and built on the house from `pov-noise-downstairs/` (bedroom, stairs, night kitchen), with a new
 upstairs hallway, a microwave and a blocky parent. Funny and relatable, no horror. Strictly first person: your face is
