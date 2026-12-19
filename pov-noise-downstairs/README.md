@@ -1,5 +1,7 @@
 # POV: you're home alone and you hear a noise downstairs (POV series #3)
 
+**Dropped by the person on 19 Dec 2026** (not posted). Work saved as it stood: draft 2, 20.7 s, no end card.
+
 A 20.7 s vertical video (1080x1920, 30 fps) seen through your own eyes, built on `pov-1-hour-sleep/` (same soft
 blocky low-poly 3D, hands, phone, subtitles and pacing). Tense but funny, not horror: no gore, no jump-scare
 flashes. Strictly first person: your face is never shown (no mirrors or reflections in any shot).
