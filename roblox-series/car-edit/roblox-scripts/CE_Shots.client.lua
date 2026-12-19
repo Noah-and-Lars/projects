@@ -19,7 +19,7 @@ local SHOTS = {
 	{ 1.2, "walk", slide(V3(-0.9, 3.0, -8.0), V3(0.6, 3.0, -8.1), V3(0, 2.02, -6.65), nil, 16, true), 1.0 },       -- 2 BADGE: hood roundel
 	{ 1.8, "sit", slide(V3(-5.5, 6.2, -9.5), V3(-2, 6.2, -9.8), V3(0, 2, -3)), 1.75 },                             -- 3 high three-quarter
 	{ 2.6, "sit", slide(V3(-7.5, 3.0, -12.5), V3(-4.5, 3.0, -13), V3(0, 2.6, -5.9), nil, 45, true), 1.0 },        -- 4 dummy close
-	{ 3.5, "walk", slide(V3(-1.0, 1.85, -8.2), V3(0.1, 1.85, -8.25), V3(-0.53, 1.69, -6.71), nil, 26, true), 1.0 }, -- 5 BADGE: grille M4 CSL
+	{ 3.5, "walk", slide(V3(-1.3, 1.62, -10.0), V3(-0.1, 1.62, -10.1), V3(-0.62, 1.5, -6.71), nil, 24, true), 1.0 }, -- 5 BADGE: grille M4 CSL
 	{ 4.1, "sit", slide(V3(-4.3, 1.15, -3.7), V3(-4.3, 1.15, -5.1), V3(-2.6, 0.99, -4.39), nil, 16, true), 1.0 }, -- 6 BADGE: wheel cap + caliper
 	{ 5.0, "walk", "follow" },                                                                                          -- 7 walk follow
 	{ 6.3, "walk", "followLow" },                                                                                       -- 8 walk, hip height
@@ -30,7 +30,7 @@ local SHOTS = {
 	{ 10.6, "sit", slide(V3(1.6, 2.9, 9.0), V3(0.4, 2.9, 9.05), V3(1.02, 2.67, 6.63), nil, 22, true), 1.0 },      -- 13 BADGE: boot roundel + M4 CSL
 	{ 11.3, "sit", slide(V3(-4, 0.7, 10.5), V3(-1, 0.7, 11), V3(0, 1.3, 5), nil, 45), 1.3 },                       -- 14 rear low (diffuser)
 	{ 12.1, "sit", slide(V3(-12, 3.2, -16), V3(-8.5, 3.2, -18), V3(0, 4.2, -1.5), nil, 55), 1.25, true },          -- 15 THE wide (strips)
-	{ 13.2, "sit", slide(V3(-3.6, 2.15, -8.6), V3(-2.6, 2.15, -8.8), V3(-1.9, 1.92, -6.2), nil, 24, true), 1.0 }, -- 16 headlight DRL
+	{ 13.2, "sit", slide(V3(-3.4, 2.15, -9.4), V3(-2.0, 2.15, -9.6), V3(-1.85, 1.95, -6.15), nil, 36, true), 1.0 }, -- 16 headlight DRL
 	{ 13.8, "sit", slide(V3(-4.5, 4.0, -10.5), V3(-3, 4.0, -11), V3(0, 3.7, -6.2), nil, 40, true), 1.0 },         -- 17 dummy head and shoulders
 	{ 14.6, "sit", slide(V3(-5.5, 0.75, -11.5), V3(-3, 0.75, -12), V3(0, 1.8, -4.2), nil, 42), 1.45 },             -- 18 = shot 1 (loop)
 }

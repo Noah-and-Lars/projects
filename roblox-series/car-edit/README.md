@@ -24,6 +24,7 @@ A ~16 s portrait (1080×1920) cinematic. A blank classic dummy sits on the hood 
 - `bmw_fix3_m4csl_letters.jpg`: the model's own solid M4 CSL letters, recoloured silver.
 - `bmw_fix4_walk.jpg`: final walk. The hand stays on the door at waist height for the whole walk; the walk 3 and 4 cameras are reframed.
 - `bmw_shotlist_v3.jpg`: the full 18-shot list (16 s, loops on the low hood shot) with badge inserts; see `car-edit/CUT-LIST.md`.
+- `bmw_hero_full.jpg`: shot 1 as one full 1080x1920 frame at max graphics. Studio rendered it as 4 overlapping strips (vertical FOV 14, camera pitched about its own centre), rebuilt exactly with `car-edit/tools/stitch_hero.py`.
 - Older sheets (`sit_sheet*`, `walk_sheet*`, `shots_sheet*`) are from the test car.
 
 ## Credits

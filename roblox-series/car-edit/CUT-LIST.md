@@ -1,4 +1,4 @@
-﻿# Car edit – cut list (shots v3, BMW)
+# Car edit – cut list (shots v3, BMW)
 
 Total is 16.0 s and it loops: shot 18 is the same move as shot 1 (the low hood shot opens and closes the edit). The start times are placeholders. Snap each one to a beat of "Play Date" (slowed + reverb) and change only the first number of the matching line in `CE_Shots`. Every shot is a short sideways slide. Sheet: `previews/bmw_shotlist_v3.jpg`.
 
@@ -8,7 +8,7 @@ Total is 16.0 s and it loops: shot 18 is the same move as shot 1 (the low hood s
 | 2 | 1.2 | 0.6 | BADGE: hood roundel (BMW, blue/white) | Dummy held beside the nose so the legs don't cover it |
 | 3 | 1.8 | 0.8 | High three-quarter over the hood | |
 | 4 | 2.6 | 0.9 | Dummy on the hood, chest height (depth of field) | |
-| 5 | 3.5 | 0.6 | BADGE: grille "M4 CSL" letters + M stripes | Dummy held beside the nose |
+| 5 | 3.5 | 0.6 | BADGE: kidney grille + "M4 CSL" badge (badge ~40% of the width), roundel above | Dummy held beside the nose; lit by the GrilleFill spot |
 | 6 | 4.1 | 0.9 | BADGE: wheel cap roundel + red caliper | |
 | 7 | 5.0 | 1.3 | Walk: waist-height follow, hand on the door | Approved |
 | 8 | 6.3 | 1.1 | Walk: hip-height follow | Approved |
@@ -19,7 +19,7 @@ Total is 16.0 s and it loops: shot 18 is the same move as shot 1 (the low hood s
 | 13 | 10.6 | 0.7 | BADGE: boot "M4 CSL" (and roundel at the edge) | |
 | 14 | 11.3 | 0.8 | Rear, low: diffuser and exhaust tips (low rear light) | |
 | 15 | 12.1 | 1.1 | THE wide: light strips + reflections (the only shot with the strips in frame) | |
-| 16 | 13.2 | 0.6 | Headlight DRL | |
+| 16 | 13.2 | 0.6 | Whole headlight unit, DRL on (bright cool-white bars, bloom) | Clear glass, chrome reflectors |
 | 17 | 13.8 | 0.8 | Dummy head and shoulders (depth of field) | |
 | 18 | 14.6 | 1.4 | = shot 1 (loop) | |
 

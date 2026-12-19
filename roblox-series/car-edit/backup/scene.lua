@@ -46,6 +46,10 @@ return {
 	-- Logo Text* parts: letters silver (225,228,235) Refl 0.05; M stripes blue (0,150,220) / violet (45,45,150) / red (215,30,40).
 	-- "M4 CSL" letters: the model has outline meshes (Logo Text.004 grille, .015 boot) in front of solid fill meshes
 	-- (Plane.059 grille, was dark red; Plane.032 boot, was black). Fill now silver (225,228,235) Refl 0.05, outline (150,153,162) Refl 0.2.
+	-- Headlights: the outer glass Plane.003 (glasss2222) was opaque black Neon -> Glass (30,34,40) Tr 0.7; Chrome1111 -> (170,176,188)
+	-- Refl 0.45, steel2 -> (80,85,95); DRL Plane.007 Neon (215,232,255). Same on FloorReflection.CarReflection.
+	-- DRL glow: BMW.Badges.DRL_L/R = SurfaceGui (LightInfluence 0, Brightness 4) tracing every edge of the Plane.007 mesh as 8 px strokes.
+	-- StudioLights.GrilleFill: SpotLight from (-0.9, 2.6, -9.2) at the kidney grille (-0.5, 1.5, -6.7), 1.1, angle 45, range 6 (+ mirror).
 	-- StudioLights.RearLow: SpotLight from (1.2, 0.9, 13.5) at the tail (0, 1.5, 6.6), 1.3, angle 55, range 14 (+ FloorReflection mirror).
 	-- Walk hand: SideHand points re-fitted by raycast at y 2.6 (door, about waist height), 2.07-2.5 on the front fender;
 	-- body at sideX - 2.25 - HAND_HALF, hand target 0.30 further out, elbow pole (0.6, -2, -1.5) = down and back.
