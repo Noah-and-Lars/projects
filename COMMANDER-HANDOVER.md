@@ -308,3 +308,9 @@ butter a day, max-volume music 10 years. Dropped: Fog Horn, Roblox base.
 "FOLLOW FOR MORE" mid-video tag on POVs only, never on cinematics; follows are still 0 everywhere (try a named series).
 Car edits: popular ones cut fast with sideways camera slides (saved in EXPLAINER-VIDEOS.md).
 **Posting order:** car (after the re-cut) → rocket → one extreme POV every day or two, each after the last flattens.
+
+### Update 19 Dec 2026 (afternoon): car cinematic POSTED
+- The person posted car v3 with "worry (ultra slowed)" (song start slid ~3.2 s later than the default). The v4 re-join was cancelled.
+- The car chat was told to delete `car-cinematic/previews/final-proxy.mp4` and release the card. Check this is done, and if the .mp4 is still on the branch, remove it.
+- The card is free for the jet INTERCEPT full render.
+- Next: the person checks insights at ~1 h and ~24 h, and the rocket SLS final is still waiting for their "approved".
