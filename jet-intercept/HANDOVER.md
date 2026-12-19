@@ -49,6 +49,9 @@ It can't be messaged from here: the person relays (give them a paste-ready messa
    Done on the processor meanwhile: the sound mix (`sound/make_sound.py`), CAPTION.md with every credit,
    the render plan with time estimates (`RENDER.md`, ~4.5 h), `scene.py --seq` (resumable render) and
    `blender/join.py` (frames + sound to MP4, tested). Next: follow `RENDER.md` when High Command gives the card.
+   **Full render running (19 Dec):** started 12:26 on the card (worst frames 348/494 at full size: 41-43 s
+   with the scene build; in the run, with the scene kept on the card, the first frames take 16-20 s). Expected
+   finish about 16:30 (range 15:30-17:30). Frames go to `<renders>/intercept/final/`; rerun the same line to resume.
 2. Expect to tune by eye: light energies (`fx.build`), puff sizes and alpha, the pilot's position under
    the canopy, the insignia size/place, camera framings (`timeline.camera`), the shot 6 camera.
 3. Clouds (`clouds.py`, `CLOUDS.md`): deck, shot 6 slab and tower plates are built. No HDRI exists
