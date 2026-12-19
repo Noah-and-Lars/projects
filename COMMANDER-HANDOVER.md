@@ -271,3 +271,40 @@ committed from now on; shots 2-3 may render on the card today while the rocket b
 - (19 Dec, 4:20 am) **SLS final video done and sent** (28.8 s, -21 LUFS, two cover options); waiting for the person's "approved" before instagram-ready/. Card → Roblox recording now, then the jet full render.
 - (19 Dec) Energy drinks after ~12 h: **1,846 views / 1,207 viewers** (record), 24 likes, 4 comments (a real conversation in the replies), 2 shares, 0 follows; skip 34.9% (wider audience). The trimmed ending worked: retention stayed ~40% right to the end, no final drop. Follows are still 0 on every reel.
 - (19 Dec) **Base under attack (Roblox) scrapped** by the person; its chat told to save and close Studio. Card → jet full render.
+
+## Current state for the next High Command (19 Dec 2026, ~1 pm local) — READ THIS FIRST
+Previous High Command: session_01BFsvpYUHkG9jqmHPyu2AAc (hit 77% context). Everything above still applies.
+
+**Authority (the person's words):** High Command makes ALL build decisions, may command every chat (XO too), may start
+and run new chats, may message the PC chats. Still the person's: final "approved" on a video, posting/public/money,
+physical actions, the local chats' own permission prompts. Check previews that matter; skip routine ones.
+**Account:** rebranded to "Frame Zero | Cinematic Machines" (lens-iris picture; handle in the person's settings, never in
+the repo). Moving away from pixel videos. **Usage:** the WEEKLY limit is at a warning: start no new chats unless asked.
+
+**PC chats (Remote Control on; message them by session id):**
+- Cinematic Rocket `session_01BFsvpWPdeqRkdRBr5oM36x`: SLS edit FINISHED (28.8 s, sound, 2 cover options) and sent;
+  waiting for the person's "approved" → then instagram-ready. Also keeps the shared git checkout tidy.
+- Cinematic car edit `session_01BFsvpXgB6Uqa8MG6HJtx6i`: car video v2 approved, but the person picked the song
+  "worry (ultra slowed)" (LONOWN, riserayss; kick every ~0.86 s ≈ 70 BPM) and the cuts are off the beat. ORDERED: re-cut
+  (re-join, no renders) so every cut lands on a song kick; ignition stays at 14.97 s = the drop. Kicks in video time:
+  1.16 2.04 2.90 3.77 4.63 5.48 7.22 8.08 8.94 10.66 11.53 12.40 14.97 15.85 16.71 18.43 19.30 20.16 21.02 21.89 22.75 23.61.
+  It sends v3 and pushes a silent 360x640 proxy `car-cinematic/previews/final-proxy.mp4` (the person allowed this; delete it
+  after). Then make a song preview: the song cut is in the old commander's scratchpad only (not in the repo, copyrighted);
+  if it's gone, ask the person to re-send their screen recording of the song (music from 1.03 to 32.56 s). Song offset:
+  start the song at 2.22-2.27 s into that cut (its hit at 17.24 s lands on 14.97 s). Posting: add the song in Instagram,
+  original sound 30-40%, slide the song start ~2.3 s later than Instagram's default.
+- Cargo Plane Cinematic `session_01BFsvpXhQm1tuTseSiibYjZ`: INTERCEPT approved at round 6; HAS THE CARD NOW for the full
+  render, then the join with sound and send. Plan: jet-intercept/PLAN.md.
+- Base under attack video setup `session_01BFsvpXAHzRt6mRTAsbF3xa` (Roblox): SCRAPPED by the person.
+
+**Cloud POV chats:** posted: 1 hour sleep, snooze, upper body, energy drinks (record: 1,846 views / 1,207 viewers).
+Waiting for the person's OK: 72 hours awake `session_01BFsvpVoJAb64npzL5cqtMb`, sneeze 100 km/h (a joke what-if)
+`session_01BFsvpYAxTfgXXWwHXziJsL`, microwave 3 AM `session_01BFsvpUY84xhMd5m75VErqk`, noise downstairs
+`session_01BFsvpVj4ue8ysDLQX74idK` (the person may drop some). PAUSED by the person: never outside
+`session_01BFsvpVEWC9kqqqCTh7sH5L`, 1,000 push-ups `session_01BFsvpVxBDB6CTfciVDeFmZ`, dark room
+`session_01BFsvpVSRJL8LRWRhh34jrv` (resume only on their word). Chosen next, NOT started: gum 8 h a day, a jar of peanut
+butter a day, max-volume music 10 years. Dropped: Fog Horn, Roblox base.
+**Lessons:** extreme POVs with a shocking number are the best format; end within ~2 s of the punchline (no end card);
+"FOLLOW FOR MORE" mid-video tag on POVs only, never on cinematics; follows are still 0 everywhere (try a named series).
+Car edits: popular ones cut fast with sideways camera slides (saved in EXPLAINER-VIDEOS.md).
+**Posting order:** car (after the re-cut) → rocket → one extreme POV every day or two, each after the last flattens.
