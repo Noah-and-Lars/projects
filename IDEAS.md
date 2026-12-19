@@ -161,3 +161,8 @@ Shape: "POV: you do X for N days/months" + a counter + body consequences + one s
 - POV: you drink only sea water (why you'd get thirstier)
 - POV: you live in Antarctica through the polar night (months of darkness)
 - POV: you chew gum 8 hours a day for a year (jaw muscles)
+
+## Revisit later
+- **SLS rocket remake, "bigger and better" (the person, 19 Dec 2026; look again around mid-January 2027).** The finished SLS
+  edit was not posted after the car cinematic flopped on its slow opening. A remake should open on the BOOM / liftoff with
+  fast cuts from frame 1, then show the build-up. Files and notes in `sls-hard-edit/`.
