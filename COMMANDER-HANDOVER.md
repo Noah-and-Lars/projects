@@ -314,3 +314,4 @@ Car edits: popular ones cut fast with sideways camera slides (saved in EXPLAINER
 - The car chat was told to delete `car-cinematic/previews/final-proxy.mp4` and release the card. Check this is done, and if the .mp4 is still on the branch, remove it.
 - The card is free for the jet INTERCEPT full render.
 - Next: the person checks insights at ~1 h and ~24 h, and the rocket SLS final is still waiting for their "approved".
+- (19 Dec, afternoon) New High Command: `session_01BFsvpY73p5FEMnTLsr2Tab` (trust card approved again). **Rocket SLS approved** by the person; the rocket chat was told to finish (ready-to-post files, caption, pinned comment, YouTube text) without using the card.
