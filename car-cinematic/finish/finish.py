@@ -237,8 +237,9 @@ def wipe(picture, source, frame):
     return picture
 
 
-def finish(picture, frame):
-    """picture: h x w x 3, 0..1 as on screen. Returns the finished picture, the same kind."""
+def finish(picture, frame, grain=None):
+    """picture: h x w x 3, 0..1 as on screen. Returns the finished picture, the same kind.
+    grain: a number of its own for the grain, for a picture that shares its frame with another."""
     h, w = picture.shape[:2]
     s = setup(h, w)
     sx, sy = s["push"]
@@ -263,7 +264,7 @@ def finish(picture, frame):
     lin = lin * s["vignette"] + BLACK_LIFT * SHADOWS
 
     out = to_screen(lin)
-    rng = np.random.default_rng(7000 + frame)
+    rng = np.random.default_rng(7000 + frame if grain is None else grain)
     grain = soft(rng.normal(0, 1, (h, w, 1)).astype(np.float32), GRAIN_SIZE)
     grain /= grain.std()
     level = (out @ LUMA)[:, :, None]
@@ -289,6 +290,17 @@ def write(path, picture):
     out.open(path, spec)
     out.write_image(np.ascontiguousarray(data))
     out.close()
+
+
+def mixed(folder, place, target):
+    """A finished picture between two rendered ones (place: a picture number with a fraction), for a stretch
+    that the edit list shows slower. Mixed as light, before the look and the grain, so the grain stays as
+    crisp as on every other picture. Only good where little moves."""
+    first, share = int(place), place - int(place)
+    a, b = (to_linear(read(os.path.join(folder, "f_%04d.png" % f))) for f in (first, first + 1))
+    picture = to_screen(a * (1.0 - share) + b * share).astype(np.float32)
+    write(target + ".part.png", finish(picture, first, grain=900000 + int(round(place * 1000))))
+    os.replace(target + ".part.png", target)
 
 
 def one(job):

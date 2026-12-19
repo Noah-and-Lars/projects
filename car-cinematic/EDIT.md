@@ -2,36 +2,47 @@
 
 The pictures were rendered for 32 beats at a stand-in of 80 beats per minute: 720 pictures at 30 per
 second. The person then chose the song "worry (ultra slowed)" (LONOWN & riserayss), whose kick comes
-about every 0.86 s, so the cuts did not sit on its beat. **Version 3 is cut to that song** from the
-pictures that exist: of most shots only a part is shown (`SHOWN` in `finish/edit.py`), so that the cuts
-fall on the song's kicks and the dashboard lights up on its drop. No shot has spare pictures, so the
-video got shorter: 654 pictures = 21.80 s. All cuts are hard cuts; the last picture runs on into picture 0.
+about every 0.86 s, so the cuts did not sit on its beat. **Versions 3 and 4 are cut to that song** from
+the pictures that exist: of most shots only a part is shown (`SHOWN` in `finish/edit.py`), so that the
+cuts fall on the song's beats and the dashboard lights up on its drop. No shot has spare pictures, so
+the video got shorter: 654 pictures = 21.80 s. All cuts are hard cuts; the last picture runs on into picture 0.
 
-The list that the computer uses is `finish/edit.py` (`ORDER`, `SHOWN`); the joining and the sound both
-read it, so shots can change places or lengths without rendering anything again. This page explains it
-(`join.py --list` prints the table below with the numbers of the moment, and how far each cut is from a kick).
+Two dark, slow stretches are shown a little slower than they were rendered (`SLOWED`): the cabin before
+the dashboard lights up (23 pictures over 26 places) and the dark hall of the loop (22 over 26). The
+pictures in between are mixed from their two neighbours as light, before the look and the grain
+(`finish.mixed`). Measured: motion and sharpness stay even through both. This is only good where
+little moves: the needle's sweep after the dashboard lights up would show double, so that part is not slowed.
+
+The list that the computer uses is `finish/edit.py` (`ORDER`, `SHOWN`, `SLOWED`); the joining and the
+sound both read it, so shots can change places or lengths without rendering anything again. This page
+explains it (`join.py --list` prints the table below with the numbers of the moment, and how far each
+cut is from a beat).
 
 A picture keeps the number it was rendered with (its place in `blender/shots.py`); the table is in
 the order of the video. The person chose it: the hall first, the logo second, the side third.
 
-## Shots (version 3)
+## Shots (version 4)
 
-| Shot | Time in the video (s) | Pictures shown (of those rendered) | Count | Clip folder | Its cut sits |
+| Shot | Time in the video (s) | Pictures shown (of those rendered) | Places | Clip folder | Its cut sits |
 | --- | --- | --- | --- | --- | --- |
 | 1 hall, headlights on | 0.00-4.50 | 0-134 (all) | 135 | `open_v3` | start of the video |
-| Badge | 4.50-5.37 | 348-373 (of 338-381) | 26 | `badge_ignition` | on a kick |
-| 2 along the side | 5.37-9.70 | 138-267 (of 135-269) | 130 | `s2_full` | on the beat between two kicks that has no kick |
-| Rear in the rain | 9.70-13.23 | 543-648 (of 540-651) | 106 | `rear_v2` | on a kick |
-| Ignition | 13.23-14.77 | 382-427 (all) | 46 | `badge_ignition` | in the song's quiet gap before the drop |
-| Exhaust, close up | 14.77-18.33 | 433-539 (of 428-539) | 107 | `exhaust` | 0.11 s before a kick: the ignition has no more pictures |
-| 3 parked wheel in the rain | 18.33-20.03 | 287-337 (of 270-337) | 51 | `s3_v2` | on a kick |
-| 6 hall, lights out | 20.03-21.33 | 659-697 (of 652-697) | 39 | `out_v2` | on a kick |
-| Loop, shot 1's camera | 21.33-21.80 | 706-719 (of 698-719) | 14 | `loop_v2` | in the dark, between kicks; the video ends on a kick |
+| Badge | 4.50-5.37 | 348-373 (of 338-381) | 26 | `badge_ignition` | on a beat |
+| 2 along the side | 5.37-9.70 | 138-267 (of 135-269) | 130 | `s2_full` | on a beat |
+| Rear in the rain | 9.70-13.13 | 543-645 (of 540-651) | 103 | `rear_v2` | on a beat |
+| Ignition | 13.13-14.77 | 382-427 (all; 382-404 slowed) | 49 | `badge_ignition` | on a beat |
+| Exhaust, close up | 14.77-18.33 | 433-539 (of 428-539) | 107 | `exhaust` | 0.11 s before a beat: the ignition has no more pictures, and its needle cannot be slowed |
+| 3 parked wheel in the rain | 18.33-20.03 | 287-337 (of 270-337) | 51 | `s3_v2` | on a beat |
+| 6 hall, lights on | 20.03-20.93 | 659-685 (of 652-697) | 27 | `out_v2` | on a beat |
+| Loop, the dark hall | 20.93-21.80 | 698-719 (all, slowed) | 26 | `loop_v2` | on a beat: this cut is the lights going out; the video ends on a beat |
 
-Moments: the headlights flicker at 1.13 s (0.06 s after a kick) and are on at 1.50 s; **the dashboard
-lights up at 14.00 s, on the song's drop**; the brake lights come on at 19.27 s (0.08 s after a kick);
-all lights go out at 20.93 s, on a kick. In Instagram's music picker the song has to start so that its
-drop is at 14.00 s of the video.
+Moments: the headlights flicker at 1.13 s (0.06 s after a beat) and are on at 1.50 s; **the dashboard
+lights up at 14.00 s, on the song's drop**; the brake lights come on at 19.27 s (0.08 s after a beat);
+the lights go out at 20.93 s as the cut to the dark hall, on a beat. In Instagram's music picker the
+song has to start so that its drop is at 14.00 s of the video (High Command: start offset 3.22 s of its
+recording).
+
+Version 3 (the day before) had the cut into the ignition at 13.23 s, the lights going out inside the
+shot at 20.93 s and a cut in the dark at 21.33 s, half a beat off.
 
 The exhaust close-up took the place of the front in the rain (same pictures 428-539, same five
 beats) and sits right after the ignition, so the engine is running in it. The front shot's pictures
@@ -58,14 +69,14 @@ the sound.
 | 1.13, 1.50 | Soft click, then click: the headlights flicker and come on |
 | 4.50-5.37 | Rain outside, bright (badge); a breath of air as the light glides over it at 4.9 |
 | 5.37-9.70 | Hall again (side) |
-| 9.70-13.23 | Rain outside, bright and close (rear) |
-| 13.23-14.77 | Inside the car: the rain is dull again |
+| 9.70-13.13 | Rain outside, bright and close (rear) |
+| 13.13-14.77 | Inside the car: the rain is dull again |
 | **14.00** | Loudest click: **the instruments light up**; the needle's hum; starter from 14.06 |
 | 14.37 | The engine starts, revs up, then settles down to idling |
 | 14.77-18.33 | Exhaust close-up: the idling engine at its loudest |
 | 18.33-20.03 | Wheel in the rain: idling, a little further away; soft click of the brake lights at 19.27 |
 | 20.03 | Hall: engine idling, rain on the roof again |
-| 20.93 | Click: all lights out, the engine stops |
+| 20.93 | Click: all lights out (the cut to the dark hall), the engine stops |
 | 21.2-21.6 | Three small ticks of cooling metal, then back to the start |
 
 ## The join: one command
@@ -93,6 +104,10 @@ clips of 333333 and 333334 ticks in turn the file got an extra picture of no len
 picture), with the sound from `sound/make_sound.py`. The file is `car_cinematic_v3.mp4`: 654 pictures,
 21.80 s, 9.5 Mbit/s. Checked: 23 places at the cuts and moments show the right picture.
 `join.py` gives the same video once the card is free.
+
+**Version 4 (the same day)** was made the same way: `join.py --pictures` checks the pictures, makes the
+mixed ones and the sound and writes the order of the pictures to `<render folder>/film_order.txt`, without
+opening Blender. `car_cinematic_v4.mp4`: 654 pictures, 21.80 s; 25 places checked.
 
 ## If the song has another tempo
 

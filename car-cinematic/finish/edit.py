@@ -26,35 +26,55 @@ SHOTS = {
 }
 ORDER = ("open", "badge", "side", "rear", "ignition", "exhaust", "wheel", "out", "loop")
 
-# Cut to the song ("worry (ultra slowed)", a kick about every 0.86 s): of each shot only a part is shown, so
-# that the cuts fall on the song's kicks. short name: (first picture shown, how many). A shot that is not
+# Cut to the song ("worry (ultra slowed)", a beat about every 0.86 s): of each shot only a part is shown, so
+# that the cuts fall on the song's beats. short name: (first picture shown, how many). A shot that is not
 # named is shown whole. Nothing is rendered again for this; no shot has spare pictures, so the video
 # gets shorter (21.8 s instead of 24 s). The dashboard lights up (picture 405) on the song's drop.
 SHOWN = {
     "badge": (348, 26),         # the light glides over the badge in the middle of it
     "side": (138, 130),
-    "rear": (543, 106),
+    "rear": (543, 103),
     "exhaust": (433, 107),
     "wheel": (287, 51),
-    "out": (659, 39),           # the lights go out (picture 686) on a kick
-    "loop": (706, 14),          # ends on picture 719, which runs on into picture 0
+    "out": (659, 27),           # ends on the last picture with the lights on: the cut to the dark hall is the lights going out, on a beat
+}
+# A stretch that is shown a little slower than it was rendered, where a cut needs a few pictures more than
+# there are. short name: (first picture, how many pictures, over how many places in the video). Only for
+# dark, slow stretches: the pictures in between are mixed from their two neighbours (finish.py, `mixed`).
+# The stretch's own first and last picture stay as they are, so the dashboard's light and the loop are untouched.
+SLOWED = {
+    "ignition": (382, 23, 26),  # the dark cabin before the dashboard lights up: the cut into it reaches the beat
+    "loop": (698, 22, 26),      # the dark hall: the video ends on a beat; its last picture still runs on into picture 0
 }
 DROP = ("ignition", 405)        # this picture sits on the song's drop
-# the song's kicks, in seconds from the drop (High Command measured them); the beat at -8.62 has no kick
-KICKS = (-13.81, -12.93, -12.07, -11.20, -10.34, -9.49, -7.75, -6.89, -6.03, -4.31, -3.44, -2.57, 0.0,
+# the song's beats, in seconds from the drop (High Command measured them); those at -8.62 and -0.86 have no kick
+KICKS = (-13.81, -12.93, -12.07, -11.20, -10.34, -9.49, -8.62, -7.75, -6.89, -6.03, -4.31, -3.44, -2.57, -0.86, 0.0,
          0.88, 1.74, 3.46, 4.33, 5.19, 6.05, 6.92, 7.78, 8.64)
 
 
+def pictures(name):
+    """What a shot shows, picture by picture: rendered picture numbers; one with a fraction lies between two."""
+    whole = (frame(SHOTS[name][1]), frame(SHOTS[name][2]) - frame(SHOTS[name][1]))
+    first, count = SHOWN.get(name, whole)
+    if first < whole[0] or first + count > whole[0] + whole[1] or count < 1:
+        raise SystemExit("edit.py: SHOWN asks for pictures the shot %s does not have" % name)
+    out = list(range(first, first + count))
+    if name in SLOWED:
+        a, n, m = SLOWED[name]
+        if a < first or a + n > first + count or m < n:
+            raise SystemExit("edit.py: SLOWED does not fit the shot %s" % name)
+        slow = [a + k * (n - 1) / float(m - 1) for k in range(m)]       # from its first to its last picture: none mixes with what comes after
+        out = out[:a - first] + [int(p) if p == int(p) else p for p in slow] + out[a - first + n:]
+    return out
+
+
 def cuts():
-    """[(short name, first picture as rendered, number of pictures, place of its first picture in the video), ...]"""
+    """[(short name, first picture as rendered, number of pictures in the video, place of its first picture in the video), ...]"""
     out, place = [], 0
     for name in ORDER:
-        whole = (frame(SHOTS[name][1]), frame(SHOTS[name][2]) - frame(SHOTS[name][1]))
-        first, count = SHOWN.get(name, whole)
-        if first < whole[0] or first + count > whole[0] + whole[1] or count < 1:
-            raise SystemExit("edit.py: SHOWN asks for pictures the shot %s does not have" % name)
-        out.append((name, first, count, place))
-        place += count
+        shown = pictures(name)
+        out.append((name, shown[0], len(shown), place))
+        place += len(shown)
     if sorted(ORDER) != sorted(SHOTS):
         raise SystemExit("edit.py: every shot has to be in ORDER once")
     return out
@@ -65,24 +85,36 @@ def total():
     return sum(count for _, _, count, _ in cuts())
 
 
+def place_of(name, picture):
+    """The place in the video (a picture count, with fractions) where a rendered picture of a shot is seen."""
+    shown = pictures(name)
+    start = next(place for shot, _, _, place in cuts() if shot == name)
+    for i in range(len(shown) - 1):
+        if shown[i] <= picture < shown[i + 1]:
+            return start + i + (picture - shown[i]) / float(shown[i + 1] - shown[i])
+    return start + (picture - shown[0] if picture < shown[0] else len(shown) - 1 + picture - shown[-1])
+
+
 def drop():
     """The place in the video of the picture that sits on the song's drop."""
-    return next(place + DROP[1] - first for name, first, _, place in cuts() if name == DROP[0])
+    return place_of(*DROP)
 
 
 def off_kick(place):
-    """How many pictures a place in the video is after (+) or before (-) the nearest kick of the song."""
+    """How many pictures a place in the video is after (+) or before (-) the nearest beat of the song."""
     return min((place - (drop() + k * FPS) for k in KICKS), key=abs)
 
 
 def film_order():
-    """The rendered picture numbers in the order of the video."""
-    return [first + i for _, first, count, _ in cuts() for i in range(count)]
+    """The rendered picture numbers in the order of the video (one with a fraction: mixed from two)."""
+    return [p for name in ORDER for p in pictures(name)]
+
+
+def picture_name(p):
+    """The file of a picture in the folder of finished pictures."""
+    return "f_%04d.png" % p if p == int(p) else "m_%04d_%03d.png" % (int(p), int(round((p - int(p)) * 1000)))
 
 
 def moment(name, beat):
     """When something is seen in the video, in beats, for a beat of that shot in blender/shots.py."""
-    for shot, first, _, place in cuts():
-        if shot == name:
-            return (place + beat * 60.0 / BPM * FPS - first) / (60.0 / BPM * FPS)
-    raise KeyError(name)
+    return place_of(name, beat * 60.0 / BPM * FPS) / (60.0 / BPM * FPS)

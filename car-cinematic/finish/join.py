@@ -23,7 +23,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from edit import BEATS, BPM, FPS, SHOTS, cuts, drop, film_order, frame, off_kick, total
+from edit import BEATS, BPM, FPS, SHOTS, cuts, drop, film_order, frame, off_kick, picture_name, pictures, total
 
 BLENDER_DIR = os.path.join(HERE, "..", "blender")
 SOUND_SCRIPT = os.path.join(HERE, "..", "sound", "make_sound.py")
@@ -67,7 +67,7 @@ def show_list():
     print("%-28s %-15s %-9s %7s   %-15s %s" % ("shot", "seconds", "pictures", "count", "clip folder", "its cut is ... pictures off a kick"))
     for key, first, count, place in cuts():
         print("%-28s %-15s %-9s %7d   %-15s %+.1f" % (SHOTS[key][0], "%.2f-%.2f" % (place / FPS, (place + count) / FPS),
-                                                     "%d-%d" % (first, first + count - 1), count, SHOTS[key][3], off_kick(place)))
+                                                     "%d-%d" % (first, pictures(key)[-1]), count, SHOTS[key][3], off_kick(place)))
     print("total: %d frames, %.2f s; the end is %+.1f pictures off a kick; the song's drop is at %.2f s" % (total(), total() / FPS, off_kick(total()), drop() / FPS))
 
 
@@ -98,7 +98,16 @@ def grade(files, film):
         print("finishing look: %s, %s" % (os.path.basename(folder), spans(frames)), flush=True)
         subprocess.run([sys.executable, os.path.join(HERE, "finish.py"), "--again",
                         "--frames", ",".join(map(str, frames)), film, folder], check=True)
+    between = [(name, p) for name in SHOTS for p in pictures(name) if p != int(p)]      # stretches shown slower: mixed pictures
+    if between:
+        import finish
+        for name, p in between:
+            done, sources_ = os.path.join(film, picture_name(p)), [files[int(p)], files[int(p) + 1]]
+            if not whole_png(done) or os.path.getmtime(done) < max(os.path.getmtime(x) for x in sources_):
+                finish.mixed(os.path.dirname(sources_[0]), p, done)
+        print("mixed pictures: %d" % len(between), flush=True)
     wrong = [f for f in files if not whole_png(os.path.join(film, "f_%04d.png" % f))]
+    wrong += [p for _, p in between if not whole_png(os.path.join(film, picture_name(p)))]
     extra = [n for n in os.listdir(film) if n.startswith("f_") and n.endswith(".png")
              and (not n[2:-4].isdigit() or int(n[2:-4]) not in files)]
     if wrong or extra:
@@ -167,7 +176,7 @@ def inside_blender(film, target, sound):
     import bpy
     sys.path.insert(0, os.path.abspath(BLENDER_DIR))
     import shoot
-    shoot.video(film, target, fps=FPS, sound=sound, names=["f_%04d.png" % f for f in film_order()])
+    shoot.video(film, target, fps=FPS, sound=sound, names=[picture_name(p) for p in film_order()])
     bpy.app.timers.register(lambda: bpy.ops.wm.quit_blender() and None, first_interval=1.0)
 
 
@@ -177,6 +186,7 @@ def main():
     p.add_argument("--blender", default=os.path.join(os.path.dirname(sys.executable), "..", "..", "..", "blender.exe"))
     p.add_argument("--name", default="car_cinematic_full.mp4")
     p.add_argument("--check", action="store_true")
+    p.add_argument("--pictures", action="store_true", help="finished pictures and sound only: no Blender, no video")
     p.add_argument("--list", action="store_true")
     a = p.parse_args()
     same_bpm()
@@ -198,6 +208,10 @@ def main():
     os.makedirs(os.path.dirname(sound), exist_ok=True)
     grade(files, film)
     subprocess.run([sys.executable, SOUND_SCRIPT, sound], check=True)
+    if a.pictures:
+        with open(os.path.join(a.out, "film_order.txt"), "w", encoding="utf-8") as f:       # for a tool other than Blender to join them
+            f.write("".join(os.path.abspath(os.path.join(film, picture_name(p))) + "\n" for p in film_order()))
+        return print("pictures and sound are ready; the order of the pictures is in film_order.txt")
     if os.path.exists(target):
         os.remove(target)                                   # an old video must not pass for the new one
     subprocess.run([a.blender, "--factory-startup", "--python-exit-code", "1", "--python", os.path.abspath(__file__), "--",
