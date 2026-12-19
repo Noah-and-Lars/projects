@@ -1,4 +1,4 @@
-﻿-- CE_Shots (LocalScript, StarterPlayerScripts): the edit's camera moves as a timeline of shots (v2).
+-- CE_Shots (LocalScript, StarterPlayerScripts): the edit's camera moves as a timeline of shots (v2).
 -- Turn on with workspace attribute CE_ShotsOn = true. CE_ShotT = number holds that moment (for previews);
 -- leave it nil to play from 0. Drives CE_Preview through CE_Mode / CE_HoldAt / CE_Cam = "manual".
 -- Start times are placeholders: snap each to a beat of "Play Date" (slowed + reverb) later (see CUT-LIST.md).
@@ -74,9 +74,9 @@ RunService:BindToRenderStep("CE_Shots", Enum.RenderPriority.Camera.Value + 1, fu
 		if s[3] == "follow" then -- ahead and outside: body and the hand on the paint both in frame
 			eye, look, fov = V3(hp.X - 7.5, 2.1, hp.Z + 7), V3((hp.X + hand.X) / 2 + 0.3, 2.0, hp.Z + 0.3), 45
 		elseif s[3] == "followLow" then
-			eye, look, fov = V3(hp.X - 8, 0.8, hp.Z + 3), V3(hp.X + 1, 1.2, hp.Z + 0.4), 50
+			eye, look, fov = V3(hp.X - 9.5, 1.7, hp.Z + 4.5), V3(hp.X + 1.2, 2.1, hp.Z + 0.3), 42
 		else -- handSlide: waist height, close, the palm on the paint clearly in shot
-			eye, look, fov, close = V3(hand.X - 3.0, hand.Y + 1.9, hand.Z + 7.0 - u * 0.5), hand + V3(0.6, -0.3, -0.8), 30, true
+			eye, look, fov, close = hand + V3(-3.0, -0.6, -5.6 + u * 0.6), hand + V3(0.4, -0.5, 1.2), 36, true
 		end
 	end
 	cam.CameraType = Enum.CameraType.Scriptable
