@@ -47,6 +47,9 @@ if (mode === 'stills') {
     fs.writeFileSync(O(`stills/t_${t.toFixed(2)}.png`), png(await page.evaluate(([tt, o]) => window.renderTime(tt, o), [t, JSON.parse(process.env.OPTS ?? '{}')])));
     console.log('wrote', `out/stills/t_${t.toFixed(2)}.png`);
   }
+} else if (mode === 'cover') {
+  fs.writeFileSync(O('cover.png'), png(await page.evaluate(() => window.renderCover())));
+  console.log('wrote out/cover.png');
 } else if (mode === 'sound') {
   await mux(O('picture.mp4'), O('sound.wav'), O('final.mp4'));
   console.log('new sound on out/final.mp4');

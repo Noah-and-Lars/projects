@@ -12,5 +12,7 @@ const name = 'pov-1000-pushups';
 if (!fs.existsSync(src)) { console.error('No out/final.mp4 yet. Run "npm run final" first.'); process.exit(1); }
 fs.mkdirSync(dest, { recursive: true });
 fs.copyFileSync(src, path.join(dest, `${name}.mp4`));
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', src, '-vf', "select='eq(n,18)'", '-frames:v', '1', path.join(dest, `${name}-cover.png`)]);
+// the cover is its own picture (you standing, seen from behind): node tools/render.js cover
+execFileSync('node', [path.join(root, 'tools/render.js'), 'cover'], { stdio: 'inherit' });
+fs.copyFileSync(path.join(root, 'out/cover.png'), path.join(dest, `${name}-cover.png`));
 console.log(`copied to ${path.relative(root, dest)}/${name}.mp4 (+ cover)`);

@@ -4,6 +4,7 @@ import { FPS } from './timeline.js';
 import { drawFrame, BOXES } from './frame.js';
 import { STILLS } from './stills.js';
 import { buildStage } from './stage.js';
+import { renderCover } from './cover.js';
 
 THREE.ColorManagement.enabled = false;
 const canvas = document.getElementById('out');
@@ -26,4 +27,5 @@ window.stillNames = Object.keys(STILLS);
 window.renderStill = (name) => { const [t, o] = STILLS[name]; drawFrame(ctx, t, o, world); return shot(); };
 // safe-area check: draw only the words at time t and return every box that was drawn
 window.boxesAt = (t) => { BOXES.on = true; BOXES.list = []; drawFrame(ctx, t, { overlayOnly: true }, world); BOXES.on = false; return BOXES.list; };
+window.renderCover = () => { renderCover(ctx, world); return shot(); };
 window.ready = true;
