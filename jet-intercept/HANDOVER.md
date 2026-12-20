@@ -60,6 +60,10 @@ It can't be messaged from here: the person relays (give them a paste-ready messa
    **v2 (more energy, the person's notes):** close fly-by with whip-pan camera, spring-driven head turn, turbulence
    on every plane, camera shake (e40ef79d). Full render 20 Dec, paused once for gaming, done 00:59, all 630 frames
    in `<renders>/intercept/final2/`, joined with the sound into `INTERCEPT-final-v2.mp4` and sent to the person.
+   **v3 (missile):** shot 4b is a camera strapped to the missile looking ahead toward the C-17, shot 4 swings after
+   it; the missile has bands, stencils, wear and a flame (`missile_look.py`). Frames 226-342 re-rendered 20 Dec
+   (37 min), the rest reused from v2, in `final3/`, joined into `INTERCEPT-final-v3.mp4`, sent. Still weak: the
+   incoming missile is hard to see in shot 5 before the hit.
 2. Expect to tune by eye: light energies (`fx.build`), puff sizes and alpha, the pilot's position under
    the canopy, the insignia size/place, camera framings (`timeline.camera`), the shot 6 camera.
 3. Clouds (`clouds.py`, `CLOUDS.md`): deck, shot 6 slab and tower plates are built. No HDRI exists
