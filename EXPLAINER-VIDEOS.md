@@ -735,3 +735,7 @@ typical curve; **skip rate 67.9%** (worst so far; POVs 16-35%, F-22 36%), averag
 For every cinematic/car edit: open on the most striking moving shot, cut fast from frame 1 on the beat, keep the first
 frame bright and readable, and consider a short text hook (e.g. a POV-style line) in the first second. Slow mood
 openings lose the scroll.
+Same car video on YouTube Shorts (20 Dec, ~22 h): **1,080 views, 25 likes (the channel's first Short to 25), 3 new
+subscribers (the first follows on any platform), 1 share**, still climbing. The slow, moody cinematic that lost
+Instagram in 2 s does well on YouTube Shorts. Cinematics: post to YouTube Shorts too (it may be their main home);
+Instagram favours the extreme POVs.
