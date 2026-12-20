@@ -313,15 +313,22 @@ def camera(frame, ctx, shot=None):
         m = viper1(t)
         head = m @ ctx["head_local"]
         return _look(m @ (ctx["head_local"] + Vector((0.9, -2.5, 0.35))), head, 50, shake=_shake(t, 0.3, 4, 1.4))
-    if s == "4":    # under the wing: bay opens, missile drops, ignition (a kick at ignition)
-        m = viper1(t)
+    if s == "4":    # under the wing: bay opens, missile drops, ignition; then the camera swings after the missile
+        cam4 = lambda tt: viper1(tt) @ Vector((-1.5, -6.0, -2.2))
+        bay = lambda tt: viper1(tt) @ Vector((1.0, -0.6, -1.4))
+        aim = lambda tt: bay(tt).lerp(ctx["missile_at"](tt).translation, smooth(tt, T_IGNITE - 0.05, T_IGNITE + 0.25))
         kick = math.exp(-max(0.0, t - T_IGNITE) / 0.2) * (t > T_IGNITE)
-        return _look(m @ Vector((-1.5, -6.0, -2.2)), m @ Vector((1.0, -0.6, -1.4)), 24,
+        lens = 24 + 26 * smooth(t, T_IGNITE + 0.1, T_IGNITE + 0.9)        # zooms in as it pulls away
+        return _look(cam4(t), _follow(cam4, aim, ts, t, 12.0, 0.75), lens,
                      shake=_shake(t, 0.3 + 1.6 * kick, 5, 1.2 + 1.5 * kick))
-    if s == "4b":   # whip along the missile's trail
-        anchor = ctx["missile_at"](world_t(first[1]) + 0.55).translation + Vector((0, -32, 6))
-        return _look(anchor, _follow(anchor, lambda tt: ctx["missile_at"](tt).translation, ts, t, 14.0, 0.7), 30,
-                     shake=_shake(t, 0.7, 6, 1.8))
+    if s == "4b":   # a camera strapped to the missile's side, looking ahead past its nose at the C-17
+        mm = ctx["missile_at"](t)                  # the missile is 2.6 m long, +X forward
+        axis = Vector((0.0, 1.207, 0.677))         # the body's axis in the missile's own space (its mesh is off-origin)
+        mount = axis + Vector((-0.7, -0.30, 0.14)) # on its flank, behind the middle
+        loc = mm @ mount
+        aim = mm @ (mount + Vector((30.0, 0.9, -1.6)))   # a touch in and down: the body runs along the frame edge
+        buzz = _shake(t, 0.35, 6, 3.2) @ _shake(t, 0.5, 16, 1.1)     # motor vibration and the missile's own wobble
+        return _look(loc, aim, 16, shake=buzz)
     if s == "5":    # the C-17 big in frame; the trail comes in from the left; the engine explodes
         mb = c17_base(t)
         loc = mb.translation + Vector((-4, -62, 4))
