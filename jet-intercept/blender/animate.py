@@ -4,6 +4,7 @@ import bpy, math
 from mathutils import Vector, Matrix
 import timeline as T
 import planes
+import missile_look
 
 ENGINE_HINGE = Vector((-1.0, -14.2, 4.85))        # file metres, = planes.C17_ENGINE_BOX top rear
 ENGINE_NOZZLE = Vector((-0.6, -14.2, 3.55))
@@ -72,6 +73,7 @@ def build(roots, ctx_extra=None):
     S = w.to_3x3()
     mis.data.transform(S.to_4x4())
     lo = min(v.co.x for v in mis.data.vertices)
+    missile_look.detail(mis)
     head_local = bpy.data.objects["Viper1_PilotHead"].matrix_world.translation.copy()
 
     # bay doors on the timeline (the model's own movement)
@@ -125,6 +127,7 @@ def build(roots, ctx_extra=None):
             _key(cam, m, f + 0.5)
     for o in list(rigs.values()) + [engine, mis, head, cam]:
         _linear(o)
+    missile_look.flame(mis, frame_of(T.T_IGNITE), frame_of(T.T_HIT))   # parented to the missile: follows its keys
     sc.frame_set(1)
     print("ANIM keyed %d frames; hit at frame %d, ignition at %d" % (T.FRAMES, frame_of(T.T_HIT), frame_of(T.T_IGNITE)))
     ctx.update({"rigs": rigs, "engine": engine, "eng_rest": eng_rest, "missile": mis, "camera": cam})

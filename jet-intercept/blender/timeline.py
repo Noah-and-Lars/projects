@@ -326,7 +326,9 @@ def camera(frame, ctx, shot=None):
         axis = Vector((0.0, 1.207, 0.677))         # the body's axis in the missile's own space (its mesh is off-origin)
         mount = axis + Vector((-0.7, -0.30, 0.14)) # on its flank, behind the middle
         loc = mm @ mount
-        aim = mm @ (mount + Vector((30.0, 0.9, -1.6)))   # a touch in and down: the body runs along the frame edge
+        ahead = ((mm @ (mount + Vector((30.0, 0.9, -1.6)))) - loc).normalized()   # along the body, a touch in and down
+        to_c17 = (c17(t) @ (ENGINE_FRONT - ctx["mid"]) - loc).normalized()     # where the C-17 is now
+        aim = loc + (ahead + 0.8 * to_c17).normalized() * 30.0   # turned toward the C-17, so it shows where it's going
         buzz = _shake(t, 0.35, 6, 3.2) @ _shake(t, 0.5, 16, 1.1)     # motor vibration and the missile's own wobble
         return _look(loc, aim, 16, shake=buzz)
     if s == "5":    # the C-17 big in frame; the trail comes in from the left; the engine explodes
