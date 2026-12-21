@@ -53,4 +53,4 @@ re-check the list in `chernobyl-today-explainer/README.md` on the day each part 
 
 The POV launch day video (`pov-launch-day/`) has its own synthesised sound (no song); caption in `pov-launch-day/CAPTION.md`.
 `pov-launch-day-no-beeps.mp4` is the same video without the radio beeps and murmur. Its loop is a deliberate hard cut from the black end card back to liftoff.
-The never-go-outside POV (`pov-never-outside/`) was approved on 19 Dec 2026; caption and pinned comment in `pov-never-outside-CAPTION.md`. Sound effects only: add a song.
+The never-go-outside POV (`pov-never-outside/`) was approved on 19 Dec 2026; caption and pinned comment in `pov-never-outside-CAPTION.md`, YouTube Shorts text in `pov-never-outside-YOUTUBE.md`. Sound effects only: add a song.
