@@ -38,6 +38,12 @@ Made with AI.
 
 ---
 
+Pinned comment (post it yourself right after uploading, then tap the 3 dots on it and choose "Pin"):
+
+> Could you last a year inside? 👇 Your room is about 300 lux; a sunny day is about 100,000. Morning daylight is what keeps your body clock on time. Go touch some grass. 🌞
+
+---
+
 Upload steps (YouTube app):
 1. Tap +, choose "Short", then tap the gallery square at the bottom left and pick `pov-never-outside.mp4`.
 2. Optional: tap "Add sound" to put a song under it, and lower the video's own sound in "Volume" so the effects stay quiet under the song.
