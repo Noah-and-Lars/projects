@@ -173,3 +173,12 @@ astronauts (seen from behind, no faces), the glowing ring filling the windows fr
 the tiny shuttle sliding sideways across the black hole; back inside: alarms, loose items floating, a hand on the
 controls; text "once you cross the edge, you have about 1 minute left" (for our galaxy's central black hole); ring
 closes, black, loop. Shuttle: the CC0 Discovery scan. Still needed: cockpit and astronaut suit models (CC0/CC BY).
+
+## Car edit: "Average Roblox mod in 2026" (the person, 22 Dec 2026; do when home)
+Reference (style only, copy nothing): a viral 24 s edit where a stylised character in a blocky game world does
+something, an explosion flashes at ~3 s, and a hyper-real race car is revealed, then fast close-ups (wheel, livery,
+badges, light bar) with the character messing with the car. The hook is the contrast: blocky game vs photoreal car.
+Our version: openly Roblox (our own place, not another game's look). The avatar on a baseplate places/spawns a part →
+flash → the real BMW M4 CSL (already imported in Studio) appears → 0.5-1.5 s sideways detail shots (roundel, wheel,
+M4 CSL badge, lights), the avatar poking the car, sitting on the hood. Caption hook like "Average Roblox mod in 2026".
+Cheap: reuses the Roblox car-edit place, lights and shots. Moving and bright in the first second.
