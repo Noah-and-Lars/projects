@@ -183,3 +183,7 @@ Only the CAR part of the reference matters (not the character). What to copy in 
 - Short shots (0.5-1.5 s) on the beat: wheel and tyre, livery, roundel and M stripes, light bar, front splitter, rear wing.
 Ours: the BMW M4 CSL (CC BY) with our own livery design (no real sponsor logos), in Blender (better close-ups) or the
 Roblox car-edit place. Open on the most striking close-up, moving, in the first second. Post on YouTube Shorts too.
+Version the person likes (22 Dec): all in **Blender**: the person's blocky Roblox avatar (exported from Roblox Studio)
+in a simple blocky scene does something in the first second (spawns a part / taps a button) → bright flash → the
+photoreal race-style BMW appears → fast close-ups in the style above, with the avatar poking the car or sitting on it
+in between. The hook is the jump from blocky to photoreal. Caption idea: "Average Roblox mod in 2026".
