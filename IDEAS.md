@@ -174,11 +174,12 @@ the tiny shuttle sliding sideways across the black hole; back inside: alarms, lo
 controls; text "once you cross the edge, you have about 1 minute left" (for our galaxy's central black hole); ring
 closes, black, loop. Shuttle: the CC0 Discovery scan. Still needed: cockpit and astronaut suit models (CC0/CC BY).
 
-## Car edit: "Average Roblox mod in 2026" (the person, 22 Dec 2026; do when home)
-Reference (style only, copy nothing): a viral 24 s edit where a stylised character in a blocky game world does
-something, an explosion flashes at ~3 s, and a hyper-real race car is revealed, then fast close-ups (wheel, livery,
-badges, light bar) with the character messing with the car. The hook is the contrast: blocky game vs photoreal car.
-Our version: openly Roblox (our own place, not another game's look). The avatar on a baseplate places/spawns a part →
-flash → the real BMW M4 CSL (already imported in Studio) appears → 0.5-1.5 s sideways detail shots (roundel, wheel,
-M4 CSL badge, lights), the avatar poking the car, sitting on the hood. Caption hook like "Average Roblox mod in 2026".
-Cheap: reuses the Roblox car-edit place, lights and shots. Moving and bright in the first second.
+## Car edit in the style of a viral race-car reel (the person, 22 Dec 2026; do when home)
+Only the CAR part of the reference matters (not the character). What to copy in style (no shots copied):
+- A race-car look: glossy black body with a bold white graphic livery, M stripes, racing tyres with sidewall lettering,
+  a glowing LED light bar.
+- Very close detail shots, the camera almost touching the surface and sliding sideways; strong tilted (Dutch) angles.
+- Moody colour: deep red/orange background light, black car, crisp white livery, warm rim light on the edges.
+- Short shots (0.5-1.5 s) on the beat: wheel and tyre, livery, roundel and M stripes, light bar, front splitter, rear wing.
+Ours: the BMW M4 CSL (CC BY) with our own livery design (no real sponsor logos), in Blender (better close-ups) or the
+Roblox car-edit place. Open on the most striking close-up, moving, in the first second. Post on YouTube Shorts too.
