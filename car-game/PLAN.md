@@ -8,7 +8,9 @@ at a time. Each piece is approved by the person before the next one starts.
 - **Blender** makes the parts. **Unreal Engine 5** runs the game (later, on the person's PC).
 - **Until the person is home: cloud only**, Blender work only. Do not use or book the PC or its graphics card.
 - Cloud machine checked 22 Dec: 4 CPU cores, 15 GB RAM, no graphics card, Python 3.13; `bpy` 5.3.1 is listed on PyPI
-  with a matching Linux build. Not installed or test-rendered yet.
+  with a matching Linux build. Installed and tested: a 1280x720 studio
+  picture of a simple stand-in shape took 36 s (32 samples, denoised) or 57 s (64 samples). The real car will be slower.
+- Studio scene: `blender/studio.py`. Its reflections use Poly Haven "Studio Small 08" (CC0), downloaded each time.
 
 ## Models: free ones for the hard parts
 | Piece | Source | Status |

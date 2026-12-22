@@ -1,0 +1,11 @@
+*.blend
+*.blend1
+*.glb
+*.gltf
+*.fbx
+*.obj
+*.usdz
+*.zip
+*.hdr
+*.exr
+__pycache__/
