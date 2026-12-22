@@ -166,3 +166,10 @@ Shape: "POV: you do X for N days/months" + a counter + body consequences + one s
 - **SLS rocket remake, "bigger and better" (the person, 19 Dec 2026; look again around mid-January 2027).** The finished SLS
   edit was not posted after the car cinematic flopped on its slow opening. A remake should open on the BOOM / liftoff with
   fast cuts from frame 1, then show the build-up. Files and notes in `sls-hard-edit/`.
+
+## Parked (22 Dec 2026): POV, your shuttle is falling into a black hole
+The person's idea, parked for the car game. Realistic full CGI, ~15 s. The camera is you in the back seat, behind two
+astronauts (seen from behind, no faces), the glowing ring filling the windows from frame 1, cabin shaking. Cut outside:
+the tiny shuttle sliding sideways across the black hole; back inside: alarms, loose items floating, a hand on the
+controls; text "once you cross the edge, you have about 1 minute left" (for our galaxy's central black hole); ring
+closes, black, loop. Shuttle: the CC0 Discovery scan. Still needed: cockpit and astronaut suit models (CC0/CC BY).
