@@ -51,8 +51,8 @@ def area_light(name, loc, target, size, power, color=(1, 1, 1)):
 
 
 def build_studio(hdri=None):
-    """Seamless round floor-and-wall, one big overhead softbox, two side strips, a faint studio sky."""
-    floor = material("StudioFloor", (0.055, 0.057, 0.06), rough=0.32)
+    """Seamless round floor-and-wall, overhead fill and strip, side, front and rim lights, a faint studio sky."""
+    floor = material("StudioFloor", (0.055, 0.057, 0.06), rough=0.2)
     # Profile turned around Z: flat to 9 m, a 3 m curve, then an 8 m wall. Works from every camera side.
     prof = [(0.0, 0.0), (9.0, 0.0)]
     prof += [(9 + 3 * math.sin(a), 3 - 3 * math.cos(a)) for a in [math.pi / 2 * i / 12 for i in range(1, 13)]]
@@ -66,7 +66,11 @@ def build_studio(hdri=None):
         faces += [(a + k, b + k, b + (k + 1) % n, a + (k + 1) % n) for k in range(n)]
     mesh_object("StudioFloor", verts, faces, floor)
 
-    area_light("Overhead", (0, 0, 4.2), (0, 0, 0), (2.6, 6.0), 420)
+    # A wide dim fill, plus a long thin strip that draws one crisp line along the paint.
+    area_light("OverheadFill", (0, 0, 4.4), (0, 0, 0), (2.6, 6.0), 240)
+    area_light("OverheadStrip", (0, 0, 3.6), (0, 0, 0), (0.45, 7.0), 200)
+    # From behind and above: lifts the roofline and tail off the dark background.
+    area_light("Rim", (3.0, 7.5, 4.6), (0, 0.8, 0.9), (5.0, 1.2), 320, (0.93, 0.96, 1.0))
     area_light("StripLeft", (-5.5, -1.5, 2.4), (0, 0, 0.6), (5.0, 0.9), 200, (1.0, 0.96, 0.9))
     area_light("StripRight", (5.5, 1.0, 2.4), (0, 0, 0.6), (5.0, 0.9), 130, (0.9, 0.95, 1.0))
     area_light("Front", (-1.5, -7.0, 2.6), (0, -1.5, 0.5), (4.5, 1.4), 170)
