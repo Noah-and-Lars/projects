@@ -49,3 +49,10 @@ scripts and notes. Keep the finished .blend on the PC, outside the repo folder, 
 
 ## Still to ask when the person is home
 - Free disk space on the PC (want about 150 GB for Unreal and the project).
+
+## Feature requests (for piece 4, driving)
+- **Clutch on Shift (the person, 23 Dec 2026):** holding Shift = clutch pedal down. The engine is disconnected from the
+  wheels, so the throttle revs it freely (rev counter, engine sound and exhaust pops follow, the car doesn't move).
+  Releasing Shift with high revs = a clutch kick: a sharp jolt, wheelspin and tyre smoke (launches, drift starts).
+  Also used for manual gear changes. Unreal's Chaos Vehicle supports this (clutch strength / manual gearbox); key
+  mappable later.
