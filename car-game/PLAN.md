@@ -6,7 +6,7 @@ at a time. Each piece is approved by the person before the next one starts.
 
 ## Tools
 - **Blender** makes the parts. **Unreal Engine 5** runs the game (later, on the person's PC).
-- **Until the person is home: cloud only**, Blender work only. Do not use or book the PC or its graphics card.
+- **Piece 1 moved to a local chat on the PC** (the person's choice, 23 Dec 2026). Start from `HANDOVER.md`.
 - Cloud machine checked 22 Dec: 4 CPU cores, 15 GB RAM, no graphics card, Python 3.13; `bpy` 5.3.1 is listed on PyPI
   with a matching Linux build. Installed and tested: a 1280x720 studio
   picture of a simple stand-in shape took 36 s (32 samples, denoised) or 57 s (64 samples). The real car will be slower.
@@ -26,7 +26,7 @@ CC0 or CC BY only, no game rips (also be wary of real-circuit uploads). Keep a c
 ## Pieces
 | # | Piece | Where | Done when |
 | --- | --- | --- | --- |
-| 1 | **BMW in Blender (now)** | Cloud | The person approves 3 pictures |
+| 1 | **BMW in Blender (now)** | PC | The person approves 3 pictures |
 | 2 | Close-up quality: wheels, brakes, lights, interior | Cloud or PC | Close-ups hold up |
 | 3 | Car in Unreal | PC | Looks nearly as good live |
 | 4 | Driving: weight, grip, gears, drifting | PC | Fun to drive |
@@ -45,7 +45,7 @@ CC0 or CC BY only, no game rips (also be wary of real-circuit uploads). Keep a c
 
 ## Saving
 The repo is public: never commit the car model, any .blend or texture containing it, or personal details. Commit only
-scripts and notes. Send the finished .blend to the person in the chat, because the cloud machine is wiped.
+scripts and notes. Keep the finished .blend on the PC, outside the repo folder, and tell the person where it is.
 
 ## Still to ask when the person is home
 - Free disk space on the PC (want about 150 GB for Unreal and the project).

@@ -1,11 +1,13 @@
-"""Photo studio for the car pictures (Blender 5.3 as the `bpy` Python module, Cycles on the CPU).
+"""Photo studio for the car pictures (Cycles; the CPU unless --gpu is given).
 
 Sizes are metres. The car sits at the origin on z=0 with its nose towards -Y.
-Test:  python studio.py --hdri studio_small_08_2k.hdr --out test.jpg [--samples 32] [--width 1280]
+Test:  python studio.py --hdri studio_small_08_2k.hdr --out test.jpg [--samples 32] [--width 1280] [--gpu]
+or:    blender -b --factory-startup --python studio.py -- --hdri ... --out ...   (same options after the --)
 Sky/reflections: Poly Haven "Studio Small 08" (CC0), downloaded separately, not kept in the repo.
 """
 import argparse
 import math
+import sys
 import time
 
 import bpy
@@ -101,12 +103,25 @@ def camera(name, loc, target, lens=70, fstop=None):
     return ob
 
 
-def render(cam, out, width=1280, height=720, samples=32):
-    """Render one JPG on the CPU and return the seconds it took."""
+def use_gpu():
+    """Switch Cycles to an NVIDIA card (OptiX). Stops with an error if there is none."""
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    prefs.compute_device_type = "OPTIX"
+    prefs.get_devices()
+    for d in prefs.devices:
+        d.use = d.type == "OPTIX"
+    if not any(d.use for d in prefs.devices):
+        raise SystemExit("No OptiX graphics card found")
+
+
+def render(cam, out, width=1280, height=720, samples=32, gpu=False):
+    """Render one JPG and return the seconds it took."""
     sc = bpy.context.scene
     sc.camera = cam
     sc.render.engine = "CYCLES"
-    sc.cycles.device = "CPU"
+    if gpu:
+        use_gpu()
+    sc.cycles.device = "GPU" if gpu else "CPU"
     sc.cycles.samples = samples
     sc.cycles.use_adaptive_sampling = True
     sc.cycles.adaptive_threshold = 0.03
@@ -170,10 +185,11 @@ if __name__ == "__main__":
     ap.add_argument("--out", required=True)
     ap.add_argument("--samples", type=int, default=32)
     ap.add_argument("--width", type=int, default=1280)
-    a = ap.parse_args()
+    ap.add_argument("--gpu", action="store_true")
+    a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else None)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     build_studio(a.hdri)
     stand_in()
     cam = camera("ThreeQuarter", (-4.6, -6.6, 1.35), (0, 0, 0.6), lens=55)
-    secs = render(cam, a.out, a.width, a.width * 9 // 16, a.samples)
+    secs = render(cam, a.out, a.width, a.width * 9 // 16, a.samples, a.gpu)
     print(f"RENDER_SECONDS {secs:.1f}")
