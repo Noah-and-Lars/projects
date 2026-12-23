@@ -26,8 +26,8 @@ CC0 or CC BY only, no game rips (also be wary of real-circuit uploads). Keep a c
 ## Pieces
 | # | Piece | Where | Done when |
 | --- | --- | --- | --- |
-| 1 | **BMW in Blender (now)** | PC | The person approves 3 pictures |
-| 2 | Close-up quality: wheels, brakes, lights, interior | Cloud or PC | Close-ups hold up |
+| 1 | **BMW in Blender (done 24 Dec, waiting for the person's OK)** | PC | The person approves 3 pictures |
+| 2 | **Close-up quality: wheels, brakes, lights, interior (built 24 Dec, waiting for the person's OK)** | PC | Close-ups hold up |
 | 3 | Car in Unreal | PC | Looks nearly as good live |
 | 4 | Driving: weight, grip, gears, drifting | PC | Fun to drive |
 | 5 | Short piece of track, then one circuit | Blender, then PC | A full lap at sunset |

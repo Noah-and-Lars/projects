@@ -1,45 +1,67 @@
-# Handover: piece 1 (BMW in Blender) moves to a local chat
+# Handover: BMW M4 CSL (pieces 1 and 2) in Blender on the PC
 
-Written 23 Dec 2026 by the cloud build chat. Read `PLAN.md` first, then this. The BMW row in `../MODEL-LIBRARY.md` has
-the link, licence and credit. Where `START-PROMPT.md` says "cloud only" or "do not use the PC", this note replaces it.
+Updated 24 Dec 2026, overnight. Read `PLAN.md` first. The BMW row in `../MODEL-LIBRARY.md` has the link, licence and
+credit (CC BY 4.0, credit needed wherever it is shown).
 
 ## Where things stand
-- **Step 1 is done:** the studio scene is `blender/studio.py`. It builds the floor, lights, sky, cameras and a stand-in
-  car shape, and it has the render function. Import it and reuse `build_studio`, `camera`, `material` and `render`.
-- **Step 2 is done:** the person says the car is on the PC in its models folder (subfolder bmw_m4_csl). The cloud chat has never
-  seen it, so nothing about its contents is checked. Look at what is there first.
-- **Steps 3 to 6 are next** (see `PLAN.md`): check the model, separate the parts, redo the materials, send 3 pictures.
-  Then stop for the person's approval. Do not start piece 2.
+- **Piece 1: finished, waiting for the person's OK.** 3 pictures sent to them: front, side, close-up.
+- **Piece 2: built, waiting for the person's OK.** 12 close-ups: wheels, brake, lights, rear, interior, whole car.
+- **Do not start piece 3** (Unreal) before the person has approved both.
 
-## Show the work in a Blender window
-The person has Blender on the PC and wants to watch: **open it in a normal window, do not run it in the background**
-(no `-b`). Other notes in this repo mention Blender 5.2; check the version that is installed.
-- Start it with `blender --factory-startup --python SCRIPT -- OPTIONS`, and leave the window open on the car.
-- Set the view to Material Preview and frame the car, so there is something to see.
-- `render()` in `studio.py` freezes the window until the picture is done. For a picture the person wants to watch, use
-  `bpy.ops.render.render("INVOKE_DEFAULT", write_still=True)` with the same settings, which shows it building up.
-- Save the .blend after each step, outside the repo, so a closed window loses nothing.
-- None of this window use has been tested: the cloud machine has no screen.
+## Files (on the PC, outside the repo, in the `car-game` work folder next to the model)
+- `bmw_m4_csl_piece1.blend`: piece 1 only. `bmw_m4_csl_piece2.blend`: everything. Pictures are packed inside.
+- `bmw_step3/4/5...blend` and `..._studio.blend`: older stages, only for going back.
+- `pictures/` (piece 1), `pictures/piece2/` (piece 2), `checks/` (test pictures), `textures/` (drawn by the scripts).
+- The original model folder is unchanged (compared file by file with the copy).
 
-## Studio notes
-- Metres; the car sits at the origin on z=0 with its nose towards -Y. Turn and scale the BMW to match. The stand-in is
-  4.794 m long, 1.918 m wide and 1.386 m high with a 2.857 m wheelbase: approximate, so check the real M4 CSL figures.
-- Lights: wide overhead fill, long thin overhead strip (for crisp lines along the paint), left and right strips, front
-  light, and a rim light behind and above. They were only judged on the stand-in, so expect to tune them on the BMW.
-- The floor is slightly glossy (roughness 0.2). `previews/studio-test.jpg` is from before the strip and rim lights.
-- The sky file is not in the repo: Poly Haven "Studio Small 08" (CC0),
-  https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/studio_small_08_2k.hdr
-- Cloud times on 4 CPU cores, stand-in only, 1280x720: 36 s at 32 samples, 57 s at 64.
-- `blender --factory-startup --python studio.py -- --hdri FILE --out test.jpg --gpu` is meant for the PC. The script
-  was tested in the cloud with `bpy` 5.3.1 on the CPU. **Not tested:** `--gpu`, and the PC's Blender 5.2.
+## The car
+- Size: 4.796 m long, 1.88 m wide without mirrors, 1.40 m high, wheelbase 2.836 m. Close to the real car, not rescaled.
+- Nose towards -Y, left side = +X, wheels on z=0. Everything hangs on the empty `BMW_M4_CSL`.
+- Turning points (empties, all tested by turning them): `Hub_FL/FR` steer (Z), `Wheel_FL/FR/RL/RR` roll (X; calipers stay
+  still), `Door_L/R` open (Z), `SteeringWheel` turns (its own Z).
+- Piece 2 has 1.35 million triangles in about 450 objects. Unreal needs fewer objects and simpler versions.
+- Not made for Unreal yet: rounded edges (a Cycles-only effect), carbon, leather, rubber and disc patterns are calculated
+  in Blender. They must be baked to pictures in piece 3.
+
+## Decisions made for the person (they were asleep and asked for this)
+1. Paint: satin grey, like the CSL's launch colour, with carbon parts and the model's red accents. Easy to change.
+2. The front right brake caliper was on the wrong side of the wheel in the download: replaced by a mirror of the left.
+3. The BMW badges were blank in the download: redrawn. The project is private; remove all badges if it is ever released.
+4. The empty front number plate is hidden so the grille shows. The rear plate says "M4 CSL".
+5. Tyres have Michelin Pilot Sport Cup 2 R lettering, and discs look like carbon-ceramic.
+6. The old interior was very simple, so it was replaced: dashboard, screens, console, steering wheel, carbon bucket seats,
+   door panels, pedals, belts, sills. Built by eye from general knowledge, not measured from a real car.
+7. No rear seats, like the real CSL: a carpeted shelf instead. The red cross brace is our own extra, not a CSL part.
+8. The processor made piece 1's pictures; the graphics card made piece 2's after the person allowed it for the night.
+9. The Poly Haven sky was not downloaded; the studio lights were enough.
+10. BMW pictures were NOT put in `previews/`: the repo is public and the person has not said yes to that.
+
+## What does not look real yet
+- The floor of the cabin sits higher than in the real car, and the inner window pillars are blocky (from the download).
+- Screens are drawings, buttons have no icons, the pedals are plain blocks.
+- Paint has no metal flakes, and there is no dust or wear anywhere. The studio is dark and simple.
+- Exhaust pipes are plain inside. The engine bay and boot are not modelled.
+
+## Scripts (`blender/bmw/`)
+Set the environment variable `CARGAME_DIR` to the work folder. `live.py` keeps a normal Blender window open and runs any
+`.py` file dropped in its `jobs` folder; all jobs share the same variables.
+- Piece 1: `step3_check`, `step3_fix`, `step4_parts`, `step4b`, `step5_materials`, `step6_studio`, `tune`.
+- Piece 2: `p2_common`, `p2_wheels`, `p2_wheels2`, `p2_rim_fix`, `p2_lights`, `p2_build`, `p2_extra`, `p2_dash`,
+  `p2_console`, `p2_wheel_in`, `p2_seats`, `p2_doors`, `p2_int_fix`. `views.py` makes the close-up pictures.
+- The `.ps1` files draw the badge, tyre, plate and screen pictures.
+- These are copies with the paths taken out. They were run step by step during the night, **not once from start to end**.
+  To change something, open `bmw_m4_csl_piece2.blend` instead of building it again.
+- Times: 1920x1080 takes about 2 minutes on the processor, 15 to 23 seconds on the graphics card.
+
+## Next
+1. The person looks at pieces 1 and 2 and says what to change.
+2. The race-style edit (`../bmw-mod-edit/`) can start from a copy of `bmw_m4_csl_piece2.blend`; never edit the file itself.
+3. Then piece 3: Unreal. Free space on the PC was about 280 GB on 24 Dec.
 
 ## Rules
-- Ask the person before using the graphics card, in case another chat is rendering. Close only what you opened.
-- Do not change the original model folder. Work on a copy outside the repo.
+- The permission to use the graphics card was for the night of 24 Dec only. Ask again after that.
+- Do not change the original model folder. Close only what you opened.
 - The repo is public. Never commit the car model, its textures, any .blend containing it, personal details or AI model
   names. `.gitignore` here blocks the usual 3D files, but not loose texture pictures, so check `git status`.
-- BMW pictures: High Command said small JPGs (under about 300 KB) may go in `previews/`. The person has not confirmed
-  that, so ask them first.
 - Git: branch `claude/modest-wright-xuvmkd` only, `git pull --rebase` before every push, no force-push, no PRs.
 - The person is a beginner, often on a phone: plain words, short replies, and say honestly what does not look real yet.
-  Usage is limited: work lean, no sub-agents.
