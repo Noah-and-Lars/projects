@@ -2,7 +2,7 @@
 
 Sizes are metres. The car sits at the origin on z=0 with its nose towards -Y.
 Test:  python studio.py --hdri studio_small_08_2k.hdr --out test.jpg [--samples 32] [--width 1280] [--gpu]
-or:    blender -b --factory-startup --python studio.py -- --hdri ... --out ...   (same options after the --)
+or:    blender --factory-startup --python studio.py -- --hdri ... --out ...   (same options after the --)
 Sky/reflections: Poly Haven "Studio Small 08" (CC0), downloaded separately, not kept in the repo.
 """
 import argparse
