@@ -6,7 +6,7 @@ the link, licence and credit. Where `START-PROMPT.md` says "cloud only" or "do n
 ## Where things stand
 - **Step 1 is done:** the studio scene is `blender/studio.py`. It builds the floor, lights, sky, cameras and a stand-in
   car shape, and it has the render function. Import it and reuse `build_studio`, `camera`, `material` and `render`.
-- **Step 2 is done:** the person says the car is on the PC at `C:\rocket-models\bmw_m4_csl`. The cloud chat has never
+- **Step 2 is done:** the person says the car is on the PC in its models folder (subfolder bmw_m4_csl). The cloud chat has never
   seen it, so nothing about its contents is checked. Look at what is there first.
 - **Steps 3 to 6 are next** (see `PLAN.md`): check the model, separate the parts, redo the materials, send 3 pictures.
   Then stop for the person's approval. Do not start piece 2.
