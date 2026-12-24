@@ -1,4 +1,4 @@
-# Handover: BMW M4 CSL (pieces 1 and 2) in Blender on the PC
+# Handover: BMW M4 CSL in Blender (pieces 1 and 2) and in Unreal (piece 3) on the PC
 
 Updated 24 Dec 2026. Read `PLAN.md` first. The BMW row in `../MODEL-LIBRARY.md` has the link, licence and
 credit (CC BY 4.0, credit needed wherever it is shown).
@@ -7,7 +7,8 @@ credit (CC BY 4.0, credit needed wherever it is shown).
 - **Piece 1: finished and approved by the person (24 Dec 2026).**
 - **Piece 2: finished and approved by the person (24 Dec 2026).** 12 close-ups: wheels, brake, lights, rear, interior,
   whole car.
-- **Piece 3 (Unreal) is next, not started.** Ask the person before installing anything or using the graphics card.
+- **Piece 3 (Unreal): built 24 Dec 2026, waiting for the person's OK.** Comparison pictures sent (Blender left, Unreal
+  right). **Do not start piece 4** (driving) before they approve it. See "Piece 3" below.
 
 ## Files (on the PC, outside the repo, in the `car-game` work folder next to the model)
 - `bmw_m4_csl_piece1.blend`: piece 1 only. `bmw_m4_csl_piece2.blend`: everything. Pictures are packed inside.
@@ -22,7 +23,28 @@ credit (CC BY 4.0, credit needed wherever it is shown).
   still), `Door_L/R` open (Z), `SteeringWheel` turns (its own Z).
 - Piece 2 has 1.35 million triangles in about 450 objects. Unreal needs fewer objects and simpler versions.
 - Not made for Unreal yet: rounded edges (a Cycles-only effect), carbon, leather, rubber and disc patterns are calculated
-  in Blender. They must be baked to pictures in piece 3.
+  in Blender. For piece 3 they were turned into repeating pictures.
+
+## Piece 3: the car in Unreal
+- Project `CarGame` in the `Unreal Projects` folder on the second drive (Unreal 5.8.4, no C++). Level `/Game/Studio/L_Studio`, car
+  `/Game/BMW/BP_BMW`, materials `/Game/BMW/Materials` (same names and numbers as in Blender, on a few `MM_` base ones).
+- The car went in from `bmw_m4_csl_unreal.blend`, a copy. 418 parts became 16 pieces, no triangles removed (Nanite).
+  Nose = +X, right = +Y, centimetres. `Hub_*` steer (yaw), `Wheel_*` roll (pitch), `Door_L/R` open (yaw 62 / -62),
+  `SteeringWheel` turns on its own Z. Tested: each moves alone and returns to its place.
+- Speed: about 43 pictures per second in the editor at 2742x1270, car standing in the studio, nothing else in the scene.
+  Not measured at 1920x1080, in a packaged game, or while driving. The studio settings are high; lower them for the track.
+- **Mistake found in piece 2:** the door sills (`Int_Sill1`, `Int_Sill-1`) stuck out 1.8 cm through the doors. Fixed in the
+  Unreal copy only; `bmw_m4_csl_piece2.blend` still has it.
+- Different from Blender: the paint looks darker and more contrasty from some angles, thin bright edges sparkle a little,
+  the cabin is slightly brighter, the headlight strips are paler. The rounded-edge effect was not carried over.
+- Not done: collision, suspension, simpler versions for far away, moving screens and needles, lights that switch.
+- Lessons: lacquer materials only reflect sharply in the lacquer, so parts without it use `MM_Plain`. Lights show on glass only
+  with `r.Translucent.UsesRectLights=1`. Blender and Unreal together fill the 24 GB memory and Unreal froze once: close
+  Blender first. Scripts save as they go.
+- Scripts in `unreal/` (`u_` run in Blender, `e_` in Unreal; `CARGAME_DIR` = work folder). Order: `u_export`, `u_textures`,
+  `u_stage`, then `e_import`, `e_masters`, `e_instances`, `e_car`, `e_fallback`, `e_stage`, `e_tune`. `e_pose`, `e_shot` and
+  `e_speed` are for testing. Path-free copies, only checked for typing errors; `u_stage` was put together afterwards and
+  has not been run in this form.
 
 ## Decisions made for the person (they were asleep and asked for this)
 1. Paint: satin grey, like the CSL's launch colour, with carbon parts and the model's red accents. Easy to change.
@@ -55,12 +77,12 @@ Set the environment variable `CARGAME_DIR` to the work folder. `live.py` keeps a
 - Times: 1920x1080 takes about 2 minutes on the processor, 15 to 23 seconds on the graphics card.
 
 ## Next
-1. Piece 3: Unreal. Checked 24 Dec: Unreal Engine 5.8.4 is already installed, about 870 GB free on the drive it is on,
+1. The person looks at piece 3. Then piece 4: driving. Checked 24 Dec: Unreal Engine 5.8.4 is already installed, about 870 GB free on the drive it is on,
    24 GB memory. Put the project on that drive, never in the repo.
 2. The race-style edit (`../bmw-mod-edit/`) can start from a copy of `bmw_m4_csl_piece2.blend`; never edit the file itself.
 
 ## Rules
-- The permission to use the graphics card was for the night of 24 Dec only. Ask again after that.
+- The graphics card: allowed for the night of 24 Dec and again for piece 3. Ask again for piece 4.
 - Do not change the original model folder. Close only what you opened.
 - The repo is public. Never commit the car model, its textures, any .blend containing it, personal details or AI model
   names. `.gitignore` here blocks the usual 3D files, but not loose texture pictures, so check `git status`.

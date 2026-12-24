@@ -9,3 +9,6 @@
 *.hdr
 *.exr
 __pycache__/
+*.uasset
+*.umap
+*.uproject

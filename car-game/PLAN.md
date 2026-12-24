@@ -28,7 +28,7 @@ CC0 or CC BY only, no game rips (also be wary of real-circuit uploads). Keep a c
 | --- | --- | --- | --- |
 | 1 | **BMW in Blender (done, approved by the person 24 Dec 2026)** | PC | The person approves 3 pictures |
 | 2 | **Close-up quality: wheels, brakes, lights, interior (done, approved by the person 24 Dec 2026)** | PC | Close-ups hold up |
-| 3 | Car in Unreal | PC | Looks nearly as good live |
+| 3 | **Car in Unreal (built 24 Dec 2026, waiting for the person's OK)** | PC | Looks nearly as good live |
 | 4 | Driving: weight, grip, gears, drifting | PC | Fun to drive |
 | 5 | Short piece of track, then one circuit | Blender, then PC | A full lap at sunset |
 | 6 | Sound, cameras, lap timer, computer drivers | PC | Feels like a real game |
