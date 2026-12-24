@@ -27,7 +27,7 @@ just to fill the time.
 - **Shot 4, the missile:** hard cut to it already flying; no silo, no lift-off, never show the ground. The camera is
   strapped to about the middle of the missile, **halfway between its top and its side** (about 45 degrees round), looking
   towards the nose. Through the clouds for ~2 s, then out above them; the view tilts down a bit and shows an orange
-  horizon. **Only a couple of other missiles** in this shot (2 for now), so it stays cinematic.
+  horizon. **Only 3 or 4 other missiles** in this shot (4 for now), so it stays cinematic.
 - The other missiles leave the clouds at **about 45 degrees or less, never straight up**, and fly in
   **all directions** (some north, some east, some south, some west), crossing each other, never as one group. The same
   goes for the trails over Earth.
@@ -54,7 +54,8 @@ the missile's made-up markings ("07", "XR-2187", "SERIAL 0419-7") and its finish
 The person can change these and paste new settings into the planning chat.
 - Shot 4: look down 9 and 41 degrees round from the top (the person's settings); changed to match the reference: lens 72,
   look right 4, camera leaned 14 degrees, 2.1 missile-radii off the metal. Climbs at 40 degrees, tips to 7 degrees over
-  ~4 s after leaving the clouds. 2 other missiles, 38 degrees steep, heading opposite ways.
+  ~4 s after leaving the clouds. 4 other missiles, ~38 degrees steep, all
+  heading different ways: two far off on the left, one far right, and a nearer one rising past the sun.
 - Shot 5: lens 52, 3.5 Earth radii from Earth's centre, Africa / Middle East / India facing us, a small sideways drift; the
   sun starts just off Earth's upper right edge and goes behind it.
 - Shot 6: lens 62, 1.9 Earth radii away; the camera moves about 2 Earth radii to the left. The black hole must stay
