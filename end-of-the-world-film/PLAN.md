@@ -38,7 +38,7 @@ just to fill the time.
 - City lights: **small separate patches like real cities**, not lights everywhere. The person sent a reference picture:
   a mostly night-side Earth, near-black land, deep navy sea, tiny gold dots gathered on coasts and around big cities, a
   thin soft blue-grey edge, the sun just peeking over the upper right. **Gold only** (ignore the purple dots in it).
-- The missile must look **real, not like a toy**.
+- The missile must look **real, not like a toy**, and **move with believable physics** (rules below).
 - Look of shot 4 above the clouds, from a reference picture the person sent (inspiration only, do not copy it): a dark
   metal missile with golden light on its edge, a tilted, slightly curved horizon with the low sun on it, orange then pale
   blue then dark space above, light falling across separate puffy clouds with dark sea in the gaps.
@@ -54,10 +54,14 @@ the missile's made-up markings ("07", "XR-2187", "SERIAL 0419-7") and its finish
 
 ## Camera starting points (from the camera planner page the person uses to test angles)
 The person can change these and paste new settings into the planning chat.
-- Shot 4: look down 9 and 41 degrees round from the top (the person's settings); changed to match the reference: lens 72,
-  look right 4, camera leaned 14 degrees, 2.1 missile-radii off the metal. Climbs at 40 degrees, tips to 7 degrees over
-  ~4 s after leaving the clouds. 4 other missiles, ~38 degrees steep, all
-  heading different ways: two far off on the left, one far right, and a nearer one rising past the sun.
+- Shot 4: camera 41 degrees round from the top (the person's setting), 2.1 missile-radii off the metal, leaned 14
+  degrees, lens 72, look right 4, look down 4 and tilting down 9 more after the clouds. The missile climbs at 40 degrees
+  and bends over to about 15 by the end of the shot. 4 other missiles leaving the clouds at about 42 degrees, all heading
+  different ways: some far off, one crossing in front of the sun.
+- **Physics for shot 4 (checked in the planner):** a missile always moves the way its nose points; it speeds up the whole
+  time (about 4-5 times faster at 13 s than at 0 s in the planner); it bends over slowly, a few degrees a second, never a
+  sudden tip; every missile follows the same kind of path; smoke stays where it was left in the sky and slowly widens and
+  fades, so trails are long curved arcs; shaking is strongest inside the clouds and fades in the thin air above.
 - Shot 5: lens 52, 3.5 Earth radii from Earth's centre, Africa / Middle East / India facing us, a small sideways drift; the
   sun starts just off Earth's upper right edge and goes behind it.
 - Shot 6: lens 62, 1.9 Earth radii away; the camera moves about 2 Earth radii to the left. The black hole must stay
