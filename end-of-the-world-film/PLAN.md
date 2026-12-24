@@ -41,7 +41,8 @@ just to fill the time.
 - The missile must look **real, not like a toy**.
 - Look of shot 4 above the clouds, from a reference picture the person sent (inspiration only, do not copy it): a dark
   metal missile with golden light on its edge, a tilted, slightly curved horizon with the low sun on it, orange then pale
-  blue then dark space above, light rays falling across separate puffy clouds with dark sea in the gaps. The missile in
+  blue then dark space above, light falling across separate puffy clouds with dark sea in the gaps.
+  Sun rays: **only a few, wide and soft, blending into each other**, no thin sharp lines (same for the sun by Earth). The missile in
   that picture points down: **ours points up**.
 - The missiles are NOT fired at the black hole. Every world is at war with itself.
 - Personal project, not a reel. The song starts from its beginning; matching the beat is not needed.
