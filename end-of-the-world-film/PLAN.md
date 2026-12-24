@@ -33,13 +33,16 @@ just to fill the time.
 - **Trails across countries**, to show it is a war: **very faint, like smoke, not bright or glowing**.
 - Black hole shot: slow, sideways, **no zoom inwards**; Earth moves to the right of the frame.
 - **Two or three Earth-looking planets, big, with the black hole bigger.** Detailed, with small explosions on all of them.
-- City lights: **small separate patches like real cities**, not lights everywhere.
+- City lights: **small separate patches like real cities**, not lights everywhere. The person sent a reference picture:
+  a mostly night-side Earth, near-black land, deep navy sea, tiny gold dots gathered on coasts and around big cities, a
+  thin soft blue-grey edge, the sun just peeking over the upper right. **Gold only** (ignore the purple dots in it).
+- The missile must look **real, not like a toy**.
 - The missiles are NOT fired at the black hole. Every world is at war with itself.
 - Personal project, not a reel. The song starts from its beginning; matching the beat is not needed.
 
 ## Suggested by the planning chat (not confirmed; easy to change)
 Widescreen, 24 fps, shots 1-3, the exact lengths, the ending, trails and explosions looking the same on every world,
-the missile's made-up markings ("07", "XR-2187", hazard stripes, red-edged fins).
+the missile's made-up markings ("07", "XR-2187", "SERIAL 0419-7") and its finish (below).
 
 ## Camera starting points (from the camera planner page the person uses to test angles)
 The person can change these and paste new settings into the planning chat.
@@ -47,7 +50,8 @@ The person can change these and paste new settings into the planning chat.
   round from the top, 0.8 missile-radii off the metal, climbing at 40 degrees, tilting to 12 degrees over ~4 s after
   leaving the clouds. Other missiles: 57 degrees steep, flying straight away from us (-1). **Open question:** that is
   steeper than the "45 or less" the person asked for earlier; ask which one they want.
-- Shot 5: lens 52, 2.5 Earth radii from Earth's centre, Europe / Africa / Middle East facing us, a small sideways drift.
+- Shot 5: lens 52, 3.5 Earth radii from Earth's centre, Africa / Middle East / India facing us, a small sideways drift; the
+  sun starts just off Earth's upper right edge and goes behind it.
 - Shot 6: lens 62, 1.9 Earth radii away; the camera moves about 2 Earth radii to the left. The black hole must stay
   hidden behind Earth at the start (a little of the ring may peek out).
 - Shots 7-8: lens 52, 3.5 radii away. Shot 9: lens 62.
@@ -64,10 +68,15 @@ The person can change these and paste new settings into the planning chat.
 - No gore, nobody harmed on screen. No Marvel shots, names or logos.
 
 ## How to build it
-- **Missile:** built in Blender; the front half needs close-up detail.
+- **Missile:** built in Blender; the front half needs close-up detail. What stopped it looking like a toy in the concept
+  pictures: no fins, no stripes, no bright colours; dull off-white painted metal with dirt and streaks, a dark join between
+  the two stages, a dark pointed nose, a cable cover running along the body, small rivets and seams, small worn stencil
+  lettering, and warm light from the horizon catching one side. (One hobbyist source says working Minuteman missiles are
+  unpainted; no good reference for finer detail was found, so look at real launch photos before modelling.)
 - **Clouds in shot 4 (hardest, build first):** volume clouds on an 8 GB card; detailed near the camera, cheap far off.
   Other missiles: a glow plus a simple trail. See `jet-intercept/CLOUDS.md`.
-- **Earth:** NASA Visible Earth pictures (day, night lights, clouds); check the terms and credit NASA. The two other worlds
+- **Earth:** NASA Visible Earth pictures (day, night lights, clouds); use the newest night-lights
+  map (Black Marble) and check the terms; credit "NASA Earth Observatory". The two other worlds
   are made from scratch. Use the largest pictures only for the planet near the camera.
 - **Black hole:** made in Blender (dark sphere, glowing ring, light bending in the shader).
 - **Town, playground, kitchen:** CC0 / CC BY parts or built by hand, not chosen yet; log each in `MODEL-LIBRARY.md`.
