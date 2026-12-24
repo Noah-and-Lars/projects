@@ -7,8 +7,8 @@ credit (CC BY 4.0, credit needed wherever it is shown).
 - **Piece 1: finished and approved by the person (24 Dec 2026).**
 - **Piece 2: finished and approved by the person (24 Dec 2026).** 12 close-ups: wheels, brake, lights, rear, interior,
   whole car.
-- **Piece 3 (Unreal): built 24 Dec 2026, waiting for the person's OK.** Comparison pictures sent (Blender left, Unreal
-  right). **Do not start piece 4** (driving) before they approve it. See "Piece 3" below.
+- **Piece 3 (Unreal): finished and approved by the person (24 Dec 2026).** See "Piece 3" below.
+- **Piece 4 (driving) is next, not started.** Ask the person before using the graphics card for it.
 
 ## Files (on the PC, outside the repo, in the `car-game` work folder next to the model)
 - `bmw_m4_csl_piece1.blend`: piece 1 only. `bmw_m4_csl_piece2.blend`: everything. Pictures are packed inside.
@@ -77,7 +77,7 @@ Set the environment variable `CARGAME_DIR` to the work folder. `live.py` keeps a
 - Times: 1920x1080 takes about 2 minutes on the processor, 15 to 23 seconds on the graphics card.
 
 ## Next
-1. The person looks at piece 3. Then piece 4: driving. Checked 24 Dec: Unreal Engine 5.8.4 is already installed, about 870 GB free on the drive it is on,
+1. Piece 4: driving, with the clutch on Shift (see `PLAN.md`). Checked 24 Dec: Unreal Engine 5.8.4 is already installed, about 870 GB free on the drive it is on,
    24 GB memory. Put the project on that drive, never in the repo.
 2. The race-style edit (`../bmw-mod-edit/`) can start from a copy of `bmw_m4_csl_piece2.blend`; never edit the file itself.
 
