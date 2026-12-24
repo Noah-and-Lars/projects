@@ -45,6 +45,7 @@ ABmwCar::ABmwCar()
 	Model = CreateDefaultSubobject<UChildActorComponent>("Model"); Model->SetupAttachment(Shell); Model->SetRelativeLocation(FVector(0, 0, -BoxZ));
 	static ConstructorHelpers::FClassFinder<AActor> Bmw(TEXT("/Game/BMW/BP_BMW")); if (Bmw.Succeeded()) Model->SetChildActorClass(Bmw.Class);
 	Camera = CreateDefaultSubobject<UCameraComponent>("Camera"); Camera->SetupAttachment(Shell); Camera->SetUsingAbsoluteLocation(true); Camera->SetUsingAbsoluteRotation(true);
+	Camera->PostProcessSettings.bOverride_MotionBlurAmount = true; Camera->PostProcessSettings.MotionBlurAmount = 0;   // it smeared the spinning wheels
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> SmokeMat(TEXT("/Game/Drive/M_Smoke.M_Smoke")), SkidMat(TEXT("/Game/Drive/M_SkidMark.M_SkidMark"));
 	auto Cards = [&](const TCHAR* Name, UMaterialInterface* Mat, int32 Data)
@@ -96,7 +97,7 @@ void ABmwCar::BeginPlay()
 	TArray<FTransform> none; none.Init(FTransform(FQuat::Identity, FVector(0, 0, -100000), FVector(.001)), MaxPuffs); Smoke->AddInstances(none, false, true);
 	PutAt(StartPos, StartYaw);
 	FParse::Value(FCommandLine::Get(), TEXT("AutoDrive="), Script);
-	if (Script.Len()) Log = TEXT("t,x,y,kmh,rpm,gear,slide_deg,steer,throttle,ax_g,ay_g,rear_slip,fps,keys,view\n");
+	if (Script.Len()) Log = TEXT("t,x,y,kmh,rpm,gear,slide_deg,steer,throttle,ax_g,ay_g,rear_slip,fps,keys,view,cam_cm\n");
 }
 
 void ABmwCar::ReadKeys(float Dt)
@@ -165,9 +166,12 @@ void ABmwCar::Pose()
 void ABmwCar::MoveCamera(float Dt)
 {
 	FTransform t = GetActorTransform(); FVector o = t.GetLocation() - t.GetUnitAxis(EAxis::Z) * BoxZ; auto at = [&](float x, float y, float z) { return o + t.TransformVectorNoScale(FVector(x, y, z)); };
-	float kmh = Sim.Speed() * 3.6f; FVector push(-Sim.Accel.x, -Sim.Accel.y, 0); CamPush = FMath::VInterpTo(CamPush, push.GetClampedToMaxSize(14), Dt, 5);
+	float kmh = Sim.Speed() * 3.6f; FVector push(-Sim.Accel.x, -Sim.Accel.y, 0);
+	// two soft steps, so gear changes and hard braking never make the camera lurch
+	float soft = 1 - FMath::Exp(-Dt * 2.2f); CamSoft += (push.GetClampedToMaxSize(12) - CamSoft) * soft; CamPush += (CamSoft - CamPush) * soft;
 	Camera->PostProcessSettings.bOverride_AutoExposureBias = View == 3; Camera->PostProcessSettings.AutoExposureBias = 1.7f;   // eyes get used to the darker cabin
 	if (View == 4) { Camera->SetWorldLocationAndRotation(o + FVector(-2600, -300, 5200), FRotator(-63, 6, 0)); Camera->SetFieldOfView(80); return; }   // tests only
+	if (View == 5) { Camera->SetWorldLocationAndRotation(at(-205, 250, 48), (at(-142, 80, 34) - at(-205, 250, 48)).Rotation()); Camera->SetFieldOfView(48); return; }   // tests only: rear wheel
 	if (View >= 2)
 	{
 		FVector p = View == 2 ? at(62, 0, 108) : at(-34 + CamPush.X * .25f, -40.5f + CamPush.Y * .25f, 113); FRotator look(LookPitch - (View == 2 ? 3 : 4), LookYaw, 0);
@@ -176,9 +180,9 @@ void ABmwCar::MoveCamera(float Dt)
 	FVector vel = DirUe(Sim.Vel); float yaw = t.Rotator().Yaw, go = yaw;
 	if (Sim.Speed() > 4) { float d = FMath::FindDeltaAngleDegrees(yaw, vel.Rotation().Yaw); go = yaw + FMath::Clamp(d, -75.f, 75.f) * .62f * FMath::Clamp((kmh - 14) / 25, 0.f, 1.f); }
 	float a = 1 - FMath::Exp(-Dt * 6.5f); CamRot.Yaw += FMath::FindDeltaAngleDegrees(CamRot.Yaw, go) * a; float slope = t.Rotator().Pitch; CamRot.Pitch += (-7.5f + slope * .7f - CamRot.Pitch) * (1 - FMath::Exp(-Dt * 4));
-	FRotator r(CamRot.Pitch + LookPitch, CamRot.Yaw + LookYaw + (bReverse && LookIdle > 1.6f && kmh < -6 ? 0 : 0), 0); float dist = (View == 0 ? 560 : 430) - CamPush.X * 5 + FMath::Clamp(kmh, 0.f, 300.f) * .16f;
+	FRotator r(CamRot.Pitch + LookPitch, CamRot.Yaw + LookYaw + (bReverse && LookIdle > 1.6f && kmh < -6 ? 0 : 0), 0); float dist = (View == 0 ? 560 : 430) - CamPush.X * 1.4f + FMath::Clamp(kmh, 0.f, 300.f) * .10f;
 	FVector aim = o + FVector(0, 0, View == 0 ? 112 : 98), pos = aim - r.Vector() * dist + FVector(0, 0, View == 0 ? 38 : 22); if (pos.Z < o.Z + 25) pos.Z = o.Z + 25;
-	Camera->SetWorldLocationAndRotation(pos, r); Camera->SetFieldOfView(FMath::Lerp(70.f, 88.f, FMath::Clamp(kmh / 280, 0.f, 1.f)));
+	Camera->SetWorldLocationAndRotation(pos, r); Camera->SetFieldOfView(FMath::Lerp(70.f, 84.f, FMath::Clamp(kmh / 280, 0.f, 1.f)));
 }
 
 void ABmwCar::Effects(float Dt)
@@ -226,6 +230,8 @@ void ABmwCar::Tick(float Dt)
 {
 	Super::Tick(Dt); Dt = FMath::Clamp(Dt, .0005f, .1f); Fps += (1 / Dt - Fps) * .05f;
 	if (Script.Len()) AutoDrive(Dt); else ReadKeys(Dt);
+	// pictures never arrive perfectly evenly: move the car by the average time, and pay the difference back slowly
+	AvgDt += (Dt - AvgDt) * .08f; Owed += Dt; float use = FMath::Clamp(AvgDt + (Owed - AvgDt) * .12f, Dt * .4f, FMath::Max(Dt * 1.6f, .001f)); if (Dt > .05f) use = AvgDt = Dt; Owed = FMath::Clamp(Owed - use, -.05f, .05f); Dt = use;
 	FeelGround(); int32 n = FMath::CeilToInt(Dt / .001f); for (int32 i = 0; i < n; i++) Sim.Step(double(Dt) / n);
 	MoveBody(); Pose(); MoveCamera(Dt); Effects(Dt);
 }
@@ -245,6 +251,8 @@ void ABmwCar::AutoDrive(float Dt)
 		pic(0, 1.3f, 0); pic(1, 2.3f, 1); pic(2, 6, 0); pic(3, 10, 4); pic(4, 12, 3); pic(5, 15, 1); end = 18;
 	}
 	else if (Script == "crash") { if (Shot == 0 && t < .05f) PutAt(FVector(4500, -2600, 0), -40); in.Throttle = t < 5.5f; pic(0, 3.5f, 0); pic(1, 5, 0); pic(2, 8, 0); end = 9; }
+	else if (Script == "brake") { bHelp = false; in.Throttle = t < 9; in.Brake = t >= 9; pic(0, 8.5f, 0); pic(1, 10, 0); end = 13; }
+	else if (Script == "wheel") { bHelp = false; in.Throttle = 1; pic(0, 2.2f, 5); pic(1, 4.5f, 5); pic(2, 9, 5); pic(3, 10, 0); end = 10.5f; }
 	else if (Script == "cones") { if (Shot == 0 && t < .05f) PutAt(FVector(8500, -3040, 0), 0); in.Throttle = kmh < 80; pic(0, 3.4f, 0); pic(1, 5, 0); pic(2, 7, 2); end = 8; }
 	else if (Script == "keys")
 	{
@@ -254,7 +262,7 @@ void ABmwCar::AutoDrive(float Dt)
 		in.Drift = d; in.Manual = m; ReadKeys(Dt); pic(0, 5.3f, View); pic(1, 11.5f, View); end = 15.5f;
 	}
 	SumDt += Dt; Frames++; if (t > 1) SlowFps = FMath::Min(SlowFps, 1 / Dt);
-	Log += FString::Printf(TEXT("%.3f,%.2f,%.2f,%.1f,%.0f,%d,%.1f,%.3f,%.2f,%.2f,%.2f,%.2f,%.0f,%d,%d\n"), t, Sim.Pos.x, Sim.Pos.y, kmh, Sim.Rpm(), Sim.GearNow, beta, Sim.Steer, Sim.Thr, Sim.Accel.x / 9.81, Sim.Accel.y / 9.81, Sim.W[2].Slip, 1 / Dt, int32(Sim.In.Clutch) + 2 * int32(Sim.In.Hand) + 4 * int32(Sim.In.Drift) + 8 * int32(Sim.In.Manual), View);
+	Log += FString::Printf(TEXT("%.3f,%.2f,%.2f,%.1f,%.0f,%d,%.1f,%.3f,%.2f,%.2f,%.2f,%.2f,%.0f,%d,%d,%.1f\n"), t, Sim.Pos.x, Sim.Pos.y, kmh, Sim.Rpm(), Sim.GearNow, beta, Sim.Steer, Sim.Thr, Sim.Accel.x / 9.81, Sim.Accel.y / 9.81, Sim.W[2].Slip, 1 / Dt, int32(Sim.In.Clutch) + 2 * int32(Sim.In.Hand) + 4 * int32(Sim.In.Drift) + 8 * int32(Sim.In.Manual), View, FVector::DotProduct(GetActorLocation() - Camera->GetComponentLocation(), GetActorForwardVector()));
 	if (t > end) { int32 fell = 0, all = 0; for (TActorIterator<AStaticMeshActor> i(GetWorld()); i; ++i) if (i->GetStaticMeshComponent()->IsSimulatingPhysics()) { all++; if (i->GetActorUpVector().Z < .8f) fell++; } Log += FString::Printf(TEXT("# cones lying down: %d of %d\n"), fell, all); Log += FString::Printf(TEXT("# average %.1f pictures/s, slowest single %.1f\n"), Frames / SumDt, SlowFps); FFileHelper::SaveStringToFile(Log, *(FPaths::ProjectSavedDir() / FString::Printf(TEXT("AutoDrive/%s.csv"), *Script))); UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); Script.Empty(); }
 }
 

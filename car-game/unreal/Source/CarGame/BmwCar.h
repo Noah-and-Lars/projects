@@ -52,7 +52,7 @@ private:
 	struct FPuff { FVector P, V; float Age = 9, Life = 1, Size = 1, Spin = 0, Dark = 0; };
 	TArray<FPuff> Puffs; int32 NextPuff = 0; float PuffDebt[4] = {};
 	FVector SkidLast[4]; bool bSkidding[4] = {}; int32 NextSkid = 0;
-	FRotator CamRot = FRotator::ZeroRotator; float LookYaw = 0, LookPitch = 0, LookIdle = 9; FVector CamPush = FVector::ZeroVector;
+	FRotator CamRot = FRotator::ZeroRotator; float LookYaw = 0, LookPitch = 0, LookIdle = 9; FVector CamPush = FVector::ZeroVector, CamSoft = FVector::ZeroVector; float AvgDt = 1 / 60.f, Owed = 0;
 	bool bReverse = false;
 	FString Script; float ScriptT = 0; int32 Shot = 0; FString Log; float SlowFps = 999, SumDt = 0; int32 Frames = 0;
 };

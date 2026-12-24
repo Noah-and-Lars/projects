@@ -67,6 +67,10 @@ credit (CC BY 4.0, credit needed wherever it is shown).
 - Lessons: Unreal crashes when a script rebuilds a material the C++ code refers to (`M_Smoke`, `M_SkidMark`): use a new
   name. The live link must not run in `-game`. Close the editor before building. Tapping Shift five times opens Windows'
   Sticky Keys question.
+- Round 1, from the person ("the tire goes blurry", "at kinda high speeds the car rubber bands a bit", "overall its feeling
+  pretty good"): motion blur is off (it smeared the spinning wheels); the chase camera moved up to 1.2 m with every pull and
+  brake, now about 40 cm and slowly; the car moves by smoothed picture times. Waiting for their word on it.
+- With `-ExecCmds`, put the commands in quotes: without them Unreal reads only the first word and the setting is not applied.
 - Missing: sound, needles that move, damage, kerb and grass grip, other cars, menus.
 
 ## Decisions made for the person (they were asleep and asked for this)
