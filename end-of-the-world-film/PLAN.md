@@ -43,8 +43,10 @@ the missile's made-up markings ("07", "XR-2187", hazard stripes, red-edged fins)
 
 ## Camera starting points (from the camera planner page the person uses to test angles)
 The person can change these and paste new settings into the planning chat.
-- Shot 4: lens 74 degrees wide, camera about one missile-radius off the metal, climbing at 45 degrees, tilting to 9
-  degrees over ~4 s after leaving the clouds. Other missiles at about 36 degrees, heading right and slightly away.
+- Shot 4 (**the person's own settings, 24 Dec**): look down 9, look right 2, lean -1, lens 78 degrees wide, 41 degrees
+  round from the top, 0.8 missile-radii off the metal, climbing at 40 degrees, tilting to 12 degrees over ~4 s after
+  leaving the clouds. Other missiles: 57 degrees steep, flying straight away from us (-1). **Open question:** that is
+  steeper than the "45 or less" the person asked for earlier; ask which one they want.
 - Shot 5: lens 52, 2.5 Earth radii from Earth's centre, Europe / Africa / Middle East facing us, a small sideways drift.
 - Shot 6: lens 62, 1.9 Earth radii away; the camera moves about 2 Earth radii to the left. The black hole must stay
   hidden behind Earth at the start (a little of the ring may peek out).
