@@ -56,3 +56,5 @@ scripts and notes. Keep the finished .blend on the PC, outside the repo folder, 
   Releasing Shift with high revs = a clutch kick: a sharp jolt, wheelspin and tyre smoke (launches, drift starts).
   Also used for manual gear changes. Unreal's Chaos Vehicle supports this (clutch strength / manual gearbox); key
   mappable later.
+- **Hands on the steering wheel (the person, 24 Dec 2026):** they will find hand models for the driver's view. Wanted: rigged,
+  CC0 or CC BY. Check licence and origin, add the credit, then make them hold and turn the wheel.
