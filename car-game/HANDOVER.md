@@ -1,12 +1,13 @@
 # Handover: BMW M4 CSL (pieces 1 and 2) in Blender on the PC
 
-Updated 24 Dec 2026, overnight. Read `PLAN.md` first. The BMW row in `../MODEL-LIBRARY.md` has the link, licence and
+Updated 24 Dec 2026. Read `PLAN.md` first. The BMW row in `../MODEL-LIBRARY.md` has the link, licence and
 credit (CC BY 4.0, credit needed wherever it is shown).
 
 ## Where things stand
-- **Piece 1: finished, waiting for the person's OK.** 3 pictures sent to them: front, side, close-up.
-- **Piece 2: built, waiting for the person's OK.** 12 close-ups: wheels, brake, lights, rear, interior, whole car.
-- **Do not start piece 3** (Unreal) before the person has approved both.
+- **Piece 1: finished and approved by the person (24 Dec 2026).**
+- **Piece 2: finished and approved by the person (24 Dec 2026).** 12 close-ups: wheels, brake, lights, rear, interior,
+  whole car.
+- **Piece 3 (Unreal) is next, not started.** Ask the person before installing anything or using the graphics card.
 
 ## Files (on the PC, outside the repo, in the `car-game` work folder next to the model)
 - `bmw_m4_csl_piece1.blend`: piece 1 only. `bmw_m4_csl_piece2.blend`: everything. Pictures are packed inside.
@@ -54,9 +55,9 @@ Set the environment variable `CARGAME_DIR` to the work folder. `live.py` keeps a
 - Times: 1920x1080 takes about 2 minutes on the processor, 15 to 23 seconds on the graphics card.
 
 ## Next
-1. The person looks at pieces 1 and 2 and says what to change.
+1. Piece 3: Unreal. Checked 24 Dec: Unreal Engine 5.8.4 is already installed, about 870 GB free on the drive it is on,
+   24 GB memory. Put the project on that drive, never in the repo.
 2. The race-style edit (`../bmw-mod-edit/`) can start from a copy of `bmw_m4_csl_piece2.blend`; never edit the file itself.
-3. Then piece 3: Unreal. Free space on the PC was about 280 GB on 24 Dec.
 
 ## Rules
 - The permission to use the graphics card was for the night of 24 Dec only. Ask again after that.

@@ -26,8 +26,8 @@ CC0 or CC BY only, no game rips (also be wary of real-circuit uploads). Keep a c
 ## Pieces
 | # | Piece | Where | Done when |
 | --- | --- | --- | --- |
-| 1 | **BMW in Blender (done 24 Dec, waiting for the person's OK)** | PC | The person approves 3 pictures |
-| 2 | **Close-up quality: wheels, brakes, lights, interior (built 24 Dec, waiting for the person's OK)** | PC | Close-ups hold up |
+| 1 | **BMW in Blender (done, approved by the person 24 Dec 2026)** | PC | The person approves 3 pictures |
+| 2 | **Close-up quality: wheels, brakes, lights, interior (done, approved by the person 24 Dec 2026)** | PC | Close-ups hold up |
 | 3 | Car in Unreal | PC | Looks nearly as good live |
 | 4 | Driving: weight, grip, gears, drifting | PC | Fun to drive |
 | 5 | Short piece of track, then one circuit | Blender, then PC | A full lap at sunset |
@@ -48,7 +48,7 @@ The repo is public: never commit the car model, any .blend or texture containing
 scripts and notes. Keep the finished .blend on the PC, outside the repo folder, and tell the person where it is.
 
 ## Still to ask when the person is home
-- Free disk space on the PC (want about 150 GB for Unreal and the project).
+- Nothing open. Disk space checked 24 Dec: about 870 GB free, and Unreal 5.8 is already installed.
 
 ## Feature requests (for piece 4, driving)
 - **Clutch on Shift (the person, 23 Dec 2026):** holding Shift = clutch pedal down. The engine is disconnected from the
