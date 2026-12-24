@@ -16,7 +16,7 @@ just to fill the time.
 | 2 | An empty playground, one swing still moving | 3 s |
 | 3 | A glass of water on a kitchen table starts to tremble | 3 s |
 | 4 | **On the missile**, one unbroken shot (details below) | 13 s |
-| 5 | **War over Earth:** glowing trails curve from country to country, the first ones land and explode | 8 s |
+| 5 | **War over Earth:** very faint smoke trails curve from country to country, the first ones land and explode | 8 s |
 | 6 | **Black hole reveal:** the camera moves slowly sideways, Earth slides off to the RIGHT, the black hole appears from behind it | 10 s |
 | 7 | A second Earth-like world, the same trails and explosions | 3 s |
 | 8 | A third Earth-like world, the same again | 3 s |
@@ -30,7 +30,7 @@ just to fill the time.
   horizon with many other missiles.
 - The other missiles leave the clouds at **about 45 degrees or less, never straight up**.
 - The missile is sleek and aerodynamic, with painted markings (numbers and similar).
-- **Trails across countries**, to show it is a war.
+- **Trails across countries**, to show it is a war: **very faint, like smoke, not bright or glowing**.
 - Black hole shot: slow, sideways, **no zoom inwards**; Earth moves to the right of the frame.
 - **Two or three Earth-looking planets, big, with the black hole bigger.** Detailed, with small explosions on all of them.
 - City lights: **small separate patches like real cities**, not lights everywhere.
@@ -52,7 +52,8 @@ The person can change these and paste new settings into the planning chat.
 
 ## Look
 - Shots 1-4 have a strange orange light, the same colour as the black hole's ring; never explained.
-- Trails: thin glowing arcs just above the ground, a bright head, a fading tail, each ending in an explosion.
+- Trails seen from space: very faint, thin, wispy smoke that widens and fades with age, pale on the day side and barely
+  visible on the night side, with only a tiny warm dot at the front. Each ends in an explosion.
 - Explosions: small orange-white pops, a glow in the clouds, a spreading ring, a glowing scar. No smoke simulation, never a
   full-screen flash.
 - Planets in layers: land with real relief, shiny oceans, a separate cloud layer with shadows, a thin glowing edge of
