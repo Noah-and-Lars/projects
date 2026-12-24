@@ -1,0 +1,2 @@
+FNR==1||/^#/{next} $1>0&&$4>1&&!s{s=$1} $4>=100&&!a{a=$1} $4>=200&&!b{b=$1} $4>m{m=$4} $1>11&&!f{f=1;x0=$2;v0=$4} f&&$4<1&&!g{g=1;x1=$2;tt=$1-11} $1>1{n++;v[n]=$13+0}
+END{printf "0-100 %.2f s, 0-200 %.2f s (from first movement), top %.0f km/h, brakes from %.0f km/h in %.0f m\n",a-s,b-s,m,v0,x1-x0; asort(v); printf "speed: 1%% low %d, median %d pictures/s\n",v[int(n*.01)+1],v[int(n/2)]}

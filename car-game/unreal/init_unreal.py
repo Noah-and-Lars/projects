@@ -16,5 +16,7 @@ def _tick(dt):
         with open(p[:-3] + ".part", "w", encoding="utf-8") as h: h.write(b.getvalue())
         os.replace(p[:-3] + ".part", p[:-3] + ".out")
         return
-unreal.register_slate_post_tick_callback(_tick)
-unreal.log("Live link ready: " + JOBS)
+_t[0] = time.time() + 8          # let the editor finish starting
+if " -game" not in unreal.SystemLibrary.get_command_line().lower():   # never inside the game itself
+    unreal.register_slate_post_tick_callback(_tick)
+    unreal.log("Live link ready: " + JOBS)

@@ -8,7 +8,8 @@ credit (CC BY 4.0, credit needed wherever it is shown).
 - **Piece 2: finished and approved by the person (24 Dec 2026).** 12 close-ups: wheels, brake, lights, rear, interior,
   whole car.
 - **Piece 3 (Unreal): finished and approved by the person (24 Dec 2026).** See "Piece 3" below.
-- **Piece 4 (driving) is next, not started.** Ask the person before using the graphics card for it.
+- **Piece 4 (driving): first version built 24 Dec 2026. The person is test-driving it; expect rounds of changes.**
+  See "Piece 4" below. **Do not start piece 5** (track) before they approve it.
 
 ## Files (on the PC, outside the repo, in the `car-game` work folder next to the model)
 - `bmw_m4_csl_piece1.blend`: piece 1 only. `bmw_m4_csl_piece2.blend`: everything. Pictures are packed inside.
@@ -46,6 +47,28 @@ credit (CC BY 4.0, credit needed wherever it is shown).
   `e_speed` are for testing. Path-free copies, only checked for typing errors; `u_stage` was put together afterwards and
   has not been run in this form.
 
+## Piece 4: driving
+- Start: `Drive BMW.bat` in the work folder. Level `/Game/Drive/L_Drive`: 2 x 2 km of flat asphalt, strip, circles, cones,
+  barrier. The hills are placeholders.
+- The project now has C++ (module `CarGame`). `CarSim.h` is the whole physics, without any Unreal code: 1000 steps a second,
+  suspension, tyres, engine, clutch, 8 gears, locking differential, ABS, traction and stability control. `BmwCar.cpp` does
+  keys, cameras, collisions, smoke, skid marks and dials, and moves the pieces of `BP_BMW`. Unreal's own vehicle system is
+  not used.
+- Test the physics alone with `drive_test/test.cpp` (seconds, no Unreal). Results against magazine tests of the real car:
+  0-100 3.72 s (3.7), 0-200 10.34 s (10.3), 0-250 16.98 s (17.0), 100-0 31.2 m (31.1), 200-0 115 m (118).
+  Cornering is 1.12 g; no source found, 1.18 was our guess. Also not confirmed by a source: torque curve, drag, springs,
+  tyre shape, balance, the 307 km/h limit. Gear ratios are from a listing of the car.
+- Clutch (the person's wish): Shift opens it, the engine revs freely, letting go kicks the wheels loose. T = drift mode.
+- Tested in the game: simulated key presses (not R, G, Q, H, Esc or the mouse), a sprint, a 14 s drift, the barrier, the
+  cones. **A controller is supported in code but was never tried. How it feels is for the person to say.**
+- Speed: about 65 pictures a second at 1920x1080 with another game open, slowest moments about 36.
+- The game can drive itself for checks: `-AutoDrive=sprint|drift|crash|cones|keys` writes a log and pictures to
+  `Saved/AutoDrive`. Always add `-RenderOffscreen -unattended`: the person was gaming and got crash windows from tests.
+- Lessons: Unreal crashes when a script rebuilds a material the C++ code refers to (`M_Smoke`, `M_SkidMark`): use a new
+  name. The live link must not run in `-game`. Close the editor before building. Tapping Shift five times opens Windows'
+  Sticky Keys question.
+- Missing: sound, needles that move, damage, kerb and grass grip, other cars, menus.
+
 ## Decisions made for the person (they were asleep and asked for this)
 1. Paint: satin grey, like the CSL's launch colour, with carbon parts and the model's red accents. Easy to change.
 2. The front right brake caliper was on the wrong side of the wheel in the download: replaced by a mirror of the left.
@@ -77,12 +100,13 @@ Set the environment variable `CARGAME_DIR` to the work folder. `live.py` keeps a
 - Times: 1920x1080 takes about 2 minutes on the processor, 15 to 23 seconds on the graphics card.
 
 ## Next
-1. Piece 4: driving, with the clutch on Shift (see `PLAN.md`). Checked 24 Dec: Unreal Engine 5.8.4 is already installed, about 870 GB free on the drive it is on,
+1. The person says how the driving feels; adjust `Params` in `CarSim.h`. Checked 24 Dec: Unreal Engine 5.8.4 is already installed, about 870 GB free on the drive it is on,
    24 GB memory. Put the project on that drive, never in the repo.
 2. The race-style edit (`../bmw-mod-edit/`) can start from a copy of `bmw_m4_csl_piece2.blend`; never edit the file itself.
 
 ## Rules
-- The graphics card: allowed for the night of 24 Dec and again for piece 3. Ask again for piece 4.
+- The graphics card: allowed for the night of 24 Dec and again for piece 3. It was also allowed for
+  piece 4. Ask again for piece 5.
 - Do not change the original model folder. Close only what you opened.
 - The repo is public. Never commit the car model, its textures, any .blend containing it, personal details or AI model
   names. `.gitignore` here blocks the usual 3D files, but not loose texture pictures, so check `git status`.
