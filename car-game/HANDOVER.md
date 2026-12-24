@@ -61,7 +61,8 @@ credit (CC BY 4.0, credit needed wherever it is shown).
 - Clutch (the person's wish): Shift opens it, the engine revs freely, letting go kicks the wheels loose. T = drift mode.
 - Tested in the game: simulated key presses (not R, G, Q, H, Esc or the mouse), a sprint, a 14 s drift, the barrier, the
   cones. **A controller is supported in code but was never tried. How it feels is for the person to say.**
-- Speed: about 65 pictures a second at 1920x1080 with another game open, slowest moments about 36.
+- Speed: 64 to 70 pictures a second at a true 1920x1080, slowest moments about 51 (24 Dec, after round 2). Earlier hidden
+  tests really drew at 888x500: always add `-ForceRes`, and check the `# picture` line in the log.
 - The game can drive itself for checks: `-AutoDrive=sprint|drift|crash|cones|keys` writes a log and pictures to
   `Saved/AutoDrive`. Always add `-RenderOffscreen -unattended`: the person was gaming and got crash windows from tests.
 - Lessons: Unreal crashes when a script rebuilds a material the C++ code refers to (`M_Smoke`, `M_SkidMark`): use a new
@@ -69,7 +70,10 @@ credit (CC BY 4.0, credit needed wherever it is shown).
   Sticky Keys question.
 - Round 1, from the person ("the tire goes blurry", "at kinda high speeds the car rubber bands a bit", "overall its feeling
   pretty good"): motion blur is off (it smeared the spinning wheels); the chase camera moved up to 1.2 m with every pull and
-  brake, now about 40 cm and slowly; the car moves by smoothed picture times. Waiting for their word on it.
+  brake, now about 40 cm and slowly; the car moves by smoothed picture times. They said: "its fixed".
+- Round 2 ("the whole car lost pixels on import i think"): nothing was lost on import. Unreal drew below the window's size and
+  guessed the rest, so moving parts turned into blocks. `Sharpen()` in `BmwCar.cpp` now draws larger than the window (146 % at
+  full HD, less in bigger windows), with simpler edge smoothing, and softer indirect light and shadows to pay for it.
 - With `-ExecCmds`, put the commands in quotes: without them Unreal reads only the first word and the setting is not applied.
 - Missing: sound, needles that move, damage, kerb and grass grip, other cars, menus.
 

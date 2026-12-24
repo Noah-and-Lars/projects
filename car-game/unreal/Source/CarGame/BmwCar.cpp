@@ -18,6 +18,8 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include "Engine/GameViewportClient.h"
+#include "HAL/IConsoleManager.h"
 #include "EngineUtils.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -226,8 +228,24 @@ void ABmwCar::Effects(float Dt)
 	Smoke->BatchUpdateInstancesTransforms(0, t, true, true, true);
 }
 
+// Unreal draws small and guesses the rest, which turned everything that moves into blocks. Draw larger than the window instead,
+// and pay for it with softer indirect light and shadows. Bigger windows need less of it.
+void ABmwCar::Sharpen()
+{
+	FVector2D z(0, 0); if (GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(z); if (z.Y < 100 || int32(z.Y) == SharpFor) return; SharpFor = int32(z.Y);
+	int32 sp = FMath::RoundToInt(FMath::Clamp(100 * FMath::Sqrt(4.4e6 / (z.X * z.Y)), 80., 150.));
+	for (const FString& c : {FString::Printf(TEXT("r.ScreenPercentage %d"), sp), FString("r.AntiAliasingMethod 2"), FString("sg.GlobalIlluminationQuality 2"), FString("sg.ReflectionQuality 2"), FString("sg.ShadowQuality 2")}) UKismetSystemLibrary::ExecuteConsoleCommand(this, c);
+}
+
+void ABmwCar::EndPlay(const EEndPlayReason::Type Why)
+{
+	for (const TCHAR* c : {TEXT("r.ScreenPercentage 0"), TEXT("r.AntiAliasingMethod 4"), TEXT("sg.GlobalIlluminationQuality 3"), TEXT("sg.ReflectionQuality 3"), TEXT("sg.ShadowQuality 3")}) UKismetSystemLibrary::ExecuteConsoleCommand(this, c);   // leave the editor as it was
+	Super::EndPlay(Why);
+}
+
 void ABmwCar::Tick(float Dt)
 {
+	if (!FParse::Param(FCommandLine::Get(), TEXT("nosharp"))) Sharpen();
 	Super::Tick(Dt); Dt = FMath::Clamp(Dt, .0005f, .1f); Fps += (1 / Dt - Fps) * .05f;
 	if (Script.Len()) AutoDrive(Dt); else ReadKeys(Dt);
 	// pictures never arrive perfectly evenly: move the car by the average time, and pay the difference back slowly
@@ -263,6 +281,7 @@ void ABmwCar::AutoDrive(float Dt)
 	}
 	SumDt += Dt; Frames++; if (t > 1) SlowFps = FMath::Min(SlowFps, 1 / Dt);
 	Log += FString::Printf(TEXT("%.3f,%.2f,%.2f,%.1f,%.0f,%d,%.1f,%.3f,%.2f,%.2f,%.2f,%.2f,%.0f,%d,%d,%.1f\n"), t, Sim.Pos.x, Sim.Pos.y, kmh, Sim.Rpm(), Sim.GearNow, beta, Sim.Steer, Sim.Thr, Sim.Accel.x / 9.81, Sim.Accel.y / 9.81, Sim.W[2].Slip, 1 / Dt, int32(Sim.In.Clutch) + 2 * int32(Sim.In.Hand) + 4 * int32(Sim.In.Drift) + 8 * int32(Sim.In.Manual), View, FVector::DotProduct(GetActorLocation() - Camera->GetComponentLocation(), GetActorForwardVector()));
+	static bool told = false; if (!told && t > 1 && GEngine->GameViewport) { told = true; FVector2D z; GEngine->GameViewport->GetViewportSize(z); const IConsoleVariable* sp = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")); Log += FString::Printf(TEXT("# picture %.0fx%.0f, screen percentage setting %s\n"), z.X, z.Y, *sp->GetString()); }
 	if (t > end) { int32 fell = 0, all = 0; for (TActorIterator<AStaticMeshActor> i(GetWorld()); i; ++i) if (i->GetStaticMeshComponent()->IsSimulatingPhysics()) { all++; if (i->GetActorUpVector().Z < .8f) fell++; } Log += FString::Printf(TEXT("# cones lying down: %d of %d\n"), fell, all); Log += FString::Printf(TEXT("# average %.1f pictures/s, slowest single %.1f\n"), Frames / SumDt, SlowFps); FFileHelper::SaveStringToFile(Log, *(FPaths::ProjectSavedDir() / FString::Printf(TEXT("AutoDrive/%s.csv"), *Script))); UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); Script.Empty(); }
 }
 

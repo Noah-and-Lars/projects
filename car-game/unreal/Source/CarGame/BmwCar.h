@@ -17,6 +17,7 @@ public:
 	ABmwCar();
 	virtual void BeginPlay() override;
 	virtual void Tick(float Dt) override;
+	virtual void EndPlay(const EEndPlayReason::Type Why) override;
 	void PutAt(const FVector& Ground, float Yaw);
 
 	CarSim::Car Sim;
@@ -33,6 +34,7 @@ public:
 
 private:
 	void ReadKeys(float Dt);
+	void Sharpen(); int32 SharpFor = 0;
 	void AutoDrive(float Dt);
 	void FeelGround();
 	void MoveBody();
