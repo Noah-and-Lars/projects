@@ -28,7 +28,9 @@ just to fill the time.
   strapped to about the middle of the missile, **halfway between its top and its side** (about 45 degrees round), looking
   towards the nose. Through the clouds for ~2 s, then out above them; the view tilts down a bit and shows an orange
   horizon with many other missiles.
-- The other missiles leave the clouds at **about 45 degrees or less, never straight up**.
+- The other missiles leave the clouds at **about 45 degrees or less, never straight up**, and fly in
+  **all directions** (some north, some east, some south, some west), crossing each other, never as one group. The same
+  goes for the trails over Earth.
 - The missile is sleek and aerodynamic, with painted markings (numbers and similar).
 - **Trails across countries**, to show it is a war: **very faint, like smoke, not bright or glowing**.
 - Black hole shot: slow, sideways, **no zoom inwards**; Earth moves to the right of the frame.
@@ -48,8 +50,8 @@ the missile's made-up markings ("07", "XR-2187", "SERIAL 0419-7") and its finish
 The person can change these and paste new settings into the planning chat.
 - Shot 4 (**the person's own settings, 24 Dec**): look down 9, look right 2, lean -1, lens 78 degrees wide, 41 degrees
   round from the top, 0.8 missile-radii off the metal, climbing at 40 degrees, tilting to 12 degrees over ~4 s after
-  leaving the clouds. Other missiles: 57 degrees steep, flying straight away from us (-1). **Open question:** that is
-  steeper than the "45 or less" the person asked for earlier; ask which one they want.
+  leaving the clouds. Other missiles: 40 degrees steep, headings spread all
+  the way round (the person tried 57 before asking for mixed directions).
 - Shot 5: lens 52, 3.5 Earth radii from Earth's centre, Africa / Middle East / India facing us, a small sideways drift; the
   sun starts just off Earth's upper right edge and goes behind it.
 - Shot 6: lens 62, 1.9 Earth radii away; the camera moves about 2 Earth radii to the left. The black hole must stay
