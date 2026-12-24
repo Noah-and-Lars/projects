@@ -27,7 +27,7 @@ just to fill the time.
 - **Shot 4, the missile:** hard cut to it already flying; no silo, no lift-off, never show the ground. The camera is
   strapped to about the middle of the missile, **halfway between its top and its side** (about 45 degrees round), looking
   towards the nose. Through the clouds for ~2 s, then out above them; the view tilts down a bit and shows an orange
-  horizon with many other missiles.
+  horizon. **Only a couple of other missiles** in this shot (2 for now), so it stays cinematic.
 - The other missiles leave the clouds at **about 45 degrees or less, never straight up**, and fly in
   **all directions** (some north, some east, some south, some west), crossing each other, never as one group. The same
   goes for the trails over Earth.
@@ -39,6 +39,10 @@ just to fill the time.
   a mostly night-side Earth, near-black land, deep navy sea, tiny gold dots gathered on coasts and around big cities, a
   thin soft blue-grey edge, the sun just peeking over the upper right. **Gold only** (ignore the purple dots in it).
 - The missile must look **real, not like a toy**.
+- Look of shot 4 above the clouds, from a reference picture the person sent (inspiration only, do not copy it): a dark
+  metal missile with golden light on its edge, a tilted, slightly curved horizon with the low sun on it, orange then pale
+  blue then dark space above, light rays falling across separate puffy clouds with dark sea in the gaps. The missile in
+  that picture points down: **ours points up**.
 - The missiles are NOT fired at the black hole. Every world is at war with itself.
 - Personal project, not a reel. The song starts from its beginning; matching the beat is not needed.
 
@@ -48,10 +52,9 @@ the missile's made-up markings ("07", "XR-2187", "SERIAL 0419-7") and its finish
 
 ## Camera starting points (from the camera planner page the person uses to test angles)
 The person can change these and paste new settings into the planning chat.
-- Shot 4 (**the person's own settings, 24 Dec**): look down 9, look right 2, lean -1, lens 78 degrees wide, 41 degrees
-  round from the top, 0.8 missile-radii off the metal, climbing at 40 degrees, tilting to 12 degrees over ~4 s after
-  leaving the clouds. Other missiles: 40 degrees steep, headings spread all
-  the way round (the person tried 57 before asking for mixed directions).
+- Shot 4: look down 9 and 41 degrees round from the top (the person's settings); changed to match the reference: lens 72,
+  look right 4, camera leaned 14 degrees, 2.1 missile-radii off the metal. Climbs at 40 degrees, tips to 7 degrees over
+  ~4 s after leaving the clouds. 2 other missiles, 38 degrees steep, heading opposite ways.
 - Shot 5: lens 52, 3.5 Earth radii from Earth's centre, Africa / Middle East / India facing us, a small sideways drift; the
   sun starts just off Earth's upper right edge and goes behind it.
 - Shot 6: lens 62, 1.9 Earth radii away; the camera moves about 2 Earth radii to the left. The black hole must stay
@@ -71,10 +74,9 @@ The person can change these and paste new settings into the planning chat.
 
 ## How to build it
 - **Missile:** built in Blender; the front half needs close-up detail. What stopped it looking like a toy in the concept
-  pictures: no fins, no stripes, no bright colours; dull off-white painted metal with dirt and streaks, a dark join between
-  the two stages, a dark pointed nose, a cable cover running along the body, small rivets and seams, small worn stencil
-  lettering, and warm light from the horizon catching one side. (One hobbyist source says working Minuteman missiles are
-  unpainted; no good reference for finer detail was found, so look at real launch photos before modelling.)
+  pictures: no fins, stripes or bright colours; dark, worn gunmetal; one smooth body with a long pointed nose; a cable
+  cover along the side; small rivets and seams; small worn pale lettering; strong warm light on one edge only. Look at real
+  launch photos before modelling (no good close-up reference found yet).
 - **Clouds in shot 4 (hardest, build first):** volume clouds on an 8 GB card; detailed near the camera, cheap far off.
   Other missiles: a glow plus a simple trail. See `jet-intercept/CLOUDS.md`.
 - **Earth:** NASA Visible Earth pictures (day, night lights, clouds); use the newest night-lights
