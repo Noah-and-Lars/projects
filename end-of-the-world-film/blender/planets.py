@@ -238,10 +238,10 @@ def planet(kind, sun_dir, maps, size=4096, lights=1.0, night_fill=1.0):
     c = n.add('ShaderNodeSeparateColor', {0: dat}).outputs[2]
     fine = n.noise(co, 14, 8, .66, .5)
     c2 = n.math('MULTIPLY', c, n.remap(n.math('ADD', c, n.math('MULTIPLY', n.math('SUBTRACT', fine, .5), 1.1)), .02, .55, .25, 1.05))
-    bump = n.add('ShaderNodeBump', {'Strength': .30, 'Distance': .06, 'Height': c2})
+    bump = n.add('ShaderNodeBump', {'Strength': .16, 'Distance': .05, 'Height': c2})
     b = n.add('ShaderNodeBsdfDiffuse', {0: (.88, .89, .91), 'Normal': bump})
     b = n.add('ShaderNodeAddShader', {0: b, 1: n.add('ShaderNodeEmission', {0: (.42, .55, .85), 1: .0075 * night_fill})})
-    a = n.math('MULTIPLY', n.math('MINIMUM', c2, 1.0), .93)
+    a = n.math('MULTIPLY', n.math('POWER', n.math('MINIMUM', c2, 1.0), 1.0 if kind == 'earth' else 1.7), .93)
     n.add('ShaderNodeOutputMaterial', {0: n.add('ShaderNodeMixShader', {0: a, 1: n.add('ShaderNodeBsdfTransparent'), 2: b})})
     ball(kind + ' clouds', R * 1.0035, m, root)
 
@@ -327,7 +327,7 @@ def finish(sc, res, samples, device):
 
 # ---------- the close stills ----------
 # facing: the place (latitude, longitude) turned towards the camera. sun: how far right and up of straight-behind-the-planet
-VIEWS = {'earth': dict(facing=(16, 50), sun=(17.4, 9.5), dist=3.1, shift=(-.03, 0), fill=1.0, exposure=.55, tilt=-12),
+VIEWS = {'earth': dict(facing=(16, 50), sun=(17.4, 9.5), dist=3.1, shift=(-.03, 0), fill=1.0, exposure=1.1, tilt=-12),
          'world2': dict(facing=(12, 60), sun=(104, 24), dist=3.1, shift=(0, 0), fill=1.0, exposure=.1, tilt=14),
          'world3': dict(facing=(-8, 200), sun=(-98, 28), dist=3.1, shift=(0, 0), fill=1.0, exposure=.15, tilt=-20)}
 
