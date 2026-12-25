@@ -1,0 +1,29 @@
+# Building the film from scripts
+
+Each shot is one Python script that builds the whole scene from nothing and renders it. The scripts are the real
+source: no .blend files are kept here (one saved in a newer Blender may not open in an older one).
+
+| File | What it is |
+| --- | --- |
+| `common.py` | Shared helpers: settings, materials, cloud noise |
+| `shot1_missile.py` | Shot 1, on the missile (13 s, 312 frames) |
+
+## Rendering on the PC
+Written for Blender 5.0 or newer; tested only on 5.3.1 in the cloud so far, **not yet on the PC's 5.2**. Ask High Command
+before using the graphics card.
+
+    blender -b -P shot1_missile.py -- --still 1.2,3.3,11 --device OPTIX --res 1920x1080 --samples 128 --bounces 4 --out <folder outside the repo>
+    blender -b -P shot1_missile.py -- --anim --device OPTIX --res 1920x1080 --samples 128 --bounces 4 --out <folder outside the repo>
+
+- Do the three stills first, and note the seconds per picture and the graphics memory used.
+- `--fine 0.8` makes smaller cloud blocks (more detail, more memory). `--fine 1.25` is lighter.
+- A stopped `--anim` render carries on where it was. `--frames 100-200` renders a part.
+- `--no-clouds` and `--raw` (no glow) are for quick checks of the metal.
+
+## Shot 1 notes
+- Camera, speed, climb, headings and leaving times come from the camera planner page. "Lens 72" there means a
+  72-degree wide view.
+- Changed from the planner: the other missiles are nearer and drawn 2.2 times life size so they show, and the left one
+  sits higher so our own nose doesn't hide it.
+- Clouds are real volumes: two block grids written when the script runs, fine near the flight path and coarse far away.
+- No downloads: everything is made in the script, so there is nothing to credit.
