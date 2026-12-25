@@ -57,7 +57,8 @@ The person can change these and paste new settings into the planning chat.
 - Shot 4: camera 41 degrees round from the top (the person's setting), 2.1 missile-radii off the metal, leaned 14
   degrees, lens 72, look right 4, look down 4 and tilting down 9 more after the clouds. The missile climbs at 40 degrees
   and bends over to about 15 by the end of the shot. 4 other missiles leaving the clouds at about 42 degrees, all heading
-  different ways: some far off, one crossing in front of the sun.
+  different ways: one closer, crossing in front of the sun, and three much further away (about 2-4 times as far), smaller and dimmer,
+  so the sky feels deep. The person approved the movement on 25 Dec, with this change.
 - **Physics for shot 4 (checked in the planner):** a missile always moves the way its nose points; it speeds up the whole
   time (about 4-5 times faster at 13 s than at 0 s in the planner); it bends over slowly, a few degrees a second, never a
   sudden tip; every missile follows the same kind of path; smoke stays where it was left in the sky and slowly widens and
