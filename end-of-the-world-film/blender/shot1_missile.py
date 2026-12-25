@@ -8,6 +8,7 @@ Sizes are metres. The missile flies towards +Y, right is +X, up is +Z. Second 11
 import bpy, sys, os, math, argparse, time, tempfile
 import numpy as np
 from mathutils import Matrix, Vector
+sys.dont_write_bytecode = True          # leave no cache files in the repo
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import *
 
