@@ -46,7 +46,8 @@ just to fill the time.
 - Personal project, not a reel. The song starts from its beginning; matching the beat is not needed.
 - **No town, playground or kitchen:** the film starts straight on the missile (25 Dec 2026).
 - More scenes will be added later. The seven shots above are what we have so far.
-- **Building has not been approved yet:** wait for the person's "go".
+- **The person said "go" on 25 Dec 2026:** start building, shot 1 first, and stop at every checkpoint in
+  `START-PROMPT.md`. The scene list stays open; new scenes come from the planning chat.
 
 ## Camera starting points (from the camera planner page the person uses to test angles)
 The person can change these and paste new settings into the planning chat.

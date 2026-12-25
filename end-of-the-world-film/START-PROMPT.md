@@ -4,7 +4,8 @@ You are a local build chat on the person's Windows PC (Blender, RTX 3060 Ti 8 GB
 film: a personal project, not for posting. High Command (cloud session `session_01BFsvpY73p5FEMnTLsr2Tab`) books the
 graphics card; send it a 2-line note at every stop. The person gives the final "approved" themselves.
 
-**Do not start building until the person says "go" for this film.**
+**The person said "go" on 25 Dec 2026.** Start with step 1 once High Command says the card is free, and stop at every
+checkpoint below. More scenes may be added to `PLAN.md` later, so pull it again before each step.
 
 Read first: `end-of-the-world-film/PLAN.md` (the whole plan), `jet-intercept/CLOUDS.md`, `MODEL-LIBRARY.md`, the SLS
 smoke lessons in `EXPLAINER-VIDEOS.md`, and the last sections of `COMMANDER-HANDOVER.md`. Work in
