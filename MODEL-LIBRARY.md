@@ -36,3 +36,14 @@ textures), and every CC BY model gets its credit line in the caption.
 | BMW M4 CSL (**chosen for the Roblox car edit**, the person's pick) | https://sketchfab.com/3d-models/bmw-m4csl-b53782a00cc240a191d5d7d005af1423 | Car model: "BMW M4csl" by mpgs.studio (CC BY 4.0) | ~988k triangles, downloadable. "Made in Blender", tagged noai, no game references; the author (a small studio) has 11 varied CC BY cars of their own. Checked 19 Dec 2026. |
 
 Rejected (game rips or re-uploads): anything from "www.vecarz.com" uploads (re-uploads, non-commercial), ddiaz-design cars (based on CSR2 models), DFLEX Pagani Utopia (likely PUBG Mobile), Haris3D (credits Forza / Project CARS), cars tagged assettocorsa, NazhDesign ("convert from Skp"), Lambo_SC04 (also uploads Asphalt 9 rips).
+
+## NASA maps for The End of the World (checked 25 Dec 2026)
+
+NASA pictures are generally free to use, also commercially; the only required credit is NASA
+([image use policy](https://www.visibleearth.nasa.gov/image-use-policy)). No NASA logo in the film. The script downloads them; they are never committed.
+
+| Map | Source | Credit line |
+| --- | --- | --- |
+| Land and sea colours (Blue Marble Next Generation, December) and height map | [NASA topography and bathymetry maps](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/topography-bathymetry-maps/) | Earth maps: NASA Earth Observatory |
+| City lights 2016 (Black Marble), newest found in this service | NASA GIBS, layer `VIIRS_Black_Marble` | Night lights: NASA Earth Observatory |
+| Clouds, 25 March 2024 | NASA GIBS, layers `VIIRS_NOAA20_...TrueColor` and `VIIRS_SNPP_...TrueColor` | We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's ESDIS |

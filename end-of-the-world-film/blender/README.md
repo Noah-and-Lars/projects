@@ -7,6 +7,7 @@ source: no .blend files are kept here (one saved in a newer Blender may not open
 | --- | --- |
 | `common.py` | Shared helpers: settings, materials, cloud noise |
 | `shot1_missile.py` | Shot 1, on the missile (13 s, 312 frames) |
+| `planets.py` | Earth and the two made-up worlds, used by shots 2-7; also renders one close still of each |
 
 ## Rendering on the PC
 Written for Blender 5.0 or newer; tested only on 5.3.1 in the cloud so far, **not yet on the PC's 5.2**. Ask High Command
@@ -27,3 +28,12 @@ before using the graphics card.
   sits higher and flies south-east, so our own nose doesn't hide it or its trail.
 - Clouds are real volumes: two block grids written when the script runs, fine near the flight path and coarse far away.
 - No downloads: everything is made in the script, so there is nothing to credit.
+
+## Planets
+    blender -b -P planets.py -- --still earth,world2,world3 --device OPTIX --res 1920x1080 --samples 256 --size 8192 --maps <folder outside the repo> --out <folder outside the repo>
+
+- The first run downloads five NASA maps (about 11 MB) and works out the two made-up worlds. That takes minutes at
+  `--size 4096`, much longer and with a lot more memory at 8192; after that the maps are reused.
+- Earth: NASA land colours, height map, 2016 city lights (Black Marble), and real clouds from 25 March 2024. Two satellites
+  are combined so the sun-glare stripes cancel out. Credit line in `MODEL-LIBRARY.md`.
+- Worlds 2 and 3 are made from numbers only: no downloads.
