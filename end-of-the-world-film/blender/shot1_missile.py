@@ -458,7 +458,7 @@ def cloud_grid(name, x0, x1, y0, y1, vx, vz, path, hole=None):
     zlo = BASE - 45 - float(drop[H > 0].max())
     zs = np.arange(zlo, BASE + 560, vz, np.float32)
     D = np.zeros((len(xs), len(ys), len(zs)), np.float32)
-    soft = 60 if hole else 44                      # a wide soft edge; the material carves the fine detail out of it
+    soft = 95 if hole else 80                      # a wide soft edge; the material carves the fine detail out of it
     for k, z in enumerate(zs):
         up = z + drop - BASE                       # height above the cloud bottom
         i = np.nonzero((H > 0) & (up > -48) & (up < H + 45))
@@ -493,17 +493,17 @@ def cloud_material(name, wisps):
     dist = n.vec('LENGTH', rel)
     # carve cauliflower lumps and torn wisps out of the soft edge
     vo = n.add('ShaderNodeTexVoronoi', {'Vector': pos, 'Scale': 1 / 46 if wisps else 1 / 150, 'Detail': 1.0 if wisps else 0.0, 'Roughness': .55, 'Lacunarity': 2.3})
-    lump = n.math('MULTIPLY', n.math('SUBTRACT', vo.outputs['Distance'], .45), .75)
-    torn = n.math('MULTIPLY', n.math('SUBTRACT', n.noise(pos, 1 / 38 if wisps else 1 / 170, 4 if wisps else 2, .66, .7), .5), 1.5)
+    lump = n.math('MULTIPLY', n.math('SUBTRACT', vo.outputs['Distance'], .45), .38)
+    torn = n.math('MULTIPLY', n.math('SUBTRACT', n.noise(pos, 1 / 38 if wisps else 1 / 170, 4 if wisps else 2, .58, .7), .5), 1.15)
     e = n.math('SUBTRACT', n.math('SUBTRACT', d, lump), torn)
-    d = n.math('MULTIPLY', n.math('POWER', n.remap(e, .22, .85, 0, 1, False), 1.4), n.math('GREATER_THAN', d, .001))
+    d = n.math('MULTIPLY', n.math('POWER', n.remap(e, .12, 1.0, 0, 1, False), 2.2), n.math('GREATER_THAN', d, .001))
     if wisps:                                       # fine streaks and holes, only close to the camera
         near = n.remap(dist, 500, 60)
         tilt = n.add('ShaderNodeMapping', {'Vector': pos, 'Rotation': (-rad(37), 0, 0)}).outputs[0]
         run = n.add('ShaderNodeMapping', {'Vector': tilt, 'Scale': (1, .10, 1)}).outputs[0]     # drawn out along the flight
         z = n.math('ADD', n.math('MULTIPLY', n.noise(run, .16, 3, .62, .4), .72), n.math('MULTIPLY', n.noise(pos, .013, 1), .55))
         d = n.math('MULTIPLY', d, n.math('ADD', n.math('SUBTRACT', 1.0, near), n.math('MULTIPLY', near, n.remap(z, .57, .74, .02, 1.8))))
-    sig = n.math('MULTIPLY', d, .075)
+    sig = n.math('MULTIPLY', d, .026)
     glow = 1.0
     if wisps:                                       # inside the cloud: darker and brighter banks drifting past
         bank = n.remap(n.noise(run, .06, 3, .6, .8), .36, .64, .15, 2.3)
@@ -676,7 +676,7 @@ r.use_persistent_data = False
 sc.view_settings.view_transform = 'AgX'
 sc.view_settings.look = 'AgX - Medium High Contrast'
 # the "camera" adjusts to the light: brighter setting in the cloud, normal above it
-key(sc.view_settings, 'exposure', lambda t: 1.7 - 2.0 * ez((t - 2.6) / 2.6), np.arange(0, SECONDS, .25))
+key(sc.view_settings, 'exposure', lambda t: .7 - 1.0 * ez((t - 3.0) / 2.4), np.arange(0, SECONDS, .25))
 
 if '--where' in os.environ.get('EOTW', ''):
     for t in (6, 8, 11, 12.5):
