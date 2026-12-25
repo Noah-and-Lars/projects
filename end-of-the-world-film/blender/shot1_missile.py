@@ -63,7 +63,7 @@ def me_at(t):
 
 # other missiles: right, ahead (at second 11), heading, second they leave the clouds
 # (same bearings and headings as the planner, brought nearer so they show; the left one sits higher, clear of our nose)
-FLEET = [(24, 52, 58, .8), (8.6, 74, -68, 0), (3.7, 18, 112, 2.2), (-9, 24, -24, -2.2)]
+FLEET = [(24, 52, 58, .8), (8.6, 74, -68, 0), (3.7, 18, 112, 2.2), (-9, 24, 150, -2.2)]
 SIZE = 2.2                         # the others are drawn bigger than life so they still read far away
 
 
@@ -419,6 +419,9 @@ CROSS_Y = me_at(3.3)[0]
 
 def cloud_height(x, y):
     """Height of the cloud tops above BASE at each place: big domes, domes on them, puffs on those; 0 = gap."""
+    x0, y0 = x, y                                  # bend the round domes out of shape
+    for lam, amp, k in ((420, 95, 40), (150, 42, 44)):
+        x, y = x + amp * (value2(x0 / lam, y0 / lam, k) - .5) * 2, y + amp * (value2(x0 / lam, y0 / lam, k + 1) - .5) * 2
     c = .6 * value2(x / 4200 + 7, y / 4200, 1) + .4 * value2(x / 1500, y / 1500 + 3, 2)
     grow = .55 + .95 * smooth(.3, .75, value2(x / 2600 + 2, y / 2600, 5))      # calm areas and tall areas
 
@@ -455,7 +458,7 @@ def cloud_grid(name, x0, x1, y0, y1, vx, vz, path, hole=None):
     zlo = BASE - 45 - float(drop[H > 0].max())
     zs = np.arange(zlo, BASE + 560, vz, np.float32)
     D = np.zeros((len(xs), len(ys), len(zs)), np.float32)
-    soft = max(16, vz * 1.1)
+    soft = 60 if hole else 44                      # a wide soft edge; the material carves the fine detail out of it
     for k, z in enumerate(zs):
         up = z + drop - BASE                       # height above the cloud bottom
         i = np.nonzero((H > 0) & (up > -48) & (up < H + 45))
@@ -467,7 +470,7 @@ def cloud_grid(name, x0, x1, y0, y1, vx, vz, path, hole=None):
             if lam > vx * 1.8:
                 bump = bump + amp * (sample_tile(tile, x / lam / 8 + o, y / lam / 8 + o * 2, u / lam / 8 + o * 3) - .5)
         top, bot = h - u + bump, u + 12 + bump * .85
-        D[i[0], i[1], k] = smooth(0, soft, np.minimum(top, bot)) * (.55 + .45 * smooth(0, 90, top))
+        D[i[0], i[1], k] = np.clip(np.minimum(top, bot) / soft, 0, 1)
     v = vdb()
     g = v.FloatGrid()
     g.copyFromArray(D, tolerance=1e-3)
@@ -488,14 +491,22 @@ def cloud_material(name, wisps):
     pos = n.add('ShaderNodeNewGeometry').outputs['Position']
     rel = n.add('ShaderNodeTexCoord', object=cam).outputs['Object']
     dist = n.vec('LENGTH', rel)
+    # carve cauliflower lumps and torn wisps out of the soft edge
+    vo = n.add('ShaderNodeTexVoronoi', {'Vector': pos, 'Scale': 1 / 46 if wisps else 1 / 150, 'Detail': 1.0 if wisps else 0.0, 'Roughness': .55, 'Lacunarity': 2.3})
+    lump = n.math('MULTIPLY', n.math('SUBTRACT', vo.outputs['Distance'], .45), .75)
+    torn = n.math('MULTIPLY', n.math('SUBTRACT', n.noise(pos, 1 / 38 if wisps else 1 / 170, 4 if wisps else 2, .66, .7), .5), 1.5)
+    e = n.math('SUBTRACT', n.math('SUBTRACT', d, lump), torn)
+    d = n.math('MULTIPLY', n.math('POWER', n.remap(e, .22, .85, 0, 1, False), 1.4), n.math('GREATER_THAN', d, .001))
     if wisps:                                       # fine streaks and holes, only close to the camera
         near = n.remap(dist, 500, 60)
-        z = n.math('ADD', n.math('MULTIPLY', n.noise(pos, .05, 5, .62, .8), .72), n.math('MULTIPLY', n.noise(pos, .013, 3), .55))
-        d = n.math('MULTIPLY', d, n.math('ADD', n.math('SUBTRACT', 1.0, near), n.math('MULTIPLY', near, n.remap(z, .57, .72, .02, 2.0))))
+        tilt = n.add('ShaderNodeMapping', {'Vector': pos, 'Rotation': (-rad(37), 0, 0)}).outputs[0]
+        run = n.add('ShaderNodeMapping', {'Vector': tilt, 'Scale': (1, .10, 1)}).outputs[0]     # drawn out along the flight
+        z = n.math('ADD', n.math('MULTIPLY', n.noise(run, .16, 3, .62, .4), .72), n.math('MULTIPLY', n.noise(pos, .013, 1), .55))
+        d = n.math('MULTIPLY', d, n.math('ADD', n.math('SUBTRACT', 1.0, near), n.math('MULTIPLY', near, n.remap(z, .57, .74, .02, 1.8))))
     sig = n.math('MULTIPLY', d, .075)
     glow = 1.0
     if wisps:                                       # inside the cloud: darker and brighter banks drifting past
-        bank = n.remap(n.noise(pos, .017, 5, .6, 1.2), .36, .64, .15, 2.3)
+        bank = n.remap(n.noise(run, .06, 3, .6, .8), .36, .64, .15, 2.3)
         glow = n.math('ADD', n.math('SUBTRACT', 1.0, near), n.math('MULTIPLY', near, bank))
     fog = n.math('SUBTRACT', 1.0, n.math('EXPONENT', n.math('MULTIPLY', n.math('POWER', n.math('DIVIDE', dist, 20000), 1.8), -1.0)))
     look = n.vec('NORMALIZE', n.vec('SUBTRACT', pos, n.add('ShaderNodeVectorTransform', {0: (0, 0, 0)}, vector_type='POINT', convert_from='CAMERA', convert_to='WORLD').outputs[0]))
@@ -505,7 +516,7 @@ def cloud_material(name, wisps):
     zc = n.add('ShaderNodeSeparateXYZ', {0: pos}).outputs[2]
     fill = n.vec('SCALE', (.020, .034, .066), n.remap(zc, BASE - 40, BASE + 230, .12, 1.0))
     if wisps:
-        warm = n.vec('SCALE', (.13, .062, .026), n.math('MULTIPLY', near, n.remap(n.vec('DOT_PRODUCT', look, tuple(SUN)), .55, 1.0)))
+        warm = n.vec('SCALE', (.11, .058, .028), n.math('MULTIPLY', n.math('MULTIPLY', near, n.remap(zc, BASE + 40, BASE + 150)), n.remap(n.vec('DOT_PRODUCT', look, tuple(SUN)), .55, 1.0)))
         fill = n.vec('SCALE', n.vec('ADD', fill, warm), glow)
     scat = n.add('ShaderNodeVolumeScatter', {'Color': (.985, .985, .985), 'Density': n.math('MULTIPLY', sig, n.math('SUBTRACT', 1.0, fog)), 'Anisotropy': .62})
     absb = n.add('ShaderNodeVolumeAbsorption', {'Color': (0, 0, 0), 'Density': n.math('MULTIPLY', sig, fog)})
@@ -665,7 +676,7 @@ r.use_persistent_data = False
 sc.view_settings.view_transform = 'AgX'
 sc.view_settings.look = 'AgX - Medium High Contrast'
 # the "camera" adjusts to the light: brighter setting in the cloud, normal above it
-key(sc.view_settings, 'exposure', lambda t: 2.0 - 2.3 * ez((t - 1.6) / 3.2), np.arange(0, SECONDS, .25))
+key(sc.view_settings, 'exposure', lambda t: 1.7 - 2.0 * ez((t - 2.6) / 2.6), np.arange(0, SECONDS, .25))
 
 if '--where' in os.environ.get('EOTW', ''):
     for t in (6, 8, 11, 12.5):
