@@ -187,3 +187,20 @@ Version the person likes (22 Dec): all in **Blender**: the person's blocky Roblo
 in a simple blocky scene does something in the first second (spawns a part / taps a button) → bright flash → the
 photoreal race-style BMW appears → fast close-ups in the style above, with the avatar poking the car or sitting on it
 in between. The hook is the jump from blocky to photoreal. Caption idea: "Average Roblox mod in 2026".
+
+## "Posting my ad till they notice" series (the person, 25 Dec 2026)
+Reference (style only, copy nothing): a viral 20 s "fake ad" reel, "Day 2 of posting the fake ad I made for <brand>".
+Structure:
+- **0-3 s:** the Blender viewport (grey models, wireframes, the timeline) with a bold hook line on top: "Posting my
+  ___ ad till they notice". The behind-the-scenes look is the hook and proves it's made by hand.
+- **3-18 s:** a hard switch to the finished render: fast, flashy, saturated cuts of 0.5-1 s, tilted wide-angle shots,
+  strong red/blue light: the product close up, liquid and fizz, action moments (bike, car), a person using it, a big
+  surreal "wow" shot, a light-speed tunnel, a final logo shot.
+- **"Day N" series:** the same video reposted daily as "Day 1, Day 2…" until the brand notices. A built-in reason to
+  follow (fixes our 0 follows) and to comment ("@brand look at this").
+Our options (no real drink brands in a posted video):
+1. **BMW ad** (car edits may keep real badges, the person's rule): "Posting my BMW ad till they notice". Uses the BMW
+   M4 CSL already in Blender (car game / race-style edit): viewport intro → race-style close-ups, light tunnel, final
+   roundel shot. Best fit, cheapest.
+2. A made-up energy drink brand of our own (fake can design), same structure.
+Post on Instagram and YouTube Shorts. Vary each "Day" a little (new hook text or one new shot) so it isn't an exact repeat.
