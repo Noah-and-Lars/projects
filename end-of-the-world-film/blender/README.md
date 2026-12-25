@@ -24,6 +24,6 @@ before using the graphics card.
 - Camera, speed, climb, headings and leaving times come from the camera planner page. "Lens 72" there means a
   72-degree wide view.
 - Changed from the planner: the other missiles are nearer and drawn 2.2 times life size so they show, and the left one
-  sits higher and flies south, so our own nose doesn't hide it or its trail.
+  sits higher and flies south-east, so our own nose doesn't hide it or its trail.
 - Clouds are real volumes: two block grids written when the script runs, fine near the flight path and coarse far away.
 - No downloads: everything is made in the script, so there is nothing to credit.

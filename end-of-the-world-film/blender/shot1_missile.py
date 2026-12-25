@@ -63,7 +63,7 @@ def me_at(t):
 
 # other missiles: right, ahead (at second 11), heading, second they leave the clouds
 # (same bearings and headings as the planner, brought nearer so they show; the left one sits higher, clear of our nose)
-FLEET = [(24, 52, 58, .8), (8.6, 74, -68, 0), (3.7, 18, 112, 2.2), (-9, 24, 150, -2.2)]
+FLEET = [(24, 52, 58, .8), (8.6, 74, -68, 0), (3.7, 18, 112, 2.2), (-9, 24, 118, -2.2)]
 SIZE = 2.2                         # the others are drawn bigger than life so they still read far away
 
 
