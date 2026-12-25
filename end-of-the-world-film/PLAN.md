@@ -1,4 +1,4 @@
-# "The End of the World": a personal short film (FINAL plan, approved by the person 25 Dec 2026)
+# "The End of the World": a personal short film (DRAFT plan, not locked: the person wants to add more scenes later, 25 Dec 2026)
 
 A personal project, **not for posting**: the Instagram rules (hook in the first second, vertical, loop, safe areas,
 follow tag) do not apply. A slow, sad film set to "The End of the World" by Sienna Spiro, from the start of the song.
@@ -7,7 +7,7 @@ Cuts follow the mood, not the beat.
 **Story:** a world ends quietly. Then we see that every other world is destroying itself in the same way, and none of
 them noticed the black hole swallowing them all. No words on screen.
 
-**Format:** 1920x1080 (16:9), 24 fps, ~47 s = 1,128 frames. Realistic Blender CGI. Never lengthen a shot
+**Format:** 1920x1080 (16:9), 24 fps, ~47 s = 1,128 frames for now; it will grow when scenes are added. Realistic Blender CGI. Never lengthen a shot
 just to fill the time.
 
 | # | Shot | Length |
@@ -45,7 +45,7 @@ just to fill the time.
 - The missiles are NOT fired at the black hole. Every world is at war with itself.
 - Personal project, not a reel. The song starts from its beginning; matching the beat is not needed.
 - **No town, playground or kitchen:** the film starts straight on the missile (25 Dec 2026).
-- The ending, widescreen and the length (approved 25 Dec 2026).
+- More scenes will be added later. The seven shots above are what we have so far.
 - **Building has not been approved yet:** wait for the person's "go".
 
 ## Camera starting points (from the camera planner page the person uses to test angles)
