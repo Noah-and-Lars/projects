@@ -191,8 +191,10 @@ def ball(name, r, mat, parent, seg=256):
     return ob
 
 
-def planet(kind, sun_dir, maps, size=4096, lights=1.0, night_fill=1.0):
-    """Builds one planet at the origin; move or turn the returned empty. sun_dir points towards the sun."""
+def planet(kind, sun_dir, maps, size=4096, lights=1.0, night_fill=1.0, ring=0.0, blue=1.0):
+    """Builds one planet at the origin; move or turn the returned empty. sun_dir points towards the sun.
+    blue: strength of the normal blue air. ring: how strongly the black hole behind it colours the edge of its air.
+    Its city lights die in patches as the value of the node 'Life' in its ground material goes from 1 to 0."""
     os.makedirs(maps, exist_ok=True)
     color, data = earth_maps(maps) if kind == 'earth' else made_maps(maps, kind, size=size, **WORLDS[kind])
     root = bpy.data.objects.new(kind, None)
@@ -227,6 +229,10 @@ def planet(kind, sun_dir, maps, size=4096, lights=1.0, night_fill=1.0):
     dark = n.remap(day, .06, -.10)
     grain = n.remap(n.noise(co, 60, 3, .6), .35, .6, .45, 1.25)      # breaks big cities into streets and suburbs
     gold = n.math('MULTIPLY', n.math('MULTIPLY', n.math('POWER', lit, 1.9), grain), n.math('MULTIPLY', dark, 3.6 * lights))
+    life = n.add('ShaderNodeValue', name='Life')
+    life.outputs[0].default_value = 1.0
+    patch = n.remap(n.noise(co, .55, 3, .6), .3, .7, 0, 1, False)
+    gold = n.math('MULTIPLY', gold, n.remap(n.math('SUBTRACT', n.math('MULTIPLY', life.outputs[0], 1.1), patch), 0, .05))
     glow = n.add('ShaderNodeEmission', {0: n.mix(lit, (1, .40, .09), (1, .66, .30)), 1: gold})
     moon = n.add('ShaderNodeEmission', {0: n.vec('MULTIPLY', n.mix(sea, col, (.012, .035, .085)), (.55, .75, 1.0)), 1: .050 * night_fill})
     n.add('ShaderNodeOutputMaterial', {0: n.add('ShaderNodeAddShader', {0: n.add('ShaderNodeAddShader', {0: b, 1: glow}), 1: moon})})
@@ -266,7 +272,12 @@ def planet(kind, sun_dir, maps, size=4096, lights=1.0, night_fill=1.0):
     fwd = n.math('ADD', 1.0, n.math('MULTIPLY', n.math('POWER', n.math('MAXIMUM', n.vec('DOT_PRODUCT', D, S), 0.0), 12), 7.0))
     e = n.math('MULTIPLY', n.math('MULTIPLY', thick, n.math('ADD', n.math('MULTIPLY', sunlit, 1.15), n.math('ADD', .016, n.math('MULTIPLY', miss, .05 * night_fill)))), fwd)
     front = n.math('SUBTRACT', 1.0, g.outputs['Backfacing'])
-    air = n.add('ShaderNodeEmission', {0: tint, 1: n.math('MULTIPLY', e, front)})
+    rim = n.add('ShaderNodeValue', name='Ring')
+    rim.outputs[0].default_value = ring
+    sky = n.add('ShaderNodeValue', name='Blue')
+    sky.outputs[0].default_value = blue
+    warm = n.vec('SCALE', (1.0, .42, .14), n.math('MULTIPLY', n.math('MULTIPLY', thick, n.math('POWER', n.math('SUBTRACT', 1.0, n.math('MINIMUM', mu, 1.0)), 3)), rim.outputs[0]))
+    air = n.add('ShaderNodeEmission', {0: n.vec('ADD', n.vec('SCALE', tint, n.math('MULTIPLY', e, sky.outputs[0])), warm), 1: front})
     n.add('ShaderNodeOutputMaterial', {0: n.add('ShaderNodeAddShader', {0: n.add('ShaderNodeBsdfTransparent'), 1: air})})
     o = ball(kind + ' air', R * 1.06, m, root)
     o.visible_shadow = o.visible_diffuse = o.visible_glossy = False
@@ -289,6 +300,9 @@ def space_sky(sc, sun_dir, sun_power=4.2, disk=True):
     g = n.math('ADD', n.math('MULTIPLY', n.math('EXPONENT', n.math('DIVIDE', ang, -.9)), 2.2), n.math('MULTIPLY', n.math('EXPONENT', n.math('DIVIDE', ang, -5)), .10))
     if disk:
         g = n.math('ADD', g, n.math('MULTIPLY', n.remap(ang, .60, .42), 60.0))
+    k = n.add('ShaderNodeValue', name='Glow')
+    k.outputs[0].default_value = 1.0
+    g = n.math('MULTIPLY', g, k.outputs[0])
     cam_only = n.add('ShaderNodeLightPath').outputs['Is Camera Ray']
     col = n.mix(1.0, col, n.vec('SCALE', (1, .86, .68), g), 'ADD')
     n.add('ShaderNodeOutputWorld', {0: n.add('ShaderNodeBackground', {0: col, 1: cam_only})})
