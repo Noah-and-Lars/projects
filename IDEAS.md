@@ -204,3 +204,15 @@ Our options (no real drink brands in a posted video):
    roundel shot. Best fit, cheapest.
 2. A made-up energy drink brand of our own (fake can design), same structure.
 Post on Instagram and YouTube Shorts. Vary each "Day" a little (new hook text or one new shot) so it isn't an exact repeat.
+
+## Photoreal track-day car edit (the person's reference, 27 Dec 2026; car projects are on hold)
+Reference (style only, copy nothing): ~31 s. First ~11.5 s: the grey Blender viewport (car rig controls, wheel, track)
+with the line "Who said realism isn't possible in Blender?", then a hard switch to the finished render, ~17 shots of
+0.5-2.4 s: a dark sports car driving on a race circuit under an overcast sky.
+Why it looks real (mostly not the car model, going by the stills):
+- Flat, soft overcast light; no neon, no black studio. Muted teal-grey colours, soft highlights, slightly crushed blacks.
+- Every shot looks filmed: from a chase car or the trackside, long lens, shake, late framing, the car partly out of frame.
+- Strong motion blur on road, background and wheels; the car itself mostly sharp.
+- The car has weight: suspension, body roll, wheels steering. Real clutter around it (stands, fences, kerbs, trees).
+Ours: the BMW M4 CSL (wheels already separate), a short straight and one corner built by us, an overcast Poly Haven sky.
+Our earlier driving shots were dropped as not good enough, so **prove it with one 2 s chase shot first**, then decide.
