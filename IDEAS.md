@@ -216,3 +216,19 @@ Why it looks real (mostly not the car model, going by the stills):
 - The car has weight: suspension, body roll, wheels steering. Real clutter around it (stands, fences, kerbs, trees).
 Ours: the BMW M4 CSL (wheels already separate), a short straight and one corner built by us, an overcast Poly Haven sky.
 Our earlier driving shots were dropped as not good enough, so **prove it with one 2 s chase shot first**, then decide.
+
+## Roblox lyric journey: SCP site breakout (the person, 28 Dec 2026; waiting for a song and a go)
+Reference (style only, copy nothing): a ~43 s lyric edit made in Roblox Studio (8,116 likes, 5,033 shares). It plays as
+one journey: a small character with a glowing trail flies through a new themed world every 2-4 s, always through a door
+or arch. **Every lyric word is a real object in the scene** (a sign, icicles, leaves, lanterns), in that world's style.
+It starts and ends on the same close-up of the face, so it loops perfectly.
+Ours: an orange-jumpsuit test subject (blocky avatar) wakes in a cell, the alarm goes off, the camera chases them through
+the site, they get caught and end up in the same cell, so the end is the start.
+- Zones, each with its own colour, joined by numbered blast doors: cell (white) → corridor (red alarm) → lab (green) →
+  control room (blue screens) → flooded tunnel (teal) → dark containment hall (black, one light) → surface at night →
+  caught, white flash → cell.
+- Words as objects: hazard stripes on the floor, warning signs, monitors, neon tubes, claw marks, keypad screens, water.
+- 15-20 s for the first one (about 5-6 zones), built in Roblox Studio, scripted camera, recorded with OBS.
+- Our OWN site, uniforms and creatures: do not copy the map, models or logos of any existing SCP game. SCP wiki material
+  is CC BY-SA 3.0: credit in the caption, and check each entry (SCP-173's old photo is not covered). No gore.
+- At most 3 full-screen flashes a second (the alarm lights too). No song audio or full lyrics in the repo.
