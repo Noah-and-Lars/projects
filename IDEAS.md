@@ -219,6 +219,7 @@ Our earlier driving shots were dropped as not good enough, so **prove it with on
 
 ## Roblox lyric journey: SCP site breakout (the person, 28 Dec 2026; waiting for a song and a go)
 **Active again (29 Dec 2026):** the person tried the real game and decided it would not be smooth enough, so we build this in Studio.
+**New story (no guards): `scp-096-flight/PLAN.md`.** The notes below on the reference and on licences still apply.
 Reference (style only, copy nothing): a ~43 s lyric edit made in Roblox Studio (8,116 likes, 5,033 shares). It plays as
 one journey: a small character with a glowing trail flies through a new themed world every 2-4 s, always through a door
 or arch. **Every lyric word is a real object in the scene** (a sign, icicles, leaves, lanterns), in that world's style.
