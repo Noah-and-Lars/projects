@@ -232,3 +232,13 @@ the site, they get caught and end up in the same cell, so the end is the start.
 - Our OWN site, uniforms and creatures: do not copy the map, models or logos of any existing SCP game. SCP wiki material
   is CC BY-SA 3.0: credit in the caption, and check each entry (SCP-173's old photo is not covered). No gore.
 - At most 3 full-screen flashes a second (the alarm lights too). No song audio or full lyrics in the repo.
+- **How the reference was made** (from the creator's own breakdown video, seen 29 Dec 2026): 2,569 frames, 23 scenes, 20
+  portals, 190 sound layers; Roblox Studio plus their own tools, with an AI doing code, scene building, keyframes, sound mix and
+  rendering. The panels show: raw scene + the NEXT scene from a matching camera + a mask and depth picture = final. So every world is a
+  separate scene, and the doorway is a cut-out mask that the next scene is placed into. The camera is one drone-style
+  (FPV) flight path; real drone footage was their guide. Sounds are attached to things as they pass.
+- **What we take from it:** one camera path shared by all zones; record each zone twice (normal, and with the doorway
+  painted one flat colour as the mask), join them with ffmpeg/Python; skip the depth pass at first. To test: stepping
+  Studio frame by frame instead of live OBS recording, so no frames drop.
+- **First test (~5 s):** cell → one blast door → red alarm corridor, 1-2 lyric words, 4-6 sounds. It proves the door trick,
+  the words and the flight feel before anything else is built.
