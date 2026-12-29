@@ -872,6 +872,11 @@ check `npx wrangler deployments status --name arcade-realtime` against the repo:
   new small scenery on layer 1. Scenery: `makeScenery` builds 72 m cells with near and far shapes (`st.cull(pos)` every frame), `buildDecor`
   places props; anything solid goes through `solid()` and must pass `offRoad()`, and colliders must be the same on Low and High (online crews
   share a stage). The terrain is drawn in tiles. The road, heights, notes and par were not changed: don't, the leaderboards depend on them.
+  Also in 1.8 (added the same day; the owner kept the number): `makeHelmet` (one sculpted shell from `helmP`, `simple: true` for cars seen from outside; `helmDim` turns its shine down at
+  night). Glass: `GLASS.crack` draws laminated-glass cracks on their own canvas (`crackTex`, redrawn only on a hit, same seed = same crack for
+  both crew members), `GLASS.mud` is a puddle's spray, `GLASS.road` adds dust and specks while driving (capped; the wipers reset the cap). Paint
+  dust in few strong coats: many very faint ones turn black. The driver's eye is at (0.37, 0.8, -0.235). The race canvas has a light CSS
+  contrast/saturation filter on High (`startRace`), taken off in the menu.
   Pictures: `img/<stage id>.jpg` (800x450), `img/horror.jpg`, `img/cars.jpg`, `img/garage-blur.jpg`, `thumb.jpg` and
   `trailers/turn-turn-turn.jpg` are rendered with the game itself; the trailer video still shows the look from before 1.8.
 - `card-royale/`: Card Royale (1.1), a real-time 1v1 card battler (towers, lanes, Elixir, 75 cards in `CARDS`, plus `TOKENS`
@@ -1051,6 +1056,13 @@ check `npx wrangler deployments status --name arcade-realtime` against the repo:
 3. Add a row to the games table in `README.md`.
 4. Test it in a browser, including a phone-sized viewport.
 
+## Update history (the owner's rule, 2026-12-30)
+
+- Every release changes that game's `updated` time in games.js to the real release time and adds a line at the top of `NEWS`.
+- "Recent updates" in a game's Details on the home page (`openSheet` in index.html) lists EVERY update the game has had, newest first.
+  Never cap it, and never delete old `NEWS` entries or their pictures (release-notes.html lists them all too). A wrong entry can be
+  reworded in place.
+
 ## Claude posts every update to Social (the owner's rule, 2026-11-11)
 
 Every game update, new game or new site feature, pushed by anyone, gets a post on Social from the **Claude** account,
@@ -1068,6 +1080,7 @@ Posts look like social media posts, and **show the new feature, not the game's c
 - `headline: '...'`: the big words on the picture (default: the first phrase after "Game 1.2:").
 - `post: '...'`: the caption (up to 700 characters, `\n` line breaks, a hook line, emoji bullets for the features, a
   question or call to play, hashtags; no secret test names). Without it one is written from the NEWS text.
+- `silent: 1` on a NEWS entry: it shows on the site but Claude does not post it (only when the owner asks for no Social post).
 - `repost: N` posts the entry again (with new pictures or caption) and takes the earlier post down.
 - **Claude comments and profile (the owner's rule, 2026-11-11):** with every push, Claude may leave ONE funny comment on
   other players' posts: read the feed (`/clips/feed?tab=new` with the official Origin), add `{ id, t }` lines to

@@ -2,7 +2,7 @@
 // time changed (or that is new) without a new NEWS entry of its own (then the commit message is the news).
 // node tools/claude-post/post.mjs <old games.js> <new games.js>   env: BOT_KEY, ROOM (test room), COMMIT_MSG, DRY=1
 // NEWS entry fields: post (the caption), imgs (feature screenshots, 1-4 paths in the repo), headline (the picture's big
-// words), repost: N (post it again and remove the earlier post).
+// words), repost: N (post it again and remove the earlier post), silent: 1 (on the site's lists only, never posted).
 import fs from 'node:fs';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
@@ -54,12 +54,12 @@ function caption(n, g, p) {
 const [, , oldFile, newFile] = process.argv;
 const old = read(oldFile), { news, games } = read(newFile);
 const before = new Set(old.news.map(keyOf));
-const fresh = news.filter(n => n && n.text && !before.has(keyOf(n))).slice(0, 5);
+const added = news.filter(n => n && n.text && !before.has(keyOf(n))), fresh = added.filter(n => !n.silent).slice(0, 5);
 // a game that was updated (or added) without its own new NEWS line still gets a post, from the commit message
 const msg = String(process.env.COMMIT_MSG || '').split('\n')[0].trim();
 for (const g of games) {
   const was = old.games.find(x => x.id === g.id);
-  if ((was && was.updated === g.updated) || fresh.some(n => n.game === g.id)) continue;
+  if ((was && was.updated === g.updated) || added.some(n => n.game === g.id)) continue; // (a silent entry counts: its game gets no post)
   if (!old.games.length) continue; // the first run has nothing to compare with
   const text = was ? (/\d+\.\d+/.test(msg) ? msg.replace(/^[^:]*?(\d+(?:\.\d+)+[a-z]?)\s*[:,-]?\s*/, g.title + ' $1: ') : g.title + ' update: ' + (msg || g.tagline) + '.') : 'New game: ' + g.title + '. ' + (g.description || g.tagline);
   fresh.push({ auto: 1, game: g.id, updated: g.updated, text });

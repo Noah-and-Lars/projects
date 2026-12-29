@@ -705,6 +705,7 @@ button.tb-sq:hover{background:#fff;color:var(--or2)}
 input[type=range]{accent-color:#e0392f}
 .modal .mods-h,#modsScr .mods-h{display:none}
 .hcard.event .timer{background:rgba(18,22,32,.78);padding:3px 8px;border-radius:2px}
+#hud::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 50% 42%,transparent 56%,rgba(8,10,16,.32))}
 </style>
 </head>
 <body>
@@ -1687,14 +1688,14 @@ const GROUND = (() => { // a fine grain for the ground: short strokes and specks
     t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
 })();
 function roadTexture() { // packed earth: worn wheel tracks, a loose middle, washed-out ruts, stones and tyre marks
-  const W = 512, H = 1024, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), r = mulberry(77); x.fillStyle = '#d2d2d2'; x.fillRect(0, 0, W, H);
+  const W = 512, H = 1024, HQ = S.quality === 'low' ? 1 : 2, c = document.createElement('canvas'); c.width = W * HQ; c.height = H * HQ; const x = c.getContext('2d'), r = mulberry(77); x.scale(HQ, HQ); x.fillStyle = '#d2d2d2'; x.fillRect(0, 0, W, H);
   const soft = (px, py, s, col, a) => { for (const b of [-H, 0, H]) { if (py + b < -s || py + b > H + s) continue; const g = x.createRadialGradient(px, py + b, 0, px, py + b, s); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; x.fillRect(px - s, py + b - s, s * 2, s * 2); } };
   for (let i = 0; i < 60; i++) soft(r() * W, r() * H, 40 + r() * 90, r() < 0.5 ? '176,172,166' : '240,238,232', 0.3 + r() * 0.25);
   const line = (u, w, col, a, wob, ph) => { x.strokeStyle = `rgba(${col},${a})`; x.lineWidth = w; x.beginPath(); for (let y = -8; y <= H + 8; y += 8) { const px = u * W + Math.sin(y / H * 6.2832 + ph) * wob + Math.sin(y / H * 18.85 + ph * 2) * wob * 0.35; y < 0 ? x.moveTo(px, y) : x.lineTo(px, y); } x.stroke(); };
   for (const u of [0.27, 0.73]) { for (let k = 0; k < 9; k++) line(u + (k - 4) * 0.011, 26, '132,126,120', 0.055, 9, u * 9); for (let k = 0; k < 7; k++) line(u + (r() - 0.5) * 0.12, 2 + r() * 3, r() < 0.6 ? '112,106,100' : '236,232,224', 0.3, 8 + r() * 8, r() * 6); }
   for (let k = 0; k < 4; k++) line(0.5 + (r() - 0.5) * 0.14, 5, '236,232,226', 0.28, 12, r() * 6);
-  for (const u of [0.24, 0.34, 0.66, 0.77]) for (let y = 0; y < H; y += 8) { const px = u * W + Math.sin(y / H * 6.2832 + u * 9) * 9; x.fillStyle = 'rgba(104,98,92,.16)'; x.fillRect(px - 9, y, 7, 4); x.fillRect(px + 2, y + 4, 7, 4); } // tread
-  for (let i = 0; i < 15000; i++) { const px = r() * W, py = r() * H, e = Math.min(px, W - px) / W, s = 0.6 + r() * r() * (e < 0.12 ? 5 : Math.abs(px / W - 0.5) < 0.08 ? 3.6 : 2.4), v = 128 + r() * 127 | 0; x.fillStyle = `rgba(${v},${v - 3},${v - 8},${e < 0.12 ? 0.65 : 0.42})`; x.fillRect(px, py, s * 1.2, s); if (s > 2.4) { x.fillStyle = 'rgba(70,64,58,.4)'; x.fillRect(px, py + s, s * 1.2, 1.2); } }
+  for (const u of [0.24, 0.34, 0.66, 0.77]) for (let y = 0; y < H; y += 8) { const px = u * W + Math.sin(y / H * 6.2832 + u * 9) * 9; x.fillStyle = 'rgba(104,98,92,.11)'; x.fillRect(px - 9, y, 7, 3); x.fillRect(px + 2, y + 4, 7, 3); } // tread
+  for (let i = 0; i < 15000; i++) { const px = r() * W, py = r() * H, e = Math.min(px, W - px) / W, s = 0.6 + r() * r() * (e < 0.12 ? 5 : Math.abs(px / W - 0.5) < 0.08 ? 3.6 : 2.4), v = 128 + r() * 127 | 0; x.fillStyle = `rgba(${v},${v - 3},${v - 8},${e < 0.12 ? 0.65 : 0.42})`; if (s < 1.6) { x.fillRect(px, py, s * 1.2, s); continue; } const q = r() * 3; x.save(); x.fillStyle = 'rgba(66,58,50,.42)'; x.beginPath(); x.ellipse(px + s * 0.28, py + s * 0.34, s * 0.78, s * 0.6, q, 0, 7); x.fill(); x.restore(); x.beginPath(); x.ellipse(px, py, s * 0.72, s * 0.54, q, 0, 7); x.fill(); x.fillStyle = 'rgba(255,252,244,.3)'; x.beginPath(); x.ellipse(px - s * 0.16, py - s * 0.18, s * 0.34, s * 0.22, q, 0, 7); x.fill(); }
   for (let i = 0; i < 240; i++) { const px = (r() < 0.6 ? 0.5 + (r() - 0.5) * 0.2 : r() < 0.5 ? r() * 0.06 : 1 - r() * 0.06) * W; x.fillStyle = `rgba(150,176,112,${0.25 + r() * 0.3})`; x.fillRect(px, r() * H, 1.5 + r() * 3, 3 + r() * 7); }
   const t = new THREE.CanvasTexture(c); t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
 }
@@ -2546,57 +2547,114 @@ function box(w, h, d, mat, x, y, z, rx = 0, ry = 0, rz = 0) { const m = new THRE
 
 /* glass: one canvas for mud (wiped by the wipers) and one for cracks (stays) */
 const GLASS = (() => {
-  const W = 512, Hh = 288;
-  const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = Hh; return c; };
-  const out = mk(), mud = mk(), crack = mk(), tar = mk();
-  const ox = out.getContext('2d'), mx = mud.getContext('2d'), cx = crack.getContext('2d'), tx = tar.getContext('2d');
-  const tex = new THREE.CanvasTexture(out);
+  const W = 512, Hh = 288, GQ = S.quality === 'low' ? 1 : 2;
+  const mk = () => { const c = document.createElement('canvas'); c.width = W * GQ; c.height = Hh * GQ; return c; };
+  const out = mk(), mud = mk(), tar = mk();
+  const ox = out.getContext('2d'), mx = mud.getContext('2d'), tx = tar.getContext('2d');
+  for (const q of [ox, mx, tx]) q.scale(GQ, GQ);
+  const tex = new THREE.CanvasTexture(out); tex.anisotropy = 4;
   const G = { W, H: Hh, tex, dirty: true, mudAmt: 0 };
-  G.reset = () => { mx.clearRect(0, 0, W, Hh); cx.clearRect(0, 0, W, Hh); tx.clearRect(0, 0, W, Hh); G.tarN = 0; G.dirty = true; G.mudAmt = 0; };
+  G.reset = () => { mx.clearRect(0, 0, W, Hh); G.crackReset(); tx.clearRect(0, 0, W, Hh); G.tarN = 0; G.dirty = true; G.mudAmt = 0; G.filmReset(true); };
+  // 1.8: mud the way a rally car gets it. A hit is a sheet of spray thrown up from the wheels (hundreds of drops stretched the way they
+  // fly, a few soft clots that smear back, thin dirty water), and driving on dirt slowly builds up dust and specks (G.road).
+  const MUDT = [['#2a1c11', '#4b3522', '#6b4e33'], ['#33241a', '#584031', '#7c6048'], ['#241911', '#40301f', '#5e4931'], ['#3a2a18', '#65492b', '#8a683f']];
   G.mud = (u, v, size, seed) => {
-    const r = mulberry(seed), x = u * W, y = (1 - v) * Hh, R = size;
-    mx.save();
-    const tones = ['#4a3424', '#5a4029', '#3d2a1c', '#6a4c31'];
-    mx.fillStyle = tones[Math.floor(r() * 4)];
-    mx.globalAlpha = 0.93;
-    mx.beginPath();
-    const n = 14;
-    for (let k = 0; k <= n; k++) { const a = k / n * Math.PI * 2, rr = R * (0.65 + r() * 0.55); const px = x + Math.cos(a) * rr * 1.25, py = y + Math.sin(a) * rr * 0.8; k ? mx.lineTo(px, py) : mx.moveTo(px, py); }
-    mx.closePath(); mx.fill();
-    for (let k = 0; k < 9 + R / 6; k++) { const a = r() * Math.PI * 2, d = R * (1 + r() * 1.6), s = 2 + r() * R * 0.28; mx.beginPath(); mx.ellipse(x + Math.cos(a) * d * 1.2, y + Math.sin(a) * d * 0.75, s, s * 0.8, a, 0, 7); mx.fill(); }
-    // streaks blown up the glass by the wind
-    mx.globalAlpha = 0.28; mx.lineCap = 'round';
-    for (let k = 0; k < 3; k++) { const sx = x + (r() - 0.5) * R * 1.2; mx.lineWidth = 1.5 + r() * R * 0.1; mx.beginPath(); mx.moveTo(sx, y); mx.lineTo(sx + (r() - 0.5) * 20, y - R * (0.8 + r() * 1.4)); mx.stroke(); }
-    mx.restore();
-    G.mudAmt = Math.min(3, G.mudAmt + size / 60);
-    G.dirty = true;
-  };
-  G.crack = (u, v, sev, seed) => {
-    const r = mulberry(seed), x = u * W, y = (1 - v) * Hh, R = 40 + sev * 70;
-    cx.save(); cx.lineJoin = 'round';
-    const n = 9 + Math.floor(r() * 7), arms = [];
-    for (let k = 0; k < n; k++) {
-      const a = k / n * Math.PI * 2 + r() * 0.4, len = R * (0.45 + r() * 0.8), pts = [[x, y]];
-      let px = x, py = y;
-      for (let s = 1; s <= 5; s++) { const t = len / 5, aa = a + (r() - 0.5) * 0.5; px += Math.cos(aa) * t; py += Math.sin(aa) * t; pts.push([px, py]); }
-      arms.push(pts);
+    const r = mulberry(seed), rr = (a, b) => a + r() * (b - a), gs = () => (r() + r() + r() - 1.5) / 0.75, x = u * W, y = (1 - v) * Hh, R = size, T = MUDT[r() * 4 | 0];
+    const sx = x + rr(-60, 60), sy = Hh * 1.35, flow = (px, py) => Math.atan2(py - sy, px - sx), D = [[], [], []], C = [];
+    const drop = (px, py, q, st) => D[r() * 3 | 0].push([px, py, q * st, q, flow(px, py) + rr(-0.12, 0.12)]);
+    const n = 150 + R * 9 | 0; for (let k = 0; k < n; k++) { const wide = r() < 0.4 ? 3.6 : 1.7, px = x + gs() * R * wide * 1.25, py = y + gs() * R * wide * 0.85, big = r(); drop(px, py, big < 0.8 ? rr(0.22, 0.75) : big < 0.97 ? rr(0.7, 1.5) : rr(1.4, 2.6), rr(1, big < 0.8 ? 3.4 : 2.2)); }
+    const m = 6 + (R / 4 | 0); for (let k = 0; k < m; k++) { // clots: lumpy, uneven, dragged back by the wind, with a trail of smaller bits
+      const px = x + gs() * R * 1.15, py = y + gs() * R * 0.72, c = R * rr(0.1, 0.29) * (k < 2 ? 1.35 : 1), a = flow(px, py), e = [], L = c * rr(1.2, 4.2);
+      for (let q = 0; q < 8; q++) { const b = r() * 7, d = c * 0.75 * Math.sqrt(r()); e.push([px + Math.cos(b) * d * 1.2, py + Math.sin(b) * d, c * rr(0.35, 0.72), c * rr(0.28, 0.52), a + rr(-0.5, 0.5)]); }
+      for (let s = 0; s < 3; s++) { const o = rr(-0.5, 0.5) * c, l = L * rr(0.4, 1), w = c * rr(0.1, 0.26); for (let q = 1; q <= 7; q++) { const t = q / 7; e.push([px + Math.cos(a) * l * t - Math.sin(a) * o * (1 - t * 0.4), py + Math.sin(a) * l * t + Math.cos(a) * o * (1 - t * 0.4), l / 9 + 0.6, w * (1.1 - t) + 0.25, a]); } }
+      for (let q = 0; q < 9; q++) { const l = L * rr(0.6, 2.2); drop(px + Math.cos(a) * l + rr(-1, 1) * c, py + Math.sin(a) * l + rr(-1, 1) * c, rr(0.3, 1.1), rr(1, 2.6)); }
+      if (r() < 0.4) { let qx = px + rr(-0.4, 0.4) * c; const l = c * rr(1.6, 4), w = rr(0.45, 1); for (let q = 0; q <= 9; q++) { qx += rr(-0.25, 0.25); e.push([qx, py + c * 0.3 + l * q / 9, w, l / 14 + 0.6, 0]); } e.push([qx, py + c * 0.3 + l, w * 1.5, w * 1.9, 0]); } // a run
+      C.push(e);
     }
-    const strokeAll = (w, col) => {
-      cx.strokeStyle = col; cx.lineWidth = w;
-      for (const p of arms) { cx.beginPath(); cx.moveTo(p[0][0], p[0][1]); for (const q of p) cx.lineTo(q[0], q[1]); cx.stroke(); }
-      for (let ring = 1; ring <= 3; ring++) { cx.beginPath(); arms.forEach((p, k) => { const q = p[Math.min(5, ring + (k % 2))]; k ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1]); }); cx.closePath(); cx.stroke(); }
-    };
-    strokeAll(3.2, 'rgba(255,255,255,.18)'); strokeAll(1.1, 'rgba(240,248,255,.85)');
-    cx.fillStyle = 'rgba(235,242,248,.55)'; cx.beginPath(); cx.arc(x, y, 5 + sev * 5, 0, 7); cx.fill();
-    cx.restore(); G.dirty = true;
+    const fill = (l, col, al, k, ox2, oy2, g) => { mx.fillStyle = col; mx.globalAlpha = al; mx.beginPath(); for (const e of l) { const a = e[2] * k + g, b = e[3] * k + g; if (a <= 0.15 || b <= 0.15) continue; mx.moveTo(e[0] + ox2 + a * Math.cos(e[4]), e[1] + oy2 + a * Math.sin(e[4])); mx.ellipse(e[0] + ox2, e[1] + oy2, a, b, e[4], 0, 7); } mx.fill(); };
+    mx.save();
+    for (let k = 0; k < 9; k++) { const px = x + gs() * R * 1.2, py = y + gs() * R * 0.75, q = R * rr(0.7, 1.5), g = mx.createRadialGradient(0, 0, 0, 0, 0, q); g.addColorStop(0, T[1]); g.addColorStop(1, T[1] + '00'); mx.save(); mx.translate(px, py); mx.rotate(flow(px, py)); mx.scale(1.35, 0.7); mx.globalAlpha = rr(0.16, 0.38); mx.fillStyle = g; mx.beginPath(); mx.arc(0, 0, q, 0, 7); mx.fill(); mx.restore(); } // dirty water between the drops
+    D.forEach((l, i) => { fill(l, T[0], 0.55, 1, 0.12, 0.18, 0.14); fill(l, T[i], 0.88, 1, 0, 0, 0); });
+    for (const e of C) { fill(e, T[1], 0.3, 1.12, 0, 0.2, 1.3); fill(e, T[0], 0.95, 1, 0, 0, 0); fill(e, T[1], 0.9, 0.94, -0.3, -0.4, -0.5);
+      const c = e[0]; for (let k = 0; k < 10; k++) { const q = e[r() * 8 | 0]; mx.globalAlpha = rr(0.2, 0.55); mx.fillStyle = T[r() < 0.5 ? 0 : 2]; mx.beginPath(); mx.ellipse(q[0] + rr(-0.5, 0.5) * q[2], q[1] + rr(-0.5, 0.5) * q[3], q[2] * rr(0.12, 0.3), q[3] * rr(0.12, 0.3), r() * 3, 0, 7); mx.fill(); }
+      mx.strokeStyle = '#efe8d8'; mx.lineCap = 'round'; for (let k = 0; k < 3; k++) { const q = e[r() * 8 | 0]; if (q[2] < 1.3) continue; mx.globalAlpha = rr(0.12, 0.42); mx.lineWidth = Math.min(0.9, q[3] * 0.14); mx.beginPath(); mx.arc(q[0], q[1], q[3] * 0.62, Math.PI * 1.12, Math.PI * rr(1.3, 1.55)); mx.stroke(); } }
+    mx.restore(); G.mudAmt = Math.min(3, G.mudAmt + size / 60); G.dirty = true;
   };
-  // a wiper sweeping from angle a0 to a1 (radians, 0 = pointing right, up is positive) round pivot (u, v)
+  // dust and specks from the road itself: a few times a second, more with speed, thickest low down and at the edges the blades miss
+  let filmC = null, roadT = 0, sinceWipe = 0, inAll = 0; const filmCol = { v: '' };
+  const film = col => { const c = document.createElement('canvas'); c.width = 256; c.height = 144; const x = c.getContext('2d'), r = mulberry(5), im = x.createImageData(256, 144), q = new THREE.Color(col), n = []; for (let i = 0; i < 40; i++) n.push([r() * 256, r() * 144, 14 + r() * 34, r()]);
+    for (let j = 0; j < 144; j++) for (let i = 0; i < 256; i++) { const v = j / 144, h = Math.abs(i / 128 - 1); let a = 0.16 + 0.6 * v * v + 0.5 * Math.pow(h, 5); for (const k of n) { const d = Math.hypot(i - k[0], (j - k[1]) * 1.6) / k[2]; if (d < 1) a += (1 - d) * (k[3] - 0.45) * 0.5; } a *= 0.75 + r() * 0.5; const o = (j * 256 + i) * 4; im.data[o] = q.r * 255; im.data[o + 1] = q.g * 255; im.data[o + 2] = q.b * 255; im.data[o + 3] = clamp(a, 0, 1) * 255; }
+    x.putImageData(im, 0, 0); return c; };
+  G.road = (kmh, col, onRoad, now) => {
+    const t = performance.now(); if (kmh < 25 || (!now && t - roadT < 260)) return; roadT = t; if (++sinceWipe > 240 || ++inAll > 1100) return; /* never so much that you can't see */ const r = Math.random, k = Math.min(1.3, kmh / 95); if (filmCol.v !== col) { filmCol.v = col; filmC = film(col); }
+    mx.save(); if (sinceWipe % 12 === 0 && inAll < 620) { mx.globalAlpha = 0.1 * k * (onRoad ? 1 : 1.4); mx.drawImage(filmC, 0, 0, W, Hh); } /* in few, stronger coats: many faint ones turn black */ const base = new THREE.Color(col);
+    for (let i = 0; i < 4 + k * 7; i++) { const low = Math.pow(r(), 0.65), x = r() < 0.3 ? (r() < 0.5 ? r() * 0.14 : 1 - r() * 0.14) * W : r() * W, y = low * Hh, a = Math.atan2(y - Hh * 1.7, x - W / 2), q = r() < 0.93 ? 0.2 + r() * 0.5 : 0.7 + r() * 0.9, d = 0.5 + r() * 0.42; mx.globalAlpha = 0.5 + r() * 0.4; mx.fillStyle = 'rgb(' + (base.r * 255 * d | 0) + ',' + (base.g * 255 * d | 0) + ',' + (base.b * 255 * d | 0) + ')'; mx.beginPath(); mx.ellipse(x, y, q * (1 + r() * 2.6), q, a, 0, 7); mx.fill(); }
+    mx.restore(); G.mudAmt = Math.min(3, G.mudAmt + 0.004); G.dirty = true;
+  };
+  G.filmReset = all => { sinceWipe = 0; if (all) inAll = 0; };  // 1.8: the windscreen breaks like laminated glass: a crushed white point, short uneven fractures round it, and a few long cracks that
+  // wander, fork and stop where they meet an older one. Kept on its own sharp canvas that only changes when something hits the glass.
+  const CK = S.quality === 'low' ? 0.5 : 1, CW = 2048 * CK, CH = 1152 * CK, crack = document.createElement('canvas'); crack.width = CW; crack.height = CH;
+  const cx = crack.getContext('2d'), segs = []; G.crackTex = new THREE.CanvasTexture(crack); G.crackTex.anisotropy = 8;
+  G.crackMat = new THREE.MeshBasicMaterial({ map: G.crackTex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+  G.crackReset = () => { if (!segs.length) return; segs.length = 0; cx.clearRect(0, 0, CW, CH); G.crackTex.needsUpdate = true; };
+  G.crack = (u, v, sev, seed) => {
+    const r = mulberry(seed), X = u * 540, Y = (1 - v) * 304, old = segs.length, light = 0.6 + r() * 0.9, mine = [];
+    const rr = (a, b) => a + r() * (b - a), r0 = 7 + sev * 10;
+    const meets = (x0, y0, x1, y1) => { // where a step crosses a crack from an earlier hit
+      for (let i = 0; i < old; i++) { const q = segs[i], d = (x1 - x0) * (q[3] - q[1]) - (y1 - y0) * (q[2] - q[0]); if (Math.abs(d) < 1e-6) continue; const t = ((q[0] - x0) * (q[3] - q[1]) - (q[1] - y0) * (q[2] - q[0])) / d, s = ((q[0] - x0) * (y1 - y0) - (q[1] - y0) * (x1 - x0)) / d; if (t >= 0 && t <= 1 && s >= 0 && s <= 1) return t; }
+      return -1;
+    };
+    // one crack: a slow bend, a little shake, now and then a kink or a fork
+    const run = (x, y, a, len, w, fork) => {
+      const pts = [[x, y, w]], step = 7; let bend = rr(-1, 1) * 0.0034, d = 0, go = true;
+      while (d < len && go) {
+        if (r() < 0.06) bend = rr(-1, 1) * 0.0044; a += bend * step + rr(-0.07, 0.07); const kink = r() < 0.035 ? rr(-0.34, 0.34) : 0; a += kink;
+        const st = step * rr(0.7, 1.3); let nx = x + Math.cos(a) * st, ny = y + Math.sin(a) * st; const t = meets(x, y, nx, ny); if (t >= 0) { nx = x + (nx - x) * t; ny = y + (ny - y) * t; go = false; }
+        d += st; const ww = w * (go ? Math.pow(Math.max(0, 1 - d / len), 0.45) : 0.8); mine.push([x, y, nx, ny]); x = nx; y = ny; pts.push([x, y, ww]); if (kink) a -= kink * 0.75;
+        if (fork > 0 && d > 34 && r() < 0.02) { fork--; run(x, y, a + (r() < 0.5 ? -1 : 1) * rr(0.22, 0.6), (len - d) * rr(0.3, 0.75), ww * 0.75, 0); }
+        if (x < -9 || y < -9 || x > 549 || y > 313) go = false;
+      }
+      draw(pts); return pts;
+    };
+    // the broken face of a crack catches the light as a thin ribbon beside it; how much changes along the way
+    const draw = pts => {
+      const n = pts.length; if (n < 2) return; let gl = r() * 6; const side = r() < 0.5 ? 1 : -1, f = rr(0.5, 1.25);
+      for (let i = 1; i < n; i++) {
+        const p = pts[i - 1], q = pts[i], a = Math.atan2(q[1] - p[1], q[0] - p[0]), nx = -Math.sin(a) * side, ny = Math.cos(a) * side; gl += rr(0.02, 0.24);
+        const b = clamp(0.16 + 0.84 * Math.pow(Math.abs(Math.sin(a - light)), 1.5) * (0.62 + 0.38 * Math.sin(gl)), 0, 1), W0 = p[2] * 3.6 * f * (0.5 + 0.5 * Math.sin(gl * 0.7)), W1 = q[2] * 3.6 * f * (0.5 + 0.5 * Math.sin(gl * 0.7 + 0.1));
+        cx.fillStyle = 'rgba(214,230,238,' + (0.07 + 0.25 * b).toFixed(3) + ')'; cx.beginPath(); cx.moveTo(p[0], p[1]); cx.lineTo(q[0], q[1]); cx.lineTo(q[0] + nx * W1, q[1] + ny * W1); cx.lineTo(p[0] + nx * W0, p[1] + ny * W0); cx.fill();
+        cx.lineWidth = 0.5 + q[2] * 0.6; cx.strokeStyle = 'rgba(9,14,18,' + (0.2 + 0.3 * (1 - b)).toFixed(3) + ')'; cx.beginPath(); cx.moveTo(p[0] - nx * 0.9, p[1] - ny * 0.9); cx.lineTo(q[0] - nx * 0.9, q[1] - ny * 0.9); cx.stroke();
+        cx.lineWidth = 0.4 + q[2] * (0.45 + b * 0.6); cx.strokeStyle = 'rgba(240,247,250,' + (0.16 + 0.74 * b).toFixed(3) + ')'; cx.beginPath(); cx.moveTo(p[0], p[1]); cx.lineTo(q[0], q[1]); cx.stroke();
+      }
+    };
+    const chip = (x, y, s, al, dark) => { const n = 3 + (r() * 3 | 0), a0 = r() * 7; cx.beginPath(); for (let i = 0; i < n; i++) { const a = a0 + i / n * Math.PI * 2 + rr(-0.4, 0.4), q = s * rr(0.45, 1.1); cx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } cx.closePath(); const g = dark ? '18,24,28' : (208 + r() * 47 | 0) + ',' + (222 + r() * 33 | 0) + ',' + (228 + r() * 27 | 0); cx.fillStyle = 'rgba(' + g + ',' + al.toFixed(3) + ')'; cx.fill(); };
+    cx.save(); cx.scale(CK * 2048 / 540, CK * 2048 / 540); cx.lineCap = 'round'; cx.lineJoin = 'round';
+    // glass that has gone milky round the hit
+    const hz = cx.createRadialGradient(X, Y, 0, X, Y, r0 * 4.6); hz.addColorStop(0, 'rgba(226,236,240,.5)'); hz.addColorStop(0.25, 'rgba(220,232,238,.2)'); hz.addColorStop(1, 'rgba(220,232,238,0)'); cx.fillStyle = hz; cx.beginPath(); cx.arc(X, Y, r0 * 4.6, 0, 7); cx.fill();
+    // fractures out of the point: many short, some middling, a few that keep running. Never evenly spaced
+    const n = 15 + Math.round(sev * 17), long = 2 + Math.round(sev * 3.2 + r()), A = []; let a = r() * 7; for (let i = 0; i < n; i++) { a += Math.PI * 2 / n * rr(0.35, 1.65); A.push(a); }
+    const pick = new Set(); while (pick.size < long) pick.add(r() * n | 0); const arms = A.map((q, i) => { const s = r0 * rr(0.3, 0.9), k = pick.has(i); return { a: q, p: run(X + Math.cos(q) * s, Y + Math.sin(q) * s, q + rr(-0.12, 0.12), k ? 85 + sev * rr(80, 300) : r0 * (r() < 0.3 ? rr(4, 9) : rr(1.5, 4.2)), k ? rr(1.1, 1.6) : rr(0.55, 1), k ? 2 : r() < 0.2 ? 1 : 0) }; });
+    // loose cross-breaks between neighbours, tight round the point, never a full ring
+    for (let i = 0; i < n; i++) {
+      const p = arms[i].p, q = arms[(i + 1) % n].p; let k = 1;
+      for (const ch of [0.62, 0.5, 0.34, 0.2, 0.1]) { k += 1 + (r() * 2.4 | 0); const m = k + (r() * 3 | 0) - 1; if (r() > ch * (0.55 + sev * 0.6) || !p[k] || !q[m] || m < 1) continue; const e = p[k], h = q[m], L = Math.hypot(h[0] - e[0], h[1] - e[1]); if (L > r0 * 3.4 || L < 3) continue;
+        const mx = (e[0] + h[0]) / 2 + rr(-0.14, 0.14) * L, my = (e[1] + h[1]) / 2 + rr(-0.14, 0.14) * L; draw([[e[0], e[1], 0.8], [mx, my, 0.75], [h[0], h[1], 0.55]]);
+        if (r() < 0.5) { cx.fillStyle = 'rgba(228,238,243,' + rr(0.04, 0.17).toFixed(3) + ')'; cx.beginPath(); cx.moveTo(p[k - 1][0], p[k - 1][1]); cx.lineTo(e[0], e[1]); cx.lineTo(mx, my); cx.lineTo(h[0], h[1]); cx.lineTo(q[m - 1][0], q[m - 1][1]); cx.fill(); } // a plate that has tipped a little
+      }
+    }
+    // the crushed point itself: powder, splinters, a dark pit
+    for (let i = 0; i < 90 + sev * 150; i++) { const q = r() * 7, d = r0 * Math.pow(r(), 0.8) * 1.35; chip(X + Math.cos(q) * d, Y + Math.sin(q) * d * 0.94, rr(0.8, 3.1) * (1.25 - d / r0 * 0.5), rr(0.16, 0.8), r() < 0.17); }
+    for (let i = 0; i < 26 + sev * 60; i++) { const q = r() * 7, d = r0 * rr(1.2, 4.8); chip(X + Math.cos(q) * d, Y + Math.sin(q) * d, rr(0.4, 1.5), rr(0.2, 0.75), false); }
+    for (let i = 0; i < 6; i++) chip(X + rr(-0.2, 0.2) * r0, Y + rr(-0.2, 0.2) * r0, r0 * rr(0.12, 0.3), rr(0.3, 0.6), true);
+    cx.restore(); for (const q of mine) segs.push(q); G.crackTex.needsUpdate = true;
+  };  // a wiper sweeping from angle a0 to a1 (radians, 0 = pointing right, up is positive) round pivot (u, v)
   G.wipe = (u, v, a0, a1, r0, r1) => {
     const x = u * W, y = (1 - v) * Hh;
     mx.save(); mx.globalCompositeOperation = 'destination-out'; mx.fillStyle = 'rgba(0,0,0,.82)';
     mx.beginPath(); mx.arc(x, y, r1, -a1, -a0, false); mx.arc(x, y, r0, -a0, -a1, true); mx.closePath(); mx.fill();
     mx.restore();
-    G.mudAmt = Math.max(0, G.mudAmt - Math.abs(a1 - a0) * 0.35);
+    if (G.mudAmt > 0.08 && Math.abs(a1 - a0) > 0.002) { mx.save(); mx.strokeStyle = filmCol.v ? '#' + new THREE.Color(filmCol.v).multiplyScalar(0.62).getHexString() : '#5a4430'; for (let k = 0; k < 11; k++) { const q = r0 + (r1 - r0) * ((k * 0.618 + 0.13) % 1); mx.lineWidth = 0.6 + (k * 7 % 5) * 0.55; mx.globalAlpha = Math.min(1, G.mudAmt) * (0.07 + (k * 5 % 4) * 0.035); mx.beginPath(); mx.arc(x, y, q, -Math.max(a0, a1), -Math.min(a0, a1), false); mx.stroke(); } mx.restore(); } // the blade leaves a smear
+    G.filmReset(); G.mudAmt = Math.max(0, G.mudAmt - Math.abs(a1 - a0) * 0.35);
     if (G.tarN) { tx.save(); tx.globalCompositeOperation = 'destination-out'; tx.fillStyle = 'rgba(0,0,0,.06)'; tx.beginPath(); tx.arc(x, y, r1, -a1, -a0, false); tx.arc(x, y, r0, -a0, -a1, true); tx.closePath(); tx.fill(); tx.restore(); }
     G.dirty = true;
   };
@@ -2624,9 +2682,8 @@ const GLASS = (() => {
     // a faint tint and dust at the edges so the glass reads as glass
     const g = ox.createLinearGradient(0, 0, 0, Hh); g.addColorStop(0, 'rgba(70,90,110,.16)'); g.addColorStop(0.25, 'rgba(200,220,235,.04)'); g.addColorStop(1, 'rgba(160,140,110,.12)');
     ox.fillStyle = g; ox.fillRect(0, 0, W, Hh);
-    ox.drawImage(mud, 0, 0);
-    if (G.tarN) { ox.globalAlpha = TAR_A[G.tarN]; ox.drawImage(tar, 0, 0); ox.globalAlpha = 1; }
-    ox.drawImage(crack, 0, 0);
+    ox.drawImage(mud, 0, 0, W, Hh);
+    if (G.tarN) { ox.globalAlpha = TAR_A[G.tarN]; ox.drawImage(tar, 0, 0, W, Hh); ox.globalAlpha = 1; }
     tex.needsUpdate = true;
   };
   return G;
@@ -2794,7 +2851,7 @@ function makeCar(o) {
   put('glass', plate([[0.72, 0.515, -1.68], [-0.72, 0.515, -1.68], [-0.63, 0.97, -1.255], [0.63, 0.97, -1.255]], 0.004)); put('black', bxG(1.44, 0.03, 0.03, 0, 0.51, -1.68)); put('black', barG([0.02, 0.53, -1.685], [0.42, 0.6, -1.62], 0.012, 0.012));
   // your crew
   if (o.crew) for (const [x, hc, sc] of [[0.37, LOOK.helmD, LOOK.suitD], [-0.37, LOOK.helmN, LOOK.suitN]]) {
-    const h = new THREE.Mesh(helmetGeo(), ph(hc, 40, 0x333333)); h.position.set(x, 0.82, -0.42); g.add(h); const v = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, 0.06), mats.black); v.position.set(x, 0.825, -0.29); g.add(v);
+    const h = makeHelmet({ base: hc, acc: x > 0 ? 0xd22238 : 0x1c4fb0, pin: x > 0 ? 0x15171c : 0xf4f1ea, simple: true }); h.position.set(x, 0.83, -0.42); g.add(h);
     const t = new THREE.Mesh(prism([[-0.36, 0.42], [-0.4, 0.68], [-0.52, 0.7], [-0.56, 0.42]], x - 0.21, x + 0.21, 0.04), ph(sc)); g.add(t);
   }
   root.flush(g);
@@ -2830,7 +2887,6 @@ function makeCar(o) {
   }
   return { g, wheels, doors, mats };
 }
-function helmetGeo() { const g = new THREE.IcosahedronGeometry(0.155, 1); g.scale(1, 1.06, 1.12); return g; }
 // the other crews' cars: the car with two people in it, the driver's arm out of the window and a name tag
 function makeRivalCar(c, label, pnt) {
   const m = makeCar({ paint: pnt || crewPaint(c), num: c + 1, crew: true }), g = m.g;
@@ -3020,7 +3076,92 @@ const TABLET = (() => {
   return T;
 })();
 
-/* 1.8: textures for the cabin, drawn once. They are laid on by position (planarUV), so a weave is the same size on every part. */
+/* 1.8: enclosed rally helmets. One sculpted full-face shell (helmP: azimuth u, 0 = ahead, +u = the wearer's left; w = -1 bottom edge .. 1 crown)
+   with an eye port cut in it, a wrap-round visor, vents, pivots, padding and head-restraint clips. */
+const HELM = { mats: [], tex: {}, env: null, geo: {}, dim: 1 };
+const HP = { c: 0.014, h1: 0.05, h0: 0.047, u: 1.16 };
+function helmP(u, w, off, out) {
+  const up = w >= 0, t = up ? 0 : -w, k = up ? Math.cos(w * Math.PI / 2) : 1, y = up ? 0.166 * Math.sin(w * Math.PI / 2) : 0.152 * w, c = Math.cos(u), s = Math.sin(u);
+  const W = (0.137 - 0.013 * t * t) * k, F = (0.152 + 0.034 * smooth(0, 0.6, t) - 0.014 * smooth(0.7, 1, t)) * k, B = (0.163 - 0.03 * t * t) * k;
+  out.set(W * s * (1 - 0.13 * t * Math.max(0, c) * Math.max(0, c)), y, (c > 0 ? F : B) * c);
+  if (off) out.addScaledVector(helmN(u, w, _hn), off); return out;
+}
+const _ha = new THREE.Vector3(), _hb = new THREE.Vector3(), _hc = new THREE.Vector3(), _hn = new THREE.Vector3();
+function helmN(u, w, out) {
+  if (w > 0.985) return out.set(0, 1, 0); const e = 0.004;
+  helmP(u + e, w, 0, _ha); helmP(u - e, w, 0, _hb); _ha.sub(_hb); helmP(u, Math.min(1, w + e), 0, _hc); helmP(u, Math.max(-1, w - e), 0, _hb); _hc.sub(_hb); return out.crossVectors(_ha, _hc).normalize();
+}
+const helmW = y => y >= 0 ? Math.asin(Math.min(1, y / 0.166)) * 2 / Math.PI : y / 0.152;
+const helmPort = (u, top, gr) => { const q = Math.min(1, Math.abs(u) / (HP.u + gr * 1.2)), r = Math.pow(1 - Math.pow(q, 3), 1 / 3); return HP.c + (top ? (HP.h1 + gr * 0.2) * r : -(HP.h0 + gr * 0.2) * r); };
+// a patch between two heights that may change with u; us = the list of azimuths
+function helmPatch(us, w0, w1, rows, off) {
+  const P = [], N = [], U = [], I = [], n = us.length;
+  for (let j = 0; j <= rows; j++) for (let i = 0; i < n; i++) { const u = us[i], w = lerp(w0(u), w1(u), j / rows); helmP(u, w, off, _hb); const p = _hb.clone(); helmN(u, w, _hn); P.push(p.x, p.y, p.z); N.push(_hn.x, _hn.y, _hn.z); U.push(u / (2 * Math.PI) + 0.5, (w + 1) / 2); }
+  for (let j = 0; j < rows; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; I.push(a, b, d, a, d, c); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g;
+}
+const helmUs = (a, b, n, must) => { const o = []; for (let i = 0; i <= n; i++) o.push(a + (b - a) * i / n); for (const m of must || []) o.push(m); return o.sort((x, y) => x - y).filter((x, i, l) => !i || x - l[i - 1] > 1e-4); };
+// what the paint shines with: a bright sky, a hard horizon and two soft lights
+function helmEnv() {
+  if (HELM.env) return HELM.env; const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, '#dfeaf2'); g.addColorStop(0.36, '#a9c2d4'); g.addColorStop(0.49, '#f3efe4'); g.addColorStop(0.52, '#4a4a40'); g.addColorStop(1, '#17171a'); x.fillStyle = g; x.fillRect(0, 0, 256, 128);
+  x.filter = 'blur(1.6px)'; x.fillStyle = '#3d4a42'; x.beginPath(); x.moveTo(-9, 67); for (let i = -9; i <= 265; i += 3) x.lineTo(i, 62 - 3.4 * Math.sin(i * 0.0982) - 2.2 * Math.sin(i * 0.2454 + 1) - 1.6 * Math.sin(i * 0.589 + 2)); x.lineTo(265, 67); x.fill(); x.fillStyle = '#ffffff'; x.filter = 'blur(2.5px)'; x.fillRect(40, 18, 34, 12); x.fillRect(176, 22, 40, 10);
+  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; return HELM.env = t;
+}
+// the paint: worked out on the shell itself, so stripes run straight over the crown
+function helmPaint(base, acc, pin) {
+  const key = base + '|' + acc; if (HELM.tex[key]) return HELM.tex[key];
+  const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), im = x.createImageData(W, H), D = im.data, col = h => { const q = new THREE.Color(h); return [q.r * 255, q.g * 255, q.b * 255]; }, A = col(base), B = col(acc), C = col(pin), K = [18, 19, 23], p = new THREE.Vector3();
+  const band = (v, a, b, s) => clamp((v - a) / s + 0.5, 0, 1) * clamp((b - v) / s + 0.5, 0, 1);
+  for (let j = 0; j < H; j++) { const w = 1 - 2 * (j + 0.5) / H; for (let i = 0; i < W; i++) {
+    helmP((i + 0.5) / W * 2 * Math.PI - Math.PI, w, 0, p); const ax = Math.abs(p.x), f = p.z * 0.42 - p.y; let q = 0, r = 0, k = 0; const s = 0.0012;
+    const top = clamp((p.y - 0.035) / 0.02, 0, 1); q = band(ax, -1, 0.026, s) * top; r = Math.max(band(ax, 0.031, 0.036, s) * top, band(ax, 0.052, 0.055, s) * top);
+    if (ax > 0.06) { q = Math.max(q, band(f, -0.028, 0.012, s) * band(p.z, -1, 0.07, s)); r = Math.max(r, band(f, 0.018, 0.024, s) * band(p.z, -1, 0.09, s), band(f, -0.038, -0.034, s) * band(p.z, -1, 0.05, s)); }
+    k = band(p.y, -1, -0.118 + 0.1 * Math.max(0, -p.z) * 0.6, s); const o = (j * W + i) * 4;
+    for (let n = 0; n < 3; n++) { let v = A[n]; v += (B[n] - v) * q; v += (C[n] - v) * r; v += (K[n] - v) * k; D[o + n] = v; } D[o + 3] = 255;
+  } }
+  x.putImageData(im, 0, 0); x.textAlign = 'center'; x.textBaseline = 'middle';
+  const put = (u, y, txt, size, fill, sq) => { x.save(); x.translate((u / (2 * Math.PI) + 0.5) * W, (1 - helmW(y)) / 2 * H); x.scale(sq, 1); x.font = '700 ' + size + 'px "Bebas TTT",Impact,sans-serif'; x.fillStyle = fill; x.fillText(txt, 0, 0); x.restore(); };
+  const lum = A[0] * 0.3 + A[1] * 0.59 + A[2] * 0.11 > 130 ? '#15171c' : '#ffffff'; for (const s of [-1, 1]) { put(s * 1.95, 0.098, 'TTT', 74, lum, 0.95); put(s * 1.02, -0.094, 'RALLY', 26, lum, 0.95); } put(Math.PI * 0.995, -0.02, 'TTT', 46, lum, 1);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return HELM.tex[key] = t;
+}
+/* o: { base, acc, pin, simple: only the shell and visor, for cars seen from outside } */
+function makeHelmet(o) {
+  const g = new THREE.Group(), L = o.simple, us = helmUs(-Math.PI, Math.PI, L ? 28 : 72, [-HP.u, HP.u]), vis = helmUs(-HP.u - 0.072, HP.u + 0.072, L ? 14 : 44), G = HELM.geo, k = L ? 's' : 'd';
+  const wT = u => helmW(helmPort(u, true, 0)), wB = u => helmW(helmPort(u, false, 0)), vT = u => helmW(helmPort(u, true, 0.06)), vB = u => helmW(helmPort(u, false, 0.06)), at = (f) => u => f(u);
+  if (!G[k]) G[k] = { up: helmPatch(us, at(wT), () => 1, L ? 8 : 22, 0), lo: helmPatch(us, () => -1, at(wB), L ? 6 : 14, 0), vis: helmPatch(vis, at(vB), at(vT), L ? 4 : 10, 0.0045), strip: helmPatch(vis, u => lerp(vB(u), vT(u), 0.8), at(vT), 3, 0.0058) };
+  const own = (m, r) => { m.userData.r = r; m.reflectivity = r * HELM.dim; HELM.mats.push(m); return m; }, M = HELM.tex[o.base + 'm' + k] || (HELM.tex[o.base + 'm' + k] = {
+    hm: own(new THREE.MeshPhongMaterial({ map: helmPaint(o.base, o.acc, o.pin), shininess: 130, specular: 0x777777, envMap: helmEnv(), combine: THREE.MixOperation }), 0.13),
+    visor: own(new THREE.MeshPhongMaterial({ color: 0x0b0e13, shininess: 180, specular: 0xaab6c0, envMap: helmEnv(), combine: THREE.MixOperation }), 0.36),
+    acc: own(new THREE.MeshPhongMaterial({ color: o.acc, shininess: 90, specular: 0x444444, envMap: helmEnv(), combine: THREE.MixOperation }), 0.1),
+    base: own(new THREE.MeshPhongMaterial({ color: o.base, shininess: 110, specular: 0x555555, envMap: helmEnv(), combine: THREE.MixOperation }), 0.12),
+    dk: softMat(0x111216, 26, 0x2a2a2a), pad: softMat(0x1d1f24, 4, 0x080808), metal: softMat(0xb9bfc5, 90, 0x999999) });
+  const add = (geo, m, cast) => { const q = new THREE.Mesh(geo, m); q.castShadow = !!cast; g.add(q); return q; };
+  add(G[k].up, M.hm, true); add(G[k].lo, M.hm, true); add(G[k].vis, M.visor); add(G[k].strip, M.acc); if (L) return g;
+  if (!G.bits) { // everything that sits on the shell, merged by material
+    const K = {}, put = (m, q) => (K[m] = K[m] || []).push(q), m4 = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), p = new THREE.Vector3();
+    const on = (geo, u, y, off, tilt) => { const w = helmW(y); helmP(u, w, off || 0, p); const q = p.clone(); helmN(u, w, Z); X.set(0, 1, 0).cross(Z).normalize(); Y.crossVectors(Z, X); m4.makeBasis(X, Y, Z); if (tilt) geo.rotateZ(tilt); geo.applyMatrix4(m4); geo.translate(q.x, q.y, q.z); return geo; };
+    const ring = (f, n, r, closed) => { const l = []; for (let i = 0; i < n; i++) l.push(f(i / n)); return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(l, closed !== false), n * 2, r, 6, closed !== false); };
+    const edge = (gr, off) => a => { const q = a * 2, top = q < 1, v = top ? q : q - 1, uu = (HP.u + gr * 1.2) * (top ? Math.cos(v * Math.PI) : -Math.cos(v * Math.PI)); return helmP(uu, helmW(helmPort(uu, top, gr)), off, new THREE.Vector3()); };
+    put('dk', ring(edge(0.06, 0.003), 56, 0.0034)); // visor seal
+    put('pad', ring(a => helmP(a * 2 * Math.PI, -1, -0.004, new THREE.Vector3()), 48, 0.0115)); put('dk', ring(a => helmP(a * 2 * Math.PI, -0.93, 0.0006, new THREE.Vector3()), 48, 0.0032)); // neck roll and edge trim
+    { const d = new THREE.CircleGeometry(1, 28); d.rotateX(Math.PI / 2); d.scale(0.112, 1, 0.142); d.translate(0, -0.148, 0.012); put('pad', d); }
+    for (const s of [-1, 1]) {
+      put('dk', on(cylG(0.024, 0.026, 0.009, 24, 0, 0, 0.003, 'z'), s * (HP.u + 0.2), HP.c)); put('metal', on(cylG(0.0095, 0.0095, 0.005, 14, 0, 0, 0.0085, 'z'), s * (HP.u + 0.2), HP.c)); put('dk', on(bxG(0.011, 0.0025, 0.002, 0, 0, 0.0112), s * (HP.u + 0.2), HP.c, 0, 0.6)); // visor pivots
+      put('dk', on(bxG(0.034, 0.008, 0.005, 0, 0, 0), s * 0.5, -0.07, 0.0005, s * -0.16)); put('dk', on(bxG(0.026, 0.0065, 0.005, 0, 0, 0), s * 0.52, -0.083, 0.0005, s * -0.16)); // cheek vents
+      put('base', on(prism([[-0.004, -0.013], [0.0075, -0.008], [0.007, 0.004], [-0.004, 0.026]], -0.019, 0.019, 0.003), s * 0.42, 0.112)); put('dk', on(bxG(0.03, 0.0065, 0.006, 0, -0.0085, 0.0052), s * 0.42, 0.112)); // brow scoops
+      put('dk', on(bxG(0.034, 0.008, 0.006, 0, 0, 0.001), Math.PI - s * 0.42, 0.055, 0, s * 0.2)); put('dk', on(bxG(0.028, 0.007, 0.006, 0, 0, 0.001), Math.PI - s * 0.4, 0.038, 0, s * 0.2)); // exhausts
+      put('metal', on(cylG(0.0085, 0.0085, 0.013, 12, 0, 0, 0.006, 'z'), s * 2.2, -0.092)); put('dk', on(cylG(0.013, 0.013, 0.004, 14, 0, 0, 0.001, 'z'), s * 2.2, -0.092)); put('dk', on(bxG(0.017, 0.07, 0.004, 0, -0.038, 0.011), s * 2.2, -0.092, 0, s * 0.12)); // restraint posts and straps
+    }
+    put('dk', on(bxG(0.07, 0.024, 0.004, 0, 0, 0), 0, -0.082, 0.0005)); for (let i = -1; i < 2; i++) put('pad', on(bxG(0.066, 0.0026, 0.004, 0, i * 0.0068, 0.0018), 0, -0.082)); for (const s of [-1, 1]) put('metal', on(cylG(0.0032, 0.0032, 0.004, 8, s * 0.031, 0, 0.002, 'z'), 0, -0.082)); // chin grille
+    put('base', on(prism([[-0.006, -0.01], [0.014, 0.002], [0.015, 0.005], [-0.006, 0.016]], -0.05, 0.05, 0.002), Math.PI, 0.085)); // rear lip
+    put('dk', on(bxG(0.02, 0.009, 0.009, 0, 0, 0.004), 0.42, helmPort(0.42, false, 0.06) + 0.003, 0.004)); // tab to lift the visor
+    G.bits = {}; for (const m in K) { const P = [], N = []; for (let q of K[m]) { q = q.index ? q.toNonIndexed() : q; if (!q.attributes.normal) q.computeVertexNormals(); P.push(...q.attributes.position.array); N.push(...q.attributes.normal.array); } const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); b.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); G.bits[m] = b; }
+  }
+  for (const m in G.bits) add(G.bits[m], M[m], m === 'base');
+  return g;
+}
+function helmDim(d) { HELM.dim = d; for (const m of HELM.mats) m.reflectivity = m.userData.r * d; } // no bright sky in the shine at night/* 1.8: textures for the cabin, drawn once. They are laid on by position (planarUV), so a weave is the same size on every part. */
 const CABT = (() => {
   const T = {}, r = mulberry(818);
   const mk = (k, n, draw) => { const c = document.createElement('canvas'); c.width = c.height = n; draw(c.getContext('2d'), n); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; T[k] = t; };
@@ -3063,14 +3204,9 @@ function makeCrew(x, suit, helmet) {
   const belts = one(put => { for (const s of [-1, 1]) { put('belt', bxG(0.058, 0.42, 0.014, x + s * 0.095, 0.44, -0.366, -0.14, 0, s * 0.05)); put('belt', bxG(0.055, 0.02, 0.2, x + s * 0.11, 0.668, -0.5, 0.1)); put('metal', bxG(0.066, 0.02, 0.02, x + s * 0.1, 0.4, -0.35)); put('belt', bxG(0.17, 0.05, 0.014, x + s * 0.12, 0.215, -0.345, 0, 0, s * 0.35)); } put('metal', cylG(0.036, 0.036, 0.03, 12, x, 0.235, -0.335, 'z')); put('dk', bxG(0.045, 0.012, 0.012, x, 0.235, -0.316)); });
   const neck = one(put => { put('dk', cylG(0.062, 0.07, 0.1, 10, x, 0.69, -0.48)); });
   const hans = one(put => { put('dk', bxG(0.26, 0.1, 0.04, x, 0.72, -0.6, -0.2)); for (const s of [-1, 1]) put('dk', bxG(0.055, 0.035, 0.24, x + s * 0.1, 0.665, -0.48, 0.1)); });
-  // helmet: round shell, peak, visor, chin bar, microphone
+  // a full enclosed helmet (helmet.js)
   const head = new THREE.Group(); head.position.set(x, 0.8, -0.44);
-  { const k = partKit(M), put = k.put;
-    const sh = new THREE.SphereGeometry(0.158, 20, 14); sh.scale(1, 1.05, 1.14); put('hm', sh); put('visor', prism([[0.13, -0.035], [0.181, -0.03], [0.176, 0.05], [0.12, 0.062]], -0.115, 0.115, 0.012));
-    put('hm', prism([[0.1, -0.12], [0.185, -0.11], [0.195, -0.055], [0.1, -0.05]], -0.095, 0.095, 0.016)); put('dk', prism([[0.12, 0.068], [0.245, 0.058], [0.245, 0.066], [0.1, 0.09]], -0.11, 0.11, 0.003));
-    put('S2', bxG(0.045, 0.012, 0.3, 0, 0.163, -0.005)); for (const s of [-1, 1]) { put('S2', bxG(0.012, 0.06, 0.2, s * 0.151, 0.03, -0.01)); put('dk', cylG(0.04, 0.04, 0.02, 12, s * 0.157, -0.02, 0, 'x')); }
-    put('dk', rodG([0.15, -0.04, 0.02], [0.06, -0.075, 0.2], 0.006, 5)); put('dk', sphG(0.016, 0.055, -0.075, 0.202));
-    k.flush(head); }
+  { const h = makeHelmet({ base: helmet, acc: driver ? 0xd22238 : 0x1c4fb0, pin: driver ? 0x15171c : 0xf4f1ea }); h.position.y = 0.012; head.add(h); }
   // legs, knees and boots
   const legs = one(put => {
     for (const s of [-1, 1]) {
@@ -3173,7 +3309,7 @@ function buildCabin() {
   const M = {
     body: pm(sch.body, 46, 0x2e2e2e), acc: pm(sch.acc, 40, 0x262626), dash: pm(0x555962, 5, 0x080808, { map: CABT.suede }), dash2: pm(0x383b43, 5, 0x080808, { map: CABT.suede }), trim: pm(0x50545e, 18, 0x1c1c1c, { map: CABT.grain }),
     carbon: pm(0x8d9099, 80, 0x4a4e55, { map: CABT.carbon }), tread: pm(0xb9bec4, 60, 0x666a70, { map: CABT.tread }), metal: pm(0xa6acb3, 70, 0x7d8288), cage: pm(0xd4d8dc, 50, 0x555555), foam: pm(0x3c4048, 4, 0x060606, { map: CABT.foam }),
-    seat: pm(0x414654, 4, 0x080808, { map: CABT.knit }), shell: pm(0x14161a, 60, 0x40444a), black: pm(0x1a1c20, 20, 0x1c1c1c), rubber: pm(0x24262a, 6, 0x0c0c0c), chrome: pm(0xc9ced4, 100, 0xbfc4ca), head: pm(0xe4e2dc, 4, 0x070707, { map: CABT.suede }), belt: pm(0xc81e34, 6, 0x101010, { map: CABT.knit }), red: pm(0xd6281b, 50, 0x553333), yellow: pm(0xf0b71c, 30, 0x332a10),
+    seat: pm(0x414654, 4, 0x080808, { map: CABT.knit }), shell: pm(0x14161a, 60, 0x40444a), black: pm(0x1a1c20, 20, 0x1c1c1c), rubber: pm(0x24262a, 6, 0x0c0c0c), chrome: pm(0xc9ced4, 100, 0xbfc4ca), head: pm(0x6d7078, 4, 0x070707, { map: CABT.suede }), belt: pm(0xc81e34, 6, 0x101010, { map: CABT.knit }), red: pm(0xd6281b, 50, 0x553333), yellow: pm(0xf0b71c, 30, 0x332a10),
     ledR: new THREE.MeshBasicMaterial({ color: 0xff3a2a }), ledG: new THREE.MeshBasicMaterial({ color: 0x45e070 }), ledA: new THREE.MeshBasicMaterial({ color: 0xffb52e }), ledB: new THREE.MeshBasicMaterial({ color: 0x4aa8ff }),
   };
   const UVS = { dash: 6, dash2: 6, trim: 5, carbon: 27, tread: 9, foam: 12, seat: 26, head: 5, belt: 40 };
@@ -3290,7 +3426,8 @@ function buildCabin() {
     
   }
   put('body', bxG(1.44, 0.05, 0.1, 0, 0.99, 0.19)); put('head', prism([[0.17, 0.972], [0.17, 1.0], [-1.25, 1.0], [-1.25, 0.975], [-0.5, 0.988]], -0.69, 0.69)); put('body', bxG(1.44, 0.03, 1.55, 0, 1.025, -0.56));
-  put('trim', bxG(0.1, 0.018, 0.05, 0, 0.978, -0.27)); put('ledA', bxG(0.055, 0.006, 0.03, 0, 0.968, -0.27));
+  for (const z of [-0.02, -0.5]) put('trim', bxG(1.3, 0.009, 0.026, 0, 0.971, z)); for (const s of [-1, 1]) put('trim', bxG(0.012, 0.005, 1.1, s * 0.36, 0.971, -0.42)); // pressed ribs and seams in the lining
+  put('trim', bxG(0.1, 0.018, 0.05, 0, 0.968, -0.27)); put('ledA', bxG(0.055, 0.006, 0.03, 0, 0.958, -0.27));
   { const st = canvasPlate(1.3, 0.036, 1024, 60, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(12,14,18,1)'); g.addColorStop(0.7, 'rgba(12,14,18,.92)'); g.addColorStop(1, 'rgba(12,14,18,.25)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }); st.material.transparent = true; st.material.depthWrite = false; put3(st, 0, 0.95, 0.236, 0.99); st.receiveShadow = false; }
   put('black', barG([0.75, 0.512, 0.905], [-0.75, 0.512, 0.905], 0.02, 0.02)); // the black edge of the glass
 
@@ -3353,7 +3490,7 @@ function buildCabin() {
   gg.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1], 2));
   gg.computeVertexNormals();
   const glass = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ map: GLASS.tex, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
-  glass.renderOrder = 3; add(glass);
+  glass.renderOrder = 3; add(glass); const cracks = new THREE.Mesh(gg, GLASS.crackMat); cracks.renderOrder = 4; add(cracks);
   // the crew
   const drv = makeCrew(0.37, LOOK.suitD, LOOK.helmD), nav = makeCrew(-0.37, LOOK.suitN, LOOK.helmN);
   add(drv.g); add(nav.g);
@@ -3499,13 +3636,14 @@ function resize() {
 }
 addEventListener('resize', resize);
 
+const _c1 = new THREE.Color();
 function applyBiome(B) {
   scene.fog = new THREE.Fog(B.fog, B.fogN, B.fogF);
   R.setClearColor(B.fog);
   skyMat.uniforms.top.value.set(B.sky[0]); skyMat.uniforms.hor.value.set(B.sky[1]); skyMat.uniforms.sunCol.value.set(B.sun);
   SUNDIR.set(...B.sunDir).normalize(); skyMat.uniforms.sunDir.value.copy(SUNDIR);
   hemi.color.set(B.hemi[0]); hemi.groundColor.set(B.hemi[1]); hemi.intensity = B.hemi[2];
-  sun.color.set(B.sun); sun.intensity = B.sunI;
+  sun.color.set(B.sun); sun.intensity = B.sunI; if (!B.night) { sun.intensity *= 1.16; hemi.intensity *= 0.9; hemi.color.lerp(_c1.set(0xa9c8ff), 0.16); } // 1.8: stronger sun, cooler shade
   chemi.color.set(B.hemi[0]); chemi.groundColor.set(0x47423c); chemi.intensity = 0.5 + B.hemi[2] * 0.3;
   csun.color.set(B.sun); csun.intensity = B.sunI * 0.5;
   camb.intensity = B.night ? 0.03 : 0.12; // 1.5: a dark cabin at night, lit by the dials
@@ -3736,6 +3874,7 @@ function startRace(def, role, crew, vs) {
   const st = ensureStage(def);
   GAME.mode = 'race'; GAME.role = role; GAME.crew = !!crew; GAME.paused = false;
   applyMods(); if (window.MUSIC) MUSIC.sync();
+  $('gl').style.filter = S.quality !== 'low' && !def.horror ? 'contrast(1.07) saturate(1.1)' : '';
   GAME.car = new Car(st); GAME.view = GAME.car; looseClear(); cigClear();
   // versus: your crew's colour and grid slot; a crew of one gets the AI co-driver; the clock starts at the START banner
   GAME.vs = !!vs; GAME.lob = vs ? vs.lob : crew ? NET.lobby : null; GAME.crewIdx = vs ? vs.k : 0; GAME.stand = {}; GAME.gone = {}; GAME.vsGo = false;
@@ -3807,7 +3946,7 @@ function resetCar(pen = 5000, why) {
 function leaveRace() {
   horEnd(); $('hud').classList.remove('hor');
   if (GAME.st) { scene.fog.near = GAME.st.B.fogN; scene.fog.far = GAME.st.B.fogF; }
-  looseClear(); GAME.mode = 'menu'; applyMods(); GAME.car = null; GAME.view = null; GAME.vs = false; GAME.aiNav = false; $('hud').classList.add('hidden'); AUDIO.stopAll(); rivalReset();
+  $('gl').style.filter = ''; looseClear(); GAME.mode = 'menu'; applyMods(); GAME.car = null; GAME.view = null; GAME.vs = false; GAME.aiNav = false; $('hud').classList.add('hidden'); AUDIO.stopAll(); rivalReset();
   try { speechSynthesis.cancel(); } catch (e) {}
 }
 
@@ -4245,7 +4384,7 @@ function poseMonster(M, ph, run, over) {
 }
 
 /* lights: two headlights and a red glow behind (it shows up in that glow), a warm glow off the dials */
-function horLights(on) {
+function horLights(on) { helmDim(on ? 0.12 : 1); GLASS.crackMat.color.setScalar(on ? 0.4 : 1);
   if (on && !HOR.lights) {
     const L = { hl: [] };
     for (const s of [-1, 1]) { const sp = new THREE.SpotLight(0xfff4e2, 8, 145, 0.6, 0.45, 0.7); scene.add(sp); scene.add(sp.target); L.hl.push(sp); }
@@ -4506,7 +4645,7 @@ function camKick(down, side = 0) {
 }
 function cameraFrame(dt) {
   const car = GAME.view, nav = GAME.role === 'nav';
-  const eye = _v1.set(nav ? -0.37 : 0.37, 0.83, -0.32);
+  const eye = _v1.set(nav ? -0.37 : 0.37, nav ? 0.815 : 0.8, nav ? -0.3 : -0.235); // 1.8: further forward and lower, for more road and less roof
   // 1.4: your head is a weight on a spring inside the car. Corners throw it sideways and tilt the view,
   // jumps float it up and landings slam it down, braking nods it forward. Settings > Camera motion scales it all.
   const cm = camMotion(car, dt), M = S.camMove;
@@ -4515,7 +4654,7 @@ function cameraFrame(dt) {
   const sh = GAME.shake * S.shake + (car.onRoad ? 0 : Math.min(0.012, Math.abs(car.vx) * 0.0006)) * S.shake + (car.doors[0].open || car.doors[1].open ? 0.004 : 0);
   eye.x += (Math.random() - 0.5) * sh; eye.y += (Math.random() - 0.5) * sh;
   // where you look: the mouse turns your head a little, C looks at your partner, a dropped tablet pulls your eyes down
-  let ty = 0, tp = nav ? -0.23 : -0.13;
+  let ty = 0, tp = nav ? -0.23 : -0.175;
   if (S.mlook && MOUSE.in && GAME.mode === 'race') { ty = -MOUSE.x * 0.5; tp += -MOUSE.y * 0.22; }
   if (key('KeyC') || padHeld(nav ? 3 : 5)) { ty = nav ? 1.45 : -1.45; tp = -0.22; }
   if (!nav && car.bird > 0.5) ty = lerp(ty, 1.15, clamp(car.bird * 2 - 1, 0, 1)); // you glance at your own hand out of the window
@@ -4641,6 +4780,7 @@ function frame(now) {
     if (HOR.caught && horOn()) ext = !horCatchFrame(dt); else { poseCabin(dt); cameraFrame(dt); }
     if (horOn()) horFrame(dt);
     lightFrame(GAME.view.p);
+    if (GAME.phase === 2 && !GAME.paused) GLASS.road(GAME.view.kmh, GAME.st.B.road, GAME.view.onRoad);
     GLASS.update();
     tabT -= dt;
     if (tabT <= 0) { tabT = GAME.role === 'nav' ? 1 / 20 : 0.5; if (horOn()) TABLET.drawH(GAME.st, { idx: GAME.view.idx, x: GAME.view.p.x, z: GAME.view.p.z, yaw: GAME.view.yaw, kmh: GAME.view.kmh, dist: HOR.dist, sab: HOR.sab, hold: HOR.hold, nav: GAME.role === 'nav' }); else TABLET.draw(GAME.st, { idx: GAME.view.idx, x: GAME.view.p.x, z: GAME.view.p.z, yaw: GAME.view.yaw, kmh: GAME.view.kmh, ms: GAME.raceMs + GAME.pen, rivals: GAME.vs ? rivalDots() : null }); if (GAME.role !== 'nav') TABLET.drawLo(); }
@@ -5441,6 +5581,10 @@ const PATCH_NOTES = [
     'The rally car has been rebuilt inside and out. Still boxy, now with proper bodywork, lights, wheels and wings, in eight paints you pick in the Garage.',
     'All-new interior: suede dash, carbon, a real steering wheel, a roll cage, bucket seats, and round dials you can read at a glance.',
     'The mirrors work! The centre mirror and both door mirrors show what is behind you, live.',
+    'Realistic full-face helmets for the driver and the navigator, with a shiny shell, a dark visor, vents and neck clips.',
+    'The windscreen breaks like real glass: a crushed white point where it was hit, and uneven cracks that wander, fork and stop at older ones.',
+    'Mud like a real rally car: dust and specks build up as you drive, puddles throw a sheet of spray, and the wipers clear arcs through it.',
+    'You see much more of the road: the driver sits lower and further forward. The sun is stronger and the shade cooler.',
     'The stages are far fuller: new trees, rocks, plants, buildings, parked cars, tents, flags, fences, ponds, animals and a crowd that cheers.',
     'Every tree is solid now, and none of them grow into the road any more. So are the rocks, buildings, parked cars and walls.',
     'New dirt roads with ruts and tyre marks, and calmer, more natural colours in every season.',

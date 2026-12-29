@@ -224,7 +224,7 @@
   </div>
 </div>
 
-<script src="games.js?v=313"></script>
+<script src="games.js?v=314"></script>
 <script src="account.js?v=49"></script>
 <script src="assistant.js?v=7"></script>
 <script src="console.js?v=6"></script>
@@ -723,7 +723,9 @@ function openSheet(id) {
     for (const part of k.split(' / ')) { const kb = el('kbd'); kb.textContent = part; li.firstChild.append(kb); }
     li.lastChild.textContent = what; keys.append(li);
   }
-  const ups = NEWS.filter(n => n.game === g.id).slice(0, 5);
+  // every update this game ever had, newest first: never cap this list (the owner's rule, 2026-12-30)
+  const ups = NEWS.filter(n => n.game === g.id).map((n, i) => [n, i]).sort((a, b) => a[0].date < b[0].date ? 1 : a[0].date > b[0].date ? -1 : a[1] - b[1]).map(x => x[0]);
+  if (ups.length > 1) txt(s, '.upd-wrap h3', 'Recent updates (' + ups.length + ')');
   if (!ups.length) s.querySelector('.upd-wrap').remove();
   else s.querySelector('.ups').replaceChildren(...ups.map(n => {
     const li = el('li', '', '<time></time><div><b></b><p></p></div>');
