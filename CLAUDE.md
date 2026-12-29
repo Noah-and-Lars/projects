@@ -414,7 +414,8 @@ check `npx wrangler deployments status --name arcade-realtime` against the repo:
   `chat.html`. It shows until the visitor ticks the box and agrees; agreeing is
   remembered in localStorage (`arcade-tos-agreed`, set to `TOS_VERSION`). Change
   `TOS_VERSION` to ask everyone again after editing the terms. `?notos=1` skips it
-  (for screenshots and tests only).
+  (for screenshots and tests only). 2026-12-29 (tos.js?v=23, the owner's request): the no-affiliation notice about
+  another games site at the top was removed and all 15 sections were made more detailed. No NEWS line, so no Social post.
   `index.html`, `play.html` and `chat.html` load it and `games.js` with `?v=N`. GitHub Pages lets browsers cache
   files for 10 minutes, so bump N in all three pages whenever either file changes.
 - Accounts server: the same Worker answers `/acct/*` (see the comment block in `realtime-worker/src/worker.js`):
