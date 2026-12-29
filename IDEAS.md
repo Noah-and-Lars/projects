@@ -218,6 +218,7 @@ Ours: the BMW M4 CSL (wheels already separate), a short straight and one corner 
 Our earlier driving shots were dropped as not good enough, so **prove it with one 2 s chase shot first**, then decide.
 
 ## Roblox lyric journey: SCP site breakout (the person, 28 Dec 2026; waiting for a song and a go)
+**Replaced on 29 Dec 2026 by the guard helmet-cam version made from real gameplay: `scp-helmet-cam/PLAN.md`.** Kept here for later.
 Reference (style only, copy nothing): a ~43 s lyric edit made in Roblox Studio (8,116 likes, 5,033 shares). It plays as
 one journey: a small character with a glowing trail flies through a new themed world every 2-4 s, always through a door
 or arch. **Every lyric word is a real object in the scene** (a sign, icicles, leaves, lanterns), in that world's style.
