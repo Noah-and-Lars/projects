@@ -863,6 +863,17 @@ check `npx wrangler deployments status --name arcade-realtime` against the repo:
   chevrons and fans at sev 1-2 corners, flowers, logs, stumps, fences, hay, cacti, ferns, drifts, cabins/barns, clouds,
   snow caps on far mountains; it uses its own rng so the road and old scenery don't move. Grass tufts had no vertex
   colours and drew black (fixed).
+  1.8 (2026-12-30, the owner's request, from a reference picture of the menu they wanted): new menus, car, cabin, maps and pictures. Edited
+  straight in index.html (no build sources in the repo). Menus: Bebas Neue is embedded as "Bebas TTT"; the menu and Garage sit over a live
+  3D garage (`GAR`). Paint: `PAINTS` (8), `SAVE.paint`, `paintOf`; `makeCar({ paint, num, crew, show })` is every outside car (`show` = shiny
+  garage materials). Cabin: `buildCabin` (car-local +X is the LEFT, driver's side), round dials on the `GAUGE` canvas, `makeCrew`, `makeGlove`.
+  Mirrors: `MIRRORS` draws what is behind the car every frame into one small picture that all three glasses share. Camera layers keep it cheap:
+  0 = everyone, 1 = main view only (grass, small plants, particles, detailed near trees), 2 = mirrors only (simple copies of near trees). Put
+  new small scenery on layer 1. Scenery: `makeScenery` builds 72 m cells with near and far shapes (`st.cull(pos)` every frame), `buildDecor`
+  places props; anything solid goes through `solid()` and must pass `offRoad()`, and colliders must be the same on Low and High (online crews
+  share a stage). The terrain is drawn in tiles. The road, heights, notes and par were not changed: don't, the leaderboards depend on them.
+  Pictures: `img/<stage id>.jpg` (800x450), `img/horror.jpg`, `img/cars.jpg`, `img/garage-blur.jpg`, `thumb.jpg` and
+  `trailers/turn-turn-turn.jpg` are rendered with the game itself; the trailer video still shows the look from before 1.8.
 - `card-royale/`: Card Royale (1.1), a real-time 1v1 card battler (towers, lanes, Elixir, 75 cards in `CARDS`, plus `TOKENS`
   for troops other cards spawn). The file is built from parts kept outside the repo (`~/Downloads/card-royale/src`, joined by
   `build.sh`): data, `20-sim.js` (the battle: `newBattle`, `step` at 20 ticks a second, `play`, `canDeploy`, the bot in
