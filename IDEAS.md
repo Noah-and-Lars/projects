@@ -242,3 +242,6 @@ the site, they get caught and end up in the same cell, so the end is the start.
   Studio frame by frame instead of live OBS recording, so no frames drop.
 - **First test (~5 s):** cell → one blast door → red alarm corridor, 1-2 lyric words, 4-6 sounds. It proves the door trick,
   the words and the flight feel before anything else is built.
+- **Guards shooting (the person, 29 Dec 2026):** wanted in the corridor and containment hall. Our own guard outfits and our own
+  animations (aim, fire and recoil, reload, run and turn, take cover), muzzle flashes, tracers, sparks, falling shells. They
+  fire at the creature, no blood. Not copied from the SCP game: its map and animations belong to its makers.
