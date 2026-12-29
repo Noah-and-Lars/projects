@@ -4,7 +4,10 @@ The person's idea, 29 Dec 2026. **Draft: no go yet, song still to be chosen.** B
 asset licence notes: `IDEAS.md`, "Roblox lyric journey: SCP site breakout". This plan replaces its story and test.
 **No guards** (the person dropped them).
 
-Vertical 1080x1920, 60 fps, about 15-18 s, one continuous flight, perfect loop. Times move to fit the song.
+**Mini project, not for posting (the person, 29 Dec 2026).** The Instagram rules (hook, vertical, safe areas, length, caption)
+do not apply. Format: widescreen 1920x1080, 60 fps (High Command's choice; the person can change it). About 15-18 s to start,
+free to grow. One continuous flight; the loop stays because it suits the story. The song may be mixed into the person's own copy
+on the PC, never in the repo. If it is ever posted, the credits and CC BY-SA notes apply again.
 
 | Time | Shot |
 | --- | --- |
@@ -18,8 +21,7 @@ Vertical 1080x1920, 60 fps, about 15-18 s, one continuous flight, perfect loop. 
   all over the walls, doors opening as the camera reaches them.
 - **Added by High Command:** a word split across the two halves of a door, torn apart as it opens; each zone has its own
   colour and lettering (stencil paint, scratches, glowing tubes, screens, water); far-off screams, so it feels hunted.
-- The word being sung is lit up and right in the camera's path; repeats around it are dimmer, so it stays readable. Keep
-  key words out of the right ~12% and the bottom ~18%.
+- The word being sung is lit up and right in the camera's path; repeats around it are dimmer, so it stays readable.
 - The scream should land on a hit in the song.
 
 ## Rules

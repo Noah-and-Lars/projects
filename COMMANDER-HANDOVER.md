@@ -340,3 +340,4 @@ Car edits: popular ones cut fast with sideways camera slides (saved in EXPLAINER
 - (29 Dec) **SCP helmet-cam edit** chosen by the person (plan: `scp-helmet-cam/PLAN.md`): they record guard gameplay, High Command edits. Waiting for their 10 s test clip and the song. No PC chat or card needed yet.
 - (29 Dec) SCP edit: the helmet-cam/gameplay version is **shelved**; back to the Studio-built "Roblox lyric journey" in `IDEAS.md`. Next: the song from the person, then a 5 s test (cell → blast door → red corridor with guards) by a PC chat in Roblox Studio on their go.
 - (29 Dec) SCP edit is now **"SCP-096 flight"** (`scp-096-flight/PLAN.md`, draft): 096 looks up and screams, the camera flies into its mouth, black, out into the site with lyrics all over the walls and doors opening. No guards. Waiting for the song and the person's go.
+- (29 Dec) SCP-096 flight is a **mini project, not for posting**: widescreen, no Instagram rules.
