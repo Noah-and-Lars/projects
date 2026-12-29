@@ -9,20 +9,24 @@ do not apply. Format: widescreen 1920x1080, 60 fps (High Command's choice; the p
 free to grow. One continuous flight; the loop stays because it suits the story. The song may be mixed into the person's own copy
 on the PC, never in the repo. If it is ever posted, the credits and CC BY-SA notes apply again.
 
+**The scream comes in the middle (the person, 29 Dec 2026)**, on the song's drop. The shots before and after it are High
+Command's suggestion. Rough times for ~20 s:
+
 | Time | Shot |
 | --- | --- |
-| 0-1 s | Close on SCP-096 in a dark hall, its head already lifting out of its hands. The face shows inside the first second |
-| 1-2 s | It screams, the jaw opens far too wide, and the camera flies into the mouth |
+| 0-8 s | **Before: calm.** A smooth flight through the quiet, clean, white-lit site. Doors open gently, neat lyrics on the walls. Small warnings: a flickering light, an empty cell, distant crying |
+| 8-11 s | The last door opens on a dark hall. The lyrics stop. 096 sits with its face in its hands; the camera slows down. It looks up |
+| ~11 s | **The drop:** it screams, the jaw opens far too wide, the camera flies into the mouth |
 | ~0.1-0.2 s | Black |
-| 2-14 s | The camera bursts out inside the site and flies through one opening blast door after another. **The lyrics are all over the walls**, floor, ceiling and doors |
-| 14-16 s | The last door opens on the dark hall: 096 sits with its face in its hands. The camera reaches it = the first frame |
+| 11-18 s | **After: chaos.** Out into the same site, now red and wrecked, alarms on. Faster, doors slam open, the lyrics are scratched and huge all over the walls, floor and ceiling |
+| 18-20 s | The last door opens on the clean white corridor from the start = the loop |
 
 - **From the person:** the look up, the scream, flying into the mouth, the short black, coming out somewhere else, lyrics
   all over the walls, doors opening as the camera reaches them.
 - **Added by High Command:** a word split across the two halves of a door, torn apart as it opens; each zone has its own
   colour and lettering (stencil paint, scratches, glowing tubes, screens, water); far-off screams, so it feels hunted.
 - The word being sung is lit up and right in the camera's path; repeats around it are dimmer, so it stays readable.
-- The scream should land on a hit in the song.
+- The scream lands on the drop, so the chosen part of the song needs a calm bit before it.
 
 ## Rules
 - Our own 096 model (or one from SCP: Containment Breach after checking that file). No gore. Our own site layout; nothing from
