@@ -218,7 +218,7 @@ Ours: the BMW M4 CSL (wheels already separate), a short straight and one corner 
 Our earlier driving shots were dropped as not good enough, so **prove it with one 2 s chase shot first**, then decide.
 
 ## Roblox lyric journey: SCP site breakout (the person, 28 Dec 2026; waiting for a song and a go)
-**Replaced on 29 Dec 2026 by the guard helmet-cam version made from real gameplay: `scp-helmet-cam/PLAN.md`.** Kept here for later.
+**Active again (29 Dec 2026):** the person tried the real game and decided it would not be smooth enough, so we build this in Studio.
 Reference (style only, copy nothing): a ~43 s lyric edit made in Roblox Studio (8,116 likes, 5,033 shares). It plays as
 one journey: a small character with a glowing trail flies through a new themed world every 2-4 s, always through a door
 or arch. **Every lyric word is a real object in the scene** (a sign, icicles, leaves, lanterns), in that world's style.
@@ -246,3 +246,9 @@ the site, they get caught and end up in the same cell, so the end is the start.
 - **Guards shooting (the person, 29 Dec 2026):** wanted in the corridor and containment hall. Our own guard outfits and our own
   animations (aim, fire and recoil, reload, run and turn, take cover), muzzle flashes, tracers, sparks, falling shells. They
   fire at the creature, no blood. Not copied from the SCP game: its map and animations belong to its makers.
+- **Rooms and creatures, legal source:** the older open game "SCP: Containment Breach" (github.com/Regalis11/scpcb). Its README
+  puts the game and source under CC BY-SA 3.0. That does not prove every single model, texture and sound is covered: check
+  each file and its credits before use. Do NOT use SCP-173 from it (listed as an exception). Take single rooms, props and
+  creatures as parts of our own site, not its whole map. Credit the game, the SCP wiki and each SCP article used; the
+  finished video must be shared under CC BY-SA too (say so in the caption). The Roblox roleplay game's own files stay off limits.
+- Creatures to consider: 049 (plague doctor), 096 (hides its face), 106 (comes out of the walls), 939 (red, eyeless).

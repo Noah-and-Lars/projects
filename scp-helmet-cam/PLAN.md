@@ -1,5 +1,7 @@
 # "Helmet cam footage from the breach" (SCP game edit): plan
 
+**SHELVED 29 Dec 2026:** the person chose to build the SCP video in Roblox Studio instead (see `IDEAS.md`).
+
 The person chose the guard version on 29 Dec 2026. This replaces the Studio-built "Roblox lyric journey" in `IDEAS.md`.
 The person records their own gameplay as a guard in an SCP Roblox game (check the game's rules on videos); we edit it.
 No game files are taken: the map, outfits and shooting are only what the recording shows.
