@@ -293,7 +293,9 @@
 <div id="lb" hidden><div class="card"><h2>🏆 Chess leaderboard</h2><p class="lbsub">Everyone with an Arcade account who has played chess, ranked by their Elo. In 1.5.1 everyone started again at 2000, so players on the same Elo share a place. Local 2-player games and games against the computer aren’t rated.</p><div id="lbList"></div><div style="display:flex;gap:8px"><button class="netbtn" id="lbRefresh" style="flex:1">Refresh</button><button class="bigbtn" id="lbClose" style="flex:1">Close</button></div></div></div>
 <div id="notes">
   <details>
-    <summary>Patch notes <span>v1.8.1</span></summary>
+    <summary>Patch notes <span>v1.8.2</span></summary>
+    <h3>v1.8.2</h3>
+    <ul><li>Added better support for more platforms.</li></ul>
     <h3>v1.8.1 <small>Elo changes</small></h3>
     <ul><li><b>💥 UltraBullet is unrated:</b> UltraBullet games no longer change your Elo on the online leaderboard.</li>
       <li><b>🚀 Bullet counts half:</b> Bullet games move your Elo half as much as other modes.</li>
@@ -701,7 +703,7 @@ function reviewGame(list, ms, post) {
 // =====================================================================
 //  Chess v1.0: the board, the pieces and playing the computer
 // =====================================================================
-const VERSION = '1.8.1';
+const VERSION = '1.8.2';
 const LEVELS = ['easy', 'casual', 'medium', 'advanced', 'hard', 'master']; // 1.3: Casual, Advanced and Master join Easy, Medium and Hard
 const $ = id => document.getElementById(id);
 

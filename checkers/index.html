@@ -221,7 +221,9 @@
 <div id="lb" hidden><div class="card"><h2>🏆 Checkers leaderboard</h2><p class="lbsub">Everyone with an Arcade account who has played checkers, ranked by their highest online rating. Local 2-player games and games against the computer aren’t rated.</p><div id="lbList"></div><div style="display:flex;gap:8px"><button class="netbtn" id="lbRefresh" style="flex:1">Refresh</button><button class="bigbtn" id="lbClose" style="flex:1">Close</button></div></div></div>
 <div id="notes">
   <details>
-    <summary>Patch notes <span>v1.0.1</span></summary>
+    <summary>Patch notes <span>v1.0.2</span></summary>
+    <h3>v1.0.2</h3>
+    <ul><li>Added better support for more platforms.</li></ul>
     <h3>v1.0.1 <small>Jumping is optional</small></h3>
     <ul>
       <li>You no longer have to jump. When you can take a piece, you can still make any other move instead. Pieces that can jump are still ringed in gold, as a hint.</li>
@@ -429,7 +431,7 @@ function pickMove(fen, level, history) {
 // =====================================================================
 //  Checkers v1.0 (made from Chess 1.5): the board, the pieces and playing the computer
 // =====================================================================
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 const LEVELS = ['easy', 'casual', 'medium', 'advanced', 'hard', 'master']; // 1.3: Casual, Advanced and Master join Easy, Medium and Hard
 const $ = id => document.getElementById(id);
 
