@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- 2026-11-15: Apple Watch. The meta stops watchOS shrinking the page as if it were a 320px phone; the script marks
+     a watch (html.watch, window.ARCADE_WATCH: tiny screen, or ?watch=1 to test) so watch.css loads and the extras skip -->
+<meta name="disabled-adaptations" content="watch">
+<script>(function () { try { var a = Math.min(screen.width, screen.height), b = Math.max(screen.width, screen.height), w = window.innerWidth || 0, h = window.innerHeight || 0, t = navigator.maxTouchPoints > 0 || 'ontouchstart' in window; if (/Watch|watchOS/i.test(navigator.userAgent || '') || /[?&]watch=1/.test(location.search) || (a > 0 && a <= 340 && b <= 420) || (t && w > 0 && w <= 340 && h > 0 && h <= 420)) { window.ARCADE_WATCH = 1; document.documentElement.classList.add('watch', 'mob', 'mob-phone'); } } catch (e) {} })();</script>
+<script>
+// 2026-11-07: phones and tablets get their own layout (html.mob, see the end of arcade.css). It goes by the device,
+// not the window width, so desktops stay exactly as they were. ?mob=phone, ?mob=tab or ?mob=off forces one (tests).
+(function () {
+  var u = navigator.userAgent || '', c = document.documentElement.classList, f = '';
+  try { f = (/[?&]mob=(phone|tab|off)/.exec(location.search) || [])[1] || sessionStorage.getItem('arcade-mob') || ''; if (f) sessionStorage.setItem('arcade-mob', f); } catch (e) {}
+  var ipad = /iPad/.test(u) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var phone = /iPhone|iPod|Windows Phone|BlackBerry|webOS|Android.+Mobile|Mobile.+Firefox/.test(u);
+  var tab = !phone && (ipad || /Android|Tablet|Silk|Kindle|PlayBook/.test(u));
+  if (f) { phone = f === 'phone'; tab = f === 'tab'; }
+  if (phone || tab) { c.add('mob'); c.add(phone ? 'mob-phone' : 'mob-tab'); }
+  var vh = function () { document.documentElement.style.setProperty('--vh', (window.innerHeight * 0.01) + 'px'); };
+  vh(); window.addEventListener('resize', vh);
+  if (window.Element && !Element.prototype.replaceChildren) Element.prototype.replaceChildren = function () { while (this.firstChild) this.removeChild(this.firstChild); for (var i = 0; i < arguments.length; i++) { var n = arguments[i]; this.appendChild(typeof n === 'string' ? document.createTextNode(n) : n); } };
+})();
+</script>
+<title>Zap · The Arcade</title>
+<meta name="description" content="Zap on The Arcade: take a photo or video with a lens, send it to friends and it disappears. Stories, streaks and chat.">
+<meta name="theme-color" content="#050506">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="The Arcade">
+<link rel="stylesheet" href="arcade.css?v=25">
+<link rel="stylesheet" href="zap.css?v=1">
+</head>
+<body class="zap">
+<header class="top">
+  <a class="brand" href="index.html"><img class="logo" src="logo.svg" alt="">The Arcade</a>
+  <nav class="tabs" aria-label="Sections">
+    <a class="tab" href="index.html">Games</a>
+    <a class="tab" href="chat.html"><span class="wide">Global chat</span><span class="narrow">Chat</span></a>
+    <a class="tab" href="players.html">Players <b id="plN" class="tab-n" hidden></b></a>
+    <a class="tab on" href="social.html">Social</a>
+    <a class="tab" href="support.html">Support</a>
+    <a class="tab" href="app/">Software</a>
+  </nav>
+</header>
+
+<main id="zap" aria-label="Zap">
+  <section class="v" id="v-map" hidden></section>
+  <section class="v" id="v-chat" hidden></section>
+  <section class="v" id="v-cam">
+    <canvas id="stage" width="720" height="1280" aria-label="Camera"></canvas>
+    <div id="grid" hidden></div><div id="flash" hidden></div><div id="count" hidden></div>
+    <div id="gate"></div>
+    <div class="c-top">
+      <span id="camL"></span>
+      <div class="c-tools" id="tools"></div>
+    </div>
+    <div id="lensTip" role="status"></div>
+    <div class="c-bot">
+      <button class="rb side" type="button" id="memB" aria-label="Memories"></button>
+      <div id="reel" aria-label="Lenses"><div id="track"></div><button id="shut" type="button" aria-label="Take a photo. Hold for a video."><svg viewBox="0 0 84 84" aria-hidden="true"><circle class="o" cx="42" cy="42" r="37"/><circle class="p" cx="42" cy="42" r="37" pathLength="100"/></svg></button></div>
+      <button class="rb side" type="button" id="lensB" aria-label="Lenses"></button>
+    </div>
+  </section>
+  <section class="v" id="v-stories" hidden></section>
+  <section class="v" id="v-spot" hidden></section>
+  <nav id="nav" aria-label="Zap"></nav>
+  <div id="layers"></div>
+  <div id="snack" role="status" aria-live="polite"></div>
+</main>
+
+<script src="games.js?v=315"></script>
+<script src="account.js?v=50"></script>
+<script src="console.js?v=6"></script>
+<script src="call.js?v=8"></script>
+<script src="typing.js?v=2"></script>
+<script src="avatars.js?v=1"></script>
+<script src="voice.js?v=5"></script>
+<script src="zap-fx.js?v=1"></script>
+<script src="zap.js?v=1"></script>
+<script src="tos.js?v=24"></script>
+<script src="moving.js?v=4"></script>
+<script src="cursors.js?v=2"></script>
+<script src="outage.js?v=2"></script>
+</body>
+</html>

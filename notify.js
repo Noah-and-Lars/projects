@@ -134,7 +134,7 @@
   // account.js toast() asks here first. true = show the pop-up.
   function intercept(who, text, href) {
     if (bypass) return true;
-    var ty = /#(dm|g)=/.test(href || '') ? 'messages' : /#p=/.test(href || '') ? 'friends' : 'updates';
+    var ty = /#(dm|g)=|^zap\.html/.test(href || '') ? 'messages' : /#p=/.test(href || '') ? 'friends' : 'updates';
     if (/^admin$/i.test(who)) return true; // account notices from the admin (a rename) always show
     return deliver({ ty: ty, who: who, tx: text, href: href }, { fromToast: true });
   }

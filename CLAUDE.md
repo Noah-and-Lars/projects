@@ -371,6 +371,21 @@ check `npx wrangler deployments status --name arcade-realtime` against the repo:
   filtered). The account panel's Settings has "Filter swear words on Social" (`arcade-swear-filter` = '1', synced in the
   account's misc group); social.html's `fw()` then stars words in captions, comments and messages. Captions starred
   before this stay starred (the server had already replaced them).
+- Zap (2027-01-02, asked for by the owner: laid out like Snapchat, with the arcade's own name and look): `zap.html` + `zap.css` +
+  `zap.js` + `zap-fx.js`, opened from the ⚡ Zap button on Social. Five tabs (hash): #map (which game friends are in, from the
+  presence channel; never a real location), #chat (the accounts' DMs plus zaps), #cam, #stories (friends' stories; Discover =
+  posts on Social), #spot (Social's videos). Tap the ring = photo, hold = video (30 s, MediaRecorder on the canvas).
+  Server: `/zap/*` in the private Worker repo (`src/zap.js`, Durable Object class `Snap`, migration v6, tests in `test/`): friends
+  only, a zap is wiped 5 minutes after the last person opened it (one replay) or after 7 days, stories after 24 hours, reported
+  ones are kept up to 30 days for admins (Profile > Reported zaps). All zaps together are capped at 0.8 GB. **Deploy the Worker
+  before this page goes live**; until then sending says "Zap isn't switched on yet". Live messages on `/acct/ws`: 'zap',
+  'zapseen', 'zapstory'; account.js shows a pop-up for 'zap' on other pages. Streak days run on UTC+10 and show from 3.
+  Lenses (`zap-fx.js`, `LENSES`): MediaPipe Face Landmarker, self-hosted in `vendor/mediapipe` (tasks-vision 1.5.0 + the
+  face_landmarker model, Apache-2.0; about 8 MB to download, only when a lens is first picked) runs on the player's own device.
+  A lens returns [from, to] pairs in face units; a thin-plate spline bends a grid. 'happy' was measured from the owner's example
+  picture. `foldLimit` eases a lens off where the picture would fold over itself and `face().q` eases the far side of a turned
+  head, so keep both when adding a lens. Test with drawn or rendered faces, not photos of real people.
+  Class names from arcade.css (.pill, .msg, .day ...) also apply here: pick new ones. Bump `?v=` on all four files together.
 - Social (2026-11-10, asked for by the owner: "like Instagram"): `social.html` + `clips.js` + the Worker's `/clips/*`
   routes (the comment block above `clips()` in `realtime-worker/src/worker.js` lists them) and the `Clips` Durable Object
   class (migration v5; deployed 2026-11-10). Posts are kind 'clip' (recorded on play.html, always from a game), 'video'

@@ -2,7 +2,7 @@
 // tick the box and agree. Agreeing is remembered in this browser under TOS_KEY; change TOS_VERSION to ask everyone
 // again after the terms change.
 (function () {
-  var TOS_VERSION = '2026-12-29', TOS_KEY = 'arcade-tos-agreed';
+  var TOS_VERSION = '2027-01-02', TOS_KEY = 'arcade-tos-agreed';
   // 2026-11-16: window.arcadeShowTerms() reopens the terms any time (the "Terms of Service" link in the home page footer);
   // only the automatic first-visit pop-up is skipped once agreed, on a watch or with ?notos=1
   var agreed = false;
@@ -32,6 +32,7 @@
        'Any consequence arising from your User Content, including complaints, bans, removal from games or lobbies, disputes with other users, action by a school or parent, or legal proceedings, is your sole responsibility. Neither the Site nor its creators accept any responsibility or liability for such consequences.',
        'Apart from the limited checks described in this section, we do not write, review, approve or endorse User Content, and we are not responsible for anything posted by any user. Content filters, such as profanity filters, are provided as a courtesy only; they are not guaranteed to be accurate or complete, and they are not a promise that you will never encounter inappropriate content.',
        'Photos and videos that you upload to Social may be held until an administrator has approved them. Clips recorded with the Site\'s own clip recorder, captions, comments, messages and other User Content may appear straight away without being checked. Approving a post does not mean that we agree with it, have confirmed that it is accurate or lawful, or accept responsibility for it.',
+       'Zap is for sending photos and videos to friends and adding them to a story. They are not checked before they are sent. They are set to be deleted after they have been opened (or after 7 days if nobody opens them), and stories after 24 hours, but anyone who can see one can take a screenshot or record their screen, so never send anything you would not want kept or shown to others. Anyone you send a zap to can report it; a reported zap is kept for up to 30 days so that an administrator can look at it, even after it would have been deleted. Lenses find faces on your own device: the camera picture is not sent anywhere unless you send it, and no information about your face is stored.',
        'You can report a post on Social. A post that has been reported by several users may be hidden automatically until it has been looked at. We may keep, hide or remove any reported content, and we do not promise to act on every report or to tell you what was decided.',
        'What you make remains yours. By posting User Content, you give us permission, free of charge, to store, copy, resize, convert, display and share it on the Site for as long as it is on the Site, so that the Site\'s features can work.',
        'You must only post content that you made yourself or have the right to share. You must not post a photo, video or recording of another person without their permission.',

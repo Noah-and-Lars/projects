@@ -6,6 +6,8 @@ Open `index.html` to browse the games, or turn on GitHub Pages to put the arcade
 The Chat tab (`chat.html`) is a global chat for everyone on the arcade; messages are kept only in each player's browser.
 The Social tab (`social.html`) is the arcade's Instagram: clip the last 30 seconds of any game with the 🎬 button (or F8), or post your own photos and videos; then scroll Reels, like, comment, follow and message other players.
 
+Zap (`zap.html`, opened from Social) sends photos and videos that disappear to friends, with face lenses, stories and streaks.
+
 ## Games
 
 | Game | Type | Controls |
